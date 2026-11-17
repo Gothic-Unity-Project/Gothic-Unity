@@ -170,8 +170,9 @@ namespace Gothic.VR.Interaction.Ports
         }
 
         /// <summary>
-        /// Camera height in m above the floor while the crouch button is on, null = the rig's own. The VR hero body
-        /// sets the eye height of its sneak pose - lower, its neck under the goggles pushed its feet into the floor.
+        /// Camera height in m above the floor the crouch button lowers the view to when it goes on, null = the rig's
+        /// own. From there the real head moves the view up and down (never into the floor), so the camera is only at
+        /// this height while the head stays where it was. The VR hero body sets the eye height of its sneak pose.
         /// Default: not supported.
         /// </summary>
         float? CrouchHeightOverride

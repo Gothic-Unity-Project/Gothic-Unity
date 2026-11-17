@@ -33,7 +33,8 @@ namespace Gothic.VR.Adapters.Player
     /// dead / asleep body and camera, Accessibility option heroFallMode), VrHeroLocomotion (legs/torso animation, with
     /// VrHeroSwimPose for the water), VrHeroSleeves (rolled-up sleeves, arm meshes), VrHeroBodyMeshCutter (mesh
     /// cuts), VrHeroArmIk (arms). VRHeroBody places the body and orchestrates them. The crouch button lowers the
-    /// camera to the eyes of its sneak pose (IVrRig.CrouchHeightOverride).
+    /// camera to the eyes of its sneak pose (IVrRig.CrouchHeightOverride); a head moved up or down from there takes
+    /// the body with it (the neck stays under the goggles), so its feet float or sink by that much.
     /// </summary>
     public class VRHeroBody : MonoBehaviour
     {
@@ -261,9 +262,10 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// The crouch button takes the camera to the eyes of the sneak pose (S_SNEAK): lower, the neck under the
-        /// goggles pushed the body's feet into the floor. Measured from the body's own root once the pose is fully
-        /// blended in - whatever the camera does meanwhile. The first crouch of a body starts at the rig's own height.
+        /// The crouch button takes the camera to the eyes of the sneak pose (S_SNEAK) when it goes on: lower, the
+        /// neck under the goggles pushed the body's feet into the floor. The rig keeps that as an offset to the real
+        /// head, it doesn't hold the camera there. Measured from the body's own root once the pose is fully blended
+        /// in - whatever the camera does meanwhile. The first crouch of a body starts at the rig's own height.
         /// </summary>
         private void UpdateCrouchHeight(IVrRig rig, float scale)
         {
