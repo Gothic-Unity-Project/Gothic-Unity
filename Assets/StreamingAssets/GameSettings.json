@@ -4,5 +4,6 @@
     "ModFolders": [],
     "LogLevel": "---Set log level to one of these values: Message/Warning/Error. Default: Warning---",
     "LogCategories": "--Filter categories as list via colon/semicolon. Default: ALL--",
-    "AchievementsEnabled": true
+    "AchievementsEnabled": true,
+    "EnableVRDeviceSimulator": false
 }

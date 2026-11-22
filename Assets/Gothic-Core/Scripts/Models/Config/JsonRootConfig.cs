@@ -12,5 +12,7 @@ namespace Gothic.Core.Models.Config
         public string LogCategories;
         // Local achievements (Docs/achievements.md). Off: nothing is recorded, no pop-ups.
         public bool AchievementsEnabled = true;
+        // PC builds: the keyboard/mouse device simulator instead of a headset (the Editor uses DeveloperConfig's).
+        public bool EnableVRDeviceSimulator;
     }
 }
