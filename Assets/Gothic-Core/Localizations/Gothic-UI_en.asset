@@ -642,6 +642,19 @@ MonoBehaviour:
       (Marvin mode) were used'
     m_Metadata:
       m_Items: []
+  - m_Id: 196582312301436928
+    m_Localized: Shadows
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: Dynamic shadows of the sun, moon and lights. Hard or off for slower
+      PCs
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: Off|Hard|Medium|Soft
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

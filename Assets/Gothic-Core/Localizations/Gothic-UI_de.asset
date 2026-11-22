@@ -630,6 +630,19 @@ MonoBehaviour:
       Cheats (Marvin-Modus) benutzt'
     m_Metadata:
       m_Items: []
+  - m_Id: 196582312301436928
+    m_Localized: Schatten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: "Dynamische Schatten von Sonne, Mond und Lichtern. Hart oder aus
+      f\xFCr langsamere PCs"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: Aus|Hart|Mittel|Weich
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

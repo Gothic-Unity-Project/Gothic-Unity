@@ -599,6 +599,18 @@ MonoBehaviour:
     m_Key: achievements.tiers
     m_Metadata:
       m_Items: []
+  - m_Id: 196582312301436928
+    m_Key: menuitem.shadows.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Key: menuitem.shadows.description
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Key: menuitem.shadows.value
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

@@ -498,6 +498,19 @@ MonoBehaviour:
       kod\xF3w (tryb Marvina)"
     m_Metadata:
       m_Items: []
+  - m_Id: 196582312301436928
+    m_Localized: Cienie
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: "Dynamiczne cienie s\u0142o\u0144ca, ksi\u0119\u017Cyca i \u015Bwiate\u0142.
+      Twarde lub wy\u0142\u0105czone na s\u0142absze komputery"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: "Wy\u0142.|Twarde|\u015Arednie|Mi\u0119kkie"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

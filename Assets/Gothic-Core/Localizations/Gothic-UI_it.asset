@@ -492,6 +492,19 @@ MonoBehaviour:
       Marvin) usati"
     m_Metadata:
       m_Items: []
+  - m_Id: 196582312301436928
+    m_Localized: Ombre
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: "Ombre dinamiche di sole, luna e luci. Nette o disattivate per PC
+      pi\xF9 lenti"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: No|Nette|Medie|Morbide
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

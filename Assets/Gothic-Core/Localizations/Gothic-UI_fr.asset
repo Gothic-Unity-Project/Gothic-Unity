@@ -496,6 +496,19 @@ MonoBehaviour:
       (mode Marvin) utilis\xE9es"
     m_Metadata:
       m_Items: []
+  - m_Id: 196582312301436928
+    m_Localized: Ombres
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: "Ombres dynamiques du soleil, de la lune et des lumi\xE8res. Dures
+      ou d\xE9sactiv\xE9es pour les PC plus lents"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: Non|Dures|Moyennes|Douces
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
