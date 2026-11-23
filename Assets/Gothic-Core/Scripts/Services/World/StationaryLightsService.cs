@@ -80,12 +80,13 @@ namespace Gothic.Core.Services.World
         /// gathered, Khorinis' market stayed dark under its lamps. Every one renders its surroundings 6 times, so only
         /// a few; baked lights (in the lightmaps) never - the walls would get them twice.
         /// </summary>
-        // Option "Shadow range" (slider): from 10 lights within 40 m to 40 within 200 m (URP: 256 shadow slices,
-        // 6 per point light; the asset's shadow distance is 200 m).
-        private const int _minShadowLights = 10;
-        private const int _maxShadowLights = 40;
-        private const float _minShadowLightDistance = 40f;
-        private const float _maxShadowLightDistance = 200f;
+        // Option "Shadow range" (slider): from 4 lights within 20 m to 12 within 50 m. Every one draws its surroundings
+        // 6 times per frame - with 40 the frame rate tanked. The lamps beyond have their cached shadow
+        // (LightShadowCacheDomain), these only add the NPCs' and the hero's shadows close by.
+        private const int _minShadowLights = 4;
+        private const int _maxShadowLights = 12;
+        private const float _minShadowLightDistance = 20f;
+        private const float _maxShadowLightDistance = 50f;
         private float ShadowRange => Mathf.Clamp01(_configService.GetGothicOption(Constants.IniNames.ShadowRange,
             Constants.IniNames.ShadowRangeDefaultValue));
         private int ShadowLightCount => Mathf.RoundToInt(Mathf.Lerp(_minShadowLights, _maxShadowLights, ShadowRange));
@@ -380,7 +381,6 @@ namespace Gothic.Core.Services.World
         public bool IsWorldLit(Renderer renderer) => _worldLitRenderers.Contains(renderer);
         // Lightmap light per cell (ToCell) of the light mapped world polygons, sampled at their centers by WorldMeshBuilder.
         private readonly Dictionary<long, Color> _lightmapCells = new();
-        private MaterialPropertyBlock _vobLightBlock;
 
         /// <summary>
         /// The lightmap light of the world's light mapped polygons per cell (rgb summed, w = polygon count).
@@ -460,15 +460,18 @@ namespace Gothic.Core.Services.World
             if (!light.HasValue)
                 return;
 
-            _vobLightBlock ??= new MaterialPropertyBlock();
             var tint = new Vector4(light.Value.r, light.Value.g, light.Value.b, 1f);
             foreach (var renderer in renderers)
             {
                 if (renderer is MeshRenderer meshRenderer && IsWorldChunk(meshRenderer))
                     continue;
-                renderer.GetPropertyBlock(_vobLightBlock);
-                _vobLightBlock.SetVector(_vobLightTintShaderId, tint);
-                renderer.SetPropertyBlock(_vobLightBlock);
+                // Into the renderer's own materials (each has its own - UpdateRenderer writes its light indices there
+                // too), not a MaterialPropertyBlock: the SRP batcher skips renderers with one, ~1900 VOBs in Khorinis
+                // were drawn one by one in every pass (with the shadows: sun cascades, lamp cubes).
+                renderer.GetSharedMaterials(_rendererMaterials);
+                foreach (var material in _rendererMaterials)
+                    if (material != null)
+                        material.SetVector(_vobLightTintShaderId, tint);
                 _worldLitRenderers.Add(renderer);
             }
         }
