@@ -59,12 +59,13 @@ namespace Gothic.Core.Adapters.Animations
         /// <summary>
         /// Animation sounds that carry further than their *eventSFX range (R:). Unity's linear rolloff is silent long
         /// before Gothic's range is felt. Alwin's quest ("do you hear that madman hammering?") needs Fellan's HAMMER
-        /// (R:1000 = 10 m) to be heard from Alwin's sheep pen ~18 m away: 6x. Finite list, all others keep their range.
+        /// (R:1000 = 10 m) to be heard from Alwin's sheep pen ~18 m away: 35 m (tried in play: 25 m too quiet there,
+        /// 60 m heard much too far). Finite list, all others keep their range.
         /// </summary>
         private static readonly Dictionary<string, float> _sfxFarRangeMeters =
             new(StringComparer.OrdinalIgnoreCase)
             {
-                { "HAMMER", 60f }
+                { "HAMMER", 35f }
             };
 
         // Item states (smoking, drinking): the engine's random item animations every few seconds.
