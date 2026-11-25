@@ -56,17 +56,6 @@ namespace Gothic.Core.Adapters.Animations
         [Inject] private readonly Gothic.Core.Services.Meshes.MeshService _meshService;
         [Inject] private readonly Gothic.Core.Services.Caches.VmCacheService _vmCacheService;
 
-        /// <summary>
-        /// Animation sounds that carry further than their *eventSFX range (R:). Unity's linear rolloff is silent long
-        /// before Gothic's range is felt. Alwin's quest ("do you hear that madman hammering?") needs Fellan's HAMMER
-        /// (R:1000 = 10 m) to be heard from Alwin's sheep pen ~18 m away: 6x. Finite list, all others keep their range.
-        /// </summary>
-        private static readonly Dictionary<string, float> _sfxFarRangeMeters =
-            new(StringComparer.OrdinalIgnoreCase)
-            {
-                { "HAMMER", 60f }
-            };
-
         // Item states (smoking, drinking): the engine's random item animations every few seconds.
         private const float _itemRandomAniMinSeconds = 6f;
         private const float _itemRandomAniMaxSeconds = 14f;
@@ -970,8 +959,7 @@ namespace Gothic.Core.Adapters.Animations
 
                 var clip = _audioService.GetRandomSoundClip(sfx.Name);
                 PrefabProps.NpcSound.clip = clip;
-                PrefabProps.NpcSound.maxDistance =
-                    _sfxFarRangeMeters.TryGetValue(sfx.Name, out var farRange) ? farRange : sfx.Range.ToMeter();
+                PrefabProps.NpcSound.maxDistance = sfx.Range.ToMeter();
                 PrefabProps.NpcSound.Play();
             }
         }
