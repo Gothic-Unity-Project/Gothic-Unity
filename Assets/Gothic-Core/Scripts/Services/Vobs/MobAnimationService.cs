@@ -54,6 +54,7 @@ namespace Gothic.Core.Services.Vobs
             GlobalEventDispatcher.MobDialogEnded.AddListener(StopHeroUse);
             GlobalEventDispatcher.LoadGameStart.AddListener(ForgetHeroUse);
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(ForgetHeroUse);
+            GlobalEventDispatcher.MobDialogEnded.AddListener(StopHeroUse);
         }
 
         /// <summary>

@@ -186,6 +186,12 @@ namespace Gothic.Core.Services.Vobs
 
                 // The mob works while its dialog is open (the anvil sparks while the hero chooses what to forge), like
                 // for a smith. It rests when the dialog closes, or right after its transition if _S1 opens none
+                // (GlobalEventDispatcher.MobDialogEnded).
+                _mobAnimationService.StartHeroUse(loader.Container, hero);
+
+
+                // The mob works while its dialog is open (the anvil sparks while the hero chooses what to forge), like
+                // for a smith. It rests when the dialog closes, or right after its transition if _S1 opens none
                 // (GlobalEventDispatcher.MobDialogEnded). Only after PrepareMobDialog: it ends an old anchor, whose
                 // MobDialogEnded -> StopHeroUse would stop this use at once.
                 _mobAnimationService.StartHeroUse(loader.Container, hero);
@@ -266,6 +272,13 @@ namespace Gothic.Core.Services.Vobs
 
             var isStateFunctionUsed = !string.IsNullOrEmpty(mob.OnStateChangeFunction) &&
                 TryUseMobStateFunction(loader, mob, createDialogAnchor, beginStateFunction, isItemInHand: true);
+
+            // Without a dialog (the forge turns the raw steel into hot steel) the mob works once: there and back.
+            if (!isStateFunctionUsed)
+            {
+                _mobAnimationService.StartHeroUse(loader.Container, hero);
+                _mobAnimationService.StopHeroUse();
+            }
 
             // Without a dialog (the forge turns the raw steel into hot steel) the mob works once: there and back.
             if (!isStateFunctionUsed)
