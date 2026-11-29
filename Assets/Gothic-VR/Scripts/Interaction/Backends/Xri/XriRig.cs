@@ -799,6 +799,19 @@ namespace Gothic.VR.Interaction.Backends.Xri
         }
 
         /// <summary>
+        /// Like the leap: the CharacterController moves the XR Origin with the hands at once. In a ledge anchor's
+        /// select event this runs before XRI's ClimbProvider.StartClimbGrab, which then anchors the hand where it
+        /// arrived (ClimbInteractable.OnSelectEntered raises selectEntered first, XRI 3.6.1).
+        /// </summary>
+        public void MoveBody(Vector3 motion)
+        {
+            if (_characterController != null && _characterController.enabled)
+                _characterController.Move(motion);
+            else
+                Root.position += motion;
+        }
+
+        /// <summary>
         /// Applied by the TeleportationProvider in its next Update(). Teleported is raised once the XRBodyTransformer
         /// moved the rig (same frame). The camera (not the XR Origin) ends up above the position and looks along the rotation.
         /// </summary>
