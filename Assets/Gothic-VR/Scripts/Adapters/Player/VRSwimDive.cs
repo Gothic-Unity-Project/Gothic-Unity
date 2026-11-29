@@ -373,10 +373,11 @@ namespace Gothic.VR.Adapters.Player
                 return;
 
             var bodyState = _heroContainer.Props.BodyState;
-            // Jumping or falling into the water too (HeroFallService): he swims, not falls.
-            var isWaterOrMoving = bodyState is VmGothicEnums.BodyState.BsStand or VmGothicEnums.BodyState.BsWalk
-                or VmGothicEnums.BodyState.BsRun or VmGothicEnums.BodyState.BsSwim or VmGothicEnums.BodyState.BsDive
-                or VmGothicEnums.BodyState.BsJump or VmGothicEnums.BodyState.BsFall;
+            // Jumping or falling into the water too (HeroFallService): he swims, not falls. Sneaking stays
+            // VRHeroMovement's.
+            var isWaterOrMoving = bodyState is VmGothicEnums.BodyState.BsSwim or VmGothicEnums.BodyState.BsDive
+                || bodyState.IsAirborne()
+                || (bodyState.IsLocomotion() && bodyState != VmGothicEnums.BodyState.BsSneak);
             if (!isWaterOrMoving)
                 return;
 

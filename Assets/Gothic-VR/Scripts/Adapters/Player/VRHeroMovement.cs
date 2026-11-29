@@ -197,9 +197,7 @@ namespace Gothic.VR.Adapters.Player
             _lastBodyStatePosition = position;
 
             var props = heroInstance.GetUserData()?.Props;
-            if (props == null || props.BodyState is not (VmGothicEnums.BodyState.BsStand
-                    or VmGothicEnums.BodyState.BsWalk or VmGothicEnums.BodyState.BsRun
-                    or VmGothicEnums.BodyState.BsSneak))
+            if (props == null || !props.BodyState.IsLocomotion())
                 return;
 
             // Crouched = sneaking.

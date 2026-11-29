@@ -1,6 +1,7 @@
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Movement;
 using Gothic.Core.Domain.Npc;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Context;
@@ -33,6 +34,9 @@ namespace Gothic.Core.Services.Movement
     /// (OnTeleported, or a step no fall can make), transformed, down (dead, unconscious) or busy (sitting, mobs).
     /// Not saved: a loaded game starts on the ground (LoadGameStart / WorldSceneLoaded reset it, the first seconds
     /// after it aren't tracked - VOBs under the spawn point may still be loading).
+    /// Owners of the hero's movement body states (BodyStateExtension): BS_JUMP / BS_FALL are this service's,
+    /// BS_STAND / BS_WALK / BS_RUN / BS_SNEAK the platform's movement (VR: VRHeroMovement), BS_SWIM / BS_DIVE the
+    /// water's (VR: VRSwimDive). Each writes only over the others' movement states, never over lying, sitting, ...
     /// </summary>
     public class HeroFallService
     {
@@ -170,11 +174,8 @@ namespace Gothic.Core.Services.Movement
             if (ai != null && ai.WaterLevel != (int)ZenGineConst.WaterLevel.Normal)
                 return "in water";
 
-            return hero.Props.BodyState is VmGothicEnums.BodyState.BsStand or VmGothicEnums.BodyState.BsWalk
-                or VmGothicEnums.BodyState.BsRun or VmGothicEnums.BodyState.BsSneak or VmGothicEnums.BodyState.BsJump
-                or VmGothicEnums.BodyState.BsFall
-                ? null
-                : $"body state {hero.Props.BodyState}";
+            var bodyState = hero.Props.BodyState;
+            return bodyState.IsLocomotion() || bodyState.IsAirborne() ? null : $"body state {bodyState}";
         }
 
         private void Hold(NpcContainer hero, Vector3 feet, string reason)
@@ -280,9 +281,7 @@ namespace Gothic.Core.Services.Movement
         /// </summary>
         private static void SetAirBodyState(NpcContainer hero, VmGothicEnums.BodyState bodyState)
         {
-            if (hero.Props.BodyState is VmGothicEnums.BodyState.BsStand or VmGothicEnums.BodyState.BsWalk
-                or VmGothicEnums.BodyState.BsRun or VmGothicEnums.BodyState.BsSneak or VmGothicEnums.BodyState.BsJump
-                or VmGothicEnums.BodyState.BsFall)
+            if (hero.Props.BodyState.IsLocomotion() || hero.Props.BodyState.IsAirborne())
                 hero.Props.BodyState = bodyState;
         }
 
@@ -291,7 +290,7 @@ namespace Gothic.Core.Services.Movement
         /// </summary>
         private static void EndAirBodyState(NpcContainer hero)
         {
-            if (hero.Props.BodyState is VmGothicEnums.BodyState.BsJump or VmGothicEnums.BodyState.BsFall)
+            if (hero.Props.BodyState.IsAirborne())
                 hero.Props.BodyState = VmGothicEnums.BodyState.BsStand;
         }
 
