@@ -47,6 +47,16 @@ namespace Gothic.VR.Interaction.Ports
         bool IsJumping => false;
 
         /// <summary>
+        /// A running jump's leap (Gothic's T_RUNL_2_JUMP): the rig moves horizontally at this velocity (m/s) until it
+        /// lands, instead of the stick's movement - not on top of it. Vector3.zero ends it; the backend also ends it on
+        /// the ground, on a teleport and when a hand grabs a ladder or ledge. Default: not supported, the jump stays as
+        /// the stick moves it.
+        /// </summary>
+        void SetLeapVelocity(Vector3 velocity)
+        {
+        }
+
+        /// <summary>
         /// The player crouches (crouch button or the head held low). Crouched = sneaking for the scripts.
         /// </summary>
         bool IsCrouching { get; }

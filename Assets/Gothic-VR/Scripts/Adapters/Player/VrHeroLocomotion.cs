@@ -182,9 +182,12 @@ namespace Gothic.VR.Adapters.Player
             if (sneak <= 0f)
                 sneak = walk;
 
+            // The running jump's leap (VrHeroJumpFall): T_RUNL_2_JUMP's root motion, 0 = the speeds' fallback. As
+            // much faster as running (WalkRunFactor), else the leap could be slower than the run.
+            var runJump = _animator.GetMovementSpeed(_runToJump);
             var factor = scale * VRConstants.Movement.WalkRunFactor;
             var speeds = new VrHeroSpeeds(walk * factor, run * factor, sneak * scale,
-                _animator.IsFromOverlayOverride(_runAnimation));
+                _animator.IsFromOverlayOverride(_runAnimation), runJump * factor);
             _vrPlayerService.HeroBodySpeeds = speeds;
             if (isNewOverlay)
                 Logger.Log($"[VRHeroBody] Speeds of {_animator.MdsBase}/{overlay} at scale {scale:F2}: {speeds}" +

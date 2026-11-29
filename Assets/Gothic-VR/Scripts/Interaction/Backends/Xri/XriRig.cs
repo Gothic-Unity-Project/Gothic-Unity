@@ -163,6 +163,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private int _collidingLayers;
         private bool _isAirborneOnPurpose;
         private IVrLedgeHandler _ledgeHandler;
+        // SetLeapVelocity: a running jump's horizontal velocity, zero = none.
+        private Vector3 _leapVelocity;
 
         public event Action<Vector3> Teleported;
 
@@ -455,8 +457,39 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private void Update()
         {
             UpdateClimbLock();
+            UpdateLeap();
             UpdateSprint();
             UpdateCrouch();
+        }
+
+        public void SetLeapVelocity(Vector3 velocity)
+        {
+            velocity.y = 0f;
+            _leapVelocity = velocity;
+        }
+
+        /// <summary>
+        /// A running jump's leap (SetLeapVelocity): the stick doesn't move the rig meanwhile (the leap is the whole
+        /// horizontal speed), the CharacterController moves at the leap's velocity - walls stop it. Ends on the ground
+        /// after the take-off, when climbing and on a teleport. Gravity and the jump's rise stay XRI's.
+        /// </summary>
+        private void UpdateLeap()
+        {
+            if (_leapVelocity == Vector3.zero)
+                return;
+
+            var isLanded = !_jumpProvider.isJumping && (_gravityProvider.isGrounded || _characterController.isGrounded);
+            if (IsClimbing || isLanded || _gravity <= 0f || !_characterController.enabled)
+            {
+                _leapVelocity = Vector3.zero;
+                return;
+            }
+
+            _moveProvider.enabled = false;
+            // Teleports move the transform directly. A CharacterController.Move before the sync would undo them.
+            if (_isTeleportQueued || _lastTeleportFrame == Time.frameCount)
+                return;
+            _characterController.Move(_leapVelocity * Time.deltaTime);
         }
 
         /// <summary>
@@ -759,6 +792,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 rotation = Quaternion.identity;
 
             ReleaseClimb();
+            _leapVelocity = Vector3.zero;
 
             _teleportPosition = position;
             _isTeleportQueued = true;
