@@ -26,7 +26,8 @@ namespace Gothic.Core.Services.Movement
     /// god mode ignores it).
     /// Not tracked (no damage): in water (water level not normal, swimming, diving, no gravity), climbing, teleported
     /// (OnTeleported, or a step no fall can make), transformed, down (dead, unconscious) or busy (sitting, mobs).
-    /// Not saved: a loaded game starts on the ground (LoadGameStart / WorldSceneLoaded reset it).
+    /// Not saved: a loaded game starts on the ground (LoadGameStart / WorldSceneLoaded reset it, the first seconds
+    /// after it aren't tracked - VOBs under the spawn point may still be loading).
     /// </summary>
     public class HeroFallService
     {
@@ -54,6 +55,11 @@ namespace Gothic.Core.Services.Movement
         private float _landingUnlockTime;
         // Why the hero isn't tracked right now (logged when it changes mid-air), null = tracked.
         private string _holdReason;
+
+        // Just after a world load or a loaded game, objects under the spawn point may still be loading (bridges,
+        // platforms): a drop through them meanwhile is no fall.
+        private const float _settleSeconds = 2f;
+        private float _settleEndTime;
 
         /// <summary>
         /// The hero's phase this frame (VR hero body: which jump/fall animation).
@@ -89,7 +95,7 @@ namespace Gothic.Core.Services.Movement
             if (hero?.Props == null)
                 return;
 
-            var holdReason = GetHoldReason(hero, sample);
+            var holdReason = Time.time < _settleEndTime ? "world just loaded" : GetHoldReason(hero, sample);
             if (holdReason != null)
             {
                 Hold(hero, sample.FeetY, holdReason);
@@ -259,6 +265,7 @@ namespace Gothic.Core.Services.Movement
         {
             _airborne.Reset();
             _holdReason = null;
+            _settleEndTime = Time.time + _settleSeconds;
             Unlock();
         }
     }
