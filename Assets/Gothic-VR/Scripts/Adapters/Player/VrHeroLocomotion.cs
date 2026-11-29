@@ -46,8 +46,9 @@ namespace Gothic.VR.Adapters.Player
         private readonly Dictionary<(string, string), string> _missingAnimationFallbacks = new();
 
         // The speeds were last read for this overlay and scale (-1: read again). The scale follows the head height
-        // every frame - only a change by more than the tolerance reads them again.
-        private const float _speedsScaleTolerance = 0.01f;
+        // every frame - only a change by more than this share (5 %) reads them again, so nodding or a physical duck
+        // doesn't change the speeds mid-stride.
+        private const float _speedsScaleTolerance = 0.05f;
         private string _speedsOverlay;
         private float _speedsScale = -1f;
         private bool _isMissingSpeedLogged;
@@ -131,7 +132,7 @@ namespace Gothic.VR.Adapters.Player
         {
             var overlay = _animator.MdsOverlay;
             var isNewOverlay = !ReferenceEquals(overlay, _speedsOverlay) || _speedsScale < 0f;
-            if (!isNewOverlay && Mathf.Abs(scale - _speedsScale) <= _speedsScaleTolerance)
+            if (!isNewOverlay && Mathf.Abs(scale - _speedsScale) <= _speedsScale * _speedsScaleTolerance)
                 return;
             _speedsOverlay = overlay;
             _speedsScale = scale;
