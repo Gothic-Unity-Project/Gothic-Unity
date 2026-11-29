@@ -117,7 +117,7 @@ namespace Gothic.Core.Domain.Movement
             _hasPrevious = true;
 
             if (sample.IsGrounded && !sample.IsJumping)
-                return TickGrounded(feet.y, out landing);
+                return TickGrounded(feet.y, sample.Forward, out landing);
 
             if (Phase == HeroAirPhase.Grounded)
             {
@@ -185,7 +185,7 @@ namespace Gothic.Core.Domain.Movement
             _hasLastGrounded = false;
         }
 
-        private HeroAirEvent TickGrounded(float feetY, out HeroLanding landing)
+        private HeroAirEvent TickGrounded(float feetY, Vector3 forward, out HeroLanding landing)
         {
             landing = default;
             _lastGroundedFeetY = feetY;
@@ -194,6 +194,14 @@ namespace Gothic.Core.Domain.Movement
             var phase = Phase;
             var isLying = IsLyingFall;
             var isBackwards = IsBackwards;
+            // The landing checks the lying depth again: a drop past it in one step (a low frame rate, a big step, the
+            // frame right after the fall began) never saw the air check, but lands lying all the same.
+            if (!isLying && phase is HeroAirPhase.Jumping or HeroAirPhase.Falling &&
+                LyingReferenceY - feetY > LyingDepth)
+            {
+                isLying = true;
+                isBackwards = IsMovingBackwards(forward);
+            }
             Phase = HeroAirPhase.Grounded;
             IsLyingFall = false;
             IsBackwards = false;
@@ -203,7 +211,9 @@ namespace Gothic.Core.Domain.Movement
                 return HeroAirEvent.None;
 
             var height = Mathf.Max(0f, PeakY - feetY);
-            landing = new HeroLanding(height, phase == HeroAirPhase.Jumping, isLying, isLying && isBackwards);
+            // Lying, a jump dropped deeper than its take-off allows: no jump's landing.
+            var isJump = phase == HeroAirPhase.Jumping && !isLying;
+            landing = new HeroLanding(height, isJump, isLying, isLying && isBackwards);
             return HeroAirEvent.Landed;
         }
 

@@ -239,6 +239,46 @@ namespace Gothic.Tests.EditMode.Movement
             Assert.AreEqual(10.46f, _landing.Height, 0.05f);
         }
 
+        /// <summary>
+        /// A hitch: the fall begins and lands in the next step, 3 m lower - the air never checked the lying depth, the
+        /// landing does (on his back, he went over the edge backwards).
+        /// </summary>
+        [Test]
+        public void FallPastTheLyingDepthInOneStepLandsLying()
+        {
+            Stand(3f);
+            _moveVelocity = Vector3.back * 1.2f;
+            Stand(3f);
+            Tick(2.5f, false, dt: 0.25f);
+            Assert.AreEqual(HeroAirPhase.Falling, _domain.Phase);
+            Tick(0f, true, dt: 0.25f);
+
+            Assert.AreEqual(0, _teleports);
+            Assert.AreEqual(0, _lyingFalls);
+            Assert.AreEqual(1, _landings);
+            Assert.IsTrue(_landing.IsLying);
+            Assert.IsTrue(_landing.IsBackwards);
+            Assert.AreEqual(3f, _landing.Height, 0.01f);
+        }
+
+        /// <summary>
+        /// A jump that lands in one step deeper than FALLDOWN_HEIGHT below its take-off lands lying, not as a jump.
+        /// </summary>
+        [Test]
+        public void JumpPastFalldownHeightInOneStepLandsLying()
+        {
+            Stand(6f);
+            Tick(6f, true, true);
+            Assert.AreEqual(HeroAirPhase.Jumping, _domain.Phase);
+            Tick(0f, true, dt: 0.3f);
+
+            Assert.AreEqual(0, _teleports);
+            Assert.AreEqual(1, _landings);
+            Assert.IsTrue(_landing.IsLying);
+            Assert.IsFalse(_landing.IsJump);
+            Assert.AreEqual(6f, _landing.Height, 0.01f);
+        }
+
         [Test]
         public void SteppingOffASmallEdgeIsNoLanding()
         {
