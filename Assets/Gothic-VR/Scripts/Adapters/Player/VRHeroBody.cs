@@ -145,7 +145,7 @@ namespace Gothic.VR.Adapters.Player
             _hands.RestoreHeldItemAttachPoints();
             _meshCutter.DestroyCreatedMeshes();
             _hands.Dispose();
-            _locomotion.ForgetSpeeds();
+            _locomotion.Unbind();
             if (_rig != null)
                 _rig.CrouchHeightOverride = null;
         }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Movement;
@@ -38,7 +39,7 @@ namespace Gothic.VR.Adapters.Player
         private const string _walkBackAnimation = "S_WALKBL";
         private const string _fallAnimation = "S_FALLDN";
 
-        // Jumps and falls: take-off -> in the air -> landing, S_FALLDN -> S_FALL / S_FALLB (deeper than 2 m) -> landing.
+        // Jumps and falls: take-off -> in the air -> landing, S_FALLDN -> S_FALL / S_FALLB (deeper than 2 m) -> landing
         // Standing and walking the VR jump goes straight up: Gothic's jump-up (G1: T_STAND_2_JUMPUP 0.40 s). Its
         // T_STAND_2_JUMP is the standing forward jump (2.65 m, flailing arms) - only the fallback for a model without.
         private const string _standToJumpUp = "T_STAND_2_JUMPUP";
@@ -52,7 +53,9 @@ namespace Gothic.VR.Adapters.Player
         private const string _jumpToRun = "T_JUMP_2_RUNL";
         private const string _fallToStand = "T_FALLDN_2_STAND";
         private HeroAirPhase _airPhase;
-        private int _landingCount;
+        // A landing since the last frame (HeroLanded), its animation not picked yet.
+        private HeroLanding? _newLanding;
+        private bool _isListening;
         // The take-off or landing one-shot running now (null = none), at its own speed - a take-off is cut by the
         // landing, so a jump off a slope lands before it ends.
         private string _airOneShot;
@@ -87,6 +90,25 @@ namespace Gothic.VR.Adapters.Player
             _missingAnimationFallbacks.Clear();
             _isMissingSpeedLogged = false;
             ForgetSpeeds();
+            if (_isListening)
+                return;
+            GlobalEventDispatcher.HeroLanded.AddListener(OnHeroLanded);
+            _isListening = true;
+        }
+
+        /// <summary>
+        /// The body is gone for good (VRHeroBody destroyed): no landings anymore, the rig moves at its own speeds.
+        /// </summary>
+        public void Unbind()
+        {
+            GlobalEventDispatcher.HeroLanded.RemoveListener(OnHeroLanded);
+            _isListening = false;
+            ForgetSpeeds();
+        }
+
+        private void OnHeroLanded(HeroLanding landing)
+        {
+            _newLanding = landing;
         }
 
         /// <summary>
@@ -230,8 +252,8 @@ namespace Gothic.VR.Adapters.Player
         {
             var previousPhase = _airPhase;
             _airPhase = _heroFallService.Phase;
-            var isNewLanding = _heroFallService.LandingCount != _landingCount;
-            _landingCount = _heroFallService.LandingCount;
+            var newLanding = _newLanding;
+            _newLanding = null;
             if (_swimPose.IsInWater)
             {
                 _airOneShot = null;
@@ -249,8 +271,8 @@ namespace Gothic.VR.Adapters.Player
                     return _animator.Play(GetFallAnimation());
             }
 
-            if (isNewLanding)
-                StartLanding(speed, isMoving);
+            if (newLanding.HasValue)
+                StartLanding(newLanding.Value, speed, isMoving);
             return PlayAirOneShot(isMoving && _airOneShot != _jumpToRun);
         }
 
@@ -290,10 +312,9 @@ namespace Gothic.VR.Adapters.Player
         /// Standing landings only - a lying one lies down and gets up (VrHeroDownPose). Moving on: straight into the
         /// walk.
         /// </summary>
-        private void StartLanding(float speed, bool isMoving)
+        private void StartLanding(HeroLanding landing, float speed, bool isMoving)
         {
             _airOneShot = null;
-            var landing = _heroFallService.LastLanding;
             if (landing.IsLying)
                 return;
 

@@ -79,7 +79,7 @@ namespace Gothic.Core.Services.Movement
 
         /// <summary>
         /// The fall flat is on his back (FallPose.Back) - the landing falls back to the front set when the model
-        /// lacks the back animations (LastLanding).
+        /// lacks the back animations (HeroLanded).
         /// </summary>
         public bool IsFallingBackwards => _airborne.IsBackwards;
 
@@ -88,13 +88,6 @@ namespace Gothic.Core.Services.Movement
         /// VrHeroJumpFall) and plays T_RUNL_2_JUMP, a jump-up otherwise. From the take-off until the landing.
         /// </summary>
         public bool IsRunningJump => _airborne.IsRunningJump;
-
-        /// <summary>
-        /// Counts the landings - a new value: LastLanding just happened (the VR hero body picks the landing animation).
-        /// </summary>
-        public int LandingCount { get; private set; }
-
-        public HeroLanding LastLanding { get; private set; }
 
         public HeroFallService()
         {
@@ -237,8 +230,6 @@ namespace Gothic.Core.Services.Movement
                 Logger.Log("[HeroFall] No back fall animations - lands on his face", LogCat.Npc);
                 landing = new HeroLanding(landing.Height, landing.IsJump, landing.IsLying, false);
             }
-            LandingCount++;
-            LastLanding = landing;
 
             // Only a lying landing hurts (author's choice): landing on his feet costs nothing, also from high up -
             // without the fall on his face the damage looked like a twisted ankle.
