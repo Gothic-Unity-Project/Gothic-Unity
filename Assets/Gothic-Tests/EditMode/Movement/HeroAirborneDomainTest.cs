@@ -15,6 +15,8 @@ namespace Gothic.Tests.EditMode.Movement
         private const float _dt = 1f / 72f;
         private const float _gravity = 9.81f;
         private const float _maxFallSpeed = 20f;
+        // FALLDOWN_HEIGHT of humans: a jump falls flat only this far below its take-off.
+        private const float _safeHeight = 5f;
 
         private HeroAirborneDomain _domain;
         private HeroLanding _landing;
@@ -46,7 +48,7 @@ namespace Gothic.Tests.EditMode.Movement
             _feet = new Vector3(_feet.x, feetY, _feet.z) + _moveVelocity * dt;
             var sample = new HeroFallSample(_feet, _forward, isGrounded, isJumping, false, false, _gravity,
                 _maxFallSpeed, dt);
-            switch (_domain.Tick(sample, out var landing))
+            switch (_domain.Tick(sample, _safeHeight, out var landing))
             {
                 case HeroAirEvent.Landed:
                     _landings++;
@@ -193,18 +195,35 @@ namespace Gothic.Tests.EditMode.Movement
             Assert.AreEqual(2.5f, _landing.Height, 0.05f);
         }
 
+        /// <summary>
+        /// A jump falls flat only deeper than FALLDOWN_HEIGHT below its take-off (OpenGothic): 3.5 m down a steep
+        /// slope is a jump landing on his feet, though a walk off the same edge would land lying (2 m).
+        /// </summary>
         [Test]
-        public void JumpOffAThreeMeterLedgeLandsLying()
+        public void JumpDownASteepSlopeLandsOnHisFeet()
         {
-            Stand(3f);
-            Tick(3f, true, true);
-            FallTo(3f, 0f, 4.43f, true);
+            Stand(0f);
+            Tick(0f, true, true);
+            FallTo(0f, -3.5f, 4.43f, true);
+
+            Assert.AreEqual(0, _lyingFalls);
+            Assert.IsTrue(_landing.IsJump);
+            Assert.IsFalse(_landing.IsLying);
+            Assert.AreEqual(4.5f, _landing.Height, 0.05f);
+        }
+
+        [Test]
+        public void JumpOffASixMeterLedgeLandsLying()
+        {
+            Stand(6f);
+            Tick(6f, true, true);
+            FallTo(6f, 0f, 4.43f, true);
 
             Assert.AreEqual(1, _falls);
             Assert.AreEqual(1, _lyingFalls);
             Assert.IsFalse(_landing.IsJump);
             Assert.IsTrue(_landing.IsLying);
-            Assert.AreEqual(4f, _landing.Height, 0.05f);
+            Assert.AreEqual(7f, _landing.Height, 0.05f);
         }
 
         [Test]

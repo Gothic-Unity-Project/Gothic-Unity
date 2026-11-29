@@ -20,9 +20,10 @@ namespace Gothic.Core.Services.Movement
     /// (DeveloperConfig.EnableHeroFallDamage), lying and getting up after a fall flat. The platform measures (VR: the
     /// rig port, VrHeroJumpFall) and calls Tick every frame; the phases come from HeroAirborneDomain.
     /// Pose and damage are separate rules:
-    /// - Pose: S_FALLDN as soon as he falls; deeper than NpcFallDomain.LyingFallHeight (2 m, like NPCs; a jump below
-    ///   its take-off, not its top) he falls flat (HeroFallPose: on his face, on his back when he went over the edge
-    ///   backwards) and lands lying - he lies a moment and gets up, walking locked meanwhile.
+    /// - Pose: S_FALLDN as soon as he falls; a fall deeper than NpcFallDomain.LyingFallHeight (2 m, like NPCs), a jump
+    ///   deeper than FALLDOWN_HEIGHT below its take-off (like OpenGothic), falls flat (HeroFallPose: on his face, on
+    ///   his back when he went over the edge backwards) and lands lying - he lies a moment and gets up, walking locked
+    ///   meanwhile.
     /// - Damage - one place, once per landing, never per frame and never from the pose: the drop from the highest point
     ///   of the jump/fall to the landing point, NpcFallDomain.GetFallDamage = (drop - FALLDOWN_HEIGHT) *
     ///   FALLDOWN_DAMAGE - PROT_FALL, at least 0. A lying landing from 3 m costs nothing, damage starts above
@@ -110,7 +111,7 @@ namespace Gothic.Core.Services.Movement
             _holdReason = null;
 
             var safeHeight = NpcFallDomain.GetSafeFallHeight(_gameStateService.GuildValues, hero);
-            switch (_airborne.Tick(sample, out var landing))
+            switch (_airborne.Tick(sample, safeHeight, out var landing))
             {
                 case HeroAirEvent.JumpStarted:
                     SetAirBodyState(hero, VmGothicEnums.BodyState.BsJump);
@@ -122,7 +123,7 @@ namespace Gothic.Core.Services.Movement
                                "no damage within it)", LogCat.Npc);
                     break;
                 case HeroAirEvent.LyingFallStarted:
-                    Logger.Log($"[HeroFall] More than {NpcFallDomain.LyingFallHeight:F1} m below " +
+                    Logger.Log($"[HeroFall] More than {_airborne.LyingDepth:F1} m below " +
                                $"{_airborne.LyingReferenceY:F2} (jump take-off or fall start) - falls flat " +
                                $"({(_airborne.IsBackwards ? "on his back" : "on his face")}), lands lying; damage " +
                                $"only above FALLDOWN_HEIGHT {safeHeight:F1} m, at the landing", LogCat.Npc);

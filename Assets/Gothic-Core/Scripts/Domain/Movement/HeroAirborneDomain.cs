@@ -12,10 +12,11 @@ namespace Gothic.Core.Domain.Movement
     /// landing costs. Platform-neutral: VR feeds it from the rig port, Flat can feed it from its controller.
     /// - The phase and the pose are visual/body state only. Damage is never tied to them: a fall flat (S_FALL) from
     ///   3 m lands lying and costs nothing; HeroFallService computes the damage once, at the landing, from the height.
-    /// - Deeper than NpcFallDomain.LyingFallHeight (2 m, like NPCs) he falls flat - on his back if he went over the edge
-    ///   moving backwards (against his facing), else on his face - and lands lying. A fall measures it from where it
-    ///   started, a jump from its take-off: the jump's own rise doesn't count, a running jump down a slope landing
-    ///   1.5 m lower lands on his feet. A jump stays a jump (S_JUMP, the jump's landing) until that deep.
+    /// - Falling flat (on his back if he went over the edge moving backwards, against his facing, else on his face)
+    ///   and a lying landing: a fall (walked off an edge) deeper than NpcFallDomain.LyingFallHeight (2 m, like NPCs)
+    ///   below where it started; a jump only deeper than the guild's FALLDOWN_HEIGHT (5 m human) below its take-off,
+    ///   like OpenGothic - the jump's own rise doesn't count, and a jump down a steep slope lands on his feet. A jump
+    ///   stays a jump (its pose in the air, the jump's landing) until that deep.
     /// - No fall without real falling: off the ground (beyond the platform's grounded grace) the hero falls only when
     ///   moving down faster than FallSpeed and below MinFallDrop - stairs, slopes and lifts stay walking.
     /// </summary>
@@ -49,6 +50,8 @@ namespace Gothic.Core.Domain.Movement
         private Vector3 _moveVelocity;
         // The phase began as the hero's jump: the lying depth counts from the take-off, not from the jump's top.
         private bool _isFromJump;
+        // A jump's lying depth: FALLDOWN_HEIGHT (Tick's safeHeight).
+        private float _jumpLyingDepth = NpcFallDomain.LyingFallHeight;
 
         public HeroAirPhase Phase { get; private set; }
 
@@ -80,11 +83,19 @@ namespace Gothic.Core.Domain.Movement
         public float LyingReferenceY => _isFromJump ? TakeOffY : PeakY;
 
         /// <summary>
-        /// One frame. Returns what changed; landing is set for HeroAirEvent.Landed only.
+        /// How deep below LyingReferenceY he falls flat: FALLDOWN_HEIGHT for a jump, LyingFallHeight for a fall.
         /// </summary>
-        public HeroAirEvent Tick(in HeroFallSample sample, out HeroLanding landing)
+        public float LyingDepth => _isFromJump ? _jumpLyingDepth : NpcFallDomain.LyingFallHeight;
+
+        /// <summary>
+        /// One frame. safeHeight: the guild's FALLDOWN_HEIGHT in m - how deep a jump drops below its take-off before
+        /// he falls flat (0 or less: LyingFallHeight). Returns what changed; landing is set for HeroAirEvent.Landed
+        /// only.
+        /// </summary>
+        public HeroAirEvent Tick(in HeroFallSample sample, float safeHeight, out HeroLanding landing)
         {
             landing = default;
+            _jumpLyingDepth = safeHeight > 0f ? safeHeight : NpcFallDomain.LyingFallHeight;
             var feet = sample.FeetPosition;
             var deltaTime = sample.DeltaTime;
 
@@ -134,7 +145,7 @@ namespace Gothic.Core.Domain.Movement
             }
 
             if (Phase == HeroAirPhase.Falling && !IsLyingFall &&
-                LyingReferenceY - feet.y > NpcFallDomain.LyingFallHeight)
+                LyingReferenceY - feet.y > LyingDepth)
             {
                 IsLyingFall = true;
                 IsBackwards = IsMovingBackwards(sample.Forward);
@@ -200,9 +211,9 @@ namespace Gothic.Core.Domain.Movement
         {
             if (verticalSpeed >= 0f)
                 return false;
-            // A jump becomes a fall only once it's deeper than the lying depth below its take-off.
+            // A jump becomes a fall only once it's deeper than its lying depth (FALLDOWN_HEIGHT) below the take-off.
             if (Phase == HeroAirPhase.Jumping)
-                return feetY < TakeOffY - NpcFallDomain.LyingFallHeight;
+                return feetY < TakeOffY - _jumpLyingDepth;
             return verticalSpeed <= -FallSpeed && PeakY - feetY >= MinFallDrop;
         }
 
