@@ -34,6 +34,7 @@ namespace Gothic.VR.Adapters.Player
     public class VRSpellTransformPuppet : MonoBehaviour
     {
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly VRHeroSpeedService _heroSpeedService;
         [Inject] private readonly IVrInput _vrInput;
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly ContextInteractionService _contextInteractionService;
@@ -164,7 +165,7 @@ namespace Gothic.VR.Adapters.Player
             if (_hasCameraOffset && _rig != null)
                 _rig.CameraYOffset = _originalCameraYOffset;
             // The hero's land speeds again (VRHeroMovement).
-            _vrPlayerService.ClearHeroSpeedOverride(VrHeroSpeedSource.Transformation);
+            _heroSpeedService.ClearHeroSpeedOverride(VrHeroSpeedSource.Transformation);
             if (_isReady)
                 _rig?.SetGrabbingEnabled(true);
 
@@ -741,7 +742,7 @@ namespace Gothic.VR.Adapters.Player
             // sprinting half again; a light stick is its walk. Scaling the VR speeds (1.5 m/s moving) left a wolf at
             // 2.1 m/s. No speed potion: its overlay is a human MDS.
             var sprintSpeed = monsterSpeed * _monsterSprintFactor;
-            _vrPlayerService.SetHeroSpeedOverride(VrHeroSpeedOverride.Fixed(VrHeroSpeedSource.Transformation,
+            _heroSpeedService.SetHeroSpeedOverride(VrHeroSpeedOverride.Fixed(VrHeroSpeedSource.Transformation,
                 monsterSpeed, sprintSpeed));
             Logger.Log($"[VRTransform] Speed {monsterSpeed:F2} m/s, sprint {sprintSpeed:F2} m/s ({run}).", LogCat.VR);
         }

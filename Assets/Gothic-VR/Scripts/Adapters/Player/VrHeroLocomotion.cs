@@ -16,13 +16,13 @@ namespace Gothic.VR.Adapters.Player
     /// player's velocity, the body state, the body's turn speed, crouching and swimming (VrHeroSwimPose) - idle,
     /// walk/run (played at the real speed - no sliding feet), walking backwards, strafing, turning on the spot,
     /// falling, sneaking, swimming and diving. Worker of VRHeroBody (new().Inject(), Bind per built body).
-    /// Publishes the body's walk/run/sneak speeds (its animations at its scale, VRPlayerService.HeroBodySpeeds) - the
-    /// rig moves at them (VRHeroMovement), so the feet match the ground.
+    /// Publishes the body's walk/run/sneak speeds (its animations at its scale, VRHeroSpeedService.HeroBodySpeeds) -
+    /// the rig moves at them (VRHeroMovement), so the feet match the ground.
     /// </summary>
     public class VrHeroLocomotion
     {
         [Inject] private readonly AnimationService _animationService;
-        [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly VRHeroSpeedService _heroSpeedService;
 
         private const float _idleSpeed = 0.15f;
         private const float _turnAnimationSpeed = 60f; // degrees per second
@@ -70,7 +70,7 @@ namespace Gothic.VR.Adapters.Player
         public void ForgetSpeeds()
         {
             _speedsScale = -1f;
-            _vrPlayerService.HeroBodySpeeds = null;
+            _heroSpeedService.HeroBodySpeeds = null;
         }
 
         /// <summary>
@@ -103,7 +103,7 @@ namespace Gothic.VR.Adapters.Player
             var animation = _swimPose.GetAnimation(_animator, bodyState, speed, isMoving, isBackwards, isTurning,
                     _bodyYawSpeed < 0f)
                 ?? GetWalkAnimation(rig, velocity, speed, local, isMoving, isBackwards, isTurning, isCrouching,
-                    _vrPlayerService.HeroSpeeds.RunThreshold);
+                    _heroSpeedService.HeroSpeeds.RunThreshold);
 
             if (!_animator.HasAnimation(animation))
             {
@@ -142,7 +142,7 @@ namespace Gothic.VR.Adapters.Player
             var run = _animator.GetMovementSpeed(_runAnimation);
             if (walk <= 0f || run <= 0f)
             {
-                _vrPlayerService.HeroBodySpeeds = null;
+                _heroSpeedService.HeroBodySpeeds = null;
                 if (!_isMissingSpeedLogged)
                 {
                     _isMissingSpeedLogged = true;
@@ -159,7 +159,7 @@ namespace Gothic.VR.Adapters.Player
             var factor = scale * VRConstants.Movement.WalkRunFactor;
             var speeds = new VrHeroSpeeds(walk * factor, run * factor, sneak * scale,
                 _animator.IsFromOverlayOverride(_runAnimation));
-            _vrPlayerService.HeroBodySpeeds = speeds;
+            _heroSpeedService.HeroBodySpeeds = speeds;
             if (isNewOverlay)
                 Logger.Log($"[VRHeroBody] Speeds of {_animator.MdsBase}/{overlay} at scale {scale:F2}: {speeds}" +
                            (speeds.IsSpeedOverlayRun ? " (the overlay's own run)" : ""), LogCat.VR);

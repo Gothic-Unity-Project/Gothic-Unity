@@ -92,7 +92,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly MeshService _meshService;
         [Inject] private readonly PlayerService _playerService;
-        [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly VRHeroSpeedService _heroSpeedService;
         [Inject] private readonly IVrInput _vrInput;
         [Inject] private readonly IVrSfxPlayer _vrSfxPlayer;
         [Inject] private readonly ConfigService _configService;
@@ -368,7 +368,7 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private void SetWaterSpeeds()
         {
-            _vrPlayerService.SetHeroSpeedOverride(VrHeroSpeedOverride.ShareOfWalk(VrHeroSpeedSource.Water,
+            _heroSpeedService.SetHeroSpeedOverride(VrHeroSpeedOverride.ShareOfWalk(VrHeroSpeedSource.Water,
                 VRConstants.Swim.WaterWalkSpeedShare));
         }
 
@@ -377,7 +377,7 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private void ClearWaterSpeeds()
         {
-            _vrPlayerService?.ClearHeroSpeedOverride(VrHeroSpeedSource.Water);
+            _heroSpeedService?.ClearHeroSpeedOverride(VrHeroSpeedSource.Water);
             if (_rig != null)
                 _rig.CanSprint = true;
         }
