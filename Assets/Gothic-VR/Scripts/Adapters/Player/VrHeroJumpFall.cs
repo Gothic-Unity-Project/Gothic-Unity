@@ -33,6 +33,9 @@ namespace Gothic.VR.Adapters.Player
         private Vector3 _horizontalVelocity;
         private HeroAirPhase _lastPhase;
         private bool _isLeaping;
+        // Where and when the running jump started - its length is logged at the end.
+        private Vector3 _leapStart;
+        private float _leapStartTime;
 
         private void Awake()
         {
@@ -96,6 +99,8 @@ namespace Gothic.VR.Adapters.Player
                 var leap = _horizontalVelocity / speed * speeds.RunJump;
                 _rig.SetLeapVelocity(leap);
                 _isLeaping = true;
+                _leapStart = _rig.Root.position;
+                _leapStartTime = Time.time;
                 Logger.Log($"[VrHeroJumpFall] Running jump ({speed:F2} m/s, run from {speeds.RunThreshold:F2}) - " +
                            $"leap at {speeds.RunJump:F2} m/s", LogCat.VR);
                 return;
@@ -111,7 +116,9 @@ namespace Gothic.VR.Adapters.Player
                 return;
             _isLeaping = false;
             _rig.SetLeapVelocity(Vector3.zero);
-            Logger.Log($"[VrHeroJumpFall] Leap ended ({reason})", LogCat.VR);
+            var distance = Vector3.ProjectOnPlane(_rig.Root.position - _leapStart, Vector3.up).magnitude;
+            Logger.Log($"[VrHeroJumpFall] Leap ended ({reason}) after {distance:F2} m in " +
+                       $"{Time.time - _leapStartTime:F2} s", LogCat.VR);
         }
 
         /// <summary>

@@ -505,7 +505,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 _jumpProvider.CancelJump();
 
             _moveProvider.enabled = _isMovementEnabled && !isClimbing;
-            _jumpProvider.enabled = _isJumpEnabled && !isClimbing;
+            // A blocked walk (MovementEnabled: lying after a fall, dialogs, knocked out) blocks jumping as well.
+            _jumpProvider.enabled = _isJumpEnabled && _isMovementEnabled && !isClimbing;
         }
 
         /// <summary>
