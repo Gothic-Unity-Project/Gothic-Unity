@@ -5,6 +5,7 @@ using Gothic.Core.Manager;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Audio;
+using Gothic.Core.Services.Movement;
 using Gothic.VR.Interaction.Ports;
 using Gothic.VR.Models;
 using Gothic.VR.Services;
@@ -27,6 +28,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly AudioService _audioService;
         [Inject] private readonly GroundSoundService _groundSoundService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly HeroSlideService _heroSlideService;
 
         // Gothic.ini footstepSounds: the hero's own steps - Gothic's RUN_<ground> every stride of the way
         // walked (the VR body plays no step events; a timer stepped on while the run state lingered after a tap).
@@ -199,6 +201,14 @@ namespace Gothic.VR.Adapters.Player
             var props = heroInstance.GetUserData()?.Props;
             if (props == null || !props.BodyState.IsLocomotion())
                 return;
+
+            // Sliding down a slope is no walking (OpenGothic: BS_NONE for S_SLIDE) - no steps, no running for the
+            // scripts.
+            if (_heroSlideService.IsSliding)
+            {
+                props.BodyState = VmGothicEnums.BodyState.BsStand;
+                return;
+            }
 
             // Crouched = sneaking.
             // Lying or standing up (the VR hero body's fall camera lowers the head) isn't sneaking - an NPC asked "why

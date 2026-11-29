@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Gothic.Core;
+using Gothic.Core.Domain.Movement;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Movement;
@@ -18,7 +19,8 @@ namespace Gothic.VR.Adapters.Player
     /// Legs and torso of the VR hero body like the hero in Gothic: picks the animation and its playback speed from the
     /// player's velocity, the body state, the body's turn speed, crouching and swimming (VrHeroSwimPose) - idle,
     /// walk/run (played at the real speed - no sliding feet), walking backwards, strafing, turning on the spot,
-    /// jumping and falling (HeroFallService's phase), sneaking, swimming and diving. Worker of VRHeroBody
+    /// jumping and falling (HeroFallService's phase), sliding down slopes (HeroSlideService: S_SLIDE facing downhill,
+    /// S_SLIDEB backwards), sneaking, swimming and diving. Worker of VRHeroBody
     /// (new().Inject(), Bind per built body). A deep landing (lying, getting up) is VrHeroDownPose's.
     /// Publishes the body's walk/run/sneak speeds (its animations at its scale, VRPlayerService.HeroBodySpeeds) - the
     /// rig moves at them (VRHeroMovement), so the feet match the ground.
@@ -28,6 +30,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
         [Inject] private readonly HeroFallService _heroFallService;
+        [Inject] private readonly HeroSlideService _heroSlideService;
 
         private const float _idleSpeed = 0.15f;
         private const float _turnAnimationSpeed = 60f; // degrees per second
@@ -147,7 +150,7 @@ namespace Gothic.VR.Adapters.Player
             var isBackwards = local.z < -_backwardsShare * speed;
             var isTurning = Mathf.Abs(_bodyYawSpeed) >= _turnAnimationSpeed;
 
-            if (TryPlayAirAnimation(speed, isMoving))
+            if (TryPlayAirAnimation(speed, isMoving) || TryPlaySlideAnimation(body.forward))
             {
                 _animator.Update(Time.deltaTime);
                 return;
@@ -292,6 +295,25 @@ namespace Gothic.VR.Adapters.Player
             var isJumpUp = _animator.HasAnimation(_standToJumpUp);
             StartAirOneShot(isJumpUp ? _standToJumpUp : _standToJump);
             _jumpLoop = isJumpUp && _animator.HasAnimation(_jumpUpAnimation) ? _jumpUpAnimation : _jumpAnimation;
+        }
+
+        /// <summary>
+        /// S_SLIDE facing where he slides, S_SLIDEB backwards (S_SLIDE without it) - false: not sliding or the model
+        /// has no slide animation, the normal animations play. A landing's one-shot ends.
+        /// </summary>
+        private bool TryPlaySlideAnimation(Vector3 facing)
+        {
+            if (!_heroSlideService.IsSliding)
+                return false;
+
+            var animation = _heroSlideService.GetAnimation(facing);
+            if (!_animator.HasAnimation(animation))
+                animation = SlopeSlideDomain.SlideAnimation;
+            if (!_animator.HasAnimation(animation))
+                return false;
+
+            _airOneShot = null;
+            return _animator.Play(animation);
         }
 
         /// <summary>
