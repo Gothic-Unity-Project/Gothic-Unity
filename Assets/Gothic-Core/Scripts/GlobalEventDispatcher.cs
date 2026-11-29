@@ -177,8 +177,7 @@ namespace Gothic.Core
         // A fire hit set the NPC on fire (or keeps it burning longer) - NpcBurnService plays it.
         public static readonly UnityEvent<NpcContainer> NpcIgnited = new();
         // NPC or hero landed after a fall higher than FALLDOWN_HEIGHT (damage already minus PROT_FALL). Raised only
-        // when it applies (NpcJumpFall: EnableCombatSystem, HeroFallService: EnableHeroFallDamage), FightService
-        // applies it.
+        // when it applies (NpcJumpFall: EnableCombatSystem, HeroFallService: always), FightService applies it.
         public static readonly UnityEvent<NpcContainer, int> FallDamage = new();
 
         /// <summary>

@@ -7,7 +7,6 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Vm;
-using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Reflex.Attributes;
@@ -18,7 +17,7 @@ namespace Gothic.Core.Services.Movement
 {
     /// <summary>
     /// The hero's jumps and falls like the engine's: BS_JUMP / BS_FALL while in the air, fall damage at the landing
-    /// (DeveloperConfig.EnableHeroFallDamage), lying and getting up after a fall flat. The platform measures (VR: the
+    /// (always, also without the combat system), lying and getting up after a fall flat. The platform measures (VR: the
     /// rig port, VrHeroJumpFall) and calls Tick every frame; the phases come from HeroAirborneDomain.
     /// Pose and damage are separate rules:
     /// - Pose: S_FALLDN as soon as he falls; a fall deeper than NpcFallDomain.LyingFallHeight (2 m, like NPCs), a jump
@@ -42,7 +41,6 @@ namespace Gothic.Core.Services.Movement
     {
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcService _npcService;
-        [Inject] private readonly ConfigService _configService;
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly AnimationService _animationService;
 
@@ -235,7 +233,6 @@ namespace Gothic.Core.Services.Movement
             LandingCount++;
             LastLanding = landing;
 
-            var isDamageOn = _configService.Dev.EnableHeroFallDamage;
             // Only a lying landing hurts (author's choice): landing on his feet costs nothing, also from high up -
             // without the fall on his face the damage looked like a twisted ankle.
             var damage = landing.IsLying
@@ -245,15 +242,14 @@ namespace Gothic.Core.Services.Movement
                 ? landing.IsBackwards ? "lying landing on his back" : "lying landing on his face"
                 : landing.IsJump ? "jump" : "fall";
             Logger.Log($"[HeroFall] Landed ({kind}) at {feetY:F2} after {landing.Height:F2} m, FALLDOWN_HEIGHT " +
-                       $"{safeHeight:F1} m, damage {damage}" +
-                       (isDamageOn ? "" : " - not applied (DeveloperConfig.EnableHeroFallDamage off)"), LogCat.Npc);
+                       $"{safeHeight:F1} m, damage {damage}", LogCat.Npc);
 
             // Before the damage: a deadly fall's HeroDied comes after it, the VR body knows it lands lying.
             GlobalEventDispatcher.HeroLanded.Invoke(landing);
             if (landing.IsLying)
                 LockForLyingLanding(hero, landing.Pose);
 
-            if (isDamageOn && damage > 0)
+            if (damage > 0)
                 GlobalEventDispatcher.FallDamage.Invoke(hero, damage);
         }
 

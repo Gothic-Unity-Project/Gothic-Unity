@@ -300,7 +300,7 @@ namespace Gothic.Core.Adapters.Npc
                 ? new[] { "T_FALL_2_FALLEN", "T_FALLEN_2_STAND" }
                 : new[] { "T_FALLDN_2_STAND" });
 
-            // NPCs' fall damage comes with the combat system, the hero's with HeroFallService (EnableHeroFallDamage).
+            // NPCs' fall damage comes with the combat system, the hero's always (HeroFallService).
             var damage = NpcFallDomain.GetFallDamage(_gameStateService.GuildValues, _npc, height);
             var isDamageOn = _configService.Dev.EnableCombatSystem;
             if (isDamageOn && damage > 0)

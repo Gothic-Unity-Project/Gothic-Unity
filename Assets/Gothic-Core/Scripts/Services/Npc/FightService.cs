@@ -82,7 +82,7 @@ namespace Gothic.Core.Services.Npc
             GlobalEventDispatcher.HitPointsDepleted.AddListener(OnHitPointsDepleted);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
             // Fall damage hurts also without the combat system - the raisers decide (NpcJumpFall: EnableCombatSystem,
-            // HeroFallService: EnableHeroFallDamage).
+            // HeroFallService: always).
             GlobalEventDispatcher.FallDamage.AddListener(OnFallDamage);
 
             if (!_configService.Dev.EnableCombatSystem)
