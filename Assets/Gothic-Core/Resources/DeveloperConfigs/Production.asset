@@ -55,7 +55,6 @@ MonoBehaviour:
   ShowCapsuleOverlapGizmos: 0
   EnableNpcs: 1
   EnableCombatSystem: 1
-  EnableHeroFallDamage: 1
   EnableNpcMeshCulling: 1
   NpcCullingDistance: 50
   SpawnNpcInstances:
