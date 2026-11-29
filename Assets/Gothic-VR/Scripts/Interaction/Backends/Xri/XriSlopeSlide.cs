@@ -1,4 +1,5 @@
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Movement;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 
@@ -10,10 +11,10 @@ namespace Gothic.VR.Interaction.Backends.Xri
     /// - The ground probe: one ray straight down from the CharacterController's bottom center, once per frame. A sphere
     ///   cast would also touch stair edges and walls beside the feet and report their steep normals. It sees only the
     ///   Default layer (the world mesh and solid VOBs, like the NPCs' ground ray): an NPC, an item or a movable under
-    ///   the feet is no slope - no slide and no blocked jump from a barrel or a monster's back.
+    ///   the feet is no slope - no slide and no blocked jump from a monster's back.
     /// - The slide is a body transformation queued after XRI's own moves (the stick, gravity): it moves the
     ///   CharacterController along the slope (CharacterController.Move, so walls still stop it) and takes back what the
-    ///   stick moved up the slope in the same frame - sideways and downhill stay free.
+    ///   stick moved up the slope in the same frame (SlopeSlideDomain.RemoveUphill decides how much).
     /// The CharacterController's slopeLimit (prefab) doesn't decide anything here: Gothic's SLIDE_ANGLE does.
     /// </summary>
     public class XriSlopeSlide
@@ -118,16 +119,10 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 return;
 
             var motion = velocity * Time.deltaTime;
-            var downhill = new Vector3(velocity.x, 0f, velocity.z);
-            if (downhill.sqrMagnitude > 0.000001f)
-            {
-                downhill.Normalize();
-                var moved = body.originTransform.position - _originBeforeMoves;
-                moved.y = 0f;
-                var uphill = -Vector3.Dot(moved, downhill);
-                if (uphill > 0f && moved.magnitude < _maxStickMove)
-                    motion += downhill * uphill;
-            }
+            var moved = body.originTransform.position - _originBeforeMoves;
+            moved.y = 0f;
+            if (moved.sqrMagnitude < _maxStickMove * _maxStickMove)
+                motion += SlopeSlideDomain.RemoveUphill(moved, velocity);
 
             if (body.constrainedManipulator != null)
                 body.constrainedManipulator.MoveBody(motion);

@@ -87,6 +87,23 @@ namespace Gothic.Core.Domain.Movement
         }
 
         /// <summary>
+        /// While the hero slides the stick can't walk him up the slope, sideways and downhill stay free (ours, Gothic
+        /// gives no control at all). moved: what the player's own movement moved the body this frame, slideVelocity:
+        /// the slide's. Returns the correction to add to the slide's move - zero when he didn't step uphill.
+        /// </summary>
+        public static Vector3 RemoveUphill(Vector3 moved, Vector3 slideVelocity)
+        {
+            var downhill = new Vector3(slideVelocity.x, 0f, slideVelocity.z);
+            if (downhill.sqrMagnitude < 0.000001f)
+                return Vector3.zero;
+
+            downhill.Normalize();
+            moved.y = 0f;
+            var uphill = -Vector3.Dot(moved, downhill);
+            return uphill > 0f ? downhill * uphill : Vector3.zero;
+        }
+
+        /// <summary>
         /// S_SLIDE when the body faces where it slides, S_SLIDEB when it slides backwards (OpenGothic
         /// MoveAlgo::slideDir) - S_SLIDE if the model has no S_SLIDEB, null if it has neither (its normal animations
         /// play). The caller says which of them its model has (the hero's animator, an NPC's MDS).

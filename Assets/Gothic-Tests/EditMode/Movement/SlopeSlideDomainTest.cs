@@ -231,6 +231,26 @@ namespace Gothic.Tests.EditMode.Movement
         }
 
         [Test]
+        public void StepsUpTheSlopeAreTakenBack()
+        {
+            var slide = new Vector3(0f, -2f, 2f);
+            var correction = SlopeSlideDomain.RemoveUphill(new Vector3(0.3f, 0.1f, -0.05f), slide);
+            Assert.AreEqual(0.05f, correction.z, 0.0001f, "the uphill part back downhill");
+            Assert.AreEqual(0f, correction.x, 0.0001f, "the sideways step stays");
+            Assert.AreEqual(0f, correction.y, 0.0001f, "no height");
+        }
+
+        [Test]
+        public void StepsSidewaysAndDownhillStayFree()
+        {
+            var slide = new Vector3(0f, -2f, 2f);
+            Assert.AreEqual(Vector3.zero, SlopeSlideDomain.RemoveUphill(Vector3.right * 0.1f, slide), "sideways");
+            Assert.AreEqual(Vector3.zero, SlopeSlideDomain.RemoveUphill(Vector3.forward * 0.1f, slide), "downhill");
+            Assert.AreEqual(Vector3.zero, SlopeSlideDomain.RemoveUphill(Vector3.back * 0.1f, Vector3.down),
+                "a slide straight down has no uphill");
+        }
+
+        [Test]
         public void UphillIsAgainstTheDownhillDirection()
         {
             Assert.IsTrue(SlopeSlideDomain.IsMovingUphill(Vector3.back, Slope(60f)));
