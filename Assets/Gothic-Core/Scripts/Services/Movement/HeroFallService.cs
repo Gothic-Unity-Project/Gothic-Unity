@@ -96,6 +96,8 @@ namespace Gothic.Core.Services.Movement
         {
             GlobalEventDispatcher.LoadGameStart.AddListener(ResetAll);
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(ResetAll);
+            // The landing's lock is timed by Tick, which only the platform calls - a dead hero doesn't get up.
+            GlobalEventDispatcher.HeroDied.AddListener(_ => Unlock());
         }
 
         /// <summary>
@@ -149,10 +151,11 @@ namespace Gothic.Core.Services.Movement
 
         /// <summary>
         /// The player was teleported (thumbstick, Marvin, AI_Teleport, spawn, loading, ledge/ladder exits): whatever
-        /// fall ran is dropped, a new one starts at the target.
+        /// fall ran is dropped, a new one starts at the target. A lying landing's lock ends - he arrives standing.
         /// </summary>
         public void OnTeleported(Vector3 feetPosition)
         {
+            Unlock();
             var hero = _npcService.GetHeroContainer();
             if (hero?.Props != null)
                 Hold(hero, feetPosition, HeroFallHold.Teleported);
@@ -299,6 +302,7 @@ namespace Gothic.Core.Services.Movement
                 return;
             _isLandingLocked = false;
             _contextInteractionService.UnlockPlayer(PlayerLocks.FallLanding);
+            Logger.Log("[HeroFall] Lying landing over - movement unlocked", LogCat.Npc);
         }
 
         /// <summary>
