@@ -1,0 +1,26 @@
+# ADR: The hero's jumps, falls and fall damage
+
+- Date: 2026-11-29
+- Technical details: the class docs of HeroFallService and HeroAirborneDomain (Core), VrHeroJumpFall, VrHeroLocomotion and VrHeroDownPose (VR)
+
+## Context
+
+In Gothic gravity hurts the hero like everybody else: a drop deeper than his guild's safe height (5 m for humans) costs 20 hit points per meter above it, minus the armor's fall protection, and a very deep fall kills. Until now only NPCs took fall damage; the VR player could jump off any cliff unhurt. The VR hero body also showed no jump at all and its falling animation only from the falling speed, which flickered on stairs.
+
+In the original game the falling animation starts early and the hero then falls for a while without any harm: the falling animation, even the "deep" one, says nothing about the damage. Only the landing does.
+
+## Decisions
+
+1. **The hero takes fall damage like in Gothic, with a developer switch that is on in the released game.** The switch works with or without the combat system, NPCs keep their old behaviour (fall damage only with the combat system). Not chosen: tying it to the combat system, which is still a work-in-progress switch, so a cliff would stay harmless for many players.
+2. **The damage is computed once, at the landing, from the measured drop: from the highest point of the jump or fall down to where he lands.** Below the safe height it is zero, above it the engine's rule (meters above the safe height times the damage per meter, minus fall protection, never below zero). Nothing ticks while he is in the air, and the falling animations never decide anything: a fall that plays the falling animation, even the deep one, and lands within 5 m costs nothing. A jump on flat ground only counts its own small height. Not chosen: deriving the height from the impact speed like OpenGothic, because the VR rig's top falling speed would cap it at about 20 m, so a 50 m drop would not kill.
+3. **No fall damage in water, on teleports, while climbing, while transformed into a monster, while lying, and in god mode.** Water means any water level (wading, swimming, diving); a teleport is any move by the game or the player (teleport, Marvin, scripts, loading, ledge and ladder exits) and also a step no fall can make in one frame; grabbing a ladder or ledge mid-air ends the fall, and letting go starts a new one from there. A transformed hero falls as the monster's puppet: no damage, his monster's own rules are not applied. Not chosen: monster fall rules for the transformed hero, left for later.
+4. **Falling plays Gothic's animations on the VR hero body:** the take-off (from standing or running, sped up so the body is already in the jump pose while the physical jump is in the air), the jump pose, the short landing; the falling pose, the deep falling pose past the safe height, the small landing. Stairs, slopes, small steps and slow lifts are no fall.
+5. **After a fall deeper than the safe height the hero lands lying, stays down a moment and gets up; walking is locked meanwhile (about one and a half seconds).** Turning and the hands stay free. Both controllers give a short strong pulse. If the fall kills him, he stays lying and the usual death takes over.
+6. **A new Immersion option decides the view while he lies after a deep fall: the camera stays at the player's head (default), or it goes down with the body and comes back up while he stands up.** The default spares the player a sudden drop of the view after a long fall. Not chosen: reusing the knockout view option, which is about the game taking the hero down, not about a landing the player caused.
+
+## Consequences
+
+- Nothing new is saved: a loaded game starts on the ground.
+- Flat mode can feed the same rules from its own controller once it runs again.
+- A knocked-out hero who falls takes no fall damage, and a dialog or video starting mid-fall does not stop the landing's damage.
+- The new option needs its texts (label, description, choices) in the localization tables.
