@@ -360,6 +360,18 @@ namespace Gothic.VR.Services
         /// </summary>
         public bool IsHeroBodyDown { get; set; }
 
+        /// <summary>
+        /// The VR hero body's walk, run and sneak speeds from its animations at its scale (VrHeroLocomotion), null
+        /// without an animated body. VRHeroMovement makes the rig's speeds of them.
+        /// </summary>
+        public VrHeroSpeeds? HeroBodySpeeds { get; set; }
+
+        /// <summary>
+        /// The speeds the hero moves with on land (VRHeroMovement: the body's, else the rig's own, with the speed
+        /// potion). Its RunThreshold is BS_RUN for the scripts and the body's run animation.
+        /// </summary>
+        public VrHeroSpeeds HeroSpeeds { get; set; } = VrHeroSpeeds.Fallback;
+
         public GameObject GrabbedItemLeft;
         public GameObject GrabbedItemRight;
 
