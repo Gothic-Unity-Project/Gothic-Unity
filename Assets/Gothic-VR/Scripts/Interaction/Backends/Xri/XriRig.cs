@@ -353,10 +353,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
         /// <summary>
         /// Created on first use: adapters on this GameObject may ask before Start.
         /// </summary>
-        private XriSlopeSlide SlopeSlide => _slopeSlide ??= new XriSlopeSlide(_characterController)
-        {
-            LayerMask = _collidingLayers
-        };
+        private XriSlopeSlide SlopeSlide => _slopeSlide ??= new XriSlopeSlide(_characterController);
 
         /// <summary>
         /// One Near-Far interactor per hand. Resolved lazily, as adapters on this GameObject ask in their Awake.
@@ -382,7 +379,6 @@ namespace Gothic.VR.Interaction.Backends.Xri
             // Grounded check against everything the player collides with (world, VOBs, NPCs), not only Default.
             _collidingLayers = GetCollidingLayers(gameObject.layer);
             _gravityProvider.sphereCastLayerMask = _collidingLayers;
-            SlopeSlide.LayerMask = _collidingLayers;
 
             _teleportationProvider.locomotionEnded += OnTeleportLocomotionEnded;
 
@@ -436,7 +432,6 @@ namespace Gothic.VR.Interaction.Backends.Xri
             _collidingLayers &= ~((1 << Gothic.Core.Const.Constants.VobItemLayer) |
                                   (1 << Gothic.Core.Const.Constants.VobItemNoWorldCollision));
             _gravityProvider.sphereCastLayerMask = _collidingLayers;
-            SlopeSlide.LayerMask = _collidingLayers;
         }
 
         /// <summary>

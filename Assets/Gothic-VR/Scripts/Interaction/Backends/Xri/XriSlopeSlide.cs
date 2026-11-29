@@ -1,3 +1,4 @@
+using Gothic.Core.Const;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 
@@ -7,7 +8,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
     /// The XRI side of sliding down a slope (IVrRig.TryGetGround, IVrRig.SlideVelocity) - HeroSlideService decides,
     /// this only executes. Worker of XriRig.
     /// - The ground probe: one ray straight down from the CharacterController's bottom center, once per frame. A sphere
-    ///   cast would also touch stair edges and walls beside the feet and report their steep normals.
+    ///   cast would also touch stair edges and walls beside the feet and report their steep normals. It sees only the
+    ///   Default layer (the world mesh and solid VOBs, like the NPCs' ground ray): an NPC, an item or a movable under
+    ///   the feet is no slope - no slide and no blocked jump from a barrel or a monster's back.
     /// - The slide is a body transformation queued after XRI's own moves (the stick, gravity): it moves the
     ///   CharacterController along the slope (CharacterController.Move, so walls still stop it) and takes back what the
     ///   stick moved up the slope in the same frame - sideways and downhill stay free.
@@ -26,6 +29,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         private readonly CharacterController _characterController;
         private readonly DelegateXRBodyTransformation _transformation;
+        private readonly int _groundMask = 1 << Constants.DefaultLayer;
         private XRBodyTransformer _bodyTransformer;
         private Vector3 _velocity;
         private int _queuedFrame = -1;
@@ -41,11 +45,6 @@ namespace Gothic.VR.Interaction.Backends.Xri
             _characterController = characterController;
             _transformation = new DelegateXRBodyTransformation(Apply);
         }
-
-        /// <summary>
-        /// Layers the ground probe hits (the player's colliding layers without items).
-        /// </summary>
-        public int LayerMask { get; set; } = Physics.DefaultRaycastLayers;
 
         public bool IsSliding => _velocity != Vector3.zero;
 
@@ -104,7 +103,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             var feet = controllerTransform.TransformPoint(_characterController.center)
                        - Vector3.up * (_characterController.height * 0.5f * controllerTransform.lossyScale.y);
             if (!Physics.Raycast(feet + Vector3.up * _probeRise, Vector3.down, out var hit, _probeRise + _probeDepth,
-                    LayerMask, QueryTriggerInteraction.Ignore))
+                    _groundMask, QueryTriggerInteraction.Ignore))
                 return;
 
             _hasGround = true;

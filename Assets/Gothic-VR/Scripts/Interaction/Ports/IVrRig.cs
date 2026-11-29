@@ -224,7 +224,8 @@ namespace Gothic.VR.Interaction.Ports
 
         /// <summary>
         /// The ground straight under the feet (a ray down from the body's center, so stair risers and walls beside it
-        /// don't count), within a step below the feet. Asked per frame: backends probe once per frame.
+        /// don't count), within a step below the feet - the world mesh only (Default layer: world and solid VOBs), not
+        /// NPCs, items or movables. Asked per frame: backends probe once per frame.
         /// Default: no ground known (no slides).
         /// </summary>
         bool TryGetGround(out Vector3 point, out Vector3 normal)
