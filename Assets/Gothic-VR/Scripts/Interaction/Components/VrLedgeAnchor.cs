@@ -14,6 +14,8 @@ namespace Gothic.VR.Interaction.Components
     /// Its Rigidbody (needed by XRI's ClimbInteractable) is kinematic: it doesn't fall, and moving it reaches the
     /// physics scene at once, without a global Physics.SyncTransforms() (Physics.autoSyncTransforms is off).
     /// Local axes: x along the lip, y up, z into the wall.
+    /// In a jump (VrLedgeReach's jump reach) the box stretches from the lip to the hand (ReachTo), so that the hand
+    /// can grip from further away: GetGripOffset is then how far the body is pulled for the hand to sit on the lip.
     /// </summary>
     [RequireComponent(typeof(VrInteractable), typeof(Rigidbody))]
     public class VrLedgeAnchor : MonoBehaviour
@@ -37,6 +39,7 @@ namespace Gothic.VR.Interaction.Components
 
         private Color _glowColor = Color.white;
         private Rigidbody _body;
+        private bool _isStretched;
 
         public VrInteractable Interactable { get; private set; }
 
@@ -47,6 +50,11 @@ namespace Gothic.VR.Interaction.Components
 
         public bool IsPlaced => _collider != null && _collider.enabled;
         public bool IsHeld => Interactable != null && Interactable.IsHeld;
+
+        /// <summary>
+        /// The grab box reaches out to a hand (ReachTo) instead of only covering the lip.
+        /// </summary>
+        public bool IsStretched => _isStretched;
 
         private void Awake()
         {
@@ -80,9 +88,34 @@ namespace Gothic.VR.Interaction.Components
             // The body's pose reaches the physics scene at once: the hands' grab casts see the new place this frame.
             _body.position = point;
             _body.rotation = rotation;
+            ResetReach();
+            _collider.enabled = true;
+        }
+
+        /// <summary>
+        /// Stretches the grab box from the lip to the point (a hand), padded by half the box's height. The anchor
+        /// itself stays on the lip, with its glow strip.
+        /// </summary>
+        public void ReachTo(Vector3 point)
+        {
+            var local = transform.InverseTransformPoint(point);
+            var half = _size / 2f;
+            var pad = Vector3.one * half.y;
+            var min = Vector3.Min(-half, local - pad);
+            var max = Vector3.Max(half, local + pad);
+            _collider.center = (min + max) / 2f;
+            _collider.size = max - min;
+            _isStretched = true;
+        }
+
+        /// <summary>
+        /// Back to the grab box on the lip.
+        /// </summary>
+        public void ResetReach()
+        {
             _collider.size = _size;
             _collider.center = Vector3.zero;
-            _collider.enabled = true;
+            _isStretched = false;
         }
 
         public void Hide()
@@ -94,7 +127,7 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// The point is inside the grab box, grown by margin (m).
+        /// The point is inside the grab box on the lip (not stretched), grown by margin (m).
         /// </summary>
         public bool Contains(Vector3 point, float margin)
         {
@@ -102,8 +135,33 @@ namespace Gothic.VR.Interaction.Components
                 return false;
 
             var local = transform.InverseTransformPoint(point);
-            var half = _collider.size / 2f + Vector3.one * margin;
+            var half = _size / 2f + Vector3.one * margin;
             return Mathf.Abs(local.x) <= half.x && Mathf.Abs(local.y) <= half.y && Mathf.Abs(local.z) <= half.z;
+        }
+
+        /// <summary>
+        /// The point is at most range (m) from the lip and beside the box on the lip, grown by margin (m), along it.
+        /// </summary>
+        public bool IsWithinReach(Vector3 point, float range, float margin)
+        {
+            if (!IsPlaced)
+                return false;
+
+            var local = transform.InverseTransformPoint(point);
+            var crossSqr = local.y * local.y + local.z * local.z;
+            return Mathf.Abs(local.x) <= _size.x / 2f + margin && crossSqr <= range * range;
+        }
+
+        /// <summary>
+        /// From the point (a hand) to the nearest point of the grab box on the lip: zero inside it.
+        /// </summary>
+        public Vector3 GetGripOffset(Vector3 point)
+        {
+            var local = transform.InverseTransformPoint(point);
+            var half = _size / 2f;
+            var onBox = new Vector3(Mathf.Clamp(local.x, -half.x, half.x), Mathf.Clamp(local.y, -half.y, half.y),
+                Mathf.Clamp(local.z, -half.z, half.z));
+            return transform.TransformPoint(onBox) - point;
         }
 
         /// <summary>
