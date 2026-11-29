@@ -219,7 +219,7 @@ namespace Gothic.Core.Adapters.Npc
 
             _physicsService.DisablePhysicsForNpc(_npc.PrefabProps);
             _npc.PrefabProps.AnimationSystem.StopAllAnimations();
-            _fallAnimName = "S_FALLDN";
+            _fallAnimName = FallPose.FallDown;
             PlayIfExists(_fallAnimName);
 
             Logger.Log($"[NpcJumpFall] {_npc.Go.name} falls (speed {_fallVelocityH.magnitude:F1} m/s).", LogCat.Ai);
@@ -298,7 +298,7 @@ namespace Gothic.Core.Adapters.Npc
             _isThrown = false;
             StartSequence(State.Landing, isDeep
                 ? new[] { FallPose.Front.Landing, FallPose.Front.StandUp }
-                : new[] { "T_FALLDN_2_STAND" });
+                : new[] { FallPose.FallDownToStand });
 
             // NPCs' fall damage comes with the combat system, the hero's always (HeroFallService).
             var damage = NpcFallDomain.GetFallDamage(_gameStateService.GuildValues, _npc, height);

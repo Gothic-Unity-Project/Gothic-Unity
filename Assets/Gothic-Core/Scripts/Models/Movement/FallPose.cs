@@ -3,10 +3,21 @@ namespace Gothic.Core.Models.Movement
     /// <summary>
     /// The animations of a fall flat (deeper than NpcFallDomain.LyingFallHeight) in HUMANS.MDS: on the face, or on the
     /// back after going over the edge backwards. G1 and G2 have both sets. The hero falls on either (HeroFallService),
-    /// NPCs on the front only (NpcJumpFall).
+    /// NPCs on the front only (NpcJumpFall). Before that, and for any shallower fall, both fall upright: FallDown,
+    /// landing on the feet with FallDownToStand.
     /// </summary>
     public readonly struct FallPose
     {
+        /// <summary>
+        /// The upright fall in the air (the first falling pose, before a fall flat).
+        /// </summary>
+        public const string FallDown = "S_FALLDN";
+
+        /// <summary>
+        /// Landing on the feet from the upright fall.
+        /// </summary>
+        public const string FallDownToStand = "T_FALLDN_2_STAND";
+
         public static readonly FallPose Front = new("S_FALL", "T_FALL_2_FALLEN", "S_FALLEN", "T_FALLEN_2_STAND",
             "S_DEAD");
 

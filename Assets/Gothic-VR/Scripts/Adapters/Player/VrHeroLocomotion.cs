@@ -37,7 +37,6 @@ namespace Gothic.VR.Adapters.Player
         private const string _runAnimation = "S_RUNL";
         private const string _sneakAnimation = "S_SNEAKL";
         private const string _walkBackAnimation = "S_WALKBL";
-        private const string _fallAnimation = "S_FALLDN";
 
         // Jumps and falls: take-off -> in the air -> landing, S_FALLDN -> S_FALL / S_FALLB (deeper than 2 m) -> landing
         // Standing and walking the VR jump goes straight up: Gothic's jump-up (G1: T_STAND_2_JUMPUP 0.40 s). Its
@@ -51,7 +50,6 @@ namespace Gothic.VR.Adapters.Player
         private const string _jumpToStand = "T_JUMP_2_STAND";
         // Not in G1's HUMANS.MDS: landing from a run goes straight on running then.
         private const string _jumpToRun = "T_JUMP_2_RUNL";
-        private const string _fallToStand = "T_FALLDN_2_STAND";
         private HeroAirPhase _airPhase;
         // A landing since the last frame (HeroLanded), its animation not picked yet.
         private HeroLanding? _newLanding;
@@ -301,9 +299,9 @@ namespace Gothic.VR.Adapters.Player
         private string GetFallAnimation()
         {
             if (!_heroFallService.IsLyingFall)
-                return _fallAnimation;
+                return FallPose.FallDown;
             var flight = _heroFallService.LyingFallPose.Flight;
-            return _animator.HasAnimation(flight) ? flight : _fallAnimation;
+            return _animator.HasAnimation(flight) ? flight : FallPose.FallDown;
         }
 
         /// <summary>
@@ -320,7 +318,7 @@ namespace Gothic.VR.Adapters.Player
             if (landing.IsJump && isRunning && _animator.HasAnimation(_jumpToRun))
                 StartAirOneShot(_jumpToRun);
             else if (!isMoving)
-                StartAirOneShot(landing.IsJump ? _jumpToStand : _fallToStand);
+                StartAirOneShot(landing.IsJump ? _jumpToStand : FallPose.FallDownToStand);
         }
 
         /// <summary>
