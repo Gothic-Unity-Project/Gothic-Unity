@@ -164,6 +164,18 @@ namespace Gothic.Core.Domain.Movement
         }
 
         /// <summary>
+        /// The body stands still and isn't sliding (NPCs: no slide starts from standing): the steep time starts again
+        /// and the next speed is measured from here. A block stays - only moving away or walkable ground ends it, else
+        /// standing still at a wall would let the slide into it start again and again.
+        /// </summary>
+        public static void Rest(SlopeSlideState state, Vector3 feet)
+        {
+            state.SteepSeconds = 0f;
+            state.PreviousFeet = feet;
+            state.HasPreviousFeet = true;
+        }
+
+        /// <summary>
         /// Horizontal m between the feet and where the slide began.
         /// </summary>
         public static float GetSlidDistance(SlopeSlideState state, Vector3 feet)

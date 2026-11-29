@@ -184,6 +184,25 @@ namespace Gothic.Tests.EditMode.Movement
         }
 
         [Test]
+        public void RestStartsTheSteepTimeAgain()
+        {
+            TickFor(SlopeSlideDomain.StartSeconds * 0.6f, Slope(60f));
+            SlopeSlideDomain.Rest(_state, _feet);
+            Assert.AreEqual(SlopeSlideEvent.None, TickFor(SlopeSlideDomain.StartSeconds * 0.6f, Slope(60f)),
+                "two short bursts over steep ground don't add up");
+            Assert.IsFalse(_state.IsSliding);
+        }
+
+        [Test]
+        public void RestKeepsABlock()
+        {
+            TickFor(SlopeSlideDomain.StartSeconds + _dt, Slope(60f));
+            Assert.AreEqual(SlopeSlideEvent.Blocked, TickFor(1f, Slope(60f), moves: false));
+            SlopeSlideDomain.Rest(_state, _feet);
+            Assert.IsTrue(_state.IsBlocked, "standing still at the wall doesn't start the slide into it again");
+        }
+
+        [Test]
         public void FacingDownhillSlidesForwardsElseBackwards()
         {
             var downhill = new Vector3(0f, -1f, 1f);

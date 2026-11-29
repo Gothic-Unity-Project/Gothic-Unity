@@ -203,14 +203,24 @@ namespace Gothic.Core.Adapters.Npc
         /// </summary>
         private bool CheckFall()
         {
-            if (!_hasPreviousPosition || RestHeight <= 0f || !CanMove() || !IsNearHero())
+            if (!_hasPreviousPosition || RestHeight <= 0f)
                 return false;
+
+            // The slide's steep time counts only while it moves over steep ground - not in bursts with breaks between.
+            if (!CanMove() || !IsNearHero())
+            {
+                SlopeSlideDomain.Hold(_slide, Feet);
+                return false;
+            }
 
             // Only NPCs that move walk off a ledge (an idle NPC on a vob that isn't loaded yet must not drop).
             var moved = transform.position - _previousPosition;
             moved.y = 0f;
             if (moved.sqrMagnitude < 0.0001f)
+            {
+                SlopeSlideDomain.Rest(_slide, Feet);
                 return false;
+            }
 
             if (TryGetGround(transform.position, out var ground))
             {
