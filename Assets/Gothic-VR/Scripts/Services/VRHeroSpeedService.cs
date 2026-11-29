@@ -68,11 +68,13 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// The override's walking and sprinting speeds (m/s) - a share of the walk is of the land walk (HeroSpeeds).
+        /// The override's walking and sprinting speeds (m/s) - a share of the walk is of the land walk without the
+        /// speed potion: it doesn't speed up wading and swimming (a potion without a run loop of its own sped up the
+        /// walk).
         /// </summary>
         public (float Move, float Run) GetOverrideSpeeds(in VrHeroSpeedOverride speedOverride)
         {
-            var land = HeroSpeeds;
+            var land = GetSpeedsWithoutPotion();
             return (speedOverride.GetMoveSpeed(land), speedOverride.GetRunSpeed(land));
         }
 

@@ -363,8 +363,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// Wading, swimming and diving move at a share of the land walk speed (VrHeroSpeedOverride follows the VR hero
-        /// body's speeds) - VRHeroMovement sets the rig's speeds of it.
+        /// Wading, swimming and diving move at a share of the land walk speed without the speed potion
+        /// (VrHeroSpeedOverride follows the VR hero body's speeds) - VRHeroMovement sets the rig's speeds of it.
         /// </summary>
         private void SetWaterSpeeds()
         {

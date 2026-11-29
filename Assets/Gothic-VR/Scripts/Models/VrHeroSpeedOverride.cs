@@ -31,7 +31,8 @@ namespace Gothic.VR.Models
         }
 
         /// <summary>
-        /// Walking and sprinting both at this share of the land walk speed - no sprint.
+        /// Walking and sprinting both at this share of the land walk speed (without the speed potion,
+        /// VRHeroSpeedService.GetOverrideSpeeds) - no sprint.
         /// </summary>
         public static VrHeroSpeedOverride ShareOfWalk(VrHeroSpeedSource source, float share)
         {
