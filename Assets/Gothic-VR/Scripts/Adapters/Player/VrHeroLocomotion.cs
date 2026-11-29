@@ -111,8 +111,9 @@ namespace Gothic.VR.Adapters.Player
                 animation ??= speed < _idleSpeed ? _idleAnimation : _walkAnimation;
             }
 
-            // Walk/run loops at the real speed, so the feet don't slide. At full stick the rig moves at the loop's own
-            // speed (UpdateSpeeds) - about 1, the factor is for a half pushed stick and speeding up.
+            // Walk/run loops at the real speed, so the feet don't slide. At full stick the rig moves at the loop's
+            // speed times VRConstants.Movement.WalkRunFactor (UpdateSpeeds) - they play about 1.4 times as fast
+            // (sneaking about 1); slower for a half pushed stick and while speeding up.
             var animationSpeed = _animator.GetMovementSpeed(animation) * scale;
             var playbackSpeed = animationSpeed > 0.1f && speed >= _idleSpeed
                 ? Mathf.Clamp(speed / animationSpeed, 0.5f, 2f)
