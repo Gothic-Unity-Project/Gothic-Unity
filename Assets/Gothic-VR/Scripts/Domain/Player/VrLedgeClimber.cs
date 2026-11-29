@@ -58,16 +58,17 @@ namespace Gothic.VR.Domain.Player
         }
 
         /// <summary>
-        /// The lip a hand reaches from the head, counted from the floor at baseFeetY.
+        /// The lip a hand reaches from the head, counted from the floor at baseFeetY. reach (m): the lip may also be
+        /// this much further from the hand (VrLedgeReach's jump reach).
         /// </summary>
-        public LedgeInfo ProbeAtHand(Vector3 hand, float baseFeetY)
+        public LedgeInfo ProbeAtHand(Vector3 hand, float baseFeetY, float reach = 0f)
         {
             var approach = hand - Rig.Head.position;
             approach.y = 0f;
             if (approach.sqrMagnitude < 0.01f)
                 approach = Rig.Head.forward;
 
-            return _ledgeService.ProbeEdge(hand, approach, baseFeetY, Body);
+            return _ledgeService.ProbeEdge(hand, approach, baseFeetY, Body, reach);
         }
 
         /// <summary>

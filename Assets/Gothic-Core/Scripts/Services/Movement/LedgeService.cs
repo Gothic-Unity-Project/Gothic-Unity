@@ -94,11 +94,13 @@ namespace Gothic.Core.Services.Movement
         }
 
         /// <summary>
-        /// A ledge at a point near its lip (a hand), counted from the floor the climb starts from.
+        /// A ledge at a point near its lip (a hand), counted from the floor the climb starts from. reach (m): the lip
+        /// may also be this much further away (a hand in a jump, LedgeProbeDomain.ProbeEdge).
         /// </summary>
-        public LedgeInfo ProbeEdge(Vector3 nearPoint, Vector3 approach, float baseFeetY, LedgeBody body)
+        public LedgeInfo ProbeEdge(Vector3 nearPoint, Vector3 approach, float baseFeetY, LedgeBody body,
+            float reach = 0f)
         {
-            return _probeDomain.ProbeEdge(nearPoint, approach, baseFeetY, body, HeroRules);
+            return _probeDomain.ProbeEdge(nearPoint, approach, baseFeetY, body, HeroRules, reach);
         }
 
         /// <summary>

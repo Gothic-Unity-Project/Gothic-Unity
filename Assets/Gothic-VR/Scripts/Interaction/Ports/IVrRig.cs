@@ -63,6 +63,16 @@ namespace Gothic.VR.Interaction.Ports
         }
 
         /// <summary>
+        /// Moves the player's body by motion (m) at once, stopped by walls like walking (XRI:
+        /// CharacterController.Move). The hands move with it this frame: within a ledge grab's Grabbed event
+        /// (VrLedgeReach's jump reach) the climb then holds the hand where it arrives. Default: not supported, the
+        /// body stays.
+        /// </summary>
+        void MoveBody(Vector3 motion)
+        {
+        }
+
+        /// <summary>
         /// The player crouches (crouch button or the head held low). Crouched = sneaking for the scripts.
         /// </summary>
         bool IsCrouching { get; }

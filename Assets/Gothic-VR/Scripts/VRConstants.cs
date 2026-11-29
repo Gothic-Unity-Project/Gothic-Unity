@@ -56,6 +56,9 @@ namespace Gothic.VR
             // VrLedgeHint: 0 = off (hand half closes and ticks), 1 = glow (and a strip on the lip glows).
             public const string LedgeHints = "ledgeHints";
 
+            // 0 = like Gothic, no ledge can be grabbed while falling (default), 1 = it can, with the normal reach.
+            public const string LedgeGrabFalling = "ledgeGrabFalling";
+
             // 1 = backpack in one hand + item in the other shows the item's Gothic inventory text (VRItemDetailsPopup).
             public const string ItemDetailsPopup = "itemDetailsPopup";
             // 1 = the held backpack's opening pulls nearby world items and stores them (VRBackpackVacuum).
@@ -129,6 +132,7 @@ namespace Gothic.VR
         public const int HeroFallModeDefaultValue = 0;
         public const int HeroLandingViewDefaultValue = 0;
         public const int LedgeHintsDefaultValue = 1;
+        public const int LedgeGrabFallingDefaultValue = 0;
 
         public const int ItemDetailsPopupDefaultValue = 1;
         public const int BackpackVacuumDefaultValue = 1;

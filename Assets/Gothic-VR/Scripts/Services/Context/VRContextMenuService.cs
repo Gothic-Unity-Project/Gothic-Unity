@@ -112,6 +112,11 @@ namespace Gothic.VR.Services.Context
                     CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_LEDGE_HINTS", "ledgeHints",
                         VRConstants.IniNames.LedgeHints, VRConstants.IniSectionImmersion,
                         VRConstants.LedgeHintsDefaultValue)),
+                // Off = like Gothic, no ledge can be grabbed while falling (VrLedgeReach).
+                (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_LEDGE_GRAB_FALLING", "ledgeGrabFalling"),
+                    CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_LEDGE_GRAB_FALLING",
+                        "ledgeGrabFalling", VRConstants.IniNames.LedgeGrabFalling, VRConstants.IniSectionImmersion,
+                        VRConstants.LedgeGrabFallingDefaultValue)),
                 (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_MOVE_VIGNETTE", "moveVignette"),
                     CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_MOVE_VIGNETTE", "moveVignette",
                         VRConstants.IniNames.MoveVignette, VRConstants.IniSectionImmersion,
