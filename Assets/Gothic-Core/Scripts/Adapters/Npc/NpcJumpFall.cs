@@ -1,5 +1,4 @@
 using Gothic.Core.Const;
-using Gothic.Core.Domain.Movement;
 using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -10,7 +9,6 @@ using Gothic.Core.Services;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Movement;
 using Gothic.Core.Services.Npc;
-using Gothic.Core.Services.World;
 using Reflex.Attributes;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
@@ -24,10 +22,8 @@ namespace Gothic.Core.Adapters.Npc
     ///   Fall damage like the engine: FALLDOWN_DAMAGE per meter above FALLDOWN_HEIGHT (Species.d), minus PROT_FALL.
     /// - Climbing (chasing NPCs only, called by AttackPlayAni): a ledge in front between STEP_HEIGHT and JUMPMID_HEIGHT
     ///   is climbed with the JumpUpLow/JumpUpMid animations - only if the model has them (most monsters don't).
-    /// - Sliding (SlopeSlideDomain, the guild's SLIDE_ANGLE): ground steeper than it, going down or across it, slides
-    ///   the NPC down with S_SLIDE / S_SLIDEB, BS_STAND, until walkable ground (it walks on), a block, or an edge (it
-    ///   falls). Walking up such a slope stays walking (ours - Gothic stops it like at a wall): waypoint routes over
-    ///   steep ground don't loop between walking up and sliding down.
+    /// - Sliding (NpcSlopeSlide, the guild's SLIDE_ANGLE): down or across steep ground with S_SLIDE / S_SLIDEB, until
+    ///   walkable ground (it walks on), a block, or an edge (it falls).
     /// Can't move any more (dead, unconscious, swimming - NpcFallDomain.CanMove): a fall still lands and a climb still
     /// reaches its end (nobody hangs in the air), a slide ends at once (it's on the ground) - with no more of our
     /// animations, the death or the swimming takes over. Dead and unconscious bodies stay kinematic (their domains
@@ -35,7 +31,9 @@ namespace Gothic.Core.Adapters.Npc
     /// Lives on the NPC (added on demand), not in an AI action: ZS_Attack_Loop clears the AI queue every ~2 s, an action
     /// would leave the NPC hanging in the air.
     /// Not saved - a loaded NPC stands on the ground anyway.
-    /// The rules live elsewhere: climbing values and the ledge probe in LedgeService, falling in NpcFallDomain.
+    /// The rules live elsewhere: climbing values and the ledge probe in LedgeService, falling in NpcFallDomain, sliding
+    /// in SlopeSlideDomain. This class keeps the state switch, the fall and the landing; the slide is NpcSlopeSlide's,
+    /// and what they all ask of the body (rest height, guild values, ground below, physics) NpcMoveBody's.
     /// Disabled while nothing happens (standing, far from the hero); Get/Wake enable it again when the NPC walks, attacks,
     /// is hit or pushed.
     /// </summary>
@@ -44,18 +42,11 @@ namespace Gothic.Core.Adapters.Npc
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly AnimationService _animationService;
-        [Inject] private readonly PhysicsService _physicsService;
         [Inject] private readonly LedgeService _ledgeService;
         [Inject] private readonly NpcNavMeshService _npcNavMeshService;
 
-        private const float _gravity = 9.81f;
         private const float _maxFallSpeedH = 6f;
         private const float _outOfWorldFallHeight = 100f;
-        private const float _groundProbeExtra = 0.1f;
-        // m the wall ray of a fall or slide reaches beyond this frame's move.
-        private const float _wallLookAhead = 0.3f;
-        // A slide's wall ray hit with a normal.y above this (~80 deg) is the rising slope beside it, not a wall.
-        private const float _slideWallMaxNormalY = 0.17f;
         private const float _climbMinSeconds = 0.6f;
         private const float _climbMaxSeconds = 2f;
         private const float _climbRisePart = 0.65f;
@@ -81,6 +72,8 @@ namespace Gothic.Core.Adapters.Npc
         }
 
         private NpcContainer _npc;
+        private NpcMoveBody _body;
+        private NpcSlopeSlide _slide;
         private State _state;
         private Vector3 _previousPosition;
         private bool _hasPreviousPosition;
@@ -93,10 +86,6 @@ namespace Gothic.Core.Adapters.Npc
         private string _fallAnimName;
         // Thrown by a spell - lands lying and gets up.
         private bool _isThrown;
-
-        // Sliding down a slope.
-        private readonly SlopeSlideState _slide = new();
-        private string _slideAnimName;
 
         // Landing / climbing: a sequence of animations played one after another.
         private string[] _sequence;
@@ -131,7 +120,8 @@ namespace Gothic.Core.Adapters.Npc
 
             if (!npc.Go.TryGetComponent<NpcJumpFall>(out var jumpFall))
                 jumpFall = npc.Go.AddComponent<NpcJumpFall>();
-            jumpFall._npc = npc;
+            if (jumpFall._npc != npc)
+                jumpFall.Bind(npc);
             jumpFall.WakeUp();
             return jumpFall;
         }
@@ -155,6 +145,13 @@ namespace Gothic.Core.Adapters.Npc
         private void Awake()
         {
             this.Inject();
+        }
+
+        private void Bind(NpcContainer npc)
+        {
+            _npc = npc;
+            _body = new NpcMoveBody(npc, transform).Inject();
+            _slide = new NpcSlopeSlide(_body);
         }
 
         private void Update()
@@ -190,16 +187,11 @@ namespace Gothic.Core.Adapters.Npc
             _hasPreviousPosition = true;
         }
 
-        private float RestHeight => _npc.PrefabProps.AnimationSystem.RestRootHeight;
-        private int Guild => _npc.Instance.GetValuesGuild();
+        private float RestHeight => _body.RestHeight;
 
-        private LedgeRules Rules => _ledgeService.GetRules(Guild);
+        private LedgeRules Rules => _body.Rules;
 
-        private bool CanMove() => NpcFallDomain.CanMove(_gameStateService.GuildValues, _npc);
-
-        // NpcDeathDomain / NpcKnockoutDomain made the body kinematic: it stays so.
-        private bool IsDown => _npc.Props.BodyState is VmGothicEnums.BodyState.BsDead
-            or VmGothicEnums.BodyState.BsUnconscious;
+        private bool CanMove() => _body.CanMove();
 
         /// <summary>
         /// Walked off a ledge: start falling. False if the NPC stands still or isn't checked (far from the hero,
@@ -213,7 +205,7 @@ namespace Gothic.Core.Adapters.Npc
             // The slide's steep time counts only while it moves over steep ground - not in bursts with breaks between.
             if (!CanMove() || !IsNearHero())
             {
-                SlopeSlideDomain.Hold(_slide, Feet);
+                _slide.Hold();
                 return false;
             }
 
@@ -222,13 +214,14 @@ namespace Gothic.Core.Adapters.Npc
             moved.y = 0f;
             if (moved.sqrMagnitude < 0.0001f)
             {
-                SlopeSlideDomain.Rest(_slide, Feet);
+                _slide.Rest();
                 return false;
             }
 
-            if (TryGetGround(transform.position, out var ground))
+            if (_body.TryGetGround(transform.position, out var ground))
             {
-                CheckSlide(ground, moved);
+                if (_slide.TryStart(ground, moved))
+                    Enter(State.Sliding);
                 return true;
             }
 
@@ -236,129 +229,36 @@ namespace Gothic.Core.Adapters.Npc
             return true;
         }
 
-        private Vector3 Feet => transform.position - Vector3.up * RestHeight;
-
-        /// <summary>
-        /// Ground within STEP_HEIGHT under the feet of a root at position - a ray straight down, so stair risers and
-        /// walls beside the NPC don't count.
-        /// </summary>
-        private bool TryGetGround(Vector3 position, out RaycastHit hit)
-        {
-            var probe = RestHeight + Rules.StepHeight + _groundProbeExtra;
-            return Physics.Raycast(position, Vector3.down, out hit, probe, 1 << Constants.DefaultLayer,
-                QueryTriggerInteraction.Ignore);
-        }
-
-        /// <summary>
-        /// Steep ground under a moving NPC long enough: it slides - not while it walks up the slope.
-        /// </summary>
-        private void CheckSlide(RaycastHit ground, Vector3 moved)
-        {
-            if (SlopeSlideDomain.IsMovingUphill(moved, ground.normal))
-            {
-                SlopeSlideDomain.Hold(_slide, Feet);
-                return;
-            }
-
-            if (SlopeSlideDomain.Tick(_slide, Feet, true, ground.normal, Rules, _gravity, Time.deltaTime) ==
-                SlopeSlideEvent.Started)
-                StartSlide();
-        }
-
-        private void StartSlide()
+        private void Enter(State state)
         {
             enabled = true;
-            _state = State.Sliding;
-            _npc.Props.BodyState = VmGothicEnums.BodyState.BsStand;
-            _physicsService.DisablePhysicsForNpc(_npc.PrefabProps);
-            _npc.PrefabProps.AnimationSystem.StopAllAnimations();
-            _slideAnimName = null;
-            PlaySlideAnimation();
-
-            Logger.Log($"[NpcJumpFall] {_npc.Go.name} slides down a {_slide.GroundAngle:F0} deg slope (SLIDE_ANGLE " +
-                       $"{Rules.SlideAngle:F0}).", LogCat.Ai);
+            _state = state;
         }
 
         /// <summary>
-        /// Down the slope at the slide's speed, along walls, held on the ground below. No ground: it falls on with
-        /// the slide's speed (a fall from here - the slide itself is no drop).
+        /// Can't move any more: the slide ends at once (it's on the ground). Off an edge it falls on with the slide's
+        /// speed.
         /// </summary>
         private void TickSlide()
         {
             if (!CanMove())
             {
-                SlopeSlideDomain.Hold(_slide, Feet);
-                EndSlide("can't move");
+                _slide.Stop("can't move");
+                Finish();
                 return;
             }
 
-            var dt = Time.deltaTime;
-            var position = transform.position;
-            var move = _slide.Velocity * dt;
-            var moveH = new Vector3(move.x, 0f, move.z);
-            // Against a wall: the slide gets nowhere and ends as blocked. Across a slope the ray may hit the slope
-            // rising beside the NPC - only near-vertical hits are walls.
-            if (moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized, out var wall,
-                    moveH.magnitude + _wallLookAhead, 1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) &&
-                wall.normal.y <= _slideWallMaxNormalY)
-                move = Vector3.zero;
-
-            var next = position + move;
-            if (!TryGetGround(next, out var ground))
+            switch (_slide.Tick(out var fallVelocity))
             {
-                var velocity = _slide.Velocity;
-                SlopeSlideDomain.Hold(_slide, Feet);
-                StopSlideAnimation();
-                Logger.Log($"[NpcJumpFall] {_npc.Go.name} slides off an edge.", LogCat.Ai);
-                transform.position = next;
-                StartFall(new Vector3(velocity.x, 0f, velocity.z));
-                _fallVelocityY = Mathf.Min(velocity.y, 0f);
-                return;
+                case SlopeSlideEvent.LostGround:
+                    StartFall(new Vector3(fallVelocity.x, 0f, fallVelocity.z));
+                    _fallVelocityY = Mathf.Min(fallVelocity.y, 0f);
+                    break;
+                case SlopeSlideEvent.Stopped:
+                case SlopeSlideEvent.Blocked:
+                    Finish();
+                    break;
             }
-
-            transform.position = ground.point + Vector3.up * RestHeight;
-            var slideEvent = SlopeSlideDomain.Tick(_slide, ground.point, true, ground.normal, Rules, _gravity, dt);
-            if (slideEvent != SlopeSlideEvent.None)
-            {
-                EndSlide(slideEvent == SlopeSlideEvent.Blocked ? "blocked" : "walkable ground");
-                return;
-            }
-
-            PlaySlideAnimation();
-        }
-
-        /// <summary>
-        /// S_SLIDE facing downhill, S_SLIDEB backwards (S_SLIDE if the model has no S_SLIDEB) - again when the
-        /// direction changed or Npc_ClearAIQueue stopped it.
-        /// </summary>
-        private void PlaySlideAnimation()
-        {
-            var animationName = SlopeSlideDomain.GetAnimation(_slide.Velocity, transform.forward,
-                HasTrack(DaedalusConst.AniSlideBack), HasTrack(DaedalusConst.AniSlide));
-            if (animationName == null)
-                return;
-
-            var animationSystem = _npc.PrefabProps.AnimationSystem;
-            if (animationName == _slideAnimName && animationSystem.IsPlaying(animationName))
-                return;
-
-            StopSlideAnimation();
-            _slideAnimName = animationName;
-            animationSystem.PlayAnimation(animationName);
-        }
-
-        private void StopSlideAnimation()
-        {
-            if (_slideAnimName != null)
-                _npc.PrefabProps.AnimationSystem.StopAnimation(_slideAnimName);
-            _slideAnimName = null;
-        }
-
-        private void EndSlide(string reason)
-        {
-            Logger.Log($"[NpcJumpFall] {_npc.Go.name} slide ended ({reason}) after " +
-                       $"{SlopeSlideDomain.GetSlidDistance(_slide, Feet):F1} m.", LogCat.Ai);
-            Finish();
         }
 
         private bool IsNearHero()
@@ -371,15 +271,13 @@ namespace Gothic.Core.Adapters.Npc
 
         private void StartFall(Vector3 velocityH)
         {
-            enabled = true;
-            _state = State.Falling;
+            Enter(State.Falling);
             _fallVelocityH = Vector3.ClampMagnitude(velocityH, _maxFallSpeedH);
             _fallVelocityY = 0f;
             _fallStartFeetY = transform.position.y - RestHeight;
             _npc.Props.BodyState = VmGothicEnums.BodyState.BsFall;
 
-            _physicsService.DisablePhysicsForNpc(_npc.PrefabProps);
-            _npc.PrefabProps.AnimationSystem.StopAllAnimations();
+            _body.TakeOver();
             _fallAnimName = "S_FALLDN";
             PlayIfExists(_fallAnimName);
 
@@ -408,12 +306,13 @@ namespace Gothic.Core.Adapters.Npc
         private void TickFall()
         {
             var dt = Time.deltaTime;
-            _fallVelocityY -= _gravity * dt;
+            _fallVelocityY -= NpcMoveBody.Gravity * dt;
 
             var position = transform.position;
             var moveH = _fallVelocityH * dt;
-            if (moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized, moveH.magnitude + _wallLookAhead,
-                    1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore))
+            if (moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized,
+                    moveH.magnitude + NpcMoveBody.WallLookAhead, 1 << Constants.DefaultLayer,
+                    QueryTriggerInteraction.Ignore))
             {
                 // Against a wall: slide down it.
                 _fallVelocityH = Vector3.zero;
@@ -503,8 +402,7 @@ namespace Gothic.Core.Adapters.Npc
             var height = ledge.Height;
             _climbFrom = position;
             _climbTo = ledge.StandPoint + Vector3.up * RestHeight;
-            _physicsService.DisablePhysicsForNpc(_npc.PrefabProps);
-            _npc.PrefabProps.AnimationSystem.StopAllAnimations();
+            _body.TakeOver();
             transform.rotation = Quaternion.LookRotation(direction);
             _npc.Props.BodyState = VmGothicEnums.BodyState.BsJump;
             _isLadder = false;
@@ -553,8 +451,7 @@ namespace Gothic.Core.Adapters.Npc
             if (flat.sqrMagnitude > 0.0001f)
                 transform.rotation = Quaternion.LookRotation(flat);
 
-            _physicsService.DisablePhysicsForNpc(_npc.PrefabProps);
-            _npc.PrefabProps.AnimationSystem.StopAllAnimations();
+            _body.TakeOver();
             _npc.Props.BodyState = VmGothicEnums.BodyState.BsClimb;
             StartSequence(State.Climbing, sequence.ToArray());
             // Without the animations (other models): a plain climb at ladder speed.
@@ -719,8 +616,7 @@ namespace Gothic.Core.Adapters.Npc
 
         private void StartSequence(State state, string[] animations)
         {
-            enabled = true;
-            _state = state;
+            Enter(state);
             _sequence = animations;
             _sequenceDurations = new float[animations.Length];
             _stateDuration = 0f;
@@ -775,7 +671,7 @@ namespace Gothic.Core.Adapters.Npc
                 _npc.PrefabProps.AnimationSystem.StopAnimation(_sequence[_sequenceIndex]);
             if (_fallAnimName != null)
                 _npc.PrefabProps.AnimationSystem.StopAnimation(_fallAnimName);
-            StopSlideAnimation();
+            _slide.StopAnimation();
 
             _state = State.None;
             _isLadder = false;
@@ -784,21 +680,13 @@ namespace Gothic.Core.Adapters.Npc
             if (_npc.Props.BodyState is VmGothicEnums.BodyState.BsFall or VmGothicEnums.BodyState.BsJump
                 or VmGothicEnums.BodyState.BsClimb)
                 _npc.Props.BodyState = VmGothicEnums.BodyState.BsStand;
-            if (!IsDown)
-                _physicsService.EnablePhysicsForNpc(_npc.PrefabProps);
+            _body.Release();
             if (CanMove())
                 _npc.PrefabProps.AnimationSystem.PlayIdleAnimation();
         }
 
-        private void PlayIfExists(string animationName)
-        {
-            if (HasTrack(animationName))
-                _npc.PrefabProps.AnimationSystem.PlayAnimation(animationName);
-        }
+        private void PlayIfExists(string animationName) => _body.PlayIfExists(animationName);
 
-        private bool HasTrack(string animationName)
-        {
-            return _animationService.GetTrack(animationName, _npc.Props.MdsNameBase, _npc.Props.MdsNameOverlay) != null;
-        }
+        private bool HasTrack(string animationName) => _body.HasTrack(animationName);
     }
 }
