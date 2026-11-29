@@ -1,8 +1,9 @@
 namespace Gothic.VR.Models
 {
     /// <summary>
-    /// Who moves the VR hero at other speeds than his land speeds (VRPlayerService.SetHeroSpeedOverride). The first
-    /// one set in this order wins.
+    /// Who moves the VR hero at other speeds than his land speeds (VRHeroSpeedService.SetHeroSpeedOverride). Which one
+    /// wins while several are set is VRHeroSpeedService's priority list, not this order - a new source needs its place
+    /// there.
     /// </summary>
     public enum VrHeroSpeedSource
     {

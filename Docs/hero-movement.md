@@ -15,13 +15,14 @@ Decisions: `Docs/adr/2026-11-29-hero-speed-from-animations.md`, `Docs/adr/2026-1
    (`VrHeroSpeeds.RunThreshold`). That is one `HeroBodySample` (`Models/Movement/`).
 2. It calls `Services/Movement/HeroBodyService.Tick` - the only entry point. It decides the order:
    - `HeroFallService` first: the phases from `Domain/Movement/HeroAirborneDomain` (jump, fall, fall flat,
-     landing, running jump), BS_JUMP / BS_FALL, fall damage at the landing (`NpcFallDomain.GetFallDamage`, raised as
+     landing, running jump and its `TakeOffVelocity`), BS_JUMP / BS_FALL, fall damage at the landing (`NpcFallDomain.GetFallDamage`, raised as
      `GlobalEventDispatcher.FallDamage`, applied by `FightService`), the lying landing's timeline
      (`HeroLanding.StandUpStart / StandUpEnd`), `GlobalEventDispatcher.HeroLanded`.
    - `HeroSlideService` second: `Domain/Movement/SlopeSlideDomain` on a `SlopeSlideState` - slide or not, its speed,
      no take-off from steep ground.
-3. It applies the returned `HeroBodyResult` to the rig: `IVrRig.SlideVelocity`, `IVrRig.IsTakeOffBlocked`. A running
-   jump (`HeroFallService.IsRunningJump`) becomes `IVrRig.SetLeapVelocity`.
+3. It applies the returned `HeroBodyResult` to the rig: `IVrRig.SlideVelocity`, `IVrRig.IsTakeOffBlocked`. Its
+   `AirEvent` is what the fall handled this frame: on `JumpStarted` a running jump (`HeroFallService.IsRunningJump`)
+   becomes `IVrRig.SetLeapVelocity` in the direction of `HeroFallService.TakeOffVelocity` - Core's one measurement.
 
 Teleports go to `HeroBodyService.OnTeleported`. The services' own `Tick` and `OnTeleported` are internal: a platform
 never ticks them itself (Flat would feed the same `HeroBodySample`).
@@ -30,11 +31,11 @@ never ticks them itself (Flat would feed the same `HeroBodySample`).
 
 | Class | Owns |
 |---|---|
-| `Adapters/Player/VRHeroMovement` | the only writer of the rig's speeds (land speeds, water's and a transformation's wishes via `VRPlayerService.SetHeroSpeedOverride`), BS_STAND / BS_WALK / BS_RUN / BS_SNEAK - BS_STAND while sliding |
-| `Services/VRPlayerService.HeroSpeeds` | the land speeds: the body's animation speeds (`HeroBodySpeeds`), else the rig's own (`IVrRig.DefaultMoveSpeed` / `DefaultRunSpeed`) |
+| `Adapters/Player/VRHeroMovement` | the only writer of the rig's speeds (land speeds, water's and a transformation's wishes via `VRHeroSpeedService.SetHeroSpeedOverride`), BS_STAND / BS_WALK / BS_RUN / BS_SNEAK - BS_STAND while sliding |
+| `Services/VRHeroSpeedService` (PlayerScope) | the land speeds (`HeroSpeeds`): the body's animation speeds (`HeroBodySpeeds`), else the rig's own (`IVrRig.DefaultMoveSpeed` / `DefaultRunSpeed`), the speed potion (`IsHeroSpeedBoosted`); the overrides (`HeroSpeedOverride`, water first, `GetOverrideSpeeds`) |
 | `Adapters/Player/VrHeroLocomotion` (worker of VRHeroBody) | the body's walk/run/sneak, jump and fall animations, S_SLIDE / S_SLIDEB; measures the loops' speeds |
-| `Adapters/Player/VrHeroDownPose` (worker of VRHeroBody) | lying and getting up, following HeroFallService's times (`DownReason`, `VrHeroDownAnimations`) |
-| `Adapters/Player/VRSwimDive` | BS_SWIM / BS_DIVE, the water's speed wish |
+| `Adapters/Player/VrHeroDownPose` (worker of VRHeroBody) | lying and getting up, following HeroFallService's times (`DownReason`, `VrHeroDownAnimations`); a teleport (`IVrRig.Teleported`) ends the lying |
+| `Adapters/Player/VRSwimDive` | BS_SWIM / BS_DIVE, the water's speed wish (half the land walk without the potion, cleared on WorldSceneLoaded) |
 | `Interaction/Backends/Xri/XriRig` | `IVrRig` on XRI: grounded grace, ground snap, gravity, leap |
 | `Interaction/Backends/Xri/XriSlopeSlide` (worker of XriRig) | the ground ray (Default layer only), the slide as a body transformation, `SlopeSlideDomain.RemoveUphill` on the stick |
 | `Interaction/Backends/Xri/GothicJumpProvider` | the jump's rise, refuses the take-off when blocked, ledge jumps |
@@ -71,7 +72,7 @@ The hero's ledge climbing in VR has its own map: `Docs/ledge-climbing.md`. Its G
 | which ground slides, how fast, debounce, blocks | `SlopeSlideDomain` (with `SlopeSlideDomainTest`) |
 | the order of the hero's rules per frame | `HeroBodyService` |
 | what the VR rig does with a slide or jump | `XriSlopeSlide`, `GothicJumpProvider`, `XriRig` - executing only |
-| the hero's speeds | `VRHeroMovement` / `VRPlayerService.HeroSpeeds` (`VrHeroSpeeds`, `VRConstants.Movement`) |
+| the hero's speeds | `VRHeroMovement` / `VRHeroSpeedService` (`VrHeroSpeeds`, `VRConstants.Movement`) |
 | an NPC's fall, landing, climb or slide | `NpcJumpFall` and its worker for that move |
 
 ## Pitfalls

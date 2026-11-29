@@ -22,15 +22,15 @@ namespace Gothic.VR.Adapters.Player
     /// jumping and falling (HeroFallService's phase), sliding down slopes (HeroSlideService: S_SLIDE facing downhill,
     /// S_SLIDEB backwards), sneaking, swimming and diving. Worker of VRHeroBody
     /// (new().Inject(), Bind per built body). A deep landing (lying, getting up) is VrHeroDownPose's.
-    /// Publishes the body's walk/run/sneak speeds (its animations at its scale, VRPlayerService.HeroBodySpeeds) - the
-    /// rig moves at them (VRHeroMovement), so the feet match the ground.
+    /// Publishes the body's walk/run/sneak speeds (its animations at its scale, VRHeroSpeedService.HeroBodySpeeds) -
+    /// the rig moves at them (VRHeroMovement), so the feet match the ground.
     /// </summary>
     public class VrHeroLocomotion
     {
         [Inject] private readonly AnimationService _animationService;
-        [Inject] private readonly VRPlayerService _vrPlayerService;
         [Inject] private readonly HeroFallService _heroFallService;
         [Inject] private readonly HeroSlideService _heroSlideService;
+        [Inject] private readonly VRHeroSpeedService _heroSpeedService;
 
         private const float _idleSpeed = 0.15f;
         private const float _turnAnimationSpeed = 60f; // degrees per second
@@ -40,7 +40,6 @@ namespace Gothic.VR.Adapters.Player
         private const string _runAnimation = "S_RUNL";
         private const string _sneakAnimation = "S_SNEAKL";
         private const string _walkBackAnimation = "S_WALKBL";
-        private const string _fallAnimation = "S_FALLDN";
 
         // Jumps and falls: take-off -> in the air -> landing, S_FALLDN -> S_FALL / S_FALLB (deeper than 2 m) -> landing
         // Standing and walking the VR jump goes straight up: Gothic's jump-up (G1: T_STAND_2_JUMPUP 0.40 s). Its
@@ -54,7 +53,6 @@ namespace Gothic.VR.Adapters.Player
         private const string _jumpToStand = "T_JUMP_2_STAND";
         // Not in G1's HUMANS.MDS: landing from a run goes straight on running then.
         private const string _jumpToRun = "T_JUMP_2_RUNL";
-        private const string _fallToStand = "T_FALLDN_2_STAND";
         private HeroAirPhase _airPhase;
         // A landing since the last frame (HeroLanded), its animation not picked yet.
         private HeroLanding? _newLanding;
@@ -120,7 +118,7 @@ namespace Gothic.VR.Adapters.Player
         public void ForgetSpeeds()
         {
             _speedsScale = -1f;
-            _vrPlayerService.HeroBodySpeeds = null;
+            _heroSpeedService.HeroBodySpeeds = null;
         }
 
         /// <summary>
@@ -159,7 +157,7 @@ namespace Gothic.VR.Adapters.Player
             var animation = _swimPose.GetAnimation(_animator, bodyState, speed, isMoving, isBackwards, isTurning,
                     _bodyYawSpeed < 0f)
                 ?? GetWalkAnimation(speed, local, isMoving, isBackwards, isTurning, isCrouching,
-                    _vrPlayerService.HeroSpeeds.RunThreshold);
+                    _heroSpeedService.HeroSpeeds.RunThreshold);
 
             if (!_animator.HasAnimation(animation))
             {
@@ -167,8 +165,9 @@ namespace Gothic.VR.Adapters.Player
                 animation ??= speed < _idleSpeed ? _idleAnimation : _walkAnimation;
             }
 
-            // Walk/run loops at the real speed, so the feet don't slide. At full stick the rig moves at the loop's own
-            // speed (UpdateSpeeds) - about 1, the factor is for a half pushed stick and speeding up.
+            // Walk/run loops at the real speed, so the feet don't slide. At full stick the rig moves at the loop's
+            // speed times VRConstants.Movement.WalkRunFactor (UpdateSpeeds) - they play about 1.4 times as fast
+            // (sneaking about 1); slower for a half pushed stick and while speeding up.
             var animationSpeed = _animator.GetMovementSpeed(animation) * scale;
             var playbackSpeed = animationSpeed > 0.1f && speed >= _idleSpeed
                 ? Mathf.Clamp(speed / animationSpeed, 0.5f, 2f)
@@ -197,7 +196,7 @@ namespace Gothic.VR.Adapters.Player
             var run = _animator.GetMovementSpeed(_runAnimation);
             if (walk <= 0f || run <= 0f)
             {
-                _vrPlayerService.HeroBodySpeeds = null;
+                _heroSpeedService.HeroBodySpeeds = null;
                 if (!_isMissingSpeedLogged)
                 {
                     _isMissingSpeedLogged = true;
@@ -217,7 +216,7 @@ namespace Gothic.VR.Adapters.Player
             var factor = scale * VRConstants.Movement.WalkRunFactor;
             var speeds = new VrHeroSpeeds(walk * factor, run * factor, sneak * scale,
                 _animator.IsFromOverlayOverride(_runAnimation), runJump * factor);
-            _vrPlayerService.HeroBodySpeeds = speeds;
+            _heroSpeedService.HeroBodySpeeds = speeds;
             if (isNewOverlay)
                 Logger.Log($"[VRHeroBody] Speeds of {_animator.MdsBase}/{overlay} at scale {scale:F2}: {speeds}" +
                            (speeds.IsSpeedOverlayRun ? " (the overlay's own run)" : ""), LogCat.VR);
@@ -322,9 +321,9 @@ namespace Gothic.VR.Adapters.Player
         private string GetFallAnimation()
         {
             if (!_heroFallService.IsLyingFall)
-                return _fallAnimation;
+                return FallPose.FallDown;
             var flight = _heroFallService.LyingFallPose.Flight;
-            return _animator.HasAnimation(flight) ? flight : _fallAnimation;
+            return _animator.HasAnimation(flight) ? flight : FallPose.FallDown;
         }
 
         /// <summary>
@@ -337,11 +336,11 @@ namespace Gothic.VR.Adapters.Player
             if (landing.IsLying)
                 return;
 
-            var isRunning = speed >= _vrPlayerService.HeroSpeeds.RunThreshold;
+            var isRunning = speed >= _heroSpeedService.HeroSpeeds.RunThreshold;
             if (landing.IsJump && isRunning && _animator.HasAnimation(_jumpToRun))
                 StartAirOneShot(_jumpToRun);
             else if (!isMoving)
-                StartAirOneShot(landing.IsJump ? _jumpToStand : _fallToStand);
+                StartAirOneShot(landing.IsJump ? _jumpToStand : FallPose.FallDownToStand);
         }
 
         /// <summary>

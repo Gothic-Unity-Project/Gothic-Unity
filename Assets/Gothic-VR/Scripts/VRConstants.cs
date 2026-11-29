@@ -325,7 +325,7 @@ namespace Gothic.VR
             public const float WaterSurfaceRayBuffer = 2f;
 
             // VRSwimDive: wading, swimming and diving move (stick and sprint alike) at this share of the hero's land
-            // walk speed (VRPlayerService.HeroSpeeds.Walk).
+            // walk speed without the speed potion (VRHeroSpeedService.GetOverrideSpeeds).
             public const float WaterWalkSpeedShare = 0.5f;
         }
 

@@ -243,7 +243,7 @@ namespace Gothic.Core.Adapters.Npc
             _npc.Props.BodyState = VmGothicEnums.BodyState.BsFall;
 
             _body.TakeOver();
-            _fallAnimName = "S_FALLDN";
+            _fallAnimName = FallPose.FallDown;
             _body.PlayIfExists(_fallAnimName);
 
             Logger.Log($"[NpcJumpFall] {_npc.Go.name} falls (speed {_fallVelocityH.magnitude:F1} m/s).", LogCat.Ai);
@@ -327,7 +327,7 @@ namespace Gothic.Core.Adapters.Npc
             {
                 _sequence.Start(isDeep
                     ? new[] { FallPose.Front.Landing, FallPose.Front.StandUp }
-                    : new[] { "T_FALLDN_2_STAND" });
+                    : new[] { FallPose.FallDownToStand });
                 Enter(State.Landing);
             }
 

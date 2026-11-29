@@ -84,8 +84,9 @@ namespace Gothic.VR.Interaction.Components
         [SerializeField]
         private float _rigSnapAngle = 10f;
 
-        [Tooltip("A rig move larger than this (m per frame) is a teleport: the hand snaps with the rig. At least what " +
-                 "the rig can fall in the frame (terminal speed + 5 m/s) - a fast fall at a low frame rate isn't one.")]
+        [Tooltip("A rig move larger than this (m per frame) is a teleport: the hand snaps with the rig. At least " +
+                 "what the rig can fall in the frame (terminal speed + 5 m/s) - a fast fall at a low frame rate " +
+                 "isn't one.")]
         [SerializeField]
         private float _rigSnapDistance = 1f;
 
