@@ -175,6 +175,38 @@ namespace Gothic.Tests.EditMode.Movement
             Assert.AreEqual(30f, _landing.Height, 0.01f);
         }
 
+        /// <summary>
+        /// The VR jump's rise (1 m) doesn't count for falling flat: 1.5 m below the take-off is 2.5 m below the top,
+        /// but he lands on his feet - the damage height is still from the top.
+        /// </summary>
+        [Test]
+        public void RunningJumpDownASlopeLandsOnHisFeet()
+        {
+            Stand(0f);
+            Tick(0f, true, true);
+            FallTo(0f, -1.5f, 4.43f, true);
+
+            Assert.AreEqual(0, _falls);
+            Assert.AreEqual(0, _lyingFalls);
+            Assert.IsTrue(_landing.IsJump);
+            Assert.IsFalse(_landing.IsLying);
+            Assert.AreEqual(2.5f, _landing.Height, 0.05f);
+        }
+
+        [Test]
+        public void JumpOffAThreeMeterLedgeLandsLying()
+        {
+            Stand(3f);
+            Tick(3f, true, true);
+            FallTo(3f, 0f, 4.43f, true);
+
+            Assert.AreEqual(1, _falls);
+            Assert.AreEqual(1, _lyingFalls);
+            Assert.IsFalse(_landing.IsJump);
+            Assert.IsTrue(_landing.IsLying);
+            Assert.AreEqual(4f, _landing.Height, 0.05f);
+        }
+
         [Test]
         public void JumpOffALedgeBecomesAFallFromTheJumpsTop()
         {

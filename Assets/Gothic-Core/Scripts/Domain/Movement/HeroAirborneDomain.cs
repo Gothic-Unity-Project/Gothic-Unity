@@ -13,7 +13,9 @@ namespace Gothic.Core.Domain.Movement
     /// - The phase and the pose are visual/body state only. Damage is never tied to them: a fall flat (S_FALL) from
     ///   3 m lands lying and costs nothing; HeroFallService computes the damage once, at the landing, from the height.
     /// - Deeper than NpcFallDomain.LyingFallHeight (2 m, like NPCs) he falls flat - on his back if he went over the edge
-    ///   moving backwards (against his facing), else on his face - and lands lying.
+    ///   moving backwards (against his facing), else on his face - and lands lying. A fall measures it from where it
+    ///   started, a jump from its take-off: the jump's own rise doesn't count, a running jump down a slope landing
+    ///   1.5 m lower lands on his feet. A jump stays a jump (S_JUMP, the jump's landing) until that deep.
     /// - No fall without real falling: off the ground (beyond the platform's grounded grace) the hero falls only when
     ///   moving down faster than FallSpeed and below MinFallDrop - stairs, slopes and lifts stay walking.
     /// </summary>
@@ -29,8 +31,6 @@ namespace Gothic.Core.Domain.Movement
         /// </summary>
         public const float MinFallDrop = 0.3f;
 
-        // A jump that drops this far below its take-off (off a ledge) becomes a fall: S_FALLDN, the fall's landing.
-        private const float _jumpFallBelowTakeOff = 0.5f;
 
         // One frame's step beyond what falling (terminal speed) or jumping can do: a teleport nobody announced.
         private const float _teleportTolerance = 1f;
@@ -47,6 +47,8 @@ namespace Gothic.Core.Domain.Movement
         private bool _hasLastGrounded;
         // The last real horizontal movement: kept in the air when the stick lets go, zero once standing still.
         private Vector3 _moveVelocity;
+        // The phase began as the hero's jump: the lying depth counts from the take-off, not from the jump's top.
+        private bool _isFromJump;
 
         public HeroAirPhase Phase { get; private set; }
 
@@ -70,6 +72,12 @@ namespace Gothic.Core.Domain.Movement
         /// The fall flat is on his back (HeroFallPose.Back): he moved against his facing when it began.
         /// </summary>
         public bool IsBackwards { get; private set; }
+
+        /// <summary>
+        /// Where the depth for falling flat is measured from: a jump's take-off, else the fall's start (its top).
+        /// The landing's damage height is always from the top (PeakY).
+        /// </summary>
+        public float LyingReferenceY => _isFromJump ? TakeOffY : PeakY;
 
         /// <summary>
         /// One frame. Returns what changed; landing is set for HeroAirEvent.Landed only.
@@ -107,6 +115,7 @@ namespace Gothic.Core.Domain.Movement
                 TakeOffY = PeakY;
                 IsLyingFall = false;
                 IsBackwards = false;
+                _isFromJump = false;
                 Phase = HeroAirPhase.Airborne;
             }
             PeakY = Mathf.Max(PeakY, feet.y);
@@ -114,6 +123,7 @@ namespace Gothic.Core.Domain.Movement
             if (Phase == HeroAirPhase.Airborne && sample.IsJumping)
             {
                 Phase = HeroAirPhase.Jumping;
+                _isFromJump = true;
                 return HeroAirEvent.JumpStarted;
             }
 
@@ -123,7 +133,8 @@ namespace Gothic.Core.Domain.Movement
                 return HeroAirEvent.FallStarted;
             }
 
-            if (Phase == HeroAirPhase.Falling && !IsLyingFall && PeakY - feet.y > NpcFallDomain.LyingFallHeight)
+            if (Phase == HeroAirPhase.Falling && !IsLyingFall &&
+                LyingReferenceY - feet.y > NpcFallDomain.LyingFallHeight)
             {
                 IsLyingFall = true;
                 IsBackwards = IsMovingBackwards(sample.Forward);
@@ -141,6 +152,7 @@ namespace Gothic.Core.Domain.Movement
             Phase = HeroAirPhase.Grounded;
             IsLyingFall = false;
             IsBackwards = false;
+            _isFromJump = false;
             _moveVelocity = Vector3.zero;
             _previousFeet = feet;
             _hasPrevious = true;
@@ -156,6 +168,7 @@ namespace Gothic.Core.Domain.Movement
             Phase = HeroAirPhase.Grounded;
             IsLyingFall = false;
             IsBackwards = false;
+            _isFromJump = false;
             _moveVelocity = Vector3.zero;
             _hasPrevious = false;
             _hasLastGrounded = false;
@@ -187,8 +200,9 @@ namespace Gothic.Core.Domain.Movement
         {
             if (verticalSpeed >= 0f)
                 return false;
+            // A jump becomes a fall only once it's deeper than the lying depth below its take-off.
             if (Phase == HeroAirPhase.Jumping)
-                return feetY < TakeOffY - _jumpFallBelowTakeOff;
+                return feetY < TakeOffY - NpcFallDomain.LyingFallHeight;
             return verticalSpeed <= -FallSpeed && PeakY - feetY >= MinFallDrop;
         }
 
