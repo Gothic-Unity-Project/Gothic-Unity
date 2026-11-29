@@ -56,7 +56,9 @@ namespace Gothic.VR.Adapters.Player
         private float _lastRunTime = float.MinValue;
         private Vector3 _lastBodyStatePosition;
 
-        // The rig's own speeds (its prefab values) - without an animated VR hero body.
+        // The rig's own speeds (its prefab values) - without an animated VR hero body. Read once in Awake: it must run
+        // before water (VRSwimDive) or a transformation (VRSpellTransformPuppet) change the rig's speeds, else theirs
+        // stay the "own" speeds for the session. Goes away once VRHeroMovement is the rig speeds' only writer.
         private VrHeroSpeeds _rigSpeeds = VrHeroSpeeds.Fallback;
         // Water (VRSwimDive) or a transformation (VRSpellTransformPuppet) sets the rig's speeds meanwhile.
         private VRSwimDive _swimDive;
@@ -142,13 +144,22 @@ namespace Gothic.VR.Adapters.Player
             if (isSpeedSetElsewhere)
                 return;
 
-            var isSneaking = _rig.IsCrouching && !_vrPlayerService.IsHeroBodyDown;
+            var isSneaking = IsCrouchSneaking();
             var moveSpeed = isSneaking ? speeds.Sneak : speeds.Walk;
             var runSpeed = isSneaking ? speeds.Sneak : speeds.Run;
             if (!Mathf.Approximately(_rig.MoveSpeed, moveSpeed))
                 _rig.MoveSpeed = moveSpeed;
             if (!Mathf.Approximately(_rig.RunSpeed, runSpeed))
                 _rig.RunSpeed = runSpeed;
+        }
+
+        /// <summary>
+        /// The player crouches and the hero sneaks - one rule for the sneak speed and BS_SNEAK (which also needs the
+        /// sneak talent). Lying or standing up (the VR hero body's fall camera lowers the head) isn't sneaking.
+        /// </summary>
+        private bool IsCrouchSneaking()
+        {
+            return _rig.IsCrouching && !_vrPlayerService.IsHeroBodyDown;
         }
 
         private void OnHeroOverlayTimed(string overlayName, float seconds)
@@ -199,8 +210,7 @@ namespace Gothic.VR.Adapters.Player
             // are you sneaking around" while the hero got up.
             // Like the engine (OpenGothic Npc::canSneak) only with the sneak
             // talent - without it a crouching hero just walks: guards turn to him, Lukis hears him coming.
-            if (_rig.IsCrouching && !_vrPlayerService.IsHeroBodyDown &&
-                CanHeroSneak(heroInstance))
+            if (IsCrouchSneaking() && CanHeroSneak(heroInstance))
             {
                 props.BodyState = VmGothicEnums.BodyState.BsSneak;
                 return;
