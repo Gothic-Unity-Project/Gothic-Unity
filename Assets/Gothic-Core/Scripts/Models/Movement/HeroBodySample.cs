@@ -7,7 +7,7 @@ namespace Gothic.Core.Models.Movement
     /// platform (VR: the rig port IVrRig, with its grounded grace time). Platform-neutral: the rules don't know where
     /// it comes from.
     /// </summary>
-    public readonly struct HeroFallSample
+    public readonly struct HeroBodySample
     {
         /// <summary>
         /// Position of the feet (world, m).
@@ -74,7 +74,7 @@ namespace Gothic.Core.Models.Movement
 
         public float FeetY => FeetPosition.y;
 
-        public HeroFallSample(Vector3 feetPosition, Vector3 forward, bool isGrounded, bool isJumping, bool isClimbing,
+        public HeroBodySample(Vector3 feetPosition, Vector3 forward, bool isGrounded, bool isJumping, bool isClimbing,
             bool isTransformed, float gravity, float maxFallSpeed, float groundSnapHeight, float runSpeed,
             float deltaTime, bool hasGround, Vector3 groundNormal)
         {

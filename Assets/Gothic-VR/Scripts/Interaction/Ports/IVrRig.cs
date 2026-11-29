@@ -48,7 +48,7 @@ namespace Gothic.VR.Interaction.Ports
 
         /// <summary>
         /// How far in m the backend pulls the player down to the ground per frame (slopes, stairs) - a smaller drop is
-        /// no fall for the hero (HeroFallSample). Default: 0, for backends without snapping.
+        /// no fall for the hero (HeroBodySample). Default: 0, for backends without snapping.
         /// </summary>
         float GroundSnapHeight => 0f;
 

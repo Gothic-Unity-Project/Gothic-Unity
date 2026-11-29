@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Gothic.Core.Domain.Movement
 {
     /// <summary>
-    /// The hero's airborne phases from per-frame measurements (HeroFallSample): jump, fall, fall flat, landing, and
+    /// The hero's airborne phases from per-frame measurements (HeroBodySample): jump, fall, fall flat, landing, and
     /// the drop of each landing - from the highest point of the phase down to the landing point (like OpenGothic, which
     /// derives it from the impact speed: a jump on flat ground adds only its own small height). Pure rules, no Unity
     /// objects - worker of HeroFallService, which decides what is ignored (water, climbing, teleports) and what a
@@ -17,11 +17,11 @@ namespace Gothic.Core.Domain.Movement
     ///   below where it started; a jump only deeper than the guild's FALLDOWN_HEIGHT (5 m human) below its take-off,
     ///   like OpenGothic - the jump's own rise doesn't count, and a jump down a steep slope lands on his feet. A jump
     ///   stays a jump (its pose in the air, the jump's landing) until that deep.
-    /// - A jump taken at running speed (HeroFallSample.RunSpeed) is Gothic's running jump (IsRunningJump), the
+    /// - A jump taken at running speed (HeroBodySample.RunSpeed) is Gothic's running jump (IsRunningJump), the
     ///   platform makes it the leap.
     /// - No fall without real falling: off the ground (beyond the platform's grounded grace) the hero falls only when
     ///   moving down faster than FallSpeed and deeper below the top than the platform's ground snap
-    ///   (HeroFallSample.GroundSnapHeight) - stairs, slopes and lifts stay walking.
+    ///   (HeroBodySample.GroundSnapHeight) - stairs, slopes and lifts stay walking.
     /// </summary>
     public class HeroAirborneDomain
     {
@@ -95,7 +95,7 @@ namespace Gothic.Core.Domain.Movement
         /// he falls flat (0 or less: LyingFallHeight). Returns what changed; landing is set for HeroAirEvent.Landed
         /// only.
         /// </summary>
-        public HeroAirEvent Tick(in HeroFallSample sample, float safeHeight, out HeroLanding landing)
+        public HeroAirEvent Tick(in HeroBodySample sample, float safeHeight, out HeroLanding landing)
         {
             landing = default;
             _jumpLyingDepth = safeHeight > 0f ? safeHeight : NpcFallDomain.LyingFallHeight;

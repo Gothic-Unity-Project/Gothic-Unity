@@ -74,7 +74,7 @@ namespace Gothic.VR.Adapters.Player
             UpdateHorizontalVelocity(feet);
 
             var hasGround = _rig.TryGetGround(out _, out var groundNormal);
-            var sample = new HeroFallSample(feet, GetFacing(), _rig.IsGrounded, _rig.IsJumping, _rig.IsClimbing,
+            var sample = new HeroBodySample(feet, GetFacing(), _rig.IsGrounded, _rig.IsJumping, _rig.IsClimbing,
                 _vrSpellTransformService != null && _vrSpellTransformService.IsTransformed, _rig.Gravity,
                 _rig.MaxFallSpeed, _rig.GroundSnapHeight, _vrPlayerService.HeroSpeeds.RunThreshold, Time.deltaTime,
                 hasGround, groundNormal);

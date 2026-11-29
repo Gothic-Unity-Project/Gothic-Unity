@@ -64,7 +64,7 @@ namespace Gothic.Core.Services.Movement
         /// <summary>
         /// One frame's measurement of the player's body (the same sample HeroFallService gets).
         /// </summary>
-        public void Tick(in HeroFallSample sample)
+        public void Tick(in HeroBodySample sample)
         {
             var hero = _npcService.GetHeroContainer();
             if (hero?.Props == null)
@@ -111,7 +111,7 @@ namespace Gothic.Core.Services.Movement
         /// <summary>
         /// Why the hero isn't checked now, None if he is. Every frame: no strings.
         /// </summary>
-        private HeroSlideHold GetHold(NpcContainer hero, in HeroFallSample sample)
+        private HeroSlideHold GetHold(NpcContainer hero, in HeroBodySample sample)
         {
             if (sample.IsClimbing)
                 return HeroSlideHold.Climbing;

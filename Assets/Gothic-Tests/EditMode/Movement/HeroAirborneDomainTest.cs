@@ -51,7 +51,7 @@ namespace Gothic.Tests.EditMode.Movement
         private void Tick(float feetY, bool isGrounded, bool isJumping = false, float dt = _dt)
         {
             _feet = new Vector3(_feet.x, feetY, _feet.z) + _moveVelocity * dt;
-            var sample = new HeroFallSample(_feet, _forward, isGrounded, isJumping, false, false, _gravity,
+            var sample = new HeroBodySample(_feet, _forward, isGrounded, isJumping, false, false, _gravity,
                 _maxFallSpeed, _groundSnapHeight, _runSpeed, dt, isGrounded, Vector3.up);
             switch (_domain.Tick(sample, _safeHeight, out var landing))
             {

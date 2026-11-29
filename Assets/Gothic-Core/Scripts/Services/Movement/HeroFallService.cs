@@ -104,7 +104,7 @@ namespace Gothic.Core.Services.Movement
         /// <summary>
         /// One frame's measurement of the player's body. Called every frame by the platform, also on the ground.
         /// </summary>
-        public void Tick(in HeroFallSample sample)
+        public void Tick(in HeroBodySample sample)
         {
             UpdateLandingLock();
 
@@ -171,7 +171,7 @@ namespace Gothic.Core.Services.Movement
         /// Why the hero isn't tracked now, None if he is. A drawn weapon or a VR melee fight keeps him tracked: like
         /// Gothic the hero stays BS_STAND / BS_WALK / BS_RUN / BS_SNEAK then (no BS_FIGHT is set for him).
         /// </summary>
-        private static HeroFallHold GetHold(NpcContainer hero, in HeroFallSample sample)
+        private static HeroFallHold GetHold(NpcContainer hero, in HeroBodySample sample)
         {
             if (sample.IsClimbing)
                 return HeroFallHold.Climbing;
