@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Gothic.Core.Models.Movement
 {
     /// <summary>
-    /// One frame's measurement of the player's body for HeroFallService.Tick and HeroSlideService.Tick, given by the
+    /// One frame's measurement of the player's body for HeroBodyService.Tick (his falls and his slides), given by the
     /// platform (VR: the rig port IVrRig, with its grounded grace time). Platform-neutral: the rules don't know where
     /// it comes from.
     /// </summary>

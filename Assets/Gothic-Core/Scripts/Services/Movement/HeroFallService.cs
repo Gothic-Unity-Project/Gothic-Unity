@@ -18,7 +18,8 @@ namespace Gothic.Core.Services.Movement
     /// <summary>
     /// The hero's jumps and falls like the engine's: BS_JUMP / BS_FALL while in the air, fall damage at the landing
     /// (always, also without the combat system), lying and getting up after a fall flat. The platform measures (VR:
-    /// the rig port, VrHeroJumpFall) and calls Tick every frame; the phases come from HeroAirborneDomain.
+    /// the rig port, VrHeroJumpFall) and HeroBodyService ticks this every frame, before the slide; the phases come
+    /// from HeroAirborneDomain.
     /// Pose and damage are separate rules:
     /// - Pose: S_FALLDN as soon as he falls; a fall deeper than NpcFallDomain.LyingFallHeight (2 m, like NPCs), a jump
     ///   deeper than FALLDOWN_HEIGHT below its take-off (like OpenGothic), falls flat (FallPose: on his face, on
@@ -97,14 +98,15 @@ namespace Gothic.Core.Services.Movement
         {
             GlobalEventDispatcher.LoadGameStart.AddListener(ResetAll);
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(ResetAll);
-            // The landing's lock is timed by Tick, which only the platform calls - a dead hero doesn't get up.
+            // The landing's lock is timed by Tick, which only the platform's frames call - a dead hero doesn't get up.
             GlobalEventDispatcher.HeroDied.AddListener(_ => Unlock());
         }
 
         /// <summary>
-        /// One frame's measurement of the player's body. Called every frame by the platform, also on the ground.
+        /// One frame's measurement of the player's body - every frame, also on the ground. Only HeroBodyService
+        /// calls it (it decides the order with the slide).
         /// </summary>
-        public void Tick(in HeroBodySample sample)
+        internal void Tick(in HeroBodySample sample)
         {
             UpdateLandingLock();
 
@@ -157,7 +159,7 @@ namespace Gothic.Core.Services.Movement
         /// The player was teleported (thumbstick, Marvin, AI_Teleport, spawn, loading, ledge/ladder exits): whatever
         /// fall ran is dropped, a new one starts at the target. A lying landing's lock ends - he arrives standing.
         /// </summary>
-        public void OnTeleported(Vector3 feetPosition)
+        internal void OnTeleported(Vector3 feetPosition)
         {
             Unlock();
             var hero = _npcService.GetHeroContainer();

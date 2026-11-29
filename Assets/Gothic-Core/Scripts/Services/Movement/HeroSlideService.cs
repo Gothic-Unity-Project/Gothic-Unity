@@ -14,8 +14,9 @@ namespace Gothic.Core.Services.Movement
     /// <summary>
     /// The hero slides down slopes steeper than his SLIDE_ANGLE like in Gothic (SlopeSlideDomain) - and can't jump off
     /// such ground (IsTakeOffBlocked, OpenGothic Npc::tryJump: no jump while sliding). The platform measures the ground
-    /// straight under the feet and calls Tick every frame (VR: VrHeroJumpFall, from the rig port); it moves the body
-    /// with Velocity and removes the player's own steps up the slope meanwhile.
+    /// straight under the feet (VR: VrHeroJumpFall, from the rig port) and HeroBodyService ticks this every frame,
+    /// after the fall; the platform moves the body with Velocity and takes back the player's own steps up the slope
+    /// meanwhile (SlopeSlideDomain.RemoveUphill).
     /// - A slide is no fall: the body stays on the ground (the platform counts it as grounded), no fall damage. Off an
     ///   edge the slide ends and HeroFallService's normal fall begins from there.
     /// - Body state: BS_STAND while sliding (OpenGothic: BS_NONE for S_SLIDE/S_SLIDEB) - VR: VRHeroMovement.
@@ -62,9 +63,10 @@ namespace Gothic.Core.Services.Movement
         }
 
         /// <summary>
-        /// One frame's measurement of the player's body (the same sample HeroFallService gets).
+        /// One frame's measurement of the player's body (the same sample HeroFallService gets, after it). Only
+        /// HeroBodyService calls it.
         /// </summary>
-        public void Tick(in HeroBodySample sample)
+        internal void Tick(in HeroBodySample sample)
         {
             var hero = _npcService.GetHeroContainer();
             if (hero?.Props == null)
@@ -103,7 +105,7 @@ namespace Gothic.Core.Services.Movement
         /// <summary>
         /// The player was teleported: a slide ends there.
         /// </summary>
-        public void OnTeleported(Vector3 feetPosition)
+        internal void OnTeleported(Vector3 feetPosition)
         {
             Hold(feetPosition, HeroSlideHold.Teleported, _npcService.GetHeroContainer());
         }
