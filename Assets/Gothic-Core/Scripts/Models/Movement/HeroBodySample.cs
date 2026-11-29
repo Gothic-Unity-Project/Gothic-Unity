@@ -3,10 +3,11 @@ using UnityEngine;
 namespace Gothic.Core.Models.Movement
 {
     /// <summary>
-    /// One frame's measurement of the player's body for HeroFallService.Tick, given by the platform (VR: the rig port
-    /// IVrRig, with its grounded grace time). Platform-neutral: the rules don't know where it comes from.
+    /// One frame's measurement of the player's body for HeroBodyService.Tick (his falls and his slides), given by the
+    /// platform (VR: the rig port IVrRig, with its grounded grace time). Platform-neutral: the rules don't know where
+    /// it comes from.
     /// </summary>
-    public readonly struct HeroFallSample
+    public readonly struct HeroBodySample
     {
         /// <summary>
         /// Position of the feet (world, m).
@@ -62,11 +63,20 @@ namespace Gothic.Core.Models.Movement
 
         public readonly float DeltaTime;
 
+        /// <summary>
+        /// Ground straight under the feet (a ray down, not the body's side contacts) - its normal decides a slide
+        /// (HeroSlideService). false: nothing within the platform's reach below. Required: a platform that left it out
+        /// would silently never slide and never block a jump from steep ground.
+        /// </summary>
+        public readonly bool HasGround;
+
+        public readonly Vector3 GroundNormal;
+
         public float FeetY => FeetPosition.y;
 
-        public HeroFallSample(Vector3 feetPosition, Vector3 forward, bool isGrounded, bool isJumping, bool isClimbing,
+        public HeroBodySample(Vector3 feetPosition, Vector3 forward, bool isGrounded, bool isJumping, bool isClimbing,
             bool isTransformed, float gravity, float maxFallSpeed, float groundSnapHeight, float runSpeed,
-            float deltaTime)
+            float deltaTime, bool hasGround, Vector3 groundNormal)
         {
             FeetPosition = feetPosition;
             Forward = forward;
@@ -79,6 +89,8 @@ namespace Gothic.Core.Models.Movement
             GroundSnapHeight = groundSnapHeight;
             RunSpeed = runSpeed;
             DeltaTime = deltaTime;
+            HasGround = hasGround;
+            GroundNormal = groundNormal;
         }
     }
 }

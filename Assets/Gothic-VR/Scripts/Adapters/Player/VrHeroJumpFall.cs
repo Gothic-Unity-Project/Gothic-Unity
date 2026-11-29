@@ -11,18 +11,21 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.VR.Adapters.Player
 {
     /// <summary>
-    /// Feeds the hero's jumps and falls (HeroFallService: body state, fall damage, lying landing) from the VR rig port:
-    /// feet height, grounded (with the rig's grace time), jumping, climbing, gravity, ground snap, the speed he runs
-    /// from (VrHeroSpeeds.RunThreshold), teleports. Measures only - the rules are in Core.
-    /// Sits next to VRPlayer (added by VRContextInteractionService).
+    /// Feeds the hero's body (HeroBodyService: his jumps and falls - body state, fall damage, lying landing - and his
+    /// slides down slopes) from the VR rig port: feet height, grounded (with the rig's grace time), the ground under
+    /// the feet, jumping, climbing, gravity, ground snap, the speed he runs from (VrHeroSpeeds.RunThreshold),
+    /// teleports - and hands the result back to the rig (the slide's velocity, no take-off from steep ground).
+    /// Measures only - the rules and their order are in Core. Sits next to VRPlayer (added by
+    /// VRContextInteractionService).
     /// A running jump (HeroFallService.IsRunningJump, the sprint) is a long leap at T_RUNL_2_JUMP's forward speed
     /// (VrHeroSpeeds.RunJump) in the direction of the run (HeroFallService.TakeOffVelocity - Core's measurement, the
-    /// same that decided the running jump), started on Tick's JumpStarted, until he lands, grabs or is teleported
+    /// same that decided the running jump), started on the result's JumpStarted, until he lands, grabs or is teleported
     /// (IVrRig.SetLeapVelocity). The standing and walking jump stays straight up.
     /// </summary>
     public class VrHeroJumpFall : MonoBehaviour
     {
         [Inject] private readonly HeroFallService _heroFallService;
+        [Inject] private readonly HeroBodyService _heroBodyService;
         [Inject] private readonly VRSpellTransformService _vrSpellTransformService;
         [Inject] private readonly VRHeroSpeedService _heroSpeedService;
 
@@ -45,6 +48,14 @@ namespace Gothic.VR.Adapters.Player
             _rig.Teleported += OnTeleported;
         }
 
+        private void OnDisable()
+        {
+            if (_rig is not Object rigObject || rigObject == null)
+                return;
+            _rig.SlideVelocity = Vector3.zero;
+            _rig.IsTakeOffBlocked = false;
+        }
+
         private void OnDestroy()
         {
             if (_rig is Object rigObject && rigObject != null)
@@ -53,11 +64,15 @@ namespace Gothic.VR.Adapters.Player
 
         private void Update()
         {
-            var sample = new HeroFallSample(_rig.Root.position, GetFacing(), _rig.IsGrounded, _rig.IsJumping,
+            var hasGround = _rig.TryGetGround(out _, out var groundNormal);
+            var sample = new HeroBodySample(_rig.Root.position, GetFacing(), _rig.IsGrounded, _rig.IsJumping,
                 _rig.IsClimbing, _vrSpellTransformService != null && _vrSpellTransformService.IsTransformed,
                 _rig.Gravity, _rig.MaxFallSpeed, _rig.GroundSnapHeight, _heroSpeedService.HeroSpeeds.RunThreshold,
-                Time.deltaTime);
-            UpdateLeap(_heroFallService.Tick(sample));
+                Time.deltaTime, hasGround, groundNormal);
+            var result = _heroBodyService.Tick(sample);
+            _rig.SlideVelocity = result.SlideVelocity;
+            _rig.IsTakeOffBlocked = result.IsTakeOffBlocked;
+            UpdateLeap(result.AirEvent);
         }
 
         /// <summary>
@@ -119,7 +134,8 @@ namespace Gothic.VR.Adapters.Player
         private void OnTeleported(Vector3 feetPosition)
         {
             EndLeap("teleported");
-            _heroFallService.OnTeleported(feetPosition);
+            _heroBodyService.OnTeleported(feetPosition);
+            _rig.SlideVelocity = Vector3.zero;
         }
     }
 }

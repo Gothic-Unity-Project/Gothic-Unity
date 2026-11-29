@@ -1,9 +1,10 @@
+using UnityEngine;
 using ZenKit.Daedalus;
 
 namespace Gothic.Core.Models.Movement
 {
     /// <summary>
-    /// Gothic's climbing values of a guild (C_GILVALUES), converted to metres. Angles in degrees.
+    /// Gothic's climbing and sliding values of a guild (C_GILVALUES), converted to metres. Angles in degrees.
     /// </summary>
     public struct LedgeRules
     {
@@ -17,6 +18,7 @@ namespace Gothic.Core.Models.Movement
             JumpMidHeight = 2.05f,
             JumpUpHeight = 2f,
             SlideAngle = 45f,
+            SlideAngle2 = 0f,
             ClimbHeadingAngle = 45f
         };
 
@@ -29,7 +31,18 @@ namespace Gothic.Core.Models.Movement
         public float JumpLowHeight;
         public float JumpMidHeight;
         public float JumpUpHeight;
+
+        /// <summary>
+        /// SLIDE_ANGLE: ground steeper than this slides (SlopeSlideDomain) and is no ledge top.
+        /// </summary>
         public float SlideAngle;
+
+        /// <summary>
+        /// SLIDE_ANGLE2: ground this close to vertical (degrees from it) is a wall, no slide (OpenGothic
+        /// MoveAlgo::testSlide). 0 in Gothic's Species.d - only vertical ground stops a slide.
+        /// </summary>
+        public float SlideAngle2;
+
         public float ClimbHeadingAngle;
 
         /// <summary>
@@ -54,6 +67,8 @@ namespace Gothic.Core.Models.Movement
                 JumpMidHeight = Metres(values.GetJumpMidHeight(guild), defaults.JumpMidHeight),
                 JumpUpHeight = Metres(values.GetJumpUpHeight(guild), defaults.JumpUpHeight),
                 SlideAngle = Degrees(values.GetSlideAngle(guild), defaults.SlideAngle),
+                // Not Degrees(): 0 is Gothic's own value here (only vertical ground is a wall), not "unset".
+                SlideAngle2 = Mathf.Clamp(values.GetSlideAngle2(guild), 0, 90),
                 ClimbHeadingAngle = Degrees(values.GetClimbHeadingAngle(guild), defaults.ClimbHeadingAngle)
             };
         }
