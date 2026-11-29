@@ -67,6 +67,7 @@ namespace Gothic.Core.Models.Movement
                 JumpMidHeight = Metres(values.GetJumpMidHeight(guild), defaults.JumpMidHeight),
                 JumpUpHeight = Metres(values.GetJumpUpHeight(guild), defaults.JumpUpHeight),
                 SlideAngle = Degrees(values.GetSlideAngle(guild), defaults.SlideAngle),
+                // Not Degrees(): 0 is Gothic's own value here (only vertical ground is a wall), not "unset".
                 SlideAngle2 = Mathf.Clamp(values.GetSlideAngle2(guild), 0, 90),
                 ClimbHeadingAngle = Degrees(values.GetClimbHeadingAngle(guild), defaults.ClimbHeadingAngle)
             };
