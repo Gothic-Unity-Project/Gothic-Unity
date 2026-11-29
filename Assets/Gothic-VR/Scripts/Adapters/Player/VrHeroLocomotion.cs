@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Gothic.Core;
+using Gothic.Core.Const;
 using Gothic.Core.Domain.Movement;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -306,10 +307,9 @@ namespace Gothic.VR.Adapters.Player
             if (!_heroSlideService.IsSliding)
                 return false;
 
-            var animation = _heroSlideService.GetAnimation(facing);
-            if (!_animator.HasAnimation(animation))
-                animation = SlopeSlideDomain.SlideAnimation;
-            if (!_animator.HasAnimation(animation))
+            var animation = _heroSlideService.GetAnimation(facing, _animator.HasAnimation(DaedalusConst.AniSlideBack),
+                _animator.HasAnimation(DaedalusConst.AniSlide));
+            if (animation == null)
                 return false;
 
             _airOneShot = null;

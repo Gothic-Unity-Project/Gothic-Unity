@@ -1,3 +1,4 @@
+using Gothic.Core.Const;
 using Gothic.Core.Domain.Movement;
 using Gothic.Core.Models.Movement;
 using NUnit.Framework;
@@ -206,9 +207,27 @@ namespace Gothic.Tests.EditMode.Movement
         public void FacingDownhillSlidesForwardsElseBackwards()
         {
             var downhill = new Vector3(0f, -1f, 1f);
-            Assert.AreEqual(SlopeSlideDomain.SlideAnimation, SlopeSlideDomain.GetAnimation(downhill, Vector3.forward));
-            Assert.AreEqual(SlopeSlideDomain.SlideBackwardsAnimation,
-                SlopeSlideDomain.GetAnimation(downhill, Vector3.back));
+            Assert.AreEqual(DaedalusConst.AniSlide,
+                SlopeSlideDomain.GetAnimation(downhill, Vector3.forward, true, true));
+            Assert.AreEqual(DaedalusConst.AniSlideBack,
+                SlopeSlideDomain.GetAnimation(downhill, Vector3.back, true, true));
+        }
+
+        [Test]
+        public void ModelWithoutSlideBackwardsSlidesForwardsAlsoBackwards()
+        {
+            var downhill = new Vector3(0f, -1f, 1f);
+            Assert.AreEqual(DaedalusConst.AniSlide,
+                SlopeSlideDomain.GetAnimation(downhill, Vector3.back, false, true));
+        }
+
+        [Test]
+        public void ModelWithoutSlideAnimationsGetsNone()
+        {
+            var downhill = new Vector3(0f, -1f, 1f);
+            Assert.IsNull(SlopeSlideDomain.GetAnimation(downhill, Vector3.forward, true, false),
+                "S_SLIDEB alone isn't used facing downhill");
+            Assert.IsNull(SlopeSlideDomain.GetAnimation(downhill, Vector3.back, false, false));
         }
 
         [Test]

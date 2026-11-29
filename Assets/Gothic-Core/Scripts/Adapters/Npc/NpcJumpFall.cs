@@ -333,10 +333,9 @@ namespace Gothic.Core.Adapters.Npc
         /// </summary>
         private void PlaySlideAnimation()
         {
-            var animationName = SlopeSlideDomain.GetAnimation(_slide.Velocity, transform.forward);
-            if (!HasTrack(animationName))
-                animationName = SlopeSlideDomain.SlideAnimation;
-            if (!HasTrack(animationName))
+            var animationName = SlopeSlideDomain.GetAnimation(_slide.Velocity, transform.forward,
+                HasTrack(DaedalusConst.AniSlideBack), HasTrack(DaedalusConst.AniSlide));
+            if (animationName == null)
                 return;
 
             var animationSystem = _npc.PrefabProps.AnimationSystem;

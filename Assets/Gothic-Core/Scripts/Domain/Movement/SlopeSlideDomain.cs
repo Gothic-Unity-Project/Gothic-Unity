@@ -1,3 +1,4 @@
+using Gothic.Core.Const;
 using Gothic.Core.Models.Movement;
 using UnityEngine;
 
@@ -18,9 +19,6 @@ namespace Gothic.Core.Domain.Movement
     /// </summary>
     public static class SlopeSlideDomain
     {
-        public const string SlideAnimation = "S_SLIDE";
-        public const string SlideBackwardsAnimation = "S_SLIDEB";
-
         /// <summary>
         /// Seconds the ground must be steep in a row before the slide begins.
         /// </summary>
@@ -90,13 +88,16 @@ namespace Gothic.Core.Domain.Movement
 
         /// <summary>
         /// S_SLIDE when the body faces where it slides, S_SLIDEB when it slides backwards (OpenGothic
-        /// MoveAlgo::slideDir).
+        /// MoveAlgo::slideDir) - S_SLIDE if the model has no S_SLIDEB, null if it has neither (its normal animations
+        /// play). The caller says which of them its model has (the hero's animator, an NPC's MDS).
         /// </summary>
-        public static string GetAnimation(Vector3 velocity, Vector3 facing)
+        public static string GetAnimation(Vector3 velocity, Vector3 facing, bool hasBackwards, bool hasForward)
         {
             velocity.y = 0f;
             facing.y = 0f;
-            return Vector3.Dot(velocity, facing) < 0f ? SlideBackwardsAnimation : SlideAnimation;
+            if (hasBackwards && Vector3.Dot(velocity, facing) < 0f)
+                return DaedalusConst.AniSlideBack;
+            return hasForward ? DaedalusConst.AniSlide : null;
         }
 
         /// <summary>

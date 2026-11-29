@@ -53,11 +53,12 @@ namespace Gothic.Core.Services.Movement
         }
 
         /// <summary>
-        /// S_SLIDE when the body faces where it slides, S_SLIDEB when it slides backwards.
+        /// S_SLIDE when the body faces where it slides, S_SLIDEB when it slides backwards - null if the body's model
+        /// has neither (SlopeSlideDomain.GetAnimation).
         /// </summary>
-        public string GetAnimation(Vector3 facing)
+        public string GetAnimation(Vector3 facing, bool hasBackwards, bool hasForward)
         {
-            return SlopeSlideDomain.GetAnimation(_state.Velocity, facing);
+            return SlopeSlideDomain.GetAnimation(_state.Velocity, facing, hasBackwards, hasForward);
         }
 
         /// <summary>
