@@ -7,8 +7,6 @@ using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Config;
-using Gothic.Core.Services.Movement;
-using Gothic.Core.Services.Npc;
 using Reflex.Attributes;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
@@ -16,12 +14,12 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.Core.Adapters.Npc
 {
     /// <summary>
-    /// V1: NPCs fall off ledges and climb onto ledges like the engine.
+    /// V1: NPCs fall off ledges, climb onto ledges and slide down steep slopes like the engine.
     /// - Falling: no ground within STEP_HEIGHT below the feet -> S_FALLDN (S_FALL when deeper), the direction and speed
     ///   of the run are kept (no steering in the air), landing T_FALLDN_2_STAND or T_FALL_2_FALLEN + T_FALLEN_2_STAND.
     ///   Fall damage like the engine: FALLDOWN_DAMAGE per meter above FALLDOWN_HEIGHT (Species.d), minus PROT_FALL.
-    /// - Climbing (chasing NPCs only, called by AttackPlayAni): a ledge in front between STEP_HEIGHT and JUMPMID_HEIGHT
-    ///   is climbed with the JumpUpLow/JumpUpMid animations - only if the model has them (most monsters don't).
+    /// - Climbing (NpcLedgeClimb): a chasing NPC climbs a ledge in front between STEP_HEIGHT and JUMPMID_HEIGHT with
+    ///   the JumpUpLow/JumpUpMid animations (only if the model has them), a NavMesh ladder link with the ladder ones.
     /// - Sliding (NpcSlopeSlide, the guild's SLIDE_ANGLE): down or across steep ground with S_SLIDE / S_SLIDEB, until
     ///   walkable ground (it walks on), a block, or an edge (it falls).
     /// Can't move any more (dead, unconscious, swimming - NpcFallDomain.CanMove): a fall still lands and a climb still
@@ -32,8 +30,9 @@ namespace Gothic.Core.Adapters.Npc
     /// would leave the NPC hanging in the air.
     /// Not saved - a loaded NPC stands on the ground anyway.
     /// The rules live elsewhere: climbing values and the ledge probe in LedgeService, falling in NpcFallDomain, sliding
-    /// in SlopeSlideDomain. This class keeps the state switch, the fall and the landing; the slide is NpcSlopeSlide's,
-    /// and what they all ask of the body (rest height, guild values, ground below, physics) NpcMoveBody's.
+    /// in SlopeSlideDomain. This class keeps the state switch, the fall and the landing; its workers do the rest: the
+    /// slide NpcSlopeSlide, the climbs NpcLedgeClimb, the landing's and climbs' animations NpcAnimationSequence, what
+    /// they all ask of the body (rest height, guild values, ground below, physics) NpcMoveBody.
     /// Disabled while nothing happens (standing, far from the hero); Get/Wake enable it again when the NPC walks, attacks,
     /// is hit or pushed.
     /// </summary>
@@ -41,22 +40,9 @@ namespace Gothic.Core.Adapters.Npc
     {
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ConfigService _configService;
-        [Inject] private readonly AnimationService _animationService;
-        [Inject] private readonly LedgeService _ledgeService;
-        [Inject] private readonly NpcNavMeshService _npcNavMeshService;
 
         private const float _maxFallSpeedH = 6f;
         private const float _outOfWorldFallHeight = 100f;
-        private const float _climbMinSeconds = 0.6f;
-        private const float _climbMaxSeconds = 2f;
-        private const float _climbRisePart = 0.65f;
-        private const float _ladderSpeed = 1.5f;
-        private const float _ladderExtraSeconds = 0.6f;
-        // HUMANS.MDS: one climb cycle t_Ladder_S0_2_S1 (frames 15-45), down = the same played backwards (aliases R).
-        private static readonly string[] _ladderUp = { "T_LADDER_STAND_2_S0", "T_LADDER_S0_2_S1", "T_LADDER_S1_2_STAND" };
-        private static readonly string[] _ladderDown = { "T_LADDER_STAND_2_S1", "T_LADDER_S1_2_S0", "T_LADDER_S0_2_STAND" };
-        // Fallback if the climb cycle doesn't lift the root bone itself (0.9 climbed a few cycles too many).
-        private const float _ladderMetersPerCycle = 1.2f;
         // Unloaded vobs (bridges, platforms) far from the hero have no colliders yet - nobody falls through them there.
         private const float _fallCheckMaxHeroDistance = 40f;
         // Standing (or far from the hero) this long: the component sleeps until Get/Wake.
@@ -74,6 +60,8 @@ namespace Gothic.Core.Adapters.Npc
         private NpcContainer _npc;
         private NpcMoveBody _body;
         private NpcSlopeSlide _slide;
+        private NpcAnimationSequence _sequence;
+        private NpcLedgeClimb _climb;
         private State _state;
         private Vector3 _previousPosition;
         private bool _hasPreviousPosition;
@@ -86,30 +74,6 @@ namespace Gothic.Core.Adapters.Npc
         private string _fallAnimName;
         // Thrown by a spell - lands lying and gets up.
         private bool _isThrown;
-
-        // Landing / climbing: a sequence of animations played one after another.
-        private string[] _sequence;
-        private float[] _sequenceDurations;
-        private int _sequenceIndex;
-        private float _sequenceTime;
-        private float _stateTime;
-        private float _stateDuration;
-        private Vector3 _climbFrom;
-        private Vector3 _climbTo;
-        // Ladders: step to the ladder during the first animation, change height only during the climb cycles, step off
-        // during the last one (start/end as parts of the whole climb).
-        private bool _isLadder;
-        private static bool _hasLoggedLadderCycle;
-        private Vector3 _ladderColumn;
-        private float _ladderRiseStart;
-        private float _ladderRiseEnd;
-        // The climb animations lift the root bone themselves (pose offset): per animation the NPC's base height, so each
-        // one starts where the previous one ended - no double lift ("hiccup"). Null: no usable root lift (plain lerp).
-        private float[] _ladderBases;
-        private float[] _ladderBlendIns;
-        // What's left to the ladder's end after the last animation - spread over the whole climb.
-        private float _ladderEndError;
-        private const float _ladderMaxEndError = 1.5f;
 
         public bool IsBusy => _state != State.None;
 
@@ -152,6 +116,8 @@ namespace Gothic.Core.Adapters.Npc
             _npc = npc;
             _body = new NpcMoveBody(npc, transform).Inject();
             _slide = new NpcSlopeSlide(_body);
+            _sequence = new NpcAnimationSequence(_body);
+            _climb = new NpcLedgeClimb(_body, _sequence).Inject();
         }
 
         private void Update()
@@ -171,12 +137,13 @@ namespace Gothic.Core.Adapters.Npc
                     TickFall();
                     break;
                 case State.Landing:
-                    TickSequence();
-                    if (_stateTime >= _stateDuration)
+                    _sequence.Tick(Time.deltaTime);
+                    if (_sequence.IsDone)
                         Finish();
                     break;
                 case State.Climbing:
-                    TickClimb();
+                    if (_climb.Tick())
+                        Finish();
                     break;
                 case State.Sliding:
                     TickSlide();
@@ -188,8 +155,6 @@ namespace Gothic.Core.Adapters.Npc
         }
 
         private float RestHeight => _body.RestHeight;
-
-        private LedgeRules Rules => _body.Rules;
 
         private bool CanMove() => _body.CanMove();
 
@@ -279,7 +244,7 @@ namespace Gothic.Core.Adapters.Npc
 
             _body.TakeOver();
             _fallAnimName = "S_FALLDN";
-            PlayIfExists(_fallAnimName);
+            _body.PlayIfExists(_fallAnimName);
 
             Logger.Log($"[NpcJumpFall] {_npc.Go.name} falls (speed {_fallVelocityH.magnitude:F1} m/s).", LogCat.Ai);
         }
@@ -336,12 +301,12 @@ namespace Gothic.Core.Adapters.Npc
             {
                 _npc.PrefabProps.AnimationSystem.StopAnimation(_fallAnimName);
                 _fallAnimName = FallPose.Front.Flight;
-                PlayIfExists(_fallAnimName);
+                _body.PlayIfExists(_fallAnimName);
             }
             else if (!_npc.PrefabProps.AnimationSystem.IsPlaying(_fallAnimName) && CanMove())
             {
                 // Npc_ClearAIQueue stops all animations every ~2 s (a death's animation stays).
-                PlayIfExists(_fallAnimName);
+                _body.PlayIfExists(_fallAnimName);
             }
 
             if (fallen > _outOfWorldFallHeight)
@@ -359,9 +324,12 @@ namespace Gothic.Core.Adapters.Npc
             var canMove = CanMove();
             // Can't move (died in the air, landed in water): no landing animations.
             if (canMove)
-                StartSequence(State.Landing, isDeep
+            {
+                _sequence.Start(isDeep
                     ? new[] { FallPose.Front.Landing, FallPose.Front.StandUp }
                     : new[] { "T_FALLDN_2_STAND" });
+                Enter(State.Landing);
+            }
 
             // NPCs' fall damage comes with the combat system, the hero's always (HeroFallService).
             var damage = NpcFallDomain.GetFallDamage(_gameStateService.GuildValues, _npc, height);
@@ -380,35 +348,10 @@ namespace Gothic.Core.Adapters.Npc
         /// </summary>
         public bool TryStartClimb(Vector3 direction)
         {
-            if (IsBusy || RestHeight <= 0f || !CanMove())
+            if (IsBusy || RestHeight <= 0f || !CanMove() || !_climb.TryStartLedge(direction))
                 return false;
 
-            direction.y = 0f;
-            if (direction.sqrMagnitude < 0.0001f)
-                return false;
-            direction.Normalize();
-
-            var position = transform.position;
-            var ledge = _ledgeService.ProbeNpcClimb(position, RestHeight, direction, Rules);
-            if (ledge.Band is not (LedgeBand.Low or LedgeBand.Mid))
-                return false;
-
-            var sequence = ledge.Band == LedgeBand.Low
-                ? new[] { "T_STAND_2_JUMPUPLOW", "S_JUMPUPLOW", "T_JUMPUPLOW_2_STAND" }
-                : new[] { "T_STAND_2_JUMPUPMID", "S_JUMPUPMID", "T_JUMPUPMID_2_STAND" };
-            if (!HasTrack(sequence[0]))
-                return false;
-
-            var height = ledge.Height;
-            _climbFrom = position;
-            _climbTo = ledge.StandPoint + Vector3.up * RestHeight;
-            _body.TakeOver();
-            transform.rotation = Quaternion.LookRotation(direction);
-            _npc.Props.BodyState = VmGothicEnums.BodyState.BsJump;
-            _isLadder = false;
-            StartSequence(State.Climbing, sequence);
-
-            Logger.Log($"[NpcJumpFall] {_npc.Go.name} climbs a {height:F2} m ledge.", LogCat.Ai);
+            Enter(State.Climbing);
             return true;
         }
 
@@ -420,55 +363,8 @@ namespace Gothic.Core.Adapters.Npc
             if (IsBusy || RestHeight <= 0f || !CanMove())
                 return false;
 
-            var isUp = ladderEnd.y > ladderStart.y;
-            var names = isUp ? _ladderUp : _ladderDown;
-            var cycles = Mathf.Max(1, Mathf.RoundToInt(GetLadderClimbHeight(ladderStart, ladderEnd) /
-                                                       GetLadderMetersPerCycle()));
-            var sequence = new System.Collections.Generic.List<string> { names[0] };
-            for (var i = 0; i < cycles; i++)
-                sequence.Add(names[1]);
-            sequence.Add(names[2]);
-
-            _climbFrom = transform.position;
-            _climbTo = ladderEnd + Vector3.up * RestHeight;
-            _isLadder = true;
-            Vector3 flat;
-            if (_npcNavMeshService.TryGetLadderStance(ladderStart, ladderEnd, out var column, out var facing))
-            {
-                // In front of the rungs, looking at them - up and down at the same spot (like the engine).
-                _ladderColumn = new Vector3(column.x, 0f, column.z);
-                flat = facing;
-            }
-            else
-            {
-                var middle = (ladderStart + ladderEnd) * 0.5f;
-                _ladderColumn = new Vector3(middle.x, 0f, middle.z);
-                var bottom = isUp ? ladderStart : ladderEnd;
-                var top = isUp ? ladderEnd : ladderStart;
-                flat = top - bottom;
-            }
-            flat.y = 0f;
-            if (flat.sqrMagnitude > 0.0001f)
-                transform.rotation = Quaternion.LookRotation(flat);
-
-            _body.TakeOver();
-            _npc.Props.BodyState = VmGothicEnums.BodyState.BsClimb;
-            StartSequence(State.Climbing, sequence.ToArray());
-            // Without the animations (other models): a plain climb at ladder speed.
-            if (_stateDuration <= _climbMinSeconds)
-            {
-                _stateDuration = Mathf.Abs(ladderEnd.y - ladderStart.y) / _ladderSpeed + _ladderExtraSeconds;
-                _ladderRiseStart = 0.1f;
-                _ladderRiseEnd = 0.9f;
-            }
-            else
-            {
-                _ladderRiseStart = Mathf.Clamp01(_sequenceDurations[0] / _stateDuration);
-                _ladderRiseEnd = Mathf.Clamp(1f - _sequenceDurations[^1] / _stateDuration, _ladderRiseStart + 0.01f, 1f);
-            }
-            PrepareLadderBases();
-
-            Logger.Log($"[NpcJumpFall] {_npc.Go.name} takes a ladder ({ladderStart.y:F1} -> {ladderEnd.y:F1}).", LogCat.Ai);
+            _climb.StartLadder(ladderStart, ladderEnd);
+            Enter(State.Climbing);
             return true;
         }
 
@@ -482,200 +378,17 @@ namespace Gothic.Core.Adapters.Npc
                 direction);
         }
 
-        private void TickClimb()
-        {
-            TickSequence();
-
-            var t = Mathf.Clamp01(_stateTime / _stateDuration);
-            if (_isLadder)
-            {
-                TickLadder(t);
-                return;
-            }
-
-            // Up first, then forward onto the ledge.
-            var rise = Mathf.Clamp01(t / _climbRisePart);
-            var forward = Mathf.Clamp01((t - _climbRisePart * 0.5f) / (1f - _climbRisePart * 0.5f));
-            var horizontal = Vector3.Lerp(new Vector3(_climbFrom.x, 0f, _climbFrom.z), new Vector3(_climbTo.x, 0f, _climbTo.z), forward);
-            transform.position = new Vector3(horizontal.x, Mathf.Lerp(_climbFrom.y, _climbTo.y, rise), horizontal.z);
-
-            if (t >= 1f)
-                Finish();
-        }
-
-        /// <summary>
-        /// Height the climb cycles have to cover: the whole ladder minus what getting on and off lift already.
-        /// </summary>
-        private float GetLadderClimbHeight(Vector3 ladderStart, Vector3 ladderEnd)
-        {
-            var height = Mathf.Abs(ladderEnd.y - ladderStart.y);
-            var transitions = Mathf.Abs(RootHeightChange(_ladderUp[0])) + Mathf.Abs(RootHeightChange(_ladderUp[2]));
-            return transitions < height * 0.5f ? height - transitions : height;
-        }
-
-        /// <summary>
-        /// One t_Ladder_S0_2_S1 cycle lifts the root this far in HUMANS.MDS (fallback if the track has no root lift).
-        /// </summary>
-        private float GetLadderMetersPerCycle()
-        {
-            var perCycle = Mathf.Abs(RootHeightChange(_ladderUp[1]));
-            if (!_hasLoggedLadderCycle)
-            {
-                _hasLoggedLadderCycle = true;
-                Logger.Log($"[NpcJumpFall] Ladder cycle lifts {perCycle:F2} m (getting on " +
-                           $"{RootHeightChange(_ladderUp[0]):F2}, off {RootHeightChange(_ladderUp[2]):F2}).", LogCat.Ai);
-            }
-            return perCycle > 0.2f ? perCycle : _ladderMetersPerCycle;
-        }
-
-        private float RootHeightChange(string animation) =>
-            _animationService.GetRootHeightChange(animation, _npc.Props.MdsNameBase, _npc.Props.MdsNameOverlay);
-
-        /// <summary>
-        /// base[i] + firstOffset[i] = base[i-1] + lastOffset[i-1]: every animation continues at the height the previous
-        /// one left the body. Starts at the NPC's own height.
-        /// </summary>
-        private void PrepareLadderBases()
-        {
-            _ladderBases = null;
-            if (_sequence == null || _sequence.Length == 0)
-                return;
-
-            var bases = new float[_sequence.Length];
-            var blendIns = new float[_sequence.Length];
-            var baseY = _climbFrom.y;
-            float? previousLast = null;
-            for (var i = 0; i < _sequence.Length; i++)
-            {
-                if (_sequenceDurations[i] <= 0f ||
-                    !_animationService.TryGetRootHeightOffsets(_sequence[i], _npc.Props.MdsNameBase,
-                        _npc.Props.MdsNameOverlay, out var first, out var last))
-                {
-                    bases[i] = baseY;
-                    continue;
-                }
-
-                if (previousLast != null)
-                    baseY += previousLast.Value - first;
-                bases[i] = baseY;
-                blendIns[i] = _animationService.GetTrack(_sequence[i], _npc.Props.MdsNameBase,
-                    _npc.Props.MdsNameOverlay)?.BlendIn ?? 0f;
-                previousLast = last;
-            }
-
-            if (previousLast == null)
-                return;
-            var endError = _climbTo.y - (baseY + previousLast.Value);
-            if (Mathf.Abs(endError) > _ladderMaxEndError)
-            {
-                Logger.LogWarning($"[NpcJumpFall] Ladder root lift doesn't fit ({endError:F2} m off) - plain climb.",
-                    LogCat.Ai);
-                return;
-            }
-
-            _ladderBases = bases;
-            _ladderBlendIns = blendIns;
-            _ladderEndError = endError;
-        }
-
-        /// <summary>
-        /// Base height of the running animation. While it blends in, the pose offset still blends from the previous
-        /// animation's - the base moves along, so the body doesn't hop.
-        /// </summary>
-        private float GetLadderBaseY(float t)
-        {
-            var index = Mathf.Clamp(_sequenceIndex, 0, _ladderBases.Length - 1);
-            var baseY = _ladderBases[index];
-            if (index > 0 && _ladderBlendIns[index] > 0f)
-                baseY = Mathf.Lerp(_ladderBases[index - 1], baseY, Mathf.Clamp01(_sequenceTime / _ladderBlendIns[index]));
-            return baseY + _ladderEndError * t;
-        }
-
-        /// <summary>
-        /// Onto the ladder (first animation), up/down along it (climb cycles), off it (last animation).
-        /// </summary>
-        private void TickLadder(float t)
-        {
-            var fromFlat = new Vector3(_climbFrom.x, 0f, _climbFrom.z);
-            var toFlat = new Vector3(_climbTo.x, 0f, _climbTo.z);
-            Vector3 horizontal;
-            if (t < _ladderRiseStart)
-                horizontal = Vector3.Lerp(fromFlat, _ladderColumn, t / _ladderRiseStart);
-            else if (t <= _ladderRiseEnd)
-                horizontal = _ladderColumn;
-            else
-                horizontal = Vector3.Lerp(_ladderColumn, toFlat, (t - _ladderRiseEnd) / Mathf.Max(1f - _ladderRiseEnd, 0.001f));
-
-            var rise = Mathf.Clamp01((t - _ladderRiseStart) / (_ladderRiseEnd - _ladderRiseStart));
-            var y = _ladderBases != null ? GetLadderBaseY(t) : Mathf.Lerp(_climbFrom.y, _climbTo.y, rise);
-            transform.position = new Vector3(horizontal.x, y, horizontal.z);
-
-            if (t >= 1f)
-                Finish();
-        }
-
-        private void StartSequence(State state, string[] animations)
-        {
-            Enter(state);
-            _sequence = animations;
-            _sequenceDurations = new float[animations.Length];
-            _stateDuration = 0f;
-            for (var i = 0; i < animations.Length; i++)
-            {
-                _sequenceDurations[i] = HasTrack(animations[i])
-                    ? _npc.PrefabProps.AnimationSystem.GetAnimationDuration(animations[i])
-                    : 0f;
-                _stateDuration += _sequenceDurations[i];
-            }
-
-            // Ledges: short; ladders (more than 3 animations) take as long as their climb cycles.
-            if (state == State.Climbing && animations.Length <= 3)
-                _stateDuration = Mathf.Clamp(_stateDuration, _climbMinSeconds, _climbMaxSeconds);
-
-            _sequenceIndex = -1;
-            _sequenceTime = 0f;
-            _stateTime = 0f;
-            NextInSequence();
-        }
-
-        private void TickSequence()
-        {
-            _stateTime += Time.deltaTime;
-            _sequenceTime += Time.deltaTime;
-            if (_sequenceIndex < _sequence.Length && _sequenceTime >= _sequenceDurations[_sequenceIndex])
-                NextInSequence();
-        }
-
-        private void NextInSequence()
-        {
-            if (_sequenceIndex >= 0 && _sequenceIndex < _sequence.Length)
-                _npc.PrefabProps.AnimationSystem.StopAnimation(_sequence[_sequenceIndex]);
-
-            _sequenceIndex++;
-            _sequenceTime = 0f;
-            while (_sequenceIndex < _sequence.Length && _sequenceDurations[_sequenceIndex] <= 0f)
-                _sequenceIndex++;
-
-            // Can't move any more: the move ends without our animations (the death's or swimming's play).
-            if (_sequenceIndex < _sequence.Length && CanMove())
-                _npc.PrefabProps.AnimationSystem.PlayAnimation(_sequence[_sequenceIndex]);
-        }
-
         private void Finish()
         {
-            // Ladder: off it exactly at its end point (the base height + last pose offset left it mid-air/inside).
-            if (_isLadder && _state == State.Climbing)
-                transform.position = _climbTo;
+            if (_state == State.Climbing)
+                _climb.End();
 
-            if (_sequence != null && _sequenceIndex >= 0 && _sequenceIndex < _sequence.Length)
-                _npc.PrefabProps.AnimationSystem.StopAnimation(_sequence[_sequenceIndex]);
+            _sequence.Stop();
             if (_fallAnimName != null)
                 _npc.PrefabProps.AnimationSystem.StopAnimation(_fallAnimName);
             _slide.StopAnimation();
 
             _state = State.None;
-            _isLadder = false;
-            _sequence = null;
             _fallAnimName = null;
             if (_npc.Props.BodyState is VmGothicEnums.BodyState.BsFall or VmGothicEnums.BodyState.BsJump
                 or VmGothicEnums.BodyState.BsClimb)
@@ -684,9 +397,5 @@ namespace Gothic.Core.Adapters.Npc
             if (CanMove())
                 _npc.PrefabProps.AnimationSystem.PlayIdleAnimation();
         }
-
-        private void PlayIfExists(string animationName) => _body.PlayIfExists(animationName);
-
-        private bool HasTrack(string animationName) => _body.HasTrack(animationName);
     }
 }
