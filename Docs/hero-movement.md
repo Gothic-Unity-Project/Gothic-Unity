@@ -15,9 +15,9 @@ Decisions: `Docs/adr/2026-11-29-hero-speed-from-animations.md`, `Docs/adr/2026-1
    (`VrHeroSpeeds.RunThreshold`). That is one `HeroBodySample` (`Models/Movement/`).
 2. It calls `Services/Movement/HeroBodyService.Tick` - the only entry point. It decides the order:
    - `HeroFallService` first: the phases from `Domain/Movement/HeroAirborneDomain` (jump, fall, fall flat,
-     landing, running jump and its `TakeOffVelocity`), BS_JUMP / BS_FALL, fall damage at the landing (`NpcFallDomain.GetFallDamage`, raised as
-     `GlobalEventDispatcher.FallDamage`, applied by `FightService`), the lying landing's timeline
-     (`HeroLanding.StandUpStart / StandUpEnd`), `GlobalEventDispatcher.HeroLanded`.
+     landing, running jump and its `TakeOffVelocity`), BS_JUMP / BS_FALL, fall damage at the landing
+     (`NpcFallDomain.GetFallDamage`, raised as `GlobalEventDispatcher.FallDamage`, applied by `FightService`), the
+     lying landing's timeline (`HeroLanding.StandUpStart / StandUpEnd`), `GlobalEventDispatcher.HeroLanded`.
    - `HeroSlideService` second: `Domain/Movement/SlopeSlideDomain` on a `SlopeSlideState` - slide or not, its speed,
      no take-off from steep ground.
 3. It applies the returned `HeroBodyResult` to the rig: `IVrRig.SlideVelocity`, `IVrRig.IsTakeOffBlocked`. Its
@@ -81,4 +81,8 @@ The hero's ledge climbing in VR has its own map: `Docs/ledge-climbing.md`. Its G
 - Nothing here is saved: a loaded game starts standing on the ground.
 - Ground for slides and the jump block is the Default layer only (world and solid VOBs) - an NPC or item under the
   feet is no slope. NPCs' ground rays use the same layer.
+- A slide off an edge falls from the edge: the platform counts the sliding hero as grounded, so the fall starts at
+  the last grounded frame - a few cm lower by the rig's grounded grace
+  (`HeroAirborneDomainTest.SlideOffAnEdgeFallsFromTheEdge`). No slide starts while the fall's phase isn't Grounded
+  (`HeroSlideHold.Airborne`).
 - `SlopeSlideDomain` is a static class: a stateless rule set shared by a service and an adapter, its state passed in.

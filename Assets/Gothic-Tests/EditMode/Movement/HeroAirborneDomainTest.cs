@@ -356,6 +356,42 @@ namespace Gothic.Tests.EditMode.Movement
             Assert.AreEqual(6f, _landing.Height, 0.01f);
         }
 
+        /// <summary>
+        /// A slide is no fall (HeroSlideService - the platform counts the sliding hero as grounded): 2 m down a steep
+        /// slope and off its edge, the drop counts from the edge, not from where the slide began. The platform's
+        /// grounded grace after the edge (XRI: 0.12 s) only lowers that start by the few cm fallen in it.
+        /// </summary>
+        [Test]
+        public void SlideOffAnEdgeFallsFromTheEdge()
+        {
+            Stand(10f);
+            // Down a 60 deg slope at 6 m/s, on the ground: 3 m/s across, 5.2 m/s down.
+            _moveVelocity = Vector3.forward * 3f;
+            var y = 10f;
+            while (y > 8f)
+            {
+                y = Mathf.Max(y - 5.2f * _dt, 8f);
+                Tick(y, true);
+            }
+            Assert.AreEqual(HeroAirPhase.Grounded, _domain.Phase);
+
+            // Off the edge: the slide has ended, the grace still reports ground, then the fall 4 m down.
+            var velocityY = 0f;
+            for (var time = 0f; time < 0.12f; time += _dt)
+            {
+                velocityY -= _gravity * _dt;
+                y += velocityY * _dt;
+                Tick(y, true);
+            }
+            FallTo(y, 4f, velocityY);
+
+            Assert.AreEqual(0, _teleports);
+            Assert.AreEqual(1, _falls);
+            Assert.AreEqual(1, _landings);
+            Assert.IsTrue(_landing.IsLying);
+            Assert.AreEqual(4f, _landing.Height, 0.1f);
+        }
+
         [Test]
         public void SteppingOffASmallEdgeIsNoLanding()
         {
