@@ -527,6 +527,18 @@ MonoBehaviour:
       visuale resta a lato (non scende) o scende e risale col corpo'
     m_Metadata:
       m_Items: []
+  - m_Id: 199086152800149504
+    m_Localized: Presa in caduta
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481152
+    m_Localized: "no|s\xEC"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481153
+    m_Localized: 'Afferrare sporgenze cadendo. No: come in Gothic, nessuna presa.'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

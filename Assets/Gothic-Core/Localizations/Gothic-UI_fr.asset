@@ -532,6 +532,18 @@ MonoBehaviour:
       remonte avec le corps"
     m_Metadata:
       m_Items: []
+  - m_Id: 199086152800149504
+    m_Localized: Saisir en chute
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481152
+    m_Localized: non|oui
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481153
+    m_Localized: 'Saisir les rebords en tombant. Non : comme dans Gothic.'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
