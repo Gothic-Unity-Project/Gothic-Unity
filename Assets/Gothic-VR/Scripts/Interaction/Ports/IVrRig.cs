@@ -47,6 +47,12 @@ namespace Gothic.VR.Interaction.Ports
         bool IsJumping => false;
 
         /// <summary>
+        /// How far in m the backend pulls the player down to the ground per frame (slopes, stairs) - a smaller drop is
+        /// no fall for the hero (HeroFallSample). Default: 0, for backends without snapping.
+        /// </summary>
+        float GroundSnapHeight => 0f;
+
+        /// <summary>
         /// A running jump's leap (Gothic's T_RUNL_2_JUMP): the rig moves horizontally at this velocity (m/s) until it
         /// lands, instead of the stick's movement - not on top of it. Vector3.zero ends it; the backend also ends it on
         /// the ground, on a teleport and when a hand grabs a ladder or ledge. Default: not supported, the jump stays as

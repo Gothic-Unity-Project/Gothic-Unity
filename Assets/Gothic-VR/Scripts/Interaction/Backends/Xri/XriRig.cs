@@ -200,6 +200,13 @@ namespace Gothic.VR.Interaction.Backends.Xri
         public bool IsJumping => _jumpProvider != null && _jumpProvider.isJumping;
 
         /// <summary>
+        /// The ground snap's reach per frame (SnapToGround): the snap distance, at most the step offset.
+        /// </summary>
+        public float GroundSnapHeight => _snapToGround
+            ? Mathf.Min(_groundSnapDistance, _characterController.stepOffset)
+            : 0f;
+
+        /// <summary>
         /// Height the origin adds below the HMD (Device mode's CameraYOffset, 0 on the floor) and the tracking space's
         /// scale (Standing) - XriHvrStyleSimulator keeps the simulated eyes at a fixed height with them.
         /// </summary>
@@ -577,7 +584,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             var bottom = _characterController.transform.TransformPoint(_characterController.center)
                          - up * (_characterController.height * 0.5f);
             var origin = bottom + up * (radius + skinWidth);
-            var maxDistance = Mathf.Min(_groundSnapDistance, _characterController.stepOffset) + 2f * skinWidth;
+            var maxDistance = GroundSnapHeight + 2f * skinWidth;
 
             if (!Physics.SphereCast(origin, radius, -up, out var hit, maxDistance, _collidingLayers,
                     QueryTriggerInteraction.Ignore))

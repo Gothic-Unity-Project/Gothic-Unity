@@ -19,6 +19,8 @@ namespace Gothic.Tests.EditMode.Movement
         private const float _safeHeight = 5f;
 
         private HeroAirborneDomain _domain;
+        // The platform's ground snap (the XRI rig's 0.3 m).
+        private float _groundSnapHeight;
         private HeroLanding _landing;
         private int _landings;
         private int _falls;
@@ -33,6 +35,7 @@ namespace Gothic.Tests.EditMode.Movement
         public void SetUp()
         {
             _domain = new HeroAirborneDomain();
+            _groundSnapHeight = 0.3f;
             _landing = default;
             _landings = 0;
             _falls = 0;
@@ -47,7 +50,7 @@ namespace Gothic.Tests.EditMode.Movement
         {
             _feet = new Vector3(_feet.x, feetY, _feet.z) + _moveVelocity * dt;
             var sample = new HeroFallSample(_feet, _forward, isGrounded, isJumping, false, false, _gravity,
-                _maxFallSpeed, dt);
+                _maxFallSpeed, _groundSnapHeight, dt);
             switch (_domain.Tick(sample, _safeHeight, out var landing))
             {
                 case HeroAirEvent.Landed:
@@ -287,6 +290,21 @@ namespace Gothic.Tests.EditMode.Movement
 
             Assert.AreEqual(0, _falls);
             Assert.AreEqual(0, _landings);
+        }
+
+        /// <summary>
+        /// The small edge is no step only by the platform's ground snap: without one the drop is a fall.
+        /// </summary>
+        [Test]
+        public void WithoutGroundSnapASmallEdgeIsAFall()
+        {
+            _groundSnapHeight = 0f;
+            Stand(0.2f);
+            FallTo(0.2f, 0f);
+
+            Assert.AreEqual(1, _falls);
+            Assert.AreEqual(1, _landings);
+            Assert.AreEqual(0.2f, _landing.Height, 0.01f);
         }
 
         [Test]

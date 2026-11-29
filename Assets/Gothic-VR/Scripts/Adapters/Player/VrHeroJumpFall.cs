@@ -63,7 +63,7 @@ namespace Gothic.VR.Adapters.Player
 
             var sample = new HeroFallSample(feet, GetFacing(), _rig.IsGrounded, _rig.IsJumping, _rig.IsClimbing,
                 _vrSpellTransformService != null && _vrSpellTransformService.IsTransformed, _rig.Gravity,
-                _rig.MaxFallSpeed, Time.deltaTime);
+                _rig.MaxFallSpeed, _rig.GroundSnapHeight, Time.deltaTime);
             _heroFallService.Tick(sample);
             UpdateLeap();
         }

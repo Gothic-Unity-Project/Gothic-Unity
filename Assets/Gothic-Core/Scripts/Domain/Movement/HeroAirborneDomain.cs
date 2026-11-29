@@ -18,7 +18,8 @@ namespace Gothic.Core.Domain.Movement
     ///   like OpenGothic - the jump's own rise doesn't count, and a jump down a steep slope lands on his feet. A jump
     ///   stays a jump (its pose in the air, the jump's landing) until that deep.
     /// - No fall without real falling: off the ground (beyond the platform's grounded grace) the hero falls only when
-    ///   moving down faster than FallSpeed and below MinFallDrop - stairs, slopes and lifts stay walking.
+    ///   moving down faster than FallSpeed and deeper below the top than the platform's ground snap
+    ///   (HeroFallSample.GroundSnapHeight) - stairs, slopes and lifts stay walking.
     /// </summary>
     public class HeroAirborneDomain
     {
@@ -26,12 +27,6 @@ namespace Gothic.Core.Domain.Movement
         /// m/s downwards: an airborne hero this fast falls (S_FALLDN). Slower is a lift or a slope.
         /// </summary>
         public const float FallSpeed = 1f;
-
-        /// <summary>
-        /// m below the highest point before a fall counts - the rig's ground snap (0.3 m) covers smaller steps.
-        /// </summary>
-        public const float MinFallDrop = 0.3f;
-
 
         // One frame's step beyond what falling (terminal speed) or jumping can do: a teleport nobody announced.
         private const float _teleportTolerance = 1f;
@@ -138,7 +133,8 @@ namespace Gothic.Core.Domain.Movement
                 return HeroAirEvent.JumpStarted;
             }
 
-            if (Phase is HeroAirPhase.Airborne or HeroAirPhase.Jumping && IsFalling(feet.y, verticalSpeed))
+            if (Phase is HeroAirPhase.Airborne or HeroAirPhase.Jumping &&
+                IsFalling(feet.y, verticalSpeed, sample.GroundSnapHeight))
             {
                 Phase = HeroAirPhase.Falling;
                 return HeroAirEvent.FallStarted;
@@ -217,14 +213,14 @@ namespace Gothic.Core.Domain.Movement
             return HeroAirEvent.Landed;
         }
 
-        private bool IsFalling(float feetY, float verticalSpeed)
+        private bool IsFalling(float feetY, float verticalSpeed, float groundSnapHeight)
         {
             if (verticalSpeed >= 0f)
                 return false;
             // A jump becomes a fall only once it's deeper than its lying depth (FALLDOWN_HEIGHT) below the take-off.
             if (Phase == HeroAirPhase.Jumping)
                 return feetY < TakeOffY - _jumpLyingDepth;
-            return verticalSpeed <= -FallSpeed && PeakY - feetY >= MinFallDrop;
+            return verticalSpeed <= -FallSpeed && PeakY - feetY >= groundSnapHeight;
         }
 
         /// <summary>

@@ -48,12 +48,18 @@ namespace Gothic.Core.Models.Movement
         /// </summary>
         public readonly float MaxFallSpeed;
 
+        /// <summary>
+        /// m the platform pulls the feet down to the ground per frame (VR: the rig's ground snap) - a drop within it is
+        /// a step or a slope, no fall.
+        /// </summary>
+        public readonly float GroundSnapHeight;
+
         public readonly float DeltaTime;
 
         public float FeetY => FeetPosition.y;
 
         public HeroFallSample(Vector3 feetPosition, Vector3 forward, bool isGrounded, bool isJumping, bool isClimbing,
-            bool isTransformed, float gravity, float maxFallSpeed, float deltaTime)
+            bool isTransformed, float gravity, float maxFallSpeed, float groundSnapHeight, float deltaTime)
         {
             FeetPosition = feetPosition;
             Forward = forward;
@@ -63,6 +69,7 @@ namespace Gothic.Core.Models.Movement
             IsTransformed = isTransformed;
             Gravity = gravity;
             MaxFallSpeed = maxFallSpeed;
+            GroundSnapHeight = groundSnapHeight;
             DeltaTime = deltaTime;
         }
     }
