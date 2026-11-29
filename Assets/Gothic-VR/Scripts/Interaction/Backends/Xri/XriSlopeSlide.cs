@@ -47,7 +47,11 @@ namespace Gothic.VR.Interaction.Backends.Xri
             _transformation = new DelegateXRBodyTransformation(Apply);
         }
 
-        public bool IsSliding => _velocity != Vector3.zero;
+        /// <summary>
+        /// A slide is queued for the body - never without a body transformer (nothing would move it, but the rig would
+        /// count the hero as grounded and hold his gravity).
+        /// </summary>
+        public bool IsSliding => _velocity != Vector3.zero && _bodyTransformer != null;
 
         /// <summary>
         /// Set every frame while sliding: queues the slide for the body transformer's next update.
