@@ -140,7 +140,8 @@ working.
 | Adapters | `Adapters/` | MonoBehaviours bridging Unity and services | no rules, the only layer with Unity lifecycle |
 
 Dependency rules. Domain and Services share a rank and may use each other: a Domain class is a worker owned by a
-Service (`new XDomain().Inject()`).
+Service (`new XDomain().Inject()`). A stateless rule set in Domain may be a static class instead, its state passed in
+(`SlopeSlideDomain`: shared by a service and an adapter, nothing to inject, tested directly).
 
 1. Nothing outside `Adapters/` uses the `Adapters` namespace. Plain data classes there (`NpcProperties`,
    `InteractiveProperties`) belong in `Models/`. When a service must create an adapter, it injects a factory
@@ -164,6 +165,7 @@ removed from the baseline. Rule 5 is enforced by the asmdef references.
 | change NPC AI or fights | see the map in `Docs/npc-ai.md` |
 | change VR melee (swings, fists, block, stab finish) | see the map in `Docs/vr-melee.md` |
 | change VR bows/crossbows (draw, shot, reload) | see the map in `Docs/vr-ranged.md` |
+| change how the hero or NPCs jump, fall, slide, climb or how fast the hero moves | see the map in `Docs/hero-movement.md` |
 | change world lights, lightmaps, fires, indoor sky | see the map in `Docs/world-lighting.md` |
 | add a rule about an NPC, item or VOB | a property on its model or an extension in `Extensions/` |
 | add a use case with state (loading, saving, dialogs) | a service in `Services/<Area>/`, registered in `ReflexProjectInstaller` |

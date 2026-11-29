@@ -3,6 +3,7 @@
 The VR player climbs exactly the ledges Gothic's hero can climb: by gripping the lip and pulling up, by a comfort
 fade, or by teleporting onto the top. XRI backend only.
 Why it's built this way: Docs/adr/2026-10-28-vr-ledge-climbing.md.
+Jumps, falls, slides down slopes, NPC climbs and the hero's speeds around it: Docs/hero-movement.md.
 
 ## Gothic's rules (Core)
 
