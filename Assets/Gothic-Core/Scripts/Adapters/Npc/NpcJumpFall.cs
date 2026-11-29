@@ -1,4 +1,5 @@
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Movement;
 using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -23,6 +24,10 @@ namespace Gothic.Core.Adapters.Npc
     ///   Fall damage like the engine: FALLDOWN_DAMAGE per meter above FALLDOWN_HEIGHT (Species.d), minus PROT_FALL.
     /// - Climbing (chasing NPCs only, called by AttackPlayAni): a ledge in front between STEP_HEIGHT and JUMPMID_HEIGHT
     ///   is climbed with the JumpUpLow/JumpUpMid animations - only if the model has them (most monsters don't).
+    /// - Sliding (SlopeSlideDomain, the guild's SLIDE_ANGLE): ground steeper than it, going down or across it, slides
+    ///   the NPC down with S_SLIDE / S_SLIDEB, BS_STAND, until walkable ground (it walks on), a block, or an edge (it
+    ///   falls). Walking up such a slope stays walking (ours - Gothic stops it like at a wall): waypoint routes over
+    ///   steep ground don't loop between walking up and sliding down.
     /// Lives on the NPC (added on demand), not in an AI action: ZS_Attack_Loop clears the AI queue every ~2 s, an action
     /// would leave the NPC hanging in the air.
     /// Not saved - a loaded NPC stands on the ground anyway.
@@ -63,7 +68,8 @@ namespace Gothic.Core.Adapters.Npc
             None,
             Falling,
             Landing,
-            Climbing
+            Climbing,
+            Sliding
         }
 
         private NpcContainer _npc;
@@ -79,6 +85,10 @@ namespace Gothic.Core.Adapters.Npc
         private string _fallAnimName;
         // Thrown by a spell - lands lying and gets up.
         private bool _isThrown;
+
+        // Sliding down a slope.
+        private readonly SlopeSlideState _slide = new();
+        private string _slideAnimName;
 
         // Landing / climbing: a sequence of animations played one after another.
         private string[] _sequence;
@@ -163,6 +173,9 @@ namespace Gothic.Core.Adapters.Npc
                 case State.Climbing:
                     TickClimb();
                     break;
+                case State.Sliding:
+                    TickSlide();
+                    break;
             }
 
             _previousPosition = transform.position;
@@ -191,13 +204,146 @@ namespace Gothic.Core.Adapters.Npc
             if (moved.sqrMagnitude < 0.0001f)
                 return false;
 
-            var probe = RestHeight + Rules.StepHeight + _groundProbeExtra;
-            if (Physics.Raycast(transform.position, Vector3.down, probe, 1 << Constants.DefaultLayer,
-                    QueryTriggerInteraction.Ignore))
+            if (TryGetGround(transform.position, out var ground))
+            {
+                CheckSlide(ground, moved);
                 return true;
+            }
 
             StartFall(moved / Mathf.Max(Time.deltaTime, 0.001f));
             return true;
+        }
+
+        private Vector3 Feet => transform.position - Vector3.up * RestHeight;
+
+        /// <summary>
+        /// Ground within STEP_HEIGHT under the feet of a root at position - a ray straight down, so stair risers and
+        /// walls beside the NPC don't count.
+        /// </summary>
+        private bool TryGetGround(Vector3 position, out RaycastHit hit)
+        {
+            var probe = RestHeight + Rules.StepHeight + _groundProbeExtra;
+            return Physics.Raycast(position, Vector3.down, out hit, probe, 1 << Constants.DefaultLayer,
+                QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>
+        /// Steep ground under a moving NPC long enough: it slides - not while it walks up the slope.
+        /// </summary>
+        private void CheckSlide(RaycastHit ground, Vector3 moved)
+        {
+            if (SlopeSlideDomain.IsMovingUphill(moved, ground.normal))
+            {
+                SlopeSlideDomain.Hold(_slide, Feet);
+                return;
+            }
+
+            if (SlopeSlideDomain.Tick(_slide, Feet, true, ground.normal, Rules, _gravity, Time.deltaTime) ==
+                SlopeSlideEvent.Started)
+                StartSlide();
+        }
+
+        private void StartSlide()
+        {
+            enabled = true;
+            _state = State.Sliding;
+            _npc.Props.BodyState = VmGothicEnums.BodyState.BsStand;
+            _physicsService.DisablePhysicsForNpc(_npc.PrefabProps);
+            _npc.PrefabProps.AnimationSystem.StopAllAnimations();
+            _slideAnimName = null;
+            PlaySlideAnimation();
+
+            Logger.Log($"[NpcJumpFall] {_npc.Go.name} slides down a {_slide.GroundAngle:F0} deg slope (SLIDE_ANGLE " +
+                       $"{Rules.SlideAngle:F0}).", LogCat.Ai);
+        }
+
+        /// <summary>
+        /// Down the slope at the slide's speed, along walls, held on the ground below. No ground: it falls on with
+        /// the slide's speed (a fall from here - the slide itself is no drop).
+        /// </summary>
+        private void TickSlide()
+        {
+            if (!CanMove())
+            {
+                SlopeSlideDomain.Hold(_slide, Feet);
+                EndSlide("can't move");
+                return;
+            }
+
+            var dt = Time.deltaTime;
+            var position = transform.position;
+            var move = _slide.Velocity * dt;
+            var moveH = new Vector3(move.x, 0f, move.z);
+            // Against a wall: the slide gets nowhere and ends as blocked.
+            if (moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized, moveH.magnitude + 0.3f,
+                    1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore))
+                move = Vector3.zero;
+
+            var next = position + move;
+            if (!TryGetGround(next, out var ground))
+            {
+                var velocity = _slide.Velocity;
+                SlopeSlideDomain.Hold(_slide, Feet);
+                StopSlideAnimation();
+                Logger.Log($"[NpcJumpFall] {_npc.Go.name} slides off an edge.", LogCat.Ai);
+                transform.position = next;
+                StartFall(new Vector3(velocity.x, 0f, velocity.z));
+                _fallVelocityY = Mathf.Min(velocity.y, 0f);
+                return;
+            }
+
+            transform.position = ground.point + Vector3.up * RestHeight;
+            var slideEvent = SlopeSlideDomain.Tick(_slide, ground.point, true, ground.normal, Rules, _gravity, dt);
+            if (slideEvent != SlopeSlideEvent.None)
+            {
+                EndSlide(slideEvent == SlopeSlideEvent.Blocked ? "blocked" : "walkable ground");
+                return;
+            }
+
+            PlaySlideAnimation();
+        }
+
+        /// <summary>
+        /// S_SLIDE facing downhill, S_SLIDEB backwards (S_SLIDE if the model has no S_SLIDEB) - again when the
+        /// direction changed or Npc_ClearAIQueue stopped it.
+        /// </summary>
+        private void PlaySlideAnimation()
+        {
+            var animationName = SlopeSlideDomain.GetAnimation(_slide.Velocity, transform.forward);
+            if (!HasTrack(animationName))
+                animationName = SlopeSlideDomain.SlideAnimation;
+            if (!HasTrack(animationName))
+                return;
+
+            var animationSystem = _npc.PrefabProps.AnimationSystem;
+            if (animationName == _slideAnimName && animationSystem.IsPlaying(animationName))
+                return;
+
+            StopSlideAnimation();
+            _slideAnimName = animationName;
+            animationSystem.PlayAnimation(animationName);
+        }
+
+        private void StopSlideAnimation()
+        {
+            if (_slideAnimName != null)
+                _npc.PrefabProps.AnimationSystem.StopAnimation(_slideAnimName);
+            _slideAnimName = null;
+        }
+
+        private void EndSlide(string reason)
+        {
+            Logger.Log($"[NpcJumpFall] {_npc.Go.name} slide ended ({reason}) after " +
+                       $"{SlopeSlideDomain.GetSlidDistance(_slide, Feet):F1} m.", LogCat.Ai);
+            if (CanMove())
+            {
+                Finish();
+                return;
+            }
+
+            // Died or swims: no idle animation, the death or the swimming takes over.
+            StopSlideAnimation();
+            _state = State.None;
         }
 
         private bool IsNearHero()
@@ -607,6 +753,7 @@ namespace Gothic.Core.Adapters.Npc
                 _npc.PrefabProps.AnimationSystem.StopAnimation(_sequence[_sequenceIndex]);
             if (_fallAnimName != null)
                 _npc.PrefabProps.AnimationSystem.StopAnimation(_fallAnimName);
+            StopSlideAnimation();
 
             _state = State.None;
             _isLadder = false;
