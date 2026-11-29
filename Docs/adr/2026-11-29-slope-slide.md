@@ -1,7 +1,7 @@
 # ADR: Sliding down steep slopes
 
 - Date: 2026-11-29
-- Technical details: the class docs of SlopeSlideDomain and HeroSlideService (Core), NpcJumpFall (Core), XriSlopeSlide and VrHeroJumpFall (VR)
+- Technical details: the class docs of SlopeSlideDomain, HeroSlideService and HeroBodyService (Core), NpcJumpFall and NpcSlopeSlide (Core), XriSlopeSlide and VrHeroJumpFall (VR); the map of the movement code: Docs/hero-movement.md
 
 ## Context
 
@@ -27,4 +27,5 @@ In the VR game the hero stood on any slope. Worse, jumping again and again carri
 - An NPC that dies, is knocked out or starts swimming mid-slide stops sliding at once. A dead or unconscious body stays as its death or knockout left it; any other gets its physics back. A fall or a climb still ends on the ground first, without the landing or idle animations.
 - Not checked while climbing, swimming or wading, lying after a fall, after a teleport, while sitting or using something, or while transformed into a monster: the transformed hero still stands on any slope (his monster's own angle isn't applied yet).
 - The hero with no slide animation in his model (a mod) still slides, with his normal animations.
-- Flat mode can feed the same rules from its own controller once it runs again.
+- The fall is checked before the slide each frame, in Core (HeroBodyService): a landing on a steep slope is a landing, the slide begins after it. A platform only measures the body and applies the result.
+- Flat mode can feed the same rules from its own controller once it runs again, through the same entry point.
