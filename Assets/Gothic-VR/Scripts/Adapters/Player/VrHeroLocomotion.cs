@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using Gothic.Core.Models.Container;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Npc;
 using Gothic.VR.Interaction.Ports;
 using Gothic.VR.Models;

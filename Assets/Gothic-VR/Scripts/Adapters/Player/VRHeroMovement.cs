@@ -49,6 +49,7 @@ namespace Gothic.VR.Adapters.Player
         private float _speedBoostEndTime;
 
         // Horizontal speed (m/s) for BS_WALK; BS_RUN from VrHeroSpeeds.RunThreshold on (the stick walks, sprint runs).
+        // 0.2 m/s: below it he stands (drift, a nudge of the stick) - well below the sneak loop (G1: ~0.75 m/s).
         private const float _bodyStateWalkSpeed = 0.2f;
         private const float _stickyRunSeconds = 1.5f;
         private const float _teleportJumpDistance = 1.5f;
