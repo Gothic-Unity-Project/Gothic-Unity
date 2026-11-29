@@ -54,17 +54,19 @@ namespace Gothic.Core.Services.Movement
         // Lock after a lying landing without the hero's animations: T_FALL_2_FALLEN + S_FALLEN + T_FALLEN_2_STAND (G1).
         private const float _defaultLyingLandingSeconds = 1.7f;
 
+        // Just after a world load or a loaded game, objects under the spawn point may still be loading (bridges,
+        // platforms): a drop through them meanwhile is no fall.
+        private const float _settleSeconds = 2f;
+
         private readonly HeroAirborneDomain _airborne = new();
 
         private bool _isLandingLocked;
         private float _landingUnlockTime;
-        // Why the hero isn't tracked right now (logged when it changes mid-air), null = tracked.
-        private string _holdReason;
-
-        // Just after a world load or a loaded game, objects under the spawn point may still be loading (bridges,
-        // platforms): a drop through them meanwhile is no fall.
-        private const float _settleSeconds = 2f;
         private float _settleEndTime;
+        // Why the hero isn't tracked right now (logged once when it changes), None = tracked.
+        private HeroFallHold _hold;
+        // The body state of a HeroFallHold.BodyState hold - another one logs again.
+        private VmGothicEnums.BodyState _holdBodyState;
 
         /// <summary>
         /// The hero's phase this frame (VR hero body: which jump/fall animation).
@@ -107,13 +109,13 @@ namespace Gothic.Core.Services.Movement
             if (hero?.Props == null)
                 return;
 
-            var holdReason = Time.time < _settleEndTime ? "world just loaded" : GetHoldReason(hero, sample);
-            if (holdReason != null)
+            var hold = Time.time < _settleEndTime ? HeroFallHold.WorldLoading : GetHold(hero, sample);
+            if (hold != HeroFallHold.None)
             {
-                Hold(hero, sample.FeetPosition, holdReason);
+                Hold(hero, sample.FeetPosition, hold);
                 return;
             }
-            _holdReason = null;
+            _hold = HeroFallHold.None;
 
             var safeHeight = NpcFallDomain.GetSafeFallHeight(_gameStateService.GuildValues, hero);
             switch (_airborne.Tick(sample, safeHeight, out var landing))
@@ -153,43 +155,66 @@ namespace Gothic.Core.Services.Movement
         {
             var hero = _npcService.GetHeroContainer();
             if (hero?.Props != null)
-                Hold(hero, feetPosition, "teleported");
+                Hold(hero, feetPosition, HeroFallHold.Teleported);
             else
                 _airborne.Hold(feetPosition);
         }
 
         /// <summary>
-        /// Why the hero isn't tracked now, null if he is.
+        /// Why the hero isn't tracked now, None if he is. A drawn weapon or a VR melee fight keeps him tracked: like
+        /// Gothic the hero stays BS_STAND / BS_WALK / BS_RUN / BS_SNEAK then (no BS_FIGHT is set for him).
         /// </summary>
-        private static string GetHoldReason(NpcContainer hero, in HeroFallSample sample)
+        private static HeroFallHold GetHold(NpcContainer hero, in HeroFallSample sample)
         {
             if (sample.IsClimbing)
-                return "climbing";
+                return HeroFallHold.Climbing;
             if (sample.IsTransformed)
-                return "transformed (the transformation falls itself)";
+                return HeroFallHold.Transformed;
             if (sample.Gravity <= 0f)
-                return "no gravity (swimming, diving)";
+                return HeroFallHold.NoGravity;
 
             var ai = hero.Vob?.AiHuman;
             if (ai != null && ai.WaterLevel != (int)ZenGineConst.WaterLevel.Normal)
-                return "in water";
+                return HeroFallHold.InWater;
 
             var bodyState = hero.Props.BodyState;
-            return bodyState.IsLocomotion() || bodyState.IsAirborne() ? null : $"body state {bodyState}";
+            return bodyState.IsLocomotion() || bodyState.IsAirborne() ? HeroFallHold.None : HeroFallHold.BodyState;
         }
 
-        private void Hold(NpcContainer hero, Vector3 feet, string reason)
+        /// <summary>
+        /// Not tracked: a running jump or fall ends without a landing. Logged once when the reason changes (strings are
+        /// only built then).
+        /// </summary>
+        private void Hold(NpcContainer hero, Vector3 feet, HeroFallHold hold)
         {
+            var bodyState = hero.Props.BodyState;
+            var isChanged = hold != _hold || (hold == HeroFallHold.BodyState && bodyState != _holdBodyState);
             var feetY = feet.y;
             if (_airborne.Phase != HeroAirPhase.Grounded)
-                Logger.Log($"[HeroFall] {_airborne.Phase} ended without a landing ({reason}) at {feetY:F2}, " +
-                           $"{_airborne.PeakY - feetY:F2} m below the top - no fall damage", LogCat.Npc);
-            else if (reason != _holdReason)
-                Logger.LogEditor($"[HeroFall] Not tracked: {reason}", LogCat.Npc);
-            _holdReason = reason;
+                Logger.Log($"[HeroFall] {_airborne.Phase} ended without a landing ({Describe(hold, bodyState)}) at " +
+                           $"{feetY:F2}, {_airborne.PeakY - feetY:F2} m below the top - no fall damage", LogCat.Npc);
+            else if (isChanged)
+                Logger.Log($"[HeroFall] Not tracked: {Describe(hold, bodyState)}", LogCat.Npc);
+            _hold = hold;
+            _holdBodyState = bodyState;
 
             _airborne.Hold(feet);
             EndAirBodyState(hero);
+        }
+
+        private static string Describe(HeroFallHold hold, VmGothicEnums.BodyState bodyState)
+        {
+            return hold switch
+            {
+                HeroFallHold.WorldLoading => "world just loaded",
+                HeroFallHold.Climbing => "climbing",
+                HeroFallHold.Transformed => "transformed (the transformation falls itself)",
+                HeroFallHold.NoGravity => "no gravity (swimming, diving)",
+                HeroFallHold.InWater => "in water",
+                HeroFallHold.BodyState => $"body state {bodyState}",
+                HeroFallHold.Teleported => "teleported",
+                _ => hold.ToString()
+            };
         }
 
         /// <summary>
@@ -297,7 +322,7 @@ namespace Gothic.Core.Services.Movement
         private void ResetAll()
         {
             _airborne.Reset();
-            _holdReason = null;
+            _hold = HeroFallHold.None;
             _settleEndTime = Time.time + _settleSeconds;
             Unlock();
         }
