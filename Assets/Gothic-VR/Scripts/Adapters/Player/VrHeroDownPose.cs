@@ -31,7 +31,8 @@ namespace Gothic.VR.Adapters.Player
     /// FallPose (T_FALL_2_FALLEN, S_FALLEN, T_FALLEN_2_STAND, on his back FALLB/FALLENB) at HeroFallService's times
     /// (HeroLanding.StandUpStart / StandUpEnd, the same as its walking lock) - whatever heroFallMode is; the Immersion
     /// option heroLandingView decides whether the camera goes with the head (VRPlayerService.HeroLandingView, default:
-    /// it stays at the player's head). Killed by the fall, he stays lying dead (S_DEAD, on his back S_DEADB).
+    /// it stays at the player's head). Killed by the fall, he stays lying dead (S_DEAD, on his back S_DEADB). A
+    /// teleport (IVrRig.Teleported, also a ledge or ladder exit) ends the lying landing at once, like the walking lock.
     /// Worker of VRHeroBody (new().Inject(), Initialize, Bind, Dispose).
     /// </summary>
     public class VrHeroDownPose
@@ -126,6 +127,7 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.MenuOpened.RemoveListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.RemoveListener(OnMenuClosed);
             EndDown();
+            SetRig(null);
             _body = null;
             _vrPlayerService.SetHeroFallBody(false);
         }
@@ -207,6 +209,35 @@ namespace Gothic.VR.Adapters.Player
             EndDown();
         }
 
+        /// <summary>
+        /// The rig whose teleports end a lying landing (UpdateDown gives it every frame, Dispose none).
+        /// </summary>
+        private void SetRig(IVrRig rig)
+        {
+            if (ReferenceEquals(rig, _rig))
+                return;
+            if (_rig != null)
+                _rig.Teleported -= OnTeleported;
+            _rig = rig;
+            if (_rig != null)
+                _rig.Teleported += OnTeleported;
+        }
+
+        /// <summary>
+        /// Teleported (thumbstick, Marvin, scripts, a ledge or ladder exit): a lying landing ends at once - he arrives
+        /// standing, HeroFallService ends the walking lock too. Dead, knocked out or asleep he stays down.
+        /// </summary>
+        private void OnTeleported(Vector3 feetPosition)
+        {
+            if (_downReason == DownReason.Landing)
+            {
+                Logger.Log("[VRHeroBody] Teleported - the lying landing ends", LogCat.VR);
+                EndDown();
+            }
+            else if (_downReason == DownReason.None)
+                _landing = null;
+        }
+
         private void OnMenuOpened(GameObject menu)
         {
             _isMenuOpen = true;
@@ -222,7 +253,7 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         public bool UpdateDown(Transform head, float feetY, float standingScale, IVrRig rig)
         {
-            _rig = rig;
+            SetRig(rig);
             var isDown = _isDead || _isKnockedOut || _isAsleep;
             if (!isDown && _downReason == DownReason.Dead)
             {
