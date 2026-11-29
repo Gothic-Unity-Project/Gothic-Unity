@@ -172,6 +172,10 @@ namespace Gothic.VR
         // (TextureService.WeaponTrailOpacity, 1 = Gothic).
         public const float WeaponTrailOpacity = 0.5f;
 
+        // How high (m) a normal jump lifts the VR hero (GothicJumpProvider, the lower bound of every jump). The rig
+        // prefab's XRI jumpHeight 0.46 is a force unit, not metres - it lifted him only ~0.3 m.
+        public const float HeroNormalJumpRise = 1f;
+
         /// <summary>
         /// VR melee tunables: hero fists, blocking and the stab finish. Serialized prefab fields stay on the prefab.
         /// </summary>
