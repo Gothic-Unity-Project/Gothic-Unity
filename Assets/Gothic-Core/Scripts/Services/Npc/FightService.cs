@@ -81,7 +81,8 @@ namespace Gothic.Core.Services.Npc
             // Scripts (B_KillNpc), drowning and damage zones kill with or without the combat system.
             GlobalEventDispatcher.HitPointsDepleted.AddListener(OnHitPointsDepleted);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
-            // The hero's falls (HeroFallService, EnableHeroFallDamage) hurt without the combat system, NPCs' with it.
+            // Fall damage hurts also without the combat system - the raisers decide (NpcJumpFall: EnableCombatSystem,
+            // HeroFallService: EnableHeroFallDamage).
             GlobalEventDispatcher.FallDamage.AddListener(OnFallDamage);
 
             if (!_configService.Dev.EnableCombatSystem)
@@ -171,9 +172,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Fall damage (NpcJumpFall, the hero's HeroFallService). Like the engine a fall can kill. NPCs only with the
-        /// combat system (as before), the hero whenever HeroFallService raised it (EnableHeroFallDamage) - except in
-        /// Marvin's god mode.
+        /// Fall damage (NpcJumpFall, the hero's HeroFallService): applied as raised - the raisers check their switches.
+        /// Like the engine a fall can kill. Marvin's god mode ignores it.
         /// </summary>
         private void OnFallDamage(NpcContainer npc, int damage)
         {
@@ -184,13 +184,12 @@ namespace Gothic.Core.Services.Npc
                 Logger.Log($"[FightService] God mode: the hero's fall damage {damage} is ignored", LogCat.Fight);
                 return;
             }
-            if (!_configService.Dev.EnableCombatSystem && !npc.Instance.IsHero(_gameStateService.GothicVm))
-                return;
 
             // Never below 0, like the engine - the hero's health bar showed negative hit points.
             var hitPoints = Mathf.Max(npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) - damage, 0);
             _npcService.SetAttribute(npc, NpcAttribute.HitPoints, hitPoints);
-            Logger.Log($"[FightService] {npc.Instance.GetName(NpcNameSlot.Slot0)} fall damage {damage} -> HP {hitPoints}", LogCat.Fight);
+            Logger.Log($"[FightService] {npc.Instance.GetName(NpcNameSlot.Slot0)} fall damage {damage} -> " +
+                       $"HP {hitPoints}", LogCat.Fight);
 
             if (hitPoints > 0)
                 return;

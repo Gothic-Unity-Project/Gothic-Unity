@@ -6,6 +6,7 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
+using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Movement;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.World;
@@ -32,6 +33,7 @@ namespace Gothic.Core.Adapters.Npc
     public class NpcJumpFall : MonoBehaviour, INpcJumpFall
     {
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly ConfigService _configService;
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly PhysicsService _physicsService;
         [Inject] private readonly LedgeService _ledgeService;
@@ -298,10 +300,13 @@ namespace Gothic.Core.Adapters.Npc
                 ? new[] { "T_FALL_2_FALLEN", "T_FALLEN_2_STAND" }
                 : new[] { "T_FALLDN_2_STAND" });
 
+            // NPCs' fall damage comes with the combat system, the hero's with HeroFallService (EnableHeroFallDamage).
             var damage = NpcFallDomain.GetFallDamage(_gameStateService.GuildValues, _npc, height);
-            if (damage > 0)
+            var isDamageOn = _configService.Dev.EnableCombatSystem;
+            if (isDamageOn && damage > 0)
                 GlobalEventDispatcher.FallDamage.Invoke(_npc, damage);
-            Logger.Log($"[NpcJumpFall] {_npc.Go.name} landed after {height:F1} m.", LogCat.Ai);
+            Logger.Log($"[NpcJumpFall] {_npc.Go.name} landed after {height:F1} m, fall damage {damage}" +
+                       (isDamageOn || damage <= 0 ? "" : " - not applied (EnableCombatSystem off)"), LogCat.Ai);
         }
 
         /// <summary>
