@@ -158,21 +158,33 @@ namespace Gothic.VR.Adapters.Player
                 // }
             });
 
-            GlobalEventDispatcher.WorldSceneLoaded.AddListener(() =>
-            {
-                _heroContainer = ((NpcInstance)_gameStateService.GothicVm.GlobalHero).GetUserData()!;
-                _playerVob = _heroContainer.Vob;
-                _playerAi = (IAiHuman)_playerVob.Ai;
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldSceneLoaded);
 
-                // A loaded save (or new world) starts on land - leftovers of swimming/diving would keep the slow
-                // water movement. The next FixedUpdate detects water again if we spawned in it.
-                if ((_playerAi.WaterLevel != (int)ZenGineConst.WaterLevel.Normal ||
-                                                          _mode != VmGothicEnums.WalkMode.Walk))
-                    LeaveWater();
-            });
-            
             _initialGravity = _rig.Gravity;
             _initialFallSpeed = _rig.MaxFallSpeed;
+        }
+
+        private void OnDestroy()
+        {
+            GlobalEventDispatcher.WorldSceneLoaded.RemoveListener(OnWorldSceneLoaded);
+            // The water speeds live in a service that outlives this rig - a new rig would walk at them on land.
+            ClearWaterSpeeds();
+        }
+
+        private void OnWorldSceneLoaded()
+        {
+            _heroContainer = ((NpcInstance)_gameStateService.GothicVm.GlobalHero).GetUserData()!;
+            _playerVob = _heroContainer.Vob;
+            _playerAi = (IAiHuman)_playerVob.Ai;
+
+            // A loaded save (or new world) starts on land - leftovers of swimming/diving would keep the slow
+            // water movement. The next FixedUpdate detects water again if we spawned in it. Always the land speeds
+            // and sprint again: a wading hero is in walk mode and the new hero vob on land, so LeaveWater isn't
+            // called for him.
+            ClearWaterSpeeds();
+            if ((_playerAi.WaterLevel != (int)ZenGineConst.WaterLevel.Normal ||
+                                                      _mode != VmGothicEnums.WalkMode.Walk))
+                LeaveWater();
         }
 
         private void Update()
@@ -288,9 +300,7 @@ namespace Gothic.VR.Adapters.Player
                     Shader.SetGlobalInt(Constants.ShaderPropertyWaterEffectToggle, 0);
 
                     _rig.Gravity = _initialGravity;
-                    // The land speeds again (VRHeroMovement).
-                    _vrPlayerService.ClearHeroSpeedOverride(VrHeroSpeedSource.Water);
-                    _rig.CanSprint = true;
+                    ClearWaterSpeeds();
                     _rig.MaxFallSpeed = _initialFallSpeed;
                     
                     _contextInteractionService.SetWalkingControls();
@@ -360,6 +370,16 @@ namespace Gothic.VR.Adapters.Player
         {
             _vrPlayerService.SetHeroSpeedOverride(VrHeroSpeedOverride.ShareOfWalk(VrHeroSpeedSource.Water,
                 VRConstants.Swim.WaterWalkSpeedShare));
+        }
+
+        /// <summary>
+        /// The land speeds again (VRHeroMovement) and sprint back.
+        /// </summary>
+        private void ClearWaterSpeeds()
+        {
+            _vrPlayerService?.ClearHeroSpeedOverride(VrHeroSpeedSource.Water);
+            if (_rig != null)
+                _rig.CanSprint = true;
         }
 
         /// <summary>
