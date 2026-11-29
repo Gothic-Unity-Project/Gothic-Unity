@@ -18,8 +18,8 @@ namespace Gothic.VR.Adapters.Player
     /// <summary>
     /// What the engine derives from the hero's movement, for any VR backend (IVrRig): BS_WALK/BS_RUN/BS_SNEAK, the
     /// hero's own footsteps and the rig's speeds - their only writer: on land Gothic's walk/run/sneak loops at the VR
-    /// hero body's scale with the speed potion (VRPlayerService.HeroSpeeds), in water or transformed what those hand
-    /// over (VRPlayerService.HeroSpeedOverride). Sits next to VRPlayer (added by VRContextInteractionService).
+    /// hero body's scale with the speed potion (VRHeroSpeedService.HeroSpeeds), in water or transformed what those
+    /// hand over (VRHeroSpeedService.HeroSpeedOverride). Sits next to VRPlayer (added by VRContextInteractionService).
     /// </summary>
     public class VRHeroMovement : MonoBehaviour
     {
@@ -27,6 +27,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly AudioService _audioService;
         [Inject] private readonly GroundSoundService _groundSoundService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly VRHeroSpeedService _heroSpeedService;
 
         // Gothic.ini footstepSounds: the hero's own steps - Gothic's RUN_<ground> every stride of the way
         // walked (the VR body plays no step events; a timer stepped on while the run state lingered after a tap).
@@ -87,7 +88,7 @@ namespace Gothic.VR.Adapters.Player
         {
             GlobalEventDispatcher.ScriptHeroOverlayTimed.RemoveListener(OnHeroOverlayTimed);
             SpeedOverlay = null;
-            _vrPlayerService.IsHeroSpeedBoosted = false;
+            _heroSpeedService.IsHeroSpeedBoosted = false;
         }
 
         private void Update()
@@ -104,15 +105,15 @@ namespace Gothic.VR.Adapters.Player
         /// <summary>
         /// The rig's speeds - VRHeroMovement is their only writer. On land the stick walks and sprint runs at the VR
         /// hero body's walk/run loops (its feet match the ground), the rig's own speeds without an animated body, the
-        /// speed potion included (VRPlayerService.HeroSpeeds). Crouched is sneaking speed for both, like vanilla
+        /// speed potion included (VRHeroSpeedService.HeroSpeeds). Crouched is sneaking speed for both, like vanilla
         /// Gothic's "no sprint while sneaking" - also without the sneak talent: the body sneaks then, only the scripts
         /// hear a walk. Water (VRSwimDive) and a transformation (VRSpellTransformPuppet) hand over their own speeds
-        /// (VRPlayerService.HeroSpeedOverride) - the land speeds come back the frame they let go.
+        /// (VRHeroSpeedService.HeroSpeedOverride) - the land speeds come back the frame they let go.
         /// </summary>
         private void UpdateSpeeds()
         {
-            var bodySpeeds = _vrPlayerService.HeroBodySpeeds;
-            var speeds = _vrPlayerService.HeroSpeeds;
+            var bodySpeeds = _heroSpeedService.HeroBodySpeeds;
+            var speeds = _heroSpeedService.HeroSpeeds;
             if (_isBodySpeedLogged != bodySpeeds.HasValue)
             {
                 _isBodySpeedLogged = bodySpeeds.HasValue;
@@ -121,7 +122,7 @@ namespace Gothic.VR.Adapters.Player
                     : $"[VRHeroMovement] No animated VR hero body - the rig's own speeds ({speeds}).", LogCat.VR);
             }
 
-            var speedOverride = _vrPlayerService.HeroSpeedOverride;
+            var speedOverride = _heroSpeedService.HeroSpeedOverride;
             if (speedOverride?.Source != _speedOverrideSource)
             {
                 _speedOverrideSource = speedOverride?.Source;
@@ -134,8 +135,7 @@ namespace Gothic.VR.Adapters.Player
             float runSpeed;
             if (speedOverride.HasValue)
             {
-                moveSpeed = speedOverride.Value.GetMoveSpeed(speeds);
-                runSpeed = speedOverride.Value.GetRunSpeed(speeds);
+                (moveSpeed, runSpeed) = _heroSpeedService.GetOverrideSpeeds(speedOverride.Value);
             }
             else
             {
@@ -165,17 +165,17 @@ namespace Gothic.VR.Adapters.Player
                 return;
 
             _speedOverlay = overlayName;
-            _vrPlayerService.IsHeroSpeedBoosted = true;
+            _heroSpeedService.IsHeroSpeedBoosted = true;
             _speedBoostEndTime = Time.time + seconds;
             SpeedOverlay = _speedOverlay;
         }
 
         private void UpdateSpeedBoost()
         {
-            if (!_vrPlayerService.IsHeroSpeedBoosted || Time.time < _speedBoostEndTime)
+            if (!_heroSpeedService.IsHeroSpeedBoosted || Time.time < _speedBoostEndTime)
                 return;
 
-            _vrPlayerService.IsHeroSpeedBoosted = false;
+            _heroSpeedService.IsHeroSpeedBoosted = false;
             SpeedOverlay = null;
         }
 
@@ -216,7 +216,7 @@ namespace Gothic.VR.Adapters.Player
             // hero stayed BS_STAND while walking, so NPCs never heard him behind their backs.
             // Running from the same speed on as the VR hero body's run animation (VrHeroLocomotion).
             var speed = isFirstCheck || Time.deltaTime <= 0f ? 0f : horizontalJump / Time.deltaTime;
-            var bodyState = speed >= _vrPlayerService.HeroSpeeds.RunThreshold ? VmGothicEnums.BodyState.BsRun
+            var bodyState = speed >= _heroSpeedService.HeroSpeeds.RunThreshold ? VmGothicEnums.BodyState.BsRun
                 : speed >= _bodyStateWalkSpeed ? VmGothicEnums.BodyState.BsWalk
                 : VmGothicEnums.BodyState.BsStand;
 

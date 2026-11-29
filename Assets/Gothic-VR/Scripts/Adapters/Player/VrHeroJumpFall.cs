@@ -24,7 +24,7 @@ namespace Gothic.VR.Adapters.Player
     {
         [Inject] private readonly HeroFallService _heroFallService;
         [Inject] private readonly VRSpellTransformService _vrSpellTransformService;
-        [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly VRHeroSpeedService _heroSpeedService;
 
         private IVrRig _rig;
         private bool _isLeaping;
@@ -55,7 +55,7 @@ namespace Gothic.VR.Adapters.Player
         {
             var sample = new HeroFallSample(_rig.Root.position, GetFacing(), _rig.IsGrounded, _rig.IsJumping,
                 _rig.IsClimbing, _vrSpellTransformService != null && _vrSpellTransformService.IsTransformed,
-                _rig.Gravity, _rig.MaxFallSpeed, _rig.GroundSnapHeight, _vrPlayerService.HeroSpeeds.RunThreshold,
+                _rig.Gravity, _rig.MaxFallSpeed, _rig.GroundSnapHeight, _heroSpeedService.HeroSpeeds.RunThreshold,
                 Time.deltaTime);
             UpdateLeap(_heroFallService.Tick(sample));
         }
@@ -83,7 +83,7 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private void StartLeap(Vector3 takeOffVelocity)
         {
-            var runJump = _vrPlayerService.HeroSpeeds.RunJump;
+            var runJump = _heroSpeedService.HeroSpeeds.RunJump;
             var direction = takeOffVelocity.sqrMagnitude > 0.0001f
                 ? takeOffVelocity.normalized
                 : GetFacing().normalized;
