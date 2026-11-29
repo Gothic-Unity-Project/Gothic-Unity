@@ -22,6 +22,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private const float _jumpHeightClamp = 4f;
         // Ours: upper bound of the search in GetJumpHeightForRise.
         private const float _maxJumpHeight = 8f;
+        // Ours: how high (m) a normal jump lifts the player. The prefab's jumpHeight 0.46 is XRI's force unit, not
+        // metres - it lifted him only ~0.3 m. It stays the lower bound.
+        private const float _normalJumpRise = 1f;
 
         private IVrLedgeHandler _handler;
         private float _gravity = 9.81f;
@@ -83,10 +86,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         private float GetTakeOffJumpHeight()
         {
-            var rise = _handler?.GetJumpRise() ?? 0f;
-            if (rise <= 0f)
-                return _normalJumpHeight;
-
+            // A ledge may want a higher jump (IVrLedgeHandler), never a lower one than the normal jump.
+            var rise = Mathf.Max(_handler?.GetJumpRise() ?? 0f, _normalJumpRise);
             return Mathf.Max(_normalJumpHeight, GetJumpHeightForRise(rise, _gravity, maxJumpHoldTime,
                 disableGravityDuringJump));
         }
