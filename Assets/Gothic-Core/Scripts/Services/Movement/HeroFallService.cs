@@ -24,10 +24,11 @@ namespace Gothic.Core.Services.Movement
     ///   deeper than FALLDOWN_HEIGHT below its take-off (like OpenGothic), falls flat (HeroFallPose: on his face, on
     ///   his back when he went over the edge backwards) and lands lying - he lies a moment and gets up, walking locked
     ///   meanwhile.
-    /// - Damage - one place, once per landing, never per frame and never from the pose: the drop from the highest point
-    ///   of the jump/fall to the landing point, NpcFallDomain.GetFallDamage = (drop - FALLDOWN_HEIGHT) *
-    ///   FALLDOWN_DAMAGE - PROT_FALL, at least 0. A lying landing from 3 m costs nothing, damage starts above
-    ///   FALLDOWN_HEIGHT (5 m for humans). FightService applies it (a deep fall kills, god mode ignores it).
+    /// - Damage - one place, once per landing, never per frame: only a lying landing hurts (landing on his feet costs
+    ///   nothing, also from high up). It comes from the drop from the highest point of the jump/fall to the landing
+    ///   point, NpcFallDomain.GetFallDamage = (drop - FALLDOWN_HEIGHT) * FALLDOWN_DAMAGE - PROT_FALL, at least 0. A
+    ///   lying landing from 3 m costs nothing, damage starts above FALLDOWN_HEIGHT (5 m for humans). FightService
+    ///   applies it (a deep fall kills, god mode ignores it).
     /// Not tracked (no damage): in water (water level not normal, swimming, diving, no gravity), climbing, teleported
     /// (OnTeleported, or a step no fall can make), transformed, down (dead, unconscious) or busy (sitting, mobs).
     /// Not saved: a loaded game starts on the ground (LoadGameStart / WorldSceneLoaded reset it, the first seconds
@@ -191,7 +192,7 @@ namespace Gothic.Core.Services.Movement
         }
 
         /// <summary>
-        /// The landing, once: damage from the measured drop alone (not the pose), the lying landing's lock, the event
+        /// The landing, once: damage from the measured drop (lying landings only), the lying landing's lock, the event
         /// for the VR body.
         /// </summary>
         private void Land(NpcContainer hero, HeroLanding landing, float safeHeight, float feetY)
@@ -206,9 +207,14 @@ namespace Gothic.Core.Services.Movement
             LastLanding = landing;
 
             var isDamageOn = _configService.Dev.EnableHeroFallDamage;
-            var damage = NpcFallDomain.GetFallDamage(_gameStateService.GuildValues, hero, landing.Height);
-            var kind = landing.IsJump ? "jump" : !landing.IsLying ? "fall" :
-                landing.IsBackwards ? "lying landing on his back" : "lying landing on his face";
+            // Only a lying landing hurts (author's choice): landing on his feet costs nothing, also from high up -
+            // without the fall on his face the damage looked like a twisted ankle.
+            var damage = landing.IsLying
+                ? NpcFallDomain.GetFallDamage(_gameStateService.GuildValues, hero, landing.Height)
+                : 0;
+            var kind = landing.IsLying
+                ? landing.IsBackwards ? "lying landing on his back" : "lying landing on his face"
+                : landing.IsJump ? "jump" : "fall";
             Logger.Log($"[HeroFall] Landed ({kind}) at {feetY:F2} after {landing.Height:F2} m, FALLDOWN_HEIGHT " +
                        $"{safeHeight:F1} m, damage {damage}" +
                        (isDamageOn ? "" : " - not applied (DeveloperConfig.EnableHeroFallDamage off)"), LogCat.Npc);
