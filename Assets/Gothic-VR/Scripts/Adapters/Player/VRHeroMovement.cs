@@ -6,6 +6,7 @@ using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Audio;
 using Gothic.VR.Interaction.Ports;
+using Gothic.VR.Models;
 using Gothic.VR.Services;
 using Reflex.Attributes;
 using UnityEngine;
@@ -16,8 +17,9 @@ namespace Gothic.VR.Adapters.Player
 {
     /// <summary>
     /// What the engine derives from the hero's movement, for any VR backend (IVrRig): BS_WALK/BS_RUN/BS_SNEAK, the
-    /// hero's own footsteps, the speed potion's faster movement and the slower sprint while sneaking.
-    /// Sits next to VRPlayer (added by VRContextInteractionService).
+    /// hero's own footsteps and the rig's speeds on land - Gothic's walk/run/sneak loops at the VR hero body's scale
+    /// (VRPlayerService.HeroBodySpeeds), with the speed potion. Sits next to VRPlayer (added by
+    /// VRContextInteractionService).
     /// </summary>
     public class VRHeroMovement : MonoBehaviour
     {
@@ -25,6 +27,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly AudioService _audioService;
         [Inject] private readonly GroundSoundService _groundSoundService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly VRSpellTransformService _vrSpellTransformService;
 
         // Gothic.ini footstepSounds: the hero's own steps - Gothic's RUN_<ground> every stride of the way
         // walked (the VR body plays no step events; a timer stepped on while the run state lingered after a tap).
@@ -39,32 +42,26 @@ namespace Gothic.VR.Adapters.Player
         // Why the last step was silent (logged once per change).
         private string _silentStepReason;
 
-        // Speed potions (Mdl_ApplyOverlayMDSTimed HUMANS_SPRINT.MDS): faster VR movement for the potion's time.
+        // Speed potions (Mdl_ApplyOverlayMDSTimed HUMANS_SPRINT.MDS): the overlay's run loop for the potion's time.
         private const string _sprintOverlayName = "SPRINT";
-        private const float _sprintSpeedFactor = 1.5f;
         private bool _isSpeedBoosted;
         private string _speedOverlay;
         private float _speedBoostEndTime;
 
-        // Horizontal speed (m/s) for BS_WALK/BS_RUN. Moving in VR equals the hero's default run in Gothic.
+        // Horizontal speed (m/s) for BS_WALK; BS_RUN from VrHeroSpeeds.RunThreshold on (the stick walks, sprint runs).
         private const float _bodyStateWalkSpeed = 0.2f;
-        private const float _bodyStateRunSpeed = 1f;
         private const float _stickyRunSeconds = 1.5f;
         private const float _teleportJumpDistance = 1.5f;
         private float _lastRunTime = float.MinValue;
         private Vector3 _lastBodyStatePosition;
 
-        // Like vanilla Gothic: no sprint while sneaking. The sprint input then moves at the plain move speed.
-        private bool _isSneaking;
-
-        // The speeds without the potion and the sneak rule, and what we set last - one base, the factor on top (the
-        // two undoing each other's values left the run speed wrong for good). Changed by someone else meanwhile
-        // (swimming, a transformation): that's the new base.
-        private bool _isSpeedModified;
-        private float _baseMoveSpeed;
-        private float _baseRunSpeed;
-        private float _appliedMoveSpeed;
-        private float _appliedRunSpeed;
+        // The rig's own speeds (its prefab values) - without an animated VR hero body.
+        private VrHeroSpeeds _rigSpeeds = VrHeroSpeeds.Fallback;
+        // Water (VRSwimDive) or a transformation (VRSpellTransformPuppet) sets the rig's speeds meanwhile.
+        private VRSwimDive _swimDive;
+        private bool _isSpeedSetElsewhere;
+        // Which speeds the rig got last (logged once per change): the body's (true), the rig's own (false).
+        private bool? _isBodySpeedLogged;
 
         // NPC_TALENT_SNEAK (G1/G2: 8) - read from the scripts.
         private const string _sneakTalentSymbol = "NPC_TALENT_SNEAK";
@@ -84,9 +81,12 @@ namespace Gothic.VR.Adapters.Player
         {
             this.Inject();
             _rig = GetComponentInParent<IVrRig>();
+            _swimDive = GetComponent<VRSwimDive>();
             if (_rig == null)
                 Logger.LogWarning("[VRHeroMovement] No VR rig above - no body states, steps or speed changes.",
                     LogCat.VR);
+            else
+                _rigSpeeds = new VrHeroSpeeds(_rig.MoveSpeed, _rig.RunSpeed, _rig.MoveSpeed);
             GlobalEventDispatcher.ScriptHeroOverlayTimed.AddListener(OnHeroOverlayTimed);
         }
 
@@ -101,59 +101,53 @@ namespace Gothic.VR.Adapters.Player
             if (_rig == null)
                 return;
 
+            UpdateSpeeds();
             UpdateHeroBodyState();
-            UpdateSneakSpeed();
             UpdateHeroFootsteps();
             UpdateSpeedBoost();
         }
 
-        private bool IsHeroSneaking()
-        {
-            return _gameStateService.GothicVm?.GlobalHero is NpcInstance heroInstance &&
-                   heroInstance.GetUserData()?.Props?.BodyState == VmGothicEnums.BodyState.BsSneak;
-        }
-
         /// <summary>
-        /// No sprint while sneaking (BS_SNEAK), like vanilla Gothic: the sprint input does nothing, the hero moves at
-        /// sneak (move) speed. The body state stays BS_SNEAK (UpdateHeroBodyState), so it is no run for the footsteps
-        /// and the scripts.
+        /// The rig's speeds on land: the stick walks and sprint runs at the VR hero body's walk/run loops (its feet
+        /// match the ground), the rig's own speeds without an animated body. The speed potion runs with its overlay's
+        /// run loop, half again as fast without one. Crouched is sneaking speed for both, like vanilla Gothic's "no
+        /// sprint while sneaking" - also without the sneak talent: the body sneaks then, only the scripts hear a walk.
+        /// Water (VRSwimDive) and a transformation (VRSpellTransformPuppet) set their own speeds and restore ours.
         /// </summary>
-        private void UpdateSneakSpeed()
+        private void UpdateSpeeds()
         {
-            _isSneaking = IsHeroSneaking();
-            ApplySpeeds();
-        }
+            var bodySpeeds = _vrPlayerService.HeroBodySpeeds;
+            var speeds = bodySpeeds ?? _rigSpeeds;
+            if (_isSpeedBoosted && !speeds.IsSpeedOverlayRun)
+                speeds = speeds.WithSpeedPotion();
+            _vrPlayerService.HeroSpeeds = speeds;
+            if (_isBodySpeedLogged != bodySpeeds.HasValue)
+            {
+                _isBodySpeedLogged = bodySpeeds.HasValue;
+                Logger.Log(bodySpeeds.HasValue
+                    ? "[VRHeroMovement] Moving at the VR hero body's animation speeds."
+                    : $"[VRHeroMovement] No animated VR hero body - the rig's own speeds ({_rigSpeeds}).", LogCat.VR);
+            }
 
-        /// <summary>
-        /// The base speeds times the potion (move and run); sneaking caps the run speed at the move speed.
-        /// </summary>
-        private void ApplySpeeds()
-        {
-            var isModified = _isSpeedBoosted || _isSneaking;
-            if (!_isSpeedModified && !isModified)
+            var isSpeedSetElsewhere = _vrSpellTransformService.IsTransformed ||
+                                      (_swimDive != null && _swimDive.IsInWater);
+            if (isSpeedSetElsewhere != _isSpeedSetElsewhere)
+            {
+                _isSpeedSetElsewhere = isSpeedSetElsewhere;
+                Logger.Log(isSpeedSetElsewhere
+                    ? "[VRHeroMovement] Water or a transformation sets the speeds."
+                    : $"[VRHeroMovement] Land speeds again ({speeds}).", LogCat.VR);
+            }
+            if (isSpeedSetElsewhere)
                 return;
 
-            if (!_isSpeedModified)
-            {
-                _baseMoveSpeed = _rig.MoveSpeed;
-                _baseRunSpeed = _rig.RunSpeed;
-            }
-            else if (!Mathf.Approximately(_rig.MoveSpeed, _appliedMoveSpeed) ||
-                     !Mathf.Approximately(_rig.RunSpeed, _appliedRunSpeed))
-            {
-                // Someone else set speeds while ours were on: they are the new base, our factors go on top. VRSwimDive
-                // sets its plain speeds (the ones it found at the start, half in water) - divided by our factors, a
-                // potion through knee deep water left the hero a third slower, a sneak twice as fast.
-                _baseMoveSpeed = _rig.MoveSpeed;
-                _baseRunSpeed = _rig.RunSpeed;
-            }
-
-            var boost = _isSpeedBoosted ? _sprintSpeedFactor : 1f;
-            _appliedMoveSpeed = _baseMoveSpeed * boost;
-            _appliedRunSpeed = _isSneaking ? _appliedMoveSpeed : _baseRunSpeed * boost;
-            _rig.MoveSpeed = _appliedMoveSpeed;
-            _rig.RunSpeed = _appliedRunSpeed;
-            _isSpeedModified = isModified;
+            var isSneaking = _rig.IsCrouching && !_vrPlayerService.IsHeroBodyDown;
+            var moveSpeed = isSneaking ? speeds.Sneak : speeds.Walk;
+            var runSpeed = isSneaking ? speeds.Sneak : speeds.Run;
+            if (!Mathf.Approximately(_rig.MoveSpeed, moveSpeed))
+                _rig.MoveSpeed = moveSpeed;
+            if (!Mathf.Approximately(_rig.RunSpeed, runSpeed))
+                _rig.RunSpeed = runSpeed;
         }
 
         private void OnHeroOverlayTimed(string overlayName, float seconds)
@@ -164,7 +158,6 @@ namespace Gothic.VR.Adapters.Player
 
             _speedOverlay = overlayName;
             _isSpeedBoosted = true;
-            ApplySpeeds();
             _speedBoostEndTime = Time.time + seconds;
             SpeedOverlay = _speedOverlay;
         }
@@ -176,7 +169,6 @@ namespace Gothic.VR.Adapters.Player
 
             _isSpeedBoosted = false;
             SpeedOverlay = null;
-            ApplySpeeds();
         }
 
         /// <summary>
@@ -216,13 +208,11 @@ namespace Gothic.VR.Adapters.Player
             // The rig's own movement this frame, not CharacterController.velocity: that is only the last Move() of the
             // frame, and the XRI rig's ground snap (XriRig.SnapToGround) moves straight down after the walk - the
             // hero stayed BS_STAND while walking, so NPCs never heard him behind their backs.
+            // Running from the same speed on as the VR hero body's run animation (VrHeroLocomotion).
             var speed = isFirstCheck || Time.deltaTime <= 0f ? 0f : horizontalJump / Time.deltaTime;
-            var bodyState = speed switch
-            {
-                >= _bodyStateRunSpeed => VmGothicEnums.BodyState.BsRun,
-                >= _bodyStateWalkSpeed => VmGothicEnums.BodyState.BsWalk,
-                _ => VmGothicEnums.BodyState.BsStand
-            };
+            var bodyState = speed >= _vrPlayerService.HeroSpeeds.RunThreshold ? VmGothicEnums.BodyState.BsRun
+                : speed >= _bodyStateWalkSpeed ? VmGothicEnums.BodyState.BsWalk
+                : VmGothicEnums.BodyState.BsStand;
 
             // Running is a snapshot of the speed - in VR you slow down in every
             // turn, and a teleport has no speed at all. ZS_Attack_Loop checks BS_RUN every ~2 s and resets its pursuit

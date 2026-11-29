@@ -49,6 +49,11 @@ namespace Gothic.VR.Adapters.Player
         private float _initialRunSpeed;
         private float _initialFallSpeed;
 
+        /// <summary>
+        /// Wading, swimming or diving: the water sets the rig's speeds, VRHeroMovement leaves them alone meanwhile.
+        /// </summary>
+        public bool IsInWater { get; private set; }
+
         private VmGothicEnums.WalkMode _mode = VmGothicEnums.WalkMode.Walk;
 
         // Swim + Dive properties
@@ -276,6 +281,7 @@ namespace Gothic.VR.Adapters.Player
                 _waterBobbingCoroutine = null;
             }
 
+            IsInWater = _playerAi.WaterLevel != (int)ZenGineConst.WaterLevel.Normal;
             switch ((ZenGineConst.WaterLevel)_playerAi.WaterLevel)
             {
                 case ZenGineConst.WaterLevel.Normal:
