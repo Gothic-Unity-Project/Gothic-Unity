@@ -30,8 +30,8 @@ namespace Gothic.Core.Services.Movement
         [Inject] private readonly HeroFallService _heroFallService;
 
         private readonly SlopeSlideState _state = new();
-        // Why the hero isn't checked right now (logged when it changes), null = checked.
-        private string _holdReason;
+        // Why the hero isn't checked right now (logged when it changes).
+        private HeroSlideHold _hold;
 
         public bool IsSliding => _state.IsSliding;
 
@@ -44,7 +44,7 @@ namespace Gothic.Core.Services.Movement
         /// The ground under the feet is too steep to jump from (no debounce: also before a slide begins). Without it
         /// the hero climbed any slope by jumping again and again.
         /// </summary>
-        public bool IsTakeOffBlocked => _holdReason == null && _state.IsSteepGround;
+        public bool IsTakeOffBlocked => _hold == HeroSlideHold.None && _state.IsSteepGround;
 
         public HeroSlideService()
         {
@@ -69,13 +69,13 @@ namespace Gothic.Core.Services.Movement
             if (hero?.Props == null)
                 return;
 
-            var holdReason = GetHoldReason(hero, sample);
-            if (holdReason != null)
+            var hold = GetHold(hero, sample);
+            if (hold != HeroSlideHold.None)
             {
-                Hold(sample.FeetPosition, holdReason);
+                Hold(sample.FeetPosition, hold, hero);
                 return;
             }
-            _holdReason = null;
+            _hold = HeroSlideHold.None;
 
             var rules = _ledgeService.HeroRules;
             var feet = sample.FeetPosition;
@@ -104,43 +104,67 @@ namespace Gothic.Core.Services.Movement
         /// </summary>
         public void OnTeleported(Vector3 feetPosition)
         {
-            Hold(feetPosition, "teleported");
+            Hold(feetPosition, HeroSlideHold.Teleported, _npcService.GetHeroContainer());
         }
 
         /// <summary>
-        /// Why the hero isn't checked now, null if he is.
+        /// Why the hero isn't checked now, None if he is. Every frame: no strings.
         /// </summary>
-        private string GetHoldReason(NpcContainer hero, in HeroFallSample sample)
+        private HeroSlideHold GetHold(NpcContainer hero, in HeroFallSample sample)
         {
             if (sample.IsClimbing)
-                return "climbing";
+                return HeroSlideHold.Climbing;
             if (sample.IsTransformed)
-                return "transformed";
+                return HeroSlideHold.Transformed;
             if (sample.Gravity <= 0f)
-                return "no gravity (swimming, diving)";
+                return HeroSlideHold.NoGravity;
             if (sample.IsJumping)
-                return "jumping";
+                return HeroSlideHold.Jumping;
             if (_heroFallService.IsLyingAfterFall)
-                return "lying after a fall";
+                return HeroSlideHold.LyingAfterFall;
 
             var ai = hero.Vob?.AiHuman;
             if (ai != null && ai.WaterLevel != (int)ZenGineConst.WaterLevel.Normal)
-                return "in water";
+                return HeroSlideHold.InWater;
 
             return hero.Props.BodyState is VmGothicEnums.BodyState.BsStand or VmGothicEnums.BodyState.BsWalk
                 or VmGothicEnums.BodyState.BsRun or VmGothicEnums.BodyState.BsSneak
-                ? null
-                : $"body state {hero.Props.BodyState}";
+                ? HeroSlideHold.None
+                : HeroSlideHold.Busy;
         }
 
-        private void Hold(Vector3 feet, string reason)
+        /// <summary>
+        /// Ends a running slide and logs why - the reason only when it changed, so the text is built once.
+        /// </summary>
+        private void Hold(Vector3 feet, HeroSlideHold hold, NpcContainer hero)
         {
             var speed = _state.Velocity.magnitude;
-            if (SlopeSlideDomain.Hold(_state, feet))
-                LogEnd(reason, feet, speed);
-            else if (reason != _holdReason)
-                Logger.LogEditor($"[HeroSlide] Not checked: {reason}", LogCat.Npc);
-            _holdReason = reason;
+            var wasSliding = SlopeSlideDomain.Hold(_state, feet);
+            if (wasSliding || hold != _hold)
+            {
+                var reason = GetText(hold, hero);
+                if (wasSliding)
+                    LogEnd(reason, feet, speed);
+                else
+                    Logger.LogEditor($"[HeroSlide] Not checked: {reason}", LogCat.Npc);
+            }
+            _hold = hold;
+        }
+
+        private static string GetText(HeroSlideHold hold, NpcContainer hero)
+        {
+            return hold switch
+            {
+                HeroSlideHold.Climbing => "climbing",
+                HeroSlideHold.Transformed => "transformed",
+                HeroSlideHold.NoGravity => "no gravity (swimming, diving)",
+                HeroSlideHold.Jumping => "jumping",
+                HeroSlideHold.LyingAfterFall => "lying after a fall",
+                HeroSlideHold.InWater => "in water",
+                HeroSlideHold.Busy => $"body state {hero?.Props?.BodyState}",
+                HeroSlideHold.Teleported => "teleported",
+                _ => hold.ToString()
+            };
         }
 
         private void LogEnd(string reason, Vector3 feet, float speed)
@@ -154,7 +178,7 @@ namespace Gothic.Core.Services.Movement
         {
             SlopeSlideDomain.Hold(_state, Vector3.zero);
             _state.HasPreviousFeet = false;
-            _holdReason = null;
+            _hold = HeroSlideHold.None;
         }
     }
 }
