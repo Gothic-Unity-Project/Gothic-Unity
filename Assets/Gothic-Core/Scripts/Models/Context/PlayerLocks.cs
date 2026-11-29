@@ -16,6 +16,8 @@ namespace Gothic.Core.Models.Context
         Knockout = 1 << 4,
         Death = 1 << 5,
         // A spell's state on the hero (sleep, freeze) - HeroSpellStateDomain.
-        SpellState = 1 << 6
+        SpellState = 1 << 6,
+        // Getting up after a fall deeper than FALLDOWN_HEIGHT - HeroFallService.
+        FallLanding = 1 << 7
     }
 }

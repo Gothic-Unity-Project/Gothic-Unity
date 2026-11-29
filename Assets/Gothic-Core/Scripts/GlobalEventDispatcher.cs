@@ -177,6 +177,14 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer> NpcIgnited = new();
         // NPC landed after a fall higher than FALLDOWN_HEIGHT (damage already minus PROT_FALL).
         public static readonly UnityEvent<NpcContainer, int> FallDamage = new();
+
+        /// <summary>
+        /// The hero landed after a jump or fall (HeroFallService), raised before his FallDamage. The VR hero body
+        /// plays the deep landing (lying, getting up), the controllers vibrate.
+        /// float - drop in m from the highest point of the jump/fall
+        /// bool  - deeper than FALLDOWN_HEIGHT: he lands lying and gets up, movement locked meanwhile
+        /// </summary>
+        public static readonly UnityEvent<float, bool> HeroLanded = new();
         // Marvin's "kill": the NPC dies at once, no killer (no experience).
         public static readonly UnityEvent<NpcContainer> CheatKill = new();
 

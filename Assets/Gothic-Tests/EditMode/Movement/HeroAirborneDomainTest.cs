@@ -1,0 +1,205 @@
+using Gothic.Core.Domain.Movement;
+using Gothic.Core.Models.Movement;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Gothic.Tests.EditMode.Movement
+{
+    /// <summary>
+    /// The hero's airborne phases and the drop of a landing (HeroAirborneDomain): measured from the highest point,
+    /// no landing for steps and slow lifts, teleports dropped, deep falls past FALLDOWN_HEIGHT.
+    /// </summary>
+    public class HeroAirborneDomainTest
+    {
+        private const float _dt = 1f / 72f;
+        private const float _gravity = 9.81f;
+        private const float _maxFallSpeed = 20f;
+        private const float _safeHeight = 5f;
+
+        private HeroAirborneDomain _domain;
+        private HeroLanding _landing;
+        private int _landings;
+        private int _falls;
+        private int _deepFalls;
+        private int _teleports;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _domain = new HeroAirborneDomain();
+            _landing = default;
+            _landings = 0;
+            _falls = 0;
+            _deepFalls = 0;
+            _teleports = 0;
+        }
+
+        private void Tick(float feetY, bool isGrounded, bool isJumping = false, float dt = _dt)
+        {
+            var sample = new HeroFallSample(feetY, isGrounded, isJumping, false, false, _gravity, _maxFallSpeed, dt);
+            switch (_domain.Tick(sample, _safeHeight, out var landing))
+            {
+                case HeroAirEvent.Landed:
+                    _landings++;
+                    _landing = landing;
+                    break;
+                case HeroAirEvent.FallStarted:
+                    _falls++;
+                    break;
+                case HeroAirEvent.DeepFallStarted:
+                    _deepFalls++;
+                    break;
+                case HeroAirEvent.TeleportDetected:
+                    _teleports++;
+                    break;
+            }
+        }
+
+        private void Stand(float feetY, int frames = 5)
+        {
+            for (var i = 0; i < frames; i++)
+                Tick(feetY, true);
+        }
+
+        /// <summary>
+        /// Free fall (terminal speed capped) from y with a start speed up, until the ground.
+        /// </summary>
+        private void FallTo(float y, float groundY, float velocityY = 0f, bool isJumping = false, float dt = _dt)
+        {
+            for (var i = 0; i < 100000 && y > groundY; i++)
+            {
+                velocityY = Mathf.Max(velocityY - _gravity * dt, -_maxFallSpeed);
+                y = Mathf.Max(y + velocityY * dt, groundY);
+                Tick(y, y <= groundY, isJumping && y > groundY, dt);
+            }
+            Stand(groundY, 2);
+        }
+
+        [Test]
+        public void JumpOnFlatGroundLandsAsJumpWithItsOwnHeight()
+        {
+            Stand(0f);
+            Tick(0f, true, true);
+            Assert.AreEqual(HeroAirPhase.Jumping, _domain.Phase);
+            FallTo(0f, 0f - 0.0001f, 3f, true);
+
+            Assert.AreEqual(1, _landings);
+            Assert.IsTrue(_landing.IsJump);
+            Assert.IsFalse(_landing.IsDeep);
+            Assert.AreEqual(0, _falls);
+            Assert.AreEqual(0.46f, _landing.Height, 0.05f);
+        }
+
+        [Test]
+        public void SmallFallWithinFallDownHeightIsNotDeep()
+        {
+            Stand(4f);
+            FallTo(4f, 0f);
+
+            Assert.AreEqual(1, _falls);
+            Assert.AreEqual(0, _deepFalls);
+            Assert.AreEqual(1, _landings);
+            Assert.IsFalse(_landing.IsJump);
+            Assert.IsFalse(_landing.IsDeep);
+            Assert.AreEqual(4f, _landing.Height, 0.01f);
+        }
+
+        [Test]
+        public void FallDeeperThanFallDownHeightIsDeep()
+        {
+            Stand(6f);
+            FallTo(6f, 0f);
+
+            Assert.AreEqual(1, _deepFalls);
+            Assert.IsTrue(_landing.IsDeep);
+            Assert.AreEqual(6f, _landing.Height, 0.01f);
+        }
+
+        [Test]
+        public void FiftyMetersAtTerminalSpeedAreMeasuredNotCapped()
+        {
+            Stand(50f);
+            FallTo(50f, 0f);
+
+            Assert.AreEqual(0, _teleports);
+            Assert.AreEqual(50f, _landing.Height, 0.01f);
+        }
+
+        [Test]
+        public void HitchesDontLookLikeTeleports()
+        {
+            Stand(30f);
+            FallTo(30f, 0f, dt: 0.25f);
+
+            Assert.AreEqual(0, _teleports);
+            Assert.AreEqual(30f, _landing.Height, 0.01f);
+        }
+
+        [Test]
+        public void JumpOffALedgeBecomesAFallFromTheJumpsTop()
+        {
+            Stand(10f);
+            Tick(10f, true, true);
+            FallTo(10f, 0f, 3f, true);
+
+            Assert.AreEqual(1, _falls);
+            Assert.IsFalse(_landing.IsJump);
+            Assert.IsTrue(_landing.IsDeep);
+            Assert.AreEqual(10.46f, _landing.Height, 0.05f);
+        }
+
+        [Test]
+        public void SteppingOffASmallEdgeIsNoLanding()
+        {
+            Stand(0.2f);
+            FallTo(0.2f, 0f);
+
+            Assert.AreEqual(0, _falls);
+            Assert.AreEqual(0, _landings);
+        }
+
+        [Test]
+        public void SlowLiftIsNoFall()
+        {
+            Stand(10f);
+            var y = 10f;
+            for (var i = 0; i < 72 * 5; i++)
+            {
+                y -= 0.8f * _dt;
+                Tick(y, false);
+            }
+            Stand(y);
+
+            Assert.AreEqual(0, _falls);
+            Assert.AreEqual(0, _landings);
+        }
+
+        [Test]
+        public void TeleportMidAirDropsTheFall()
+        {
+            Stand(20f);
+            for (var i = 0; i < 30; i++)
+                Tick(20f - 0.5f * _gravity * Mathf.Pow(i * _dt, 2f), false);
+            Assert.AreEqual(HeroAirPhase.Falling, _domain.Phase);
+            Tick(-200f, false);
+            Assert.AreEqual(1, _teleports);
+            Assert.AreEqual(HeroAirPhase.Grounded, _domain.Phase);
+        }
+
+        [Test]
+        public void HoldDropsTheFallAndStartsTheNextOneThere()
+        {
+            Stand(20f);
+            for (var i = 0; i < 30; i++)
+                Tick(20f - 0.5f * _gravity * Mathf.Pow(i * _dt, 2f), false);
+            Assert.AreEqual(HeroAirPhase.Falling, _domain.Phase);
+
+            // A ladder grabbed at 18 m, let go there.
+            _domain.Hold(18f);
+            FallTo(18f, 16f);
+
+            Assert.AreEqual(1, _landings);
+            Assert.AreEqual(2f, _landing.Height, 0.01f);
+        }
+    }
+}

@@ -186,6 +186,11 @@ namespace Gothic.Core.Models.Config
 
         [Tooltip("Enable player→NPC melee combat (hit detection, damage, hurt/death animations). WIP - debug damage values only.")]
         public bool EnableCombatSystem;
+
+        [Tooltip("The hero takes fall damage like in Gothic (FALLDOWN_DAMAGE per meter above FALLDOWN_HEIGHT, minus " +
+                 "PROT_FALL; a deep fall kills), measured once at the landing from the highest point of the jump or " +
+                 "fall - also without the combat system. Not in water, on teleports, while climbing or in god mode.")]
+        public bool EnableHeroFallDamage;
         
         [ConditionalField(fieldToCheck: nameof(EnableNpcs), compareValues: true)]
         public bool EnableNpcMeshCulling = true;
