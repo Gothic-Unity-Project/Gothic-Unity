@@ -131,7 +131,7 @@ namespace Gothic.VR.Adapters.Player
         private void UpdateSpeeds(float scale)
         {
             var overlay = _animator.MdsOverlay;
-            var isNewOverlay = !ReferenceEquals(overlay, _speedsOverlay) || _speedsScale < 0f;
+            var isNewOverlay = !string.Equals(overlay, _speedsOverlay) || _speedsScale < 0f;
             if (!isNewOverlay && Mathf.Abs(scale - _speedsScale) <= _speedsScale * _speedsScaleTolerance)
                 return;
             _speedsOverlay = overlay;
