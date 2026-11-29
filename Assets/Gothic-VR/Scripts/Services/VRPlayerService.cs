@@ -383,6 +383,12 @@ namespace Gothic.VR.Services
         public bool IsHeroBodyDown { get; set; }
 
         /// <summary>
+        /// The jump running now is a running jump (a leap, VrHeroJumpFall) - the VR hero body plays T_RUNL_2_JUMP for
+        /// it, the jump-up otherwise (VrHeroLocomotion). Set at the take-off, false again when the leap ends.
+        /// </summary>
+        public bool IsRunningJump { get; set; }
+
+        /// <summary>
         /// The VR hero body's walk, run and sneak speeds from its animations at its scale (VrHeroLocomotion), null
         /// without an animated body. VRHeroMovement makes the rig's speeds of them.
         /// </summary>

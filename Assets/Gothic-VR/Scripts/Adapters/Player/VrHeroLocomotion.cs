@@ -38,22 +38,26 @@ namespace Gothic.VR.Adapters.Player
         private const string _walkBackAnimation = "S_WALKBL";
         private const string _fallAnimation = "S_FALLDN";
 
-        // Jumps and falls: take-off -> S_JUMP -> landing, S_FALLDN -> S_FALL / S_FALLB (deeper than 2 m) -> landing.
+        // Jumps and falls: take-off -> in the air -> landing, S_FALLDN -> S_FALL / S_FALLB (deeper than 2 m) -> landing.
+        // Standing and walking the VR jump goes straight up: Gothic's jump-up (G1: T_STAND_2_JUMPUP 0.40 s). Its
+        // T_STAND_2_JUMP is the standing forward jump (2.65 m, flailing arms) - only the fallback for a model without.
+        private const string _standToJumpUp = "T_STAND_2_JUMPUP";
+        private const string _jumpUpAnimation = "S_JUMPUP";
         private const string _standToJump = "T_STAND_2_JUMP";
+        // Running (VRPlayerService.IsRunningJump, the leap): Gothic's running jump.
         private const string _runToJump = "T_RUNL_2_JUMP";
         private const string _jumpAnimation = "S_JUMP";
         private const string _jumpToStand = "T_JUMP_2_STAND";
         // Not in G1's HUMANS.MDS: landing from a run goes straight on running then.
         private const string _jumpToRun = "T_JUMP_2_RUNL";
         private const string _fallToStand = "T_FALLDN_2_STAND";
-        // The take-off (G1: 0.96 s, the body rising 0.6 m) is over this fast - the physics jump (~1 m rise) is
-        // already in the air, the body should be in S_JUMP for it.
-        private const float _takeOffSeconds = 0.3f;
         private HeroAirPhase _airPhase;
         private int _landingCount;
-        // The take-off or landing one-shot running now (null = none) and its playback speed.
+        // The take-off or landing one-shot running now (null = none), at its own speed - a take-off is cut by the
+        // landing, so a jump off a slope lands before it ends.
         private string _airOneShot;
-        private float _airOneShotSpeed = 1f;
+        // The jump's pose in the air after its take-off (S_JUMPUP or S_JUMP).
+        private string _jumpLoop = _jumpAnimation;
 
         private VRHeroBodyAnimator _animator;
         private float _lastBodyYaw;
@@ -238,11 +242,8 @@ namespace Gothic.VR.Adapters.Player
             {
                 case HeroAirPhase.Jumping:
                     if (previousPhase != HeroAirPhase.Jumping)
-                        StartAirOneShot(speed >= _vrPlayerService.HeroSpeeds.RunThreshold &&
-                                        _animator.HasAnimation(_runToJump)
-                            ? _runToJump
-                            : _standToJump, _takeOffSeconds);
-                    return PlayAirOneShot(false) || _animator.Play(_jumpAnimation);
+                        StartTakeOff();
+                    return PlayAirOneShot(false) || _animator.Play(_jumpLoop);
                 case HeroAirPhase.Falling:
                     _airOneShot = null;
                     return _animator.Play(GetFallAnimation());
@@ -251,6 +252,24 @@ namespace Gothic.VR.Adapters.Player
             if (isNewLanding)
                 StartLanding(speed, isMoving);
             return PlayAirOneShot(isMoving && _airOneShot != _jumpToRun);
+        }
+
+        /// <summary>
+        /// The running jump (the leap) takes off with T_RUNL_2_JUMP into S_JUMP, the standing and walking jump with
+        /// the jump-up T_STAND_2_JUMPUP into S_JUMPUP - T_STAND_2_JUMP / S_JUMP for a model without them.
+        /// </summary>
+        private void StartTakeOff()
+        {
+            if (_vrPlayerService.IsRunningJump && _animator.HasAnimation(_runToJump))
+            {
+                StartAirOneShot(_runToJump);
+                _jumpLoop = _jumpAnimation;
+                return;
+            }
+
+            var isJumpUp = _animator.HasAnimation(_standToJumpUp);
+            StartAirOneShot(isJumpUp ? _standToJumpUp : _standToJump);
+            _jumpLoop = isJumpUp && _animator.HasAnimation(_jumpUpAnimation) ? _jumpUpAnimation : _jumpAnimation;
         }
 
         /// <summary>
@@ -280,25 +299,17 @@ namespace Gothic.VR.Adapters.Player
 
             var isRunning = speed >= _vrPlayerService.HeroSpeeds.RunThreshold;
             if (landing.IsJump && isRunning && _animator.HasAnimation(_jumpToRun))
-                StartAirOneShot(_jumpToRun, 0f);
+                StartAirOneShot(_jumpToRun);
             else if (!isMoving)
-                StartAirOneShot(landing.IsJump ? _jumpToStand : _fallToStand, 0f);
+                StartAirOneShot(landing.IsJump ? _jumpToStand : _fallToStand);
         }
 
         /// <summary>
-        /// seconds: squeeze the one-shot into this time (never slower than its own), 0 = its own speed.
+        /// Played at its own speed until it ends, the landing or a fall replaces it.
         /// </summary>
-        private void StartAirOneShot(string animation, float seconds)
+        private void StartAirOneShot(string animation)
         {
-            var track = _animationService.GetTrack(animation, _animator.MdsBase, _animator.MdsOverlay);
-            if (track == null)
-            {
-                _airOneShot = null;
-                return;
-            }
-
-            _airOneShot = animation;
-            _airOneShotSpeed = seconds > 0f && track.Duration > seconds ? track.Duration / seconds : 1f;
+            _airOneShot = _animator.HasAnimation(animation) ? animation : null;
         }
 
         /// <summary>
@@ -314,7 +325,7 @@ namespace Gothic.VR.Adapters.Player
                 return false;
             }
 
-            return _animator.Play(_airOneShot, _airOneShotSpeed);
+            return _animator.Play(_airOneShot);
         }
 
         /// <summary>

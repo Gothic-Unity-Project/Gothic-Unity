@@ -93,7 +93,8 @@ namespace Gothic.VR.Adapters.Player
             {
                 var speeds = _vrPlayerService.HeroSpeeds;
                 var speed = _horizontalVelocity.magnitude;
-                if (speed < speeds.RunThreshold)
+                _vrPlayerService.IsRunningJump = speed >= speeds.RunThreshold;
+                if (!_vrPlayerService.IsRunningJump)
                     return;
 
                 var leap = _horizontalVelocity / speed * speeds.RunJump;
@@ -115,6 +116,7 @@ namespace Gothic.VR.Adapters.Player
             if (!_isLeaping)
                 return;
             _isLeaping = false;
+            _vrPlayerService.IsRunningJump = false;
             _rig.SetLeapVelocity(Vector3.zero);
             var distance = Vector3.ProjectOnPlane(_rig.Root.position - _leapStart, Vector3.up).magnitude;
             Logger.Log($"[VrHeroJumpFall] Leap ended ({reason}) after {distance:F2} m in " +
