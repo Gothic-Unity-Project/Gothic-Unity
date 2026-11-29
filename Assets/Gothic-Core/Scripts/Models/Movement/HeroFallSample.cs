@@ -65,7 +65,8 @@ namespace Gothic.Core.Models.Movement
 
         /// <summary>
         /// Ground straight under the feet (a ray down, not the body's side contacts) - its normal decides a slide
-        /// (HeroSlideService). false: nothing within the platform's reach below.
+        /// (HeroSlideService). false: nothing within the platform's reach below. Required: a platform that left it out
+        /// would silently never slide and never block a jump from steep ground.
         /// </summary>
         public readonly bool HasGround;
 
@@ -75,7 +76,7 @@ namespace Gothic.Core.Models.Movement
 
         public HeroFallSample(Vector3 feetPosition, Vector3 forward, bool isGrounded, bool isJumping, bool isClimbing,
             bool isTransformed, float gravity, float maxFallSpeed, float groundSnapHeight, float runSpeed,
-            float deltaTime, bool hasGround = false, Vector3 groundNormal = default)
+            float deltaTime, bool hasGround, Vector3 groundNormal)
         {
             FeetPosition = feetPosition;
             Forward = forward;

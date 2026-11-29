@@ -52,7 +52,7 @@ namespace Gothic.Tests.EditMode.Movement
         {
             _feet = new Vector3(_feet.x, feetY, _feet.z) + _moveVelocity * dt;
             var sample = new HeroFallSample(_feet, _forward, isGrounded, isJumping, false, false, _gravity,
-                _maxFallSpeed, _groundSnapHeight, _runSpeed, dt);
+                _maxFallSpeed, _groundSnapHeight, _runSpeed, dt, isGrounded, Vector3.up);
             switch (_domain.Tick(sample, _safeHeight, out var landing))
             {
                 case HeroAirEvent.Landed:
