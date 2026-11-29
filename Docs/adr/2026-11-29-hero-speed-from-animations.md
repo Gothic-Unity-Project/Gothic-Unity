@@ -2,7 +2,7 @@
 
 - Date: 2026-11-29
 - Replaces: decision 7 of [VR movement, trade and theft](2026-11-03-vr-movement-trade-theft.md) (the speed potion as a factor on one base speed)
-- Technical details: VrHeroLocomotion, VRHeroMovement, VRPlayerService.HeroSpeeds and HeroSpeedOverride, VrHeroSpeeds, VrHeroSpeedOverride, IVrRig.DefaultMoveSpeed/DefaultRunSpeed, the factors in VRConstants.Movement and VRConstants.Swim (VR)
+- Technical details: VrHeroLocomotion, VRHeroMovement, VRHeroSpeedService (HeroSpeeds, HeroSpeedOverride, its priority list), VrHeroSpeeds, VrHeroSpeedOverride, IVrRig.DefaultMoveSpeed/DefaultRunSpeed, the factors in VRConstants.Movement and VRConstants.Swim (VR)
 
 ## Context
 
@@ -20,8 +20,8 @@ In Gothic the speed comes from the animation itself: the hero moves as far as th
 4. **Crouched is always sneaking speed,** also without the sneak talent: the body sneaks then, only the scripts see a walking hero, as before. Sprint does nothing while crouched, like in Gothic.
 5. **Walking and running are 1.4 times as fast as Gothic's loops, and the loops play 1.4 times as fast.** At 1x the hero felt slow in VR (playtest); the feet still match the ground because the steps speed up by as much. Sneaking keeps the loop's own speed. Not chosen: Gothic's speeds exactly (too slow in VR), faster without faster steps (sliding feet).
 6. **Without an animated VR body** (body switched off, an armor that can't be built, a mod without walk or run animations) the hero moves at the VR rig's own speeds (1.5 and 3.5 m/s), with a warning in the log when animations are missing. The rig says what its own speeds are (its configured ones, which setting its speeds never changes). Not chosen: a copy of the numbers in our code, or reading them from the rig once at the start (wrong if water or a transformation changed them first).
-7. **One owner of the rig's speeds: VRHeroMovement.** Water and a transformation no longer set the rig's speeds and put back their own copy of the land speeds afterwards. They tell VRHeroMovement which speeds they want instead, and take that back when they end. When both want something, water goes first. The land speeds (the body's or the rig's own, with the speed potion) are worked out in one place. Not chosen: each one setting the rig itself (four copies of the land speeds, the prefab speeds for a moment after leaving the water, and every new speed source would touch all of them).
-8. **Wading and swimming move at half the hero's walk speed,** and follow it, so a tall hero wades faster than a short one. Before, it was half the rig's own 1.5 m/s, also when he walked at 1.9 m/s on land. Running is still off in the water.
+7. **One owner of the rig's speeds: VRHeroMovement.** Water and a transformation no longer set the rig's speeds and put back their own copy of the land speeds afterwards. They tell VRHeroMovement which speeds they want instead, and take that back when they end. When both want something, water goes first; that order is written down as a list in one place, so adding a third source (a mount, a slowing spell) can't swap it by accident. The land speeds (the body's or the rig's own, with the speed potion) and these wishes are kept in one place of their own, not in the big player service. Not chosen: each one setting the rig itself (four copies of the land speeds, the prefab speeds for a moment after leaving the water, and every new speed source would touch all of them).
+8. **Wading and swimming move at half the hero's walk speed without the speed potion,** and follow it, so a tall hero wades faster than a short one. The potion doesn't make him faster in the water, also not a mod's potion that speeds up walking. Before, it was half the rig's own 1.5 m/s, also when he walked at 1.9 m/s on land. Running is still off in the water.
 
 ## Consequences
 
@@ -30,4 +30,5 @@ In Gothic the speed comes from the animation itself: the hero moves as far as th
 - Leaving the water or turning back from a monster, the hero gets his land speeds again at once, without a short moment at the rig's 1.5/3.5 m/s.
 - A transformed hero moves at the monster's speeds, the speed potion doesn't speed him up. In knee-deep or deeper water the water's speed counts, also for a transformed hero, and also when he transformed while wading (before, the monster's speeds counted then).
 - Moving sideways while sprinting is faster than Gothic's side step animation (the VR rig has one speed for all directions), so the feet can still slide there.
+- Loading a save or changing the world while wading or swimming gives the hero his land speeds and sprint back; the water's speeds come back only if he is in water again.
 - Nothing is saved: the speeds are read again from the animations.
