@@ -25,7 +25,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
 {
     /// <summary>
     /// IVrRig on top of XRI's XR Origin and locomotion providers. Sits on the XR Origin GameObject next to VRPlayer.
-    /// Sprinting and crouching are ours, as XRI has no providers for them.
+    /// Sprinting and crouching are ours, as XRI has no providers for them; sliding down slopes too (XriSlopeSlide).
     /// Gothic logic (menu, control modes, ini settings) lives in VRPlayer and VRContextInteractionService, not here.
     /// </summary>
     public class XriRig : MonoBehaviour, IVrRig
@@ -165,6 +165,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private IVrLedgeHandler _ledgeHandler;
         // SetLeapVelocity: a running jump's horizontal velocity, zero = none.
         private Vector3 _leapVelocity;
+        private XriSlopeSlide _slopeSlide;
 
         public event Action<Vector3> Teleported;
 
@@ -182,7 +183,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
         {
             get
             {
-                if (_gravityProvider.isGrounded || _characterController.isGrounded)
+                // A slide keeps the feet on the slope, also where XRI's head-down cast misses it (steep and thin).
+                if (_gravityProvider.isGrounded || _characterController.isGrounded || SlopeSlide.IsSliding)
                     _lastGroundedTime = Time.time;
 
                 return Time.time - _lastGroundedTime <= _groundedGraceTime;
@@ -334,6 +336,29 @@ namespace Gothic.VR.Interaction.Backends.Xri
         public float FadeAlpha => _screenFade != null ? _screenFade.FadeAlpha : 0f;
 
         /// <summary>
+        /// HeroSlideService's slide, set every frame. Ignored while a teleport is on its way.
+        /// </summary>
+        public Vector3 SlideVelocity
+        {
+            get => SlopeSlide.Velocity;
+            set => SlopeSlide.Velocity = _isTeleportQueued ? Vector3.zero : value;
+        }
+
+        public bool IsTakeOffBlocked
+        {
+            get => _jumpProvider.IsTakeOffBlocked;
+            set => _jumpProvider.IsTakeOffBlocked = value;
+        }
+
+        /// <summary>
+        /// Created on first use: adapters on this GameObject may ask before Start.
+        /// </summary>
+        private XriSlopeSlide SlopeSlide => _slopeSlide ??= new XriSlopeSlide(_characterController)
+        {
+            LayerMask = _collidingLayers
+        };
+
+        /// <summary>
         /// One Near-Far interactor per hand. Resolved lazily, as adapters on this GameObject ask in their Awake.
         /// </summary>
         public IReadOnlyList<IVrGrabber> HandGrabbers
@@ -357,6 +382,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             // Grounded check against everything the player collides with (world, VOBs, NPCs), not only Default.
             _collidingLayers = GetCollidingLayers(gameObject.layer);
             _gravityProvider.sphereCastLayerMask = _collidingLayers;
+            SlopeSlide.LayerMask = _collidingLayers;
 
             _teleportationProvider.locomotionEnded += OnTeleportLocomotionEnded;
 
@@ -388,6 +414,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 _bodyManipulator = ScriptableObject.CreateInstance<XriBodyManipulator>();
                 _bodyTransformer.beforeApplyTransformations += OnBeforeApplyTransformations;
                 _bodyTransformer.afterApplyTransformations += OnAfterApplyTransformations;
+                SlopeSlide.SetBodyTransformer(_bodyTransformer);
             }
             else
             {
@@ -409,6 +436,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             _collidingLayers &= ~((1 << Gothic.Core.Const.Constants.VobItemLayer) |
                                   (1 << Gothic.Core.Const.Constants.VobItemNoWorldCollision));
             _gravityProvider.sphereCastLayerMask = _collidingLayers;
+            SlopeSlide.LayerMask = _collidingLayers;
         }
 
         /// <summary>
@@ -470,6 +498,10 @@ namespace Gothic.VR.Interaction.Backends.Xri
             UpdateClimbLock();
             UpdateSprint();
             UpdateCrouch();
+
+            // The slide moves the body down the slope: gravity's own fall speed would pile up on top of it.
+            if (SlopeSlide.IsSliding)
+                _gravityProvider.ResetFallForce();
         }
 
         public void SetLeapVelocity(Vector3 velocity)
@@ -533,6 +565,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
         {
             if (!ReferenceEquals(bodyTransformer.constrainedBodyManipulator, _bodyManipulator))
                 bodyTransformer.constrainedBodyManipulator = _bodyManipulator;
+            SlopeSlide.OnBeforeMoves(Root.position);
         }
 
         private void OnAfterApplyTransformations(ApplyBodyTransformationsEventArgs args)
@@ -684,6 +717,11 @@ namespace Gothic.VR.Interaction.Backends.Xri
             var position = CameraOffset.localPosition;
             position.y = baseOffset + _heightOffset - _crouchOffset + CameraYOffset;
             CameraOffset.localPosition = position;
+        }
+
+        public bool TryGetGround(out Vector3 point, out Vector3 normal)
+        {
+            return SlopeSlide.TryGetGround(out point, out normal);
         }
 
         public void SetEyeHeightOverride(float? meters)

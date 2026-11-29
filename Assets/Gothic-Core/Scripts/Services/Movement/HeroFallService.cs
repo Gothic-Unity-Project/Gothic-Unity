@@ -88,6 +88,11 @@ namespace Gothic.Core.Services.Movement
         /// </summary>
         public bool IsRunningJump => _airborne.IsRunningJump;
 
+        /// <summary>
+        /// He lies after a fall flat and gets up (walking locked) - no slide meanwhile (HeroSlideService).
+        /// </summary>
+        public bool IsLyingAfterFall => _isLandingLocked;
+
         public HeroFallService()
         {
             GlobalEventDispatcher.LoadGameStart.AddListener(ResetAll);

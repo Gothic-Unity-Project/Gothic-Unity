@@ -221,5 +221,39 @@ namespace Gothic.VR.Interaction.Ports
         void SetEyeHeightOverride(float? meters)
         {
         }
+
+        /// <summary>
+        /// The ground straight under the feet (a ray down from the body's center, so stair risers and walls beside it
+        /// don't count), within a step below the feet. Asked per frame: backends probe once per frame.
+        /// Default: no ground known (no slides).
+        /// </summary>
+        bool TryGetGround(out Vector3 point, out Vector3 normal)
+        {
+            point = default;
+            normal = Vector3.up;
+            return false;
+        }
+
+        /// <summary>
+        /// The hero slides down a slope with this world velocity (m/s), zero = no slide (HeroSlideService decides). Set
+        /// every frame. Meanwhile the backend moves the body with it, removes the player's own movement up the slope,
+        /// holds gravity's fall speed and counts the body as grounded (a slide is no fall).
+        /// Default: not supported, the body stands on any slope.
+        /// </summary>
+        Vector3 SlideVelocity
+        {
+            get => Vector3.zero;
+            set { }
+        }
+
+        /// <summary>
+        /// The ground is too steep to jump from (SLIDE_ANGLE): a press of the jump button does nothing until released.
+        /// Set every frame. Default: not supported.
+        /// </summary>
+        bool IsTakeOffBlocked
+        {
+            get => false;
+            set { }
+        }
     }
 }
