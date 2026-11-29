@@ -52,6 +52,10 @@ namespace Gothic.Core.Adapters.Npc
         private const float _maxFallSpeedH = 6f;
         private const float _outOfWorldFallHeight = 100f;
         private const float _groundProbeExtra = 0.1f;
+        // m the wall ray of a fall or slide reaches beyond this frame's move.
+        private const float _wallLookAhead = 0.3f;
+        // A slide's wall ray hit with a normal.y above this (~80 deg) is the rising slope beside it, not a wall.
+        private const float _slideWallMaxNormalY = 0.17f;
         private const float _climbMinSeconds = 0.6f;
         private const float _climbMaxSeconds = 2f;
         private const float _climbRisePart = 0.65f;
@@ -292,9 +296,11 @@ namespace Gothic.Core.Adapters.Npc
             var position = transform.position;
             var move = _slide.Velocity * dt;
             var moveH = new Vector3(move.x, 0f, move.z);
-            // Against a wall: the slide gets nowhere and ends as blocked.
-            if (moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized, moveH.magnitude + 0.3f,
-                    1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore))
+            // Against a wall: the slide gets nowhere and ends as blocked. Across a slope the ray may hit the slope
+            // rising beside the NPC - only near-vertical hits are walls.
+            if (moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized, out var wall,
+                    moveH.magnitude + _wallLookAhead, 1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) &&
+                wall.normal.y <= _slideWallMaxNormalY)
                 move = Vector3.zero;
 
             var next = position + move;
@@ -407,7 +413,7 @@ namespace Gothic.Core.Adapters.Npc
 
             var position = transform.position;
             var moveH = _fallVelocityH * dt;
-            if (moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized, moveH.magnitude + 0.3f,
+            if (moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized, moveH.magnitude + _wallLookAhead,
                     1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore))
             {
                 // Against a wall: slide down it.
