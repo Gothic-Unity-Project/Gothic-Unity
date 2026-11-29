@@ -2,7 +2,7 @@
 
 - Date: 2026-11-29
 - Replaces: decision 7 of [VR movement, trade and theft](2026-11-03-vr-movement-trade-theft.md) (the speed potion as a factor on one base speed)
-- Technical details: VrHeroLocomotion, VRHeroMovement, VrHeroSpeeds (VR)
+- Technical details: VrHeroLocomotion, VRHeroMovement, VrHeroSpeeds, the factors in VRConstants.Movement (VR)
 
 ## Context
 

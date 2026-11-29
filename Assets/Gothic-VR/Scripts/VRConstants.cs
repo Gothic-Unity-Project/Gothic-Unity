@@ -317,6 +317,20 @@ namespace Gothic.VR
         }
 
         /// <summary>
+        /// The VR hero's speeds on land (VrHeroSpeeds, read from his walk, run and sneak loops by VrHeroLocomotion).
+        /// </summary>
+        public static class Movement
+        {
+            // Walk and run go this much faster than Gothic's own loops (author's choice after a playtest: at 1x the
+            // hero felt slow in VR). The loops play faster by as much, so the feet still match the ground. Sneaking
+            // stays.
+            public const float WalkRunFactor = 1.4f;
+
+            // Gothic's speed potion (HUMANS_SPRINT.MDS) without a run loop of its own: half again as fast.
+            public const float SpeedPotionFactor = 1.5f;
+        }
+
+        /// <summary>
         /// The VR favorites ring (VRFavoritesRing, its slot views and spells, VrFavoritesGestureDomain): sizes in
         /// meters, times in seconds. Self-tuned for VR.
         /// </summary>

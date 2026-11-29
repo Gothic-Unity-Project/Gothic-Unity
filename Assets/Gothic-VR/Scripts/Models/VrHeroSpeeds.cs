@@ -7,17 +7,6 @@ namespace Gothic.VR.Models
     public readonly struct VrHeroSpeeds
     {
         /// <summary>
-        /// Gothic's speed potion (HUMANS_SPRINT.MDS) without a run loop of its own: half again as fast.
-        /// </summary>
-        public const float SpeedPotionFactor = 1.5f;
-
-        /// <summary>
-        /// Walk and run go this much faster than Gothic's own loops (author's choice after a playtest: at 1x the hero
-        /// felt slow in VR). The loops play faster by as much, so the feet still match the ground. Sneaking stays.
-        /// </summary>
-        public const float WalkRunFactor = 1.4f;
-
-        /// <summary>
         /// Before VRHeroMovement's first frame: the XRI rig's default speeds.
         /// </summary>
         public static readonly VrHeroSpeeds Fallback = new(1.5f, 3.5f, 1.5f);
@@ -50,7 +39,8 @@ namespace Gothic.VR.Models
         /// </summary>
         public VrHeroSpeeds WithSpeedPotion()
         {
-            return new VrHeroSpeeds(Walk * SpeedPotionFactor, Run * SpeedPotionFactor, Sneak, IsSpeedOverlayRun);
+            var factor = VRConstants.Movement.SpeedPotionFactor;
+            return new VrHeroSpeeds(Walk * factor, Run * factor, Sneak, IsSpeedOverlayRun);
         }
 
         public override string ToString()
