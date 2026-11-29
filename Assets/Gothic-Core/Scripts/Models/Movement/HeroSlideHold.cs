@@ -32,6 +32,11 @@ namespace Gothic.Core.Models.Movement
         Jumping,
 
         /// <summary>
+        /// In the air without his own jump (HeroFallService's phase isn't Grounded): the fall lands first.
+        /// </summary>
+        Airborne,
+
+        /// <summary>
         /// Lying after a fall flat until he stood up.
         /// </summary>
         LyingAfterFall,
@@ -49,6 +54,11 @@ namespace Gothic.Core.Models.Movement
         /// <summary>
         /// Teleported this frame.
         /// </summary>
-        Teleported
+        Teleported,
+
+        /// <summary>
+        /// No hero (or his properties) right now - a slide running ends.
+        /// </summary>
+        NoHero
     }
 }

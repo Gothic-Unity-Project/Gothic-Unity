@@ -31,7 +31,7 @@ never ticks them itself (Flat would feed the same `HeroBodySample`).
 
 | Class | Owns |
 |---|---|
-| `Adapters/Player/VRHeroMovement` | the only writer of the rig's speeds (land speeds, water's and a transformation's wishes via `VRHeroSpeedService.SetHeroSpeedOverride`), BS_STAND / BS_WALK / BS_RUN / BS_SNEAK - BS_STAND while sliding |
+| `Adapters/Player/VRHeroMovement` | the only writer of the rig's speeds (land speeds, water's and a transformation's wishes via `VRHeroSpeedService.SetHeroSpeedOverride`), BS_STAND / BS_WALK / BS_RUN / BS_SNEAK - while sliding the one Core decides (`HeroSlideService.TryGetLocomotionBodyState`: BS_STAND) |
 | `Services/VRHeroSpeedService` (PlayerScope) | the land speeds (`HeroSpeeds`): the body's animation speeds (`HeroBodySpeeds`), else the rig's own (`IVrRig.DefaultMoveSpeed` / `DefaultRunSpeed`), the speed potion (`IsHeroSpeedBoosted`); the overrides (`HeroSpeedOverride`, water first, `GetOverrideSpeeds`) |
 | `Adapters/Player/VrHeroLocomotion` (worker of VRHeroBody) | the body's walk/run/sneak, jump and fall animations, S_SLIDE / S_SLIDEB; measures the loops' speeds |
 | `Adapters/Player/VrHeroDownPose` (worker of VRHeroBody) | lying and getting up, following HeroFallService's times (`DownReason`, `VrHeroDownAnimations`); a teleport (`IVrRig.Teleported`) ends the lying |
@@ -68,7 +68,8 @@ The hero's ledge climbing in VR has its own map: `Docs/ledge-climbing.md`. Its G
 |---|---|
 | when a jump or fall starts, falls flat, lands | `HeroAirborneDomain` (with `HeroAirborneDomainTest`) |
 | fall damage | `NpcFallDomain.GetFallDamage` (hero and NPCs) |
-| when the hero isn't tracked / doesn't slide | `HeroFallService.GetHold` / `HeroSlideService.GetHold` |
+| when the hero isn't tracked / doesn't slide | `HeroFallService.GetHold` / `HeroSlideService.GetHold` (`HeroSlideHold`) |
+| the body state the scripts see while he slides | `HeroSlideService.TryGetLocomotionBodyState` |
 | which ground slides, how fast, debounce, blocks | `SlopeSlideDomain` (with `SlopeSlideDomainTest`) |
 | the order of the hero's rules per frame | `HeroBodyService` |
 | what the VR rig does with a slide or jump | `XriSlopeSlide`, `GothicJumpProvider`, `XriRig` - executing only |

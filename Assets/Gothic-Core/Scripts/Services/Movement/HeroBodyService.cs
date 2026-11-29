@@ -10,10 +10,11 @@ namespace Gothic.Core.Services.Movement
     /// not per platform:
     /// 1. HeroFallService - jumps, falls, fall damage, the lying landing.
     /// 2. HeroSlideService - slides down steep slopes, no take-off from them. After the fall: a landing on a steep
-    ///    slope is a landing, the slide begins after it (and reads the landing's lying lock).
+    ///    slope is a landing, the slide begins after it (it reads the fall's phase and the landing's lying lock).
     /// The result carries the fall's event of the frame (HeroAirEvent: JumpStarted starts the VR leap). The platform
     /// still reads the two services' state for its body (HeroFallService.Phase / IsRunningJump / TakeOffVelocity,
-    /// HeroSlideService.IsSliding) - it only never ticks them itself.
+    /// HeroSlideService.IsSliding, the body state while sliding: HeroSlideService.TryGetLocomotionBodyState) - it
+    /// only never ticks them itself.
     /// </summary>
     public class HeroBodyService
     {

@@ -19,9 +19,11 @@ namespace Gothic.Core.Services.Movement
     /// meanwhile (SlopeSlideDomain.RemoveUphill).
     /// - A slide is no fall: the body stays on the ground (the platform counts it as grounded), no fall damage. Off an
     ///   edge the slide ends and HeroFallService's normal fall begins from there.
-    /// - Body state: BS_STAND while sliding (OpenGothic: BS_NONE for S_SLIDE/S_SLIDEB) - VR: VRHeroMovement.
+    /// - Body state: BS_STAND while sliding (OpenGothic: BS_NONE for S_SLIDE/S_SLIDEB), decided here - the platform
+    ///   asks TryGetLocomotionBodyState before it sets walk/run/sneak (VR: VRHeroMovement).
     /// Not checked (no slide, the jump allowed): climbing, transformed (the puppet stands on any slope - its own guild
-    /// isn't applied), no gravity or water, in the air, lying after a fall flat, down or busy (sitting, mobs).
+    /// isn't applied), no gravity or water, in the air (HeroFallService's phase not Grounded), lying after a fall
+    /// flat, down or busy (sitting, mobs), no hero.
     /// Not saved: a loaded game starts standing.
     /// </summary>
     public class HeroSlideService
@@ -54,6 +56,17 @@ namespace Gothic.Core.Services.Movement
         }
 
         /// <summary>
+        /// The body state the scripts see for the hero's walking while Core decides it - false: the platform's own
+        /// walk/run/sneak counts. BS_STAND while he slides: no footsteps, no running for the NPCs' perceptions. A
+        /// platform asks this before it sets BS_WALK / BS_RUN / BS_SNEAK.
+        /// </summary>
+        public bool TryGetLocomotionBodyState(out VmGothicEnums.BodyState bodyState)
+        {
+            bodyState = VmGothicEnums.BodyState.BsStand;
+            return _state.IsSliding;
+        }
+
+        /// <summary>
         /// S_SLIDE when the body faces where it slides, S_SLIDEB when it slides backwards - null if the body's model
         /// has neither (SlopeSlideDomain.GetAnimation).
         /// </summary>
@@ -70,7 +83,11 @@ namespace Gothic.Core.Services.Movement
         {
             var hero = _npcService.GetHeroContainer();
             if (hero?.Props == null)
+            {
+                // No slide velocity left behind for the platform to keep applying.
+                Hold(sample.FeetPosition, HeroSlideHold.NoHero, null);
                 return;
+            }
 
             var hold = GetHold(hero, sample);
             if (hold != HeroSlideHold.None)
@@ -123,6 +140,9 @@ namespace Gothic.Core.Services.Movement
                 return HeroSlideHold.NoGravity;
             if (sample.IsJumping)
                 return HeroSlideHold.Jumping;
+            // Off a low ledge above a steep slope: the fall lands first (its damage counted), the slide after it.
+            if (_heroFallService.Phase != HeroAirPhase.Grounded)
+                return HeroSlideHold.Airborne;
             if (_heroFallService.IsLyingAfterFall)
                 return HeroSlideHold.LyingAfterFall;
 
@@ -154,7 +174,7 @@ namespace Gothic.Core.Services.Movement
             _hold = hold;
         }
 
-        private static string GetText(HeroSlideHold hold, NpcContainer hero)
+        private string GetText(HeroSlideHold hold, NpcContainer hero)
         {
             return hold switch
             {
@@ -162,10 +182,12 @@ namespace Gothic.Core.Services.Movement
                 HeroSlideHold.Transformed => "transformed",
                 HeroSlideHold.NoGravity => "no gravity (swimming, diving)",
                 HeroSlideHold.Jumping => "jumping",
+                HeroSlideHold.Airborne => $"in the air ({_heroFallService.Phase})",
                 HeroSlideHold.LyingAfterFall => "lying after a fall",
                 HeroSlideHold.InWater => "in water",
                 HeroSlideHold.Busy => $"body state {hero?.Props?.BodyState}",
                 HeroSlideHold.Teleported => "teleported",
+                HeroSlideHold.NoHero => "no hero",
                 _ => hold.ToString()
             };
         }

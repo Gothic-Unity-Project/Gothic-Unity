@@ -202,11 +202,11 @@ namespace Gothic.VR.Adapters.Player
             if (props == null || !props.BodyState.IsLocomotion())
                 return;
 
-            // Sliding down a slope is no walking (OpenGothic: BS_NONE for S_SLIDE) - no steps, no running for the
-            // scripts.
-            if (_heroSlideService.IsSliding)
+            // Core decides while it overrides the walking (BS_STAND while sliding down a slope) - no steps, no
+            // running for the scripts.
+            if (_heroSlideService.TryGetLocomotionBodyState(out var coreBodyState))
             {
-                props.BodyState = VmGothicEnums.BodyState.BsStand;
+                props.BodyState = coreBodyState;
                 return;
             }
 
