@@ -88,6 +88,12 @@ namespace Gothic.Core.Services.Movement
         /// </summary>
         public bool IsRunningJump => _airborne.IsRunningJump;
 
+        /// <summary>
+        /// The hero's horizontal movement (m/s) at the take-off of the jump running now - IsRunningJump is decided
+        /// from it, the platform's leap goes in its direction. Zero on the ground.
+        /// </summary>
+        public Vector3 TakeOffVelocity => _airborne.TakeOffVelocity;
+
         public HeroFallService()
         {
             GlobalEventDispatcher.LoadGameStart.AddListener(ResetAll);
@@ -98,25 +104,28 @@ namespace Gothic.Core.Services.Movement
 
         /// <summary>
         /// One frame's measurement of the player's body. Called every frame by the platform, also on the ground.
+        /// Returns what this frame changed, handled already (None while not tracked) - the platform acts on it (VR:
+        /// JumpStarted starts the running jump's leap).
         /// </summary>
-        public void Tick(in HeroFallSample sample)
+        public HeroAirEvent Tick(in HeroFallSample sample)
         {
             UpdateLandingLock();
 
             var hero = _npcService.GetHeroContainer();
             if (hero?.Props == null)
-                return;
+                return HeroAirEvent.None;
 
             var hold = Time.time < _settleEndTime ? HeroFallHold.WorldLoading : GetHold(hero, sample);
             if (hold != HeroFallHold.None)
             {
                 Hold(hero, sample.FeetPosition, hold);
-                return;
+                return HeroAirEvent.None;
             }
             _hold = HeroFallHold.None;
 
             var safeHeight = NpcFallDomain.GetSafeFallHeight(_gameStateService.GuildValues, hero);
-            switch (_airborne.Tick(sample, safeHeight, out var landing))
+            var airEvent = _airborne.Tick(sample, safeHeight, out var landing);
+            switch (airEvent)
             {
                 case HeroAirEvent.JumpStarted:
                     SetAirBodyState(hero, VmGothicEnums.BodyState.BsJump);
@@ -146,6 +155,7 @@ namespace Gothic.Core.Services.Movement
                                "fall is ignored", LogCat.Npc);
                     break;
             }
+            return airEvent;
         }
 
         /// <summary>

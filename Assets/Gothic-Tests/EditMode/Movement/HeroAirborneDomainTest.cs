@@ -92,6 +92,11 @@ namespace Gothic.Tests.EditMode.Movement
             Stand(groundY, 2);
         }
 
+        private static void AssertVector(Vector3 expected, Vector3 actual)
+        {
+            Assert.AreEqual(0f, Vector3.Distance(expected, actual), 0.01f, $"expected {expected}, was {actual}");
+        }
+
         [Test]
         public void JumpOnFlatGroundLandsAsJumpWithItsOwnHeight()
         {
@@ -108,7 +113,8 @@ namespace Gothic.Tests.EditMode.Movement
         }
 
         /// <summary>
-        /// Taken at running speed: Gothic's running jump (the leap) from the take-off until the landing.
+        /// Taken at running speed: Gothic's running jump (the leap) from the take-off until the landing, its take-off
+        /// velocity (the leap's direction) as long.
         /// </summary>
         [Test]
         public void JumpAtRunningSpeedIsARunningJumpUntilTheLanding()
@@ -118,13 +124,34 @@ namespace Gothic.Tests.EditMode.Movement
             Tick(0f, true, true);
             Assert.AreEqual(HeroAirPhase.Jumping, _domain.Phase);
             Assert.IsTrue(_domain.IsRunningJump);
+            AssertVector(Vector3.forward * 4f, _domain.TakeOffVelocity);
             Tick(0.05f, false, true);
             Assert.IsTrue(_domain.IsRunningJump);
+            AssertVector(Vector3.forward * 4f, _domain.TakeOffVelocity);
             FallTo(0.05f, 0f - 0.0001f, 3f, true);
 
             Assert.AreEqual(1, _landings);
             Assert.IsTrue(_landing.IsJump);
             Assert.IsFalse(_domain.IsRunningJump);
+            AssertVector(Vector3.zero, _domain.TakeOffVelocity);
+        }
+
+        /// <summary>
+        /// The leap goes where he ran at the take-off: turning the stick in the air doesn't change it.
+        /// </summary>
+        [Test]
+        public void TakeOffVelocityIsTheRunAtTheTakeOff()
+        {
+            var run = new Vector3(3f, 0f, -3f);
+            _moveVelocity = run;
+            Stand(0f);
+            Tick(0f, true, true);
+            _moveVelocity = Vector3.left * 1f;
+            Tick(0.05f, false, true);
+            Tick(0.1f, false, true);
+
+            Assert.IsTrue(_domain.IsRunningJump);
+            AssertVector(run, _domain.TakeOffVelocity);
         }
 
         [Test]
@@ -136,6 +163,7 @@ namespace Gothic.Tests.EditMode.Movement
 
             Assert.AreEqual(HeroAirPhase.Jumping, _domain.Phase);
             Assert.IsFalse(_domain.IsRunningJump);
+            AssertVector(Vector3.forward * 1.2f, _domain.TakeOffVelocity);
         }
 
         [Test]
@@ -148,6 +176,7 @@ namespace Gothic.Tests.EditMode.Movement
 
             Assert.AreEqual(HeroAirPhase.Falling, _domain.Phase);
             Assert.IsFalse(_domain.IsRunningJump);
+            AssertVector(Vector3.zero, _domain.TakeOffVelocity);
         }
 
         [Test]

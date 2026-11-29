@@ -16,7 +16,8 @@ namespace Gothic.VR.Adapters.Player
     /// from (VrHeroSpeeds.RunThreshold), teleports. Measures only - the rules are in Core.
     /// Sits next to VRPlayer (added by VRContextInteractionService).
     /// A running jump (HeroFallService.IsRunningJump, the sprint) is a long leap at T_RUNL_2_JUMP's forward speed
-    /// (VrHeroSpeeds.RunJump) in the direction of the run, until he lands, grabs or is teleported
+    /// (VrHeroSpeeds.RunJump) in the direction of the run (HeroFallService.TakeOffVelocity - Core's measurement, the
+    /// same that decided the running jump), started on Tick's JumpStarted, until he lands, grabs or is teleported
     /// (IVrRig.SetLeapVelocity). The standing and walking jump stays straight up.
     /// </summary>
     public class VrHeroJumpFall : MonoBehaviour
@@ -25,14 +26,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly VRSpellTransformService _vrSpellTransformService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
 
-        // The horizontal velocity is smoothed over a few frames - a single frame's step jitters.
-        private const float _velocitySmoothing = 0.5f;
-
         private IVrRig _rig;
-        private Vector3 _lastFeet;
-        private bool _hasLastFeet;
-        private Vector3 _horizontalVelocity;
-        private HeroAirPhase _lastPhase;
         private bool _isLeaping;
         // Where and when the running jump started - its length is logged at the end.
         private Vector3 _leapStart;
@@ -59,57 +53,46 @@ namespace Gothic.VR.Adapters.Player
 
         private void Update()
         {
-            var feet = _rig.Root.position;
-            UpdateHorizontalVelocity(feet);
-
-            var sample = new HeroFallSample(feet, GetFacing(), _rig.IsGrounded, _rig.IsJumping, _rig.IsClimbing,
-                _vrSpellTransformService != null && _vrSpellTransformService.IsTransformed, _rig.Gravity,
-                _rig.MaxFallSpeed, _rig.GroundSnapHeight, _vrPlayerService.HeroSpeeds.RunThreshold, Time.deltaTime);
-            _heroFallService.Tick(sample);
-            UpdateLeap();
-        }
-
-        private void UpdateHorizontalVelocity(Vector3 feet)
-        {
-            if (_hasLastFeet && Time.deltaTime > 0f)
-            {
-                var step = new Vector3(feet.x - _lastFeet.x, 0f, feet.z - _lastFeet.z) / Time.deltaTime;
-                _horizontalVelocity = Vector3.Lerp(_horizontalVelocity, step, _velocitySmoothing);
-            }
-            _lastFeet = feet;
-            _hasLastFeet = true;
+            var sample = new HeroFallSample(_rig.Root.position, GetFacing(), _rig.IsGrounded, _rig.IsJumping,
+                _rig.IsClimbing, _vrSpellTransformService != null && _vrSpellTransformService.IsTransformed,
+                _rig.Gravity, _rig.MaxFallSpeed, _rig.GroundSnapHeight, _vrPlayerService.HeroSpeeds.RunThreshold,
+                Time.deltaTime);
+            UpdateLeap(_heroFallService.Tick(sample));
         }
 
         /// <summary>
-        /// The leap starts with a running jump and lasts while he is in the air (jumping or falling) - landing, water,
-        /// a ledge or ladder, a teleport end it (HeroFallService's phase is back on the ground then).
+        /// The leap starts with a running jump (JumpStarted) and lasts while he is in the air (jumping or falling) -
+        /// landing, water, a ledge or ladder, a teleport end it (HeroFallService's phase is back on the ground then).
         /// </summary>
-        private void UpdateLeap()
+        private void UpdateLeap(HeroAirEvent airEvent)
         {
-            var phase = _heroFallService.Phase;
-            var previousPhase = _lastPhase;
-            _lastPhase = phase;
-
-            if (phase == HeroAirPhase.Jumping && previousPhase != HeroAirPhase.Jumping)
+            if (airEvent == HeroAirEvent.JumpStarted)
             {
-                if (!_heroFallService.IsRunningJump)
-                    return;
-
-                var runJump = _vrPlayerService.HeroSpeeds.RunJump;
-                var direction = _horizontalVelocity.sqrMagnitude > 0.0001f
-                    ? _horizontalVelocity.normalized
-                    : GetFacing().normalized;
-                _rig.SetLeapVelocity(direction * runJump);
-                _isLeaping = true;
-                _leapStart = _rig.Root.position;
-                _leapStartTime = Time.time;
-                Logger.Log($"[VrHeroJumpFall] Running jump ({_horizontalVelocity.magnitude:F2} m/s) - leap at " +
-                           $"{runJump:F2} m/s", LogCat.VR);
+                if (_heroFallService.IsRunningJump)
+                    StartLeap(_heroFallService.TakeOffVelocity);
                 return;
             }
 
+            var phase = _heroFallService.Phase;
             if (_isLeaping && phase is not (HeroAirPhase.Jumping or HeroAirPhase.Falling))
                 EndLeap(phase == HeroAirPhase.Grounded ? "on the ground" : phase.ToString());
+        }
+
+        /// <summary>
+        /// The running jump's leap in the direction he ran at the take-off (his facing if that measured nothing).
+        /// </summary>
+        private void StartLeap(Vector3 takeOffVelocity)
+        {
+            var runJump = _vrPlayerService.HeroSpeeds.RunJump;
+            var direction = takeOffVelocity.sqrMagnitude > 0.0001f
+                ? takeOffVelocity.normalized
+                : GetFacing().normalized;
+            _rig.SetLeapVelocity(direction * runJump);
+            _isLeaping = true;
+            _leapStart = _rig.Root.position;
+            _leapStartTime = Time.time;
+            Logger.Log($"[VrHeroJumpFall] Running jump ({takeOffVelocity.magnitude:F2} m/s) - leap at " +
+                       $"{runJump:F2} m/s", LogCat.VR);
         }
 
         private void EndLeap(string reason)
@@ -135,8 +118,6 @@ namespace Gothic.VR.Adapters.Player
 
         private void OnTeleported(Vector3 feetPosition)
         {
-            _lastFeet = feetPosition;
-            _horizontalVelocity = Vector3.zero;
             EndLeap("teleported");
             _heroFallService.OnTeleported(feetPosition);
         }
