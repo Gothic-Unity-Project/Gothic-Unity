@@ -608,6 +608,18 @@ MonoBehaviour:
       bleibt daneben (sie sinkt nicht) oder geht mit dem K\xF6rper runter und hoch"
     m_Metadata:
       m_Items: []
+  - m_Id: 199086245615902720
+    m_Localized: Greifen im Fall
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651456
+    m_Localized: aus|an
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651457
+    m_Localized: 'Kanten im Fallen greifen. Aus: wie in Gothic, kein Griff.'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

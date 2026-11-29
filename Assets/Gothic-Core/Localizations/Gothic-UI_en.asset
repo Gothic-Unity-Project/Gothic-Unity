@@ -620,6 +620,18 @@ MonoBehaviour:
       aside (it doesn''t go down) or goes down and up with the body'
     m_Metadata:
       m_Items: []
+  - m_Id: 199086245615902720
+    m_Localized: Grab While Falling
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651456
+    m_Localized: off|on
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651457
+    m_Localized: 'Catch ledges while falling. Off: like Gothic, no grab.'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
