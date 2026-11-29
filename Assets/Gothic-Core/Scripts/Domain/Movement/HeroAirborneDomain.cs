@@ -66,13 +66,13 @@ namespace Gothic.Core.Domain.Movement
         public float TakeOffY { get; private set; }
 
         /// <summary>
-        /// Falling deeper than NpcFallDomain.LyingFallHeight so far: he falls flat (HeroFallPose.Flight) and will land
+        /// Falling deeper than NpcFallDomain.LyingFallHeight so far: he falls flat (FallPose.Flight) and will land
         /// lying. Pose only.
         /// </summary>
         public bool IsLyingFall { get; private set; }
 
         /// <summary>
-        /// The fall flat is on his back (HeroFallPose.Back): he moved against his facing when it began.
+        /// The fall flat is on his back (FallPose.Back): he moved against his facing when it began.
         /// </summary>
         public bool IsBackwards { get; private set; }
 

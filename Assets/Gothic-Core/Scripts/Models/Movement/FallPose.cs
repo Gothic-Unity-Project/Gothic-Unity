@@ -1,16 +1,17 @@
 namespace Gothic.Core.Models.Movement
 {
     /// <summary>
-    /// The animations of a fall flat (deeper than NpcFallDomain.LyingFallHeight): on his face, or on his back when he
-    /// went over the edge backwards. HUMANS.MDS of G1 and G2 have both sets.
+    /// The animations of a fall flat (deeper than NpcFallDomain.LyingFallHeight) in HUMANS.MDS: on the face, or on the
+    /// back after going over the edge backwards. G1 and G2 have both sets. The hero falls on either (HeroFallService),
+    /// NPCs on the front only (NpcJumpFall).
     /// </summary>
-    public readonly struct HeroFallPose
+    public readonly struct FallPose
     {
-        public static readonly HeroFallPose Front = new("S_FALL", "T_FALL_2_FALLEN", "S_FALLEN", "T_FALLEN_2_STAND",
+        public static readonly FallPose Front = new("S_FALL", "T_FALL_2_FALLEN", "S_FALLEN", "T_FALLEN_2_STAND",
             "S_DEAD");
 
-        public static readonly HeroFallPose Back = new("S_FALLB", "T_FALLB_2_FALLENB", "S_FALLENB",
-            "T_FALLENB_2_STAND", "S_DEADB");
+        public static readonly FallPose Back = new("S_FALLB", "T_FALLB_2_FALLENB", "S_FALLENB", "T_FALLENB_2_STAND",
+            "S_DEADB");
 
         /// <summary>
         /// In the air once the drop is deeper than LyingFallHeight.
@@ -34,7 +35,7 @@ namespace Gothic.Core.Models.Movement
         /// </summary>
         public readonly string Dead;
 
-        private HeroFallPose(string flight, string landing, string lying, string standUp, string dead)
+        private FallPose(string flight, string landing, string lying, string standUp, string dead)
         {
             Flight = flight;
             Landing = landing;
@@ -43,6 +44,6 @@ namespace Gothic.Core.Models.Movement
             Dead = dead;
         }
 
-        public static HeroFallPose Get(bool isBackwards) => isBackwards ? Back : Front;
+        public static FallPose Get(bool isBackwards) => isBackwards ? Back : Front;
     }
 }

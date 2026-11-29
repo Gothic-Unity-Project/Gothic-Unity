@@ -272,10 +272,10 @@ namespace Gothic.Core.Adapters.Npc
             transform.position = position + moveH + Vector3.up * moveY;
 
             var fallen = _fallStartFeetY - (transform.position.y - RestHeight);
-            if (fallen > NpcFallDomain.LyingFallHeight && _fallAnimName != "S_FALL")
+            if (fallen > NpcFallDomain.LyingFallHeight && _fallAnimName != FallPose.Front.Flight)
             {
                 _npc.PrefabProps.AnimationSystem.StopAnimation(_fallAnimName);
-                _fallAnimName = "S_FALL";
+                _fallAnimName = FallPose.Front.Flight;
                 PlayIfExists(_fallAnimName);
             }
             else if (!_npc.PrefabProps.AnimationSystem.IsPlaying(_fallAnimName))
@@ -297,7 +297,7 @@ namespace Gothic.Core.Adapters.Npc
             var isDeep = height > NpcFallDomain.LyingFallHeight || _isThrown;
             _isThrown = false;
             StartSequence(State.Landing, isDeep
-                ? new[] { "T_FALL_2_FALLEN", "T_FALLEN_2_STAND" }
+                ? new[] { FallPose.Front.Landing, FallPose.Front.StandUp }
                 : new[] { "T_FALLDN_2_STAND" });
 
             // NPCs' fall damage comes with the combat system, the hero's always (HeroFallService).

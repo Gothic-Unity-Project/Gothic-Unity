@@ -20,13 +20,13 @@ namespace Gothic.Core.Models.Movement
         public readonly bool IsJump;
 
         /// <summary>
-        /// He fell flat (deeper than NpcFallDomain.LyingFallHeight): lands lying (HeroFallPose.Landing), lies a moment
+        /// He fell flat (deeper than NpcFallDomain.LyingFallHeight): lands lying (FallPose.Landing), lies a moment
         /// and gets up, walking locked meanwhile. Only the pose, not the damage.
         /// </summary>
         public readonly bool IsLying;
 
         /// <summary>
-        /// Lying on his back (HeroFallPose.Back): he went over the edge backwards. Otherwise on his face.
+        /// Lying on his back (FallPose.Back): he went over the edge backwards. Otherwise on his face.
         /// </summary>
         public readonly bool IsBackwards;
 
@@ -38,6 +38,6 @@ namespace Gothic.Core.Models.Movement
             IsBackwards = isBackwards;
         }
 
-        public HeroFallPose Pose => HeroFallPose.Get(IsBackwards);
+        public FallPose Pose => FallPose.Get(IsBackwards);
     }
 }

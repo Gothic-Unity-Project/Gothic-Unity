@@ -21,7 +21,7 @@ namespace Gothic.Core.Services.Movement
     /// rig port, VrHeroJumpFall) and calls Tick every frame; the phases come from HeroAirborneDomain.
     /// Pose and damage are separate rules:
     /// - Pose: S_FALLDN as soon as he falls; a fall deeper than NpcFallDomain.LyingFallHeight (2 m, like NPCs), a jump
-    ///   deeper than FALLDOWN_HEIGHT below its take-off (like OpenGothic), falls flat (HeroFallPose: on his face, on
+    ///   deeper than FALLDOWN_HEIGHT below its take-off (like OpenGothic), falls flat (FallPose: on his face, on
     ///   his back when he went over the edge backwards) and lands lying - he lies a moment and gets up, walking locked
     ///   meanwhile.
     /// - Damage - one place, once per landing, never per frame: only a lying landing hurts (landing on his feet costs
@@ -45,7 +45,7 @@ namespace Gothic.Core.Services.Movement
         [Inject] private readonly AnimationService _animationService;
 
         /// <summary>
-        /// The hero lies this long (HeroFallPose.Lying) after a fall flat before he gets up (HeroFallPose.StandUp).
+        /// The hero lies this long (FallPose.Lying) after a fall flat before he gets up (FallPose.StandUp).
         /// </summary>
         public const float FallenHoldSeconds = 0.3f;
 
@@ -72,13 +72,13 @@ namespace Gothic.Core.Services.Movement
         public HeroAirPhase Phase => _airborne.Phase;
 
         /// <summary>
-        /// Falling deeper than NpcFallDomain.LyingFallHeight: he falls flat (HeroFallPose.Flight) instead of S_FALLDN
+        /// Falling deeper than NpcFallDomain.LyingFallHeight: he falls flat (FallPose.Flight) instead of S_FALLDN
         /// and lands lying. Pose only - no damage until the landing, and only above FALLDOWN_HEIGHT.
         /// </summary>
         public bool IsLyingFall => _airborne.IsLyingFall;
 
         /// <summary>
-        /// The fall flat is on his back (HeroFallPose.Back) - the landing falls back to the front set when the model
+        /// The fall flat is on his back (FallPose.Back) - the landing falls back to the front set when the model
         /// lacks the back animations (LastLanding).
         /// </summary>
         public bool IsFallingBackwards => _airborne.IsBackwards;
@@ -225,7 +225,7 @@ namespace Gothic.Core.Services.Movement
         private void Land(NpcContainer hero, HeroLanding landing, float safeHeight, float feetY)
         {
             // On his back only with the model's back set - else on his face.
-            if (landing.IsBackwards && !HasPose(hero, HeroFallPose.Back))
+            if (landing.IsBackwards && !HasPose(hero, FallPose.Back))
             {
                 Logger.Log("[HeroFall] No back fall animations - lands on his face", LogCat.Npc);
                 landing = new HeroLanding(landing.Height, landing.IsJump, landing.IsLying, false);
@@ -257,7 +257,7 @@ namespace Gothic.Core.Services.Movement
         /// He lies and gets up: no walking or teleporting until then (turning and the hands stay free). As long as the
         /// pose's landing, lying and standing up take.
         /// </summary>
-        private void LockForLyingLanding(NpcContainer hero, HeroFallPose pose)
+        private void LockForLyingLanding(NpcContainer hero, FallPose pose)
         {
             var seconds = GetAnimationSeconds(hero, pose.Landing) + FallenHoldSeconds +
                           GetAnimationSeconds(hero, pose.StandUp);
@@ -274,7 +274,7 @@ namespace Gothic.Core.Services.Movement
         /// The hero's model can land in this pose and get up from it (lying itself may be missing - then he holds the
         /// landing's last frame).
         /// </summary>
-        private bool HasPose(NpcContainer hero, HeroFallPose pose)
+        private bool HasPose(NpcContainer hero, FallPose pose)
         {
             return GetAnimationSeconds(hero, pose.Landing) > 0f && GetAnimationSeconds(hero, pose.StandUp) > 0f;
         }

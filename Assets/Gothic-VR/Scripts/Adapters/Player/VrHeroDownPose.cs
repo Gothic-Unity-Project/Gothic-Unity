@@ -29,7 +29,7 @@ namespace Gothic.VR.Adapters.Player
     /// death menu. Tells VRPlayerService whether a body that can fall exists (SetHeroFallBody); "blink" leaves the
     /// view to VrKnockoutView.
     /// A fall flat (HeroLanded, IsLying: deeper than 2 m - not tied to the damage) lands him lying in the landing's
-    /// HeroFallPose - on his face T_FALL_2_FALLEN, S_FALLEN for HeroFallService.FallenHoldSeconds, T_FALLEN_2_STAND, on
+    /// FallPose - on his face T_FALL_2_FALLEN, S_FALLEN for HeroFallService.FallenHoldSeconds, T_FALLEN_2_STAND, on
     /// his back the same with FALLB/FALLENB - whatever heroFallMode is; the Immersion option heroLandingView decides
     /// whether the camera goes with the head (VRPlayerService.HeroLandingView, default: it stays at the player's head).
     /// HeroFallService locks walking meanwhile. Killed by the fall, he stays lying dead (S_DEAD, on his back S_DEADB).
@@ -78,7 +78,7 @@ namespace Gothic.VR.Adapters.Player
         private bool _isAsleep;
         // A lying landing (HeroLanded) to lie down for, when it was raised, and its pose (face or back).
         private bool _isLanding;
-        private HeroFallPose _landingPose = HeroFallPose.Front;
+        private FallPose _landingPose = FallPose.Front;
         private float _landedTime;
         // This down started as a landing: its camera follows the head only with heroLandingView "move with body".
         private bool _isLandingDown;

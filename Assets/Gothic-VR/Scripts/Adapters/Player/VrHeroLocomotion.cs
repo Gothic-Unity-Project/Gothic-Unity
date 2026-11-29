@@ -280,10 +280,10 @@ namespace Gothic.VR.Adapters.Player
         {
             if (!_heroFallService.IsLyingFall)
                 return _fallAnimation;
-            var flight = HeroFallPose.Get(_heroFallService.IsFallingBackwards).Flight;
+            var flight = FallPose.Get(_heroFallService.IsFallingBackwards).Flight;
             if (_animator.HasAnimation(flight))
                 return flight;
-            return _animator.HasAnimation(HeroFallPose.Front.Flight) ? HeroFallPose.Front.Flight : _fallAnimation;
+            return _animator.HasAnimation(FallPose.Front.Flight) ? FallPose.Front.Flight : _fallAnimation;
         }
 
         /// <summary>
