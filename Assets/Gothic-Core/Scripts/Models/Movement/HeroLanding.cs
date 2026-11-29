@@ -1,7 +1,9 @@
 namespace Gothic.Core.Models.Movement
 {
     /// <summary>
-    /// The end of a jump or fall of the hero (HeroAirborneDomain): how deep he dropped and how he lands.
+    /// The end of a jump or fall of the hero (HeroAirborneDomain): how deep he dropped and how he lands. The pose
+    /// (IsLying, IsBackwards) and the damage are separate: the damage comes from Height alone, at the landing
+    /// (NpcFallDomain.GetFallDamage: 0 within FALLDOWN_HEIGHT) - a lying landing from 3 m costs nothing.
     /// </summary>
     public readonly struct HeroLanding
     {
@@ -18,16 +20,24 @@ namespace Gothic.Core.Models.Movement
         public readonly bool IsJump;
 
         /// <summary>
-        /// Deeper than the guild's FALLDOWN_HEIGHT: he lands lying (T_FALL_2_FALLEN) and gets up. Only the landing
-        /// animation - the damage is NpcFallDomain.GetFallDamage of Height (0 within FALLDOWN_HEIGHT, PROT_FALL off).
+        /// He fell flat (deeper than NpcFallDomain.LyingFallHeight): lands lying (HeroFallPose.Landing), lies a moment
+        /// and gets up, walking locked meanwhile. Only the pose, not the damage.
         /// </summary>
-        public readonly bool IsDeep;
+        public readonly bool IsLying;
 
-        public HeroLanding(float height, bool isJump, bool isDeep)
+        /// <summary>
+        /// Lying on his back (HeroFallPose.Back): he went over the edge backwards. Otherwise on his face.
+        /// </summary>
+        public readonly bool IsBackwards;
+
+        public HeroLanding(float height, bool isJump, bool isLying, bool isBackwards)
         {
             Height = height;
             IsJump = isJump;
-            IsDeep = isDeep;
+            IsLying = isLying;
+            IsBackwards = isBackwards;
         }
+
+        public HeroFallPose Pose => HeroFallPose.Get(IsBackwards);
     }
 }

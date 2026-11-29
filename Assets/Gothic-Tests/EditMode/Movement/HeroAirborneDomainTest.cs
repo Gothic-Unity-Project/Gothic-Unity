@@ -7,21 +7,25 @@ namespace Gothic.Tests.EditMode.Movement
 {
     /// <summary>
     /// The hero's airborne phases and the drop of a landing (HeroAirborneDomain): measured from the highest point,
-    /// no landing for steps and slow lifts, teleports dropped, deep falls past FALLDOWN_HEIGHT.
+    /// no landing for steps and slow lifts, teleports dropped, falls flat (lying landing) deeper than 2 m - on his back
+    /// when he went over the edge backwards. The damage isn't the domain's: only Height counts for it.
     /// </summary>
     public class HeroAirborneDomainTest
     {
         private const float _dt = 1f / 72f;
         private const float _gravity = 9.81f;
         private const float _maxFallSpeed = 20f;
-        private const float _safeHeight = 5f;
 
         private HeroAirborneDomain _domain;
         private HeroLanding _landing;
         private int _landings;
         private int _falls;
-        private int _deepFalls;
+        private int _lyingFalls;
         private int _teleports;
+        // Horizontal movement per second while falling (walking off an edge), and where the hero faces.
+        private Vector3 _moveVelocity;
+        private Vector3 _forward;
+        private Vector3 _feet;
 
         [SetUp]
         public void SetUp()
@@ -30,14 +34,19 @@ namespace Gothic.Tests.EditMode.Movement
             _landing = default;
             _landings = 0;
             _falls = 0;
-            _deepFalls = 0;
+            _lyingFalls = 0;
             _teleports = 0;
+            _moveVelocity = Vector3.zero;
+            _forward = Vector3.forward;
+            _feet = Vector3.zero;
         }
 
         private void Tick(float feetY, bool isGrounded, bool isJumping = false, float dt = _dt)
         {
-            var sample = new HeroFallSample(feetY, isGrounded, isJumping, false, false, _gravity, _maxFallSpeed, dt);
-            switch (_domain.Tick(sample, _safeHeight, out var landing))
+            _feet = new Vector3(_feet.x, feetY, _feet.z) + _moveVelocity * dt;
+            var sample = new HeroFallSample(_feet, _forward, isGrounded, isJumping, false, false, _gravity,
+                _maxFallSpeed, dt);
+            switch (_domain.Tick(sample, out var landing))
             {
                 case HeroAirEvent.Landed:
                     _landings++;
@@ -46,8 +55,8 @@ namespace Gothic.Tests.EditMode.Movement
                 case HeroAirEvent.FallStarted:
                     _falls++;
                     break;
-                case HeroAirEvent.DeepFallStarted:
-                    _deepFalls++;
+                case HeroAirEvent.LyingFallStarted:
+                    _lyingFalls++;
                     break;
                 case HeroAirEvent.TeleportDetected:
                     _teleports++;
@@ -72,6 +81,7 @@ namespace Gothic.Tests.EditMode.Movement
                 y = Mathf.Max(y + velocityY * dt, groundY);
                 Tick(y, y <= groundY, isJumping && y > groundY, dt);
             }
+            _moveVelocity = Vector3.zero;
             Stand(groundY, 2);
         }
 
@@ -85,34 +95,63 @@ namespace Gothic.Tests.EditMode.Movement
 
             Assert.AreEqual(1, _landings);
             Assert.IsTrue(_landing.IsJump);
-            Assert.IsFalse(_landing.IsDeep);
+            Assert.IsFalse(_landing.IsLying);
             Assert.AreEqual(0, _falls);
             Assert.AreEqual(0.46f, _landing.Height, 0.05f);
         }
 
         [Test]
-        public void SmallFallWithinFallDownHeightIsNotDeep()
+        public void SmallFallLandsStanding()
         {
-            Stand(4f);
-            FallTo(4f, 0f);
+            Stand(1.5f);
+            FallTo(1.5f, 0f);
 
             Assert.AreEqual(1, _falls);
-            Assert.AreEqual(0, _deepFalls);
+            Assert.AreEqual(0, _lyingFalls);
             Assert.AreEqual(1, _landings);
             Assert.IsFalse(_landing.IsJump);
-            Assert.IsFalse(_landing.IsDeep);
-            Assert.AreEqual(4f, _landing.Height, 0.01f);
+            Assert.IsFalse(_landing.IsLying);
+            Assert.AreEqual(1.5f, _landing.Height, 0.01f);
+        }
+
+        /// <summary>
+        /// Within FALLDOWN_HEIGHT (5 m) but deeper than 2 m: flat on his face and a lying landing - the damage, 0 here,
+        /// is HeroFallService's from Height alone.
+        /// </summary>
+        [Test]
+        public void ThreeMetersFallFlatAndLandLying()
+        {
+            Stand(3f);
+            FallTo(3f, 0f);
+
+            Assert.AreEqual(1, _lyingFalls);
+            Assert.IsTrue(_landing.IsLying);
+            Assert.IsFalse(_landing.IsBackwards);
+            Assert.AreEqual(3f, _landing.Height, 0.01f);
         }
 
         [Test]
-        public void FallDeeperThanFallDownHeightIsDeep()
+        public void WalkingBackwardsOffAnEdgeLandsOnTheBack()
         {
-            Stand(6f);
-            FallTo(6f, 0f);
+            Stand(3f);
+            _moveVelocity = Vector3.back * 1.2f;
+            Stand(3f);
+            FallTo(3f, 0f);
 
-            Assert.AreEqual(1, _deepFalls);
-            Assert.IsTrue(_landing.IsDeep);
-            Assert.AreEqual(6f, _landing.Height, 0.01f);
+            Assert.IsTrue(_landing.IsLying);
+            Assert.IsTrue(_landing.IsBackwards);
+        }
+
+        [Test]
+        public void WalkingForwardsOffAnEdgeLandsOnTheFace()
+        {
+            Stand(3f);
+            _moveVelocity = Vector3.forward * 1.2f;
+            Stand(3f);
+            FallTo(3f, 0f);
+
+            Assert.IsTrue(_landing.IsLying);
+            Assert.IsFalse(_landing.IsBackwards);
         }
 
         [Test]
@@ -122,6 +161,7 @@ namespace Gothic.Tests.EditMode.Movement
             FallTo(50f, 0f);
 
             Assert.AreEqual(0, _teleports);
+            Assert.IsTrue(_landing.IsLying);
             Assert.AreEqual(50f, _landing.Height, 0.01f);
         }
 
@@ -144,7 +184,7 @@ namespace Gothic.Tests.EditMode.Movement
 
             Assert.AreEqual(1, _falls);
             Assert.IsFalse(_landing.IsJump);
-            Assert.IsTrue(_landing.IsDeep);
+            Assert.IsTrue(_landing.IsLying);
             Assert.AreEqual(10.46f, _landing.Height, 0.05f);
         }
 
@@ -195,11 +235,13 @@ namespace Gothic.Tests.EditMode.Movement
             Assert.AreEqual(HeroAirPhase.Falling, _domain.Phase);
 
             // A ladder grabbed at 18 m, let go there.
-            _domain.Hold(18f);
-            FallTo(18f, 16f);
+            _feet = new Vector3(_feet.x, 18f, _feet.z);
+            _domain.Hold(_feet);
+            FallTo(18f, 16.5f);
 
             Assert.AreEqual(1, _landings);
-            Assert.AreEqual(2f, _landing.Height, 0.01f);
+            Assert.IsFalse(_landing.IsLying);
+            Assert.AreEqual(1.5f, _landing.Height, 0.01f);
         }
     }
 }

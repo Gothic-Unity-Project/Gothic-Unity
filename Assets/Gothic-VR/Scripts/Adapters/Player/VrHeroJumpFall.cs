@@ -43,15 +43,25 @@ namespace Gothic.VR.Adapters.Player
 
         private void Update()
         {
-            var sample = new HeroFallSample(_rig.Root.position.y, _rig.IsGrounded, _rig.IsJumping, _rig.IsClimbing,
-                _vrSpellTransformService != null && _vrSpellTransformService.IsTransformed, _rig.Gravity,
-                _rig.MaxFallSpeed, Time.deltaTime);
+            var sample = new HeroFallSample(_rig.Root.position, GetFacing(), _rig.IsGrounded, _rig.IsJumping,
+                _rig.IsClimbing, _vrSpellTransformService != null && _vrSpellTransformService.IsTransformed,
+                _rig.Gravity, _rig.MaxFallSpeed, Time.deltaTime);
             _heroFallService.Tick(sample);
+        }
+
+        /// <summary>
+        /// Where the hero faces: the head's direction (the VR hero body turns after it), the rig's when looking
+        /// straight down or up.
+        /// </summary>
+        private Vector3 GetFacing()
+        {
+            var forward = Vector3.ProjectOnPlane(_rig.Head.forward, Vector3.up);
+            return forward.sqrMagnitude > 0.01f ? forward : Vector3.ProjectOnPlane(_rig.Root.forward, Vector3.up);
         }
 
         private void OnTeleported(Vector3 feetPosition)
         {
-            _heroFallService.OnTeleported(feetPosition.y);
+            _heroFallService.OnTeleported(feetPosition);
         }
     }
 }

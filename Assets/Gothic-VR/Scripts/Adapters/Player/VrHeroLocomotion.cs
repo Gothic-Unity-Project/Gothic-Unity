@@ -38,17 +38,16 @@ namespace Gothic.VR.Adapters.Player
         private const string _walkBackAnimation = "S_WALKBL";
         private const string _fallAnimation = "S_FALLDN";
 
-        // Jumps and falls: take-off -> S_JUMP -> landing, S_FALLDN -> S_FALL (deeper than FALLDOWN_HEIGHT) -> landing.
+        // Jumps and falls: take-off -> S_JUMP -> landing, S_FALLDN -> S_FALL / S_FALLB (deeper than 2 m) -> landing.
         private const string _standToJump = "T_STAND_2_JUMP";
         private const string _runToJump = "T_RUNL_2_JUMP";
         private const string _jumpAnimation = "S_JUMP";
         private const string _jumpToStand = "T_JUMP_2_STAND";
         // Not in G1's HUMANS.MDS: landing from a run goes straight on running then.
         private const string _jumpToRun = "T_JUMP_2_RUNL";
-        private const string _deepFallAnimation = "S_FALL";
         private const string _fallToStand = "T_FALLDN_2_STAND";
-        // The take-off (G1: 0.96 s, the body rising 0.6 m) is over this fast - the physics jump (~0.46 m) is already in
-        // the air, the body should be in S_JUMP for it.
+        // The take-off (G1: 0.96 s, the body rising 0.6 m) is over this fast - the physics jump (~1 m rise) is
+        // already in the air, the body should be in S_JUMP for it.
         private const float _takeOffSeconds = 0.3f;
         private HeroAirPhase _airPhase;
         private int _landingCount;
@@ -243,9 +242,7 @@ namespace Gothic.VR.Adapters.Player
                     return PlayAirOneShot(false) || _animator.Play(_jumpAnimation);
                 case HeroAirPhase.Falling:
                     _airOneShot = null;
-                    return _animator.Play(_heroFallService.IsDeepFall && _animator.HasAnimation(_deepFallAnimation)
-                        ? _deepFallAnimation
-                        : _fallAnimation);
+                    return _animator.Play(GetFallAnimation());
             }
 
             if (isNewLanding)
@@ -254,13 +251,28 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// Small landings only - a deep one lies down and gets up (VrHeroDownPose). Moving on: straight into the walk.
+        /// S_FALLDN, deeper than NpcFallDomain.LyingFallHeight flat: S_FALL on his face, S_FALLB on his back (the face
+        /// set if the model has no S_FALLB).
+        /// </summary>
+        private string GetFallAnimation()
+        {
+            if (!_heroFallService.IsLyingFall)
+                return _fallAnimation;
+            var flight = HeroFallPose.Get(_heroFallService.IsFallingBackwards).Flight;
+            if (_animator.HasAnimation(flight))
+                return flight;
+            return _animator.HasAnimation(HeroFallPose.Front.Flight) ? HeroFallPose.Front.Flight : _fallAnimation;
+        }
+
+        /// <summary>
+        /// Standing landings only - a lying one lies down and gets up (VrHeroDownPose). Moving on: straight into the
+        /// walk.
         /// </summary>
         private void StartLanding(float speed, bool isMoving)
         {
             _airOneShot = null;
             var landing = _heroFallService.LastLanding;
-            if (landing.IsDeep)
+            if (landing.IsLying)
                 return;
 
             var isRunning = speed >= _vrPlayerService.HeroSpeeds.RunThreshold;

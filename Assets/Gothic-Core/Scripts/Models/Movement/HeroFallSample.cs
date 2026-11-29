@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace Gothic.Core.Models.Movement
 {
     /// <summary>
@@ -7,9 +9,14 @@ namespace Gothic.Core.Models.Movement
     public readonly struct HeroFallSample
     {
         /// <summary>
-        /// Height of the feet (world y in m).
+        /// Position of the feet (world, m).
         /// </summary>
-        public readonly float FeetY;
+        public readonly Vector3 FeetPosition;
+
+        /// <summary>
+        /// Where the hero's body faces (horizontal). Moving against it over an edge falls on his back.
+        /// </summary>
+        public readonly Vector3 Forward;
 
         /// <summary>
         /// On the ground - with the platform's grace time against one-frame flickers on slopes and stairs.
@@ -43,10 +50,13 @@ namespace Gothic.Core.Models.Movement
 
         public readonly float DeltaTime;
 
-        public HeroFallSample(float feetY, bool isGrounded, bool isJumping, bool isClimbing, bool isTransformed,
-            float gravity, float maxFallSpeed, float deltaTime)
+        public float FeetY => FeetPosition.y;
+
+        public HeroFallSample(Vector3 feetPosition, Vector3 forward, bool isGrounded, bool isJumping, bool isClimbing,
+            bool isTransformed, float gravity, float maxFallSpeed, float deltaTime)
         {
-            FeetY = feetY;
+            FeetPosition = feetPosition;
+            Forward = forward;
             IsGrounded = isGrounded;
             IsJumping = isJumping;
             IsClimbing = isClimbing;

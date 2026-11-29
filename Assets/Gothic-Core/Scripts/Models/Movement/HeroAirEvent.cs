@@ -10,9 +10,10 @@ namespace Gothic.Core.Models.Movement
         FallStarted,
 
         /// <summary>
-        /// The drop got deeper than FALLDOWN_HEIGHT: S_FALL instead of S_FALLDN (visual only).
+        /// The drop got deeper than NpcFallDomain.LyingFallHeight: he falls flat (S_FALL, S_FALLB backwards) and will
+        /// land lying. Only the pose - no damage, that's decided at the landing.
         /// </summary>
-        DeepFallStarted,
+        LyingFallStarted,
 
         /// <summary>
         /// A jump or fall ended on the ground - see HeroLanding. Stepping off a small edge ends without one.

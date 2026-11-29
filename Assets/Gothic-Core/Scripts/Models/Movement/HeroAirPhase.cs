@@ -23,7 +23,7 @@ namespace Gothic.Core.Models.Movement
         Jumping,
 
         /// <summary>
-        /// Falling: S_FALLDN, S_FALL once the drop is deeper than FALLDOWN_HEIGHT (HeroAirborneDomain.IsDeepFall).
+        /// Falling: S_FALLDN, flat (S_FALL / S_FALLB) once deeper than 2 m (HeroAirborneDomain.IsLyingFall).
         /// </summary>
         Falling
     }

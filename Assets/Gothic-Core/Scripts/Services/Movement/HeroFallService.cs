@@ -17,13 +17,16 @@ namespace Gothic.Core.Services.Movement
 {
     /// <summary>
     /// The hero's jumps and falls like the engine's: BS_JUMP / BS_FALL while in the air, fall damage at the landing
-    /// (DeveloperConfig.EnableHeroFallDamage), lying and getting up after a deep fall. The platform measures (VR: the
+    /// (DeveloperConfig.EnableHeroFallDamage), lying and getting up after a fall flat. The platform measures (VR: the
     /// rig port, VrHeroJumpFall) and calls Tick every frame; the phases come from HeroAirborneDomain.
-    /// Damage rule - one place, once per landing, never per frame and never from the fall animation: the drop from the
-    /// highest point of the jump/fall to the landing point, NpcFallDomain.GetFallDamage = (drop - FALLDOWN_HEIGHT) *
-    /// FALLDOWN_DAMAGE - PROT_FALL, at least 0. S_FALLDN starts early and S_FALL past FALLDOWN_HEIGHT is only visual: a
-    /// fall landing within FALLDOWN_HEIGHT (5 m for humans) costs nothing. FightService applies it (a deep fall kills,
-    /// god mode ignores it).
+    /// Pose and damage are separate rules:
+    /// - Pose: S_FALLDN as soon as he falls; deeper than NpcFallDomain.LyingFallHeight (2 m, like NPCs) he falls flat
+    ///   (HeroFallPose: on his face, on his back when he went over the edge backwards) and lands lying - he lies a
+    ///   moment and gets up, walking locked meanwhile.
+    /// - Damage - one place, once per landing, never per frame and never from the pose: the drop from the highest point
+    ///   of the jump/fall to the landing point, NpcFallDomain.GetFallDamage = (drop - FALLDOWN_HEIGHT) *
+    ///   FALLDOWN_DAMAGE - PROT_FALL, at least 0. A lying landing from 3 m costs nothing, damage starts above
+    ///   FALLDOWN_HEIGHT (5 m for humans). FightService applies it (a deep fall kills, god mode ignores it).
     /// Not tracked (no damage): in water (water level not normal, swimming, diving, no gravity), climbing, teleported
     /// (OnTeleported, or a step no fall can make), transformed, down (dead, unconscious) or busy (sitting, mobs).
     /// Not saved: a loaded game starts on the ground (LoadGameStart / WorldSceneLoaded reset it, the first seconds
@@ -38,16 +41,12 @@ namespace Gothic.Core.Services.Movement
         [Inject] private readonly AnimationService _animationService;
 
         /// <summary>
-        /// The hero lies this long in S_FALLEN after a deep fall (T_FALL_2_FALLEN) before he gets up (T_FALLEN_2_STAND).
+        /// The hero lies this long (HeroFallPose.Lying) after a fall flat before he gets up (HeroFallPose.StandUp).
         /// </summary>
         public const float FallenHoldSeconds = 0.3f;
 
-        public const string DeepLandingAnimation = "T_FALL_2_FALLEN";
-        public const string FallenAnimation = "S_FALLEN";
-        public const string StandUpAnimation = "T_FALLEN_2_STAND";
-
-        // Lock after a deep landing without the hero's animations: T_FALL_2_FALLEN + S_FALLEN + T_FALLEN_2_STAND (G1).
-        private const float _defaultDeepLandingSeconds = 1.7f;
+        // Lock after a lying landing without the hero's animations: T_FALL_2_FALLEN + S_FALLEN + T_FALLEN_2_STAND (G1).
+        private const float _defaultLyingLandingSeconds = 1.7f;
 
         private readonly HeroAirborneDomain _airborne = new();
 
@@ -67,9 +66,16 @@ namespace Gothic.Core.Services.Movement
         public HeroAirPhase Phase => _airborne.Phase;
 
         /// <summary>
-        /// Falling deeper than FALLDOWN_HEIGHT: S_FALL instead of S_FALLDN. Visual only - no damage until the landing.
+        /// Falling deeper than NpcFallDomain.LyingFallHeight: he falls flat (HeroFallPose.Flight) instead of S_FALLDN
+        /// and lands lying. Pose only - no damage until the landing, and only above FALLDOWN_HEIGHT.
         /// </summary>
-        public bool IsDeepFall => _airborne.IsDeepFall;
+        public bool IsLyingFall => _airborne.IsLyingFall;
+
+        /// <summary>
+        /// The fall flat is on his back (HeroFallPose.Back) - the landing falls back to the front set when the model
+        /// lacks the back animations (LastLanding).
+        /// </summary>
+        public bool IsFallingBackwards => _airborne.IsBackwards;
 
         /// <summary>
         /// Counts the landings - a new value: LastLanding just happened (the VR hero body picks the landing animation).
@@ -98,13 +104,13 @@ namespace Gothic.Core.Services.Movement
             var holdReason = Time.time < _settleEndTime ? "world just loaded" : GetHoldReason(hero, sample);
             if (holdReason != null)
             {
-                Hold(hero, sample.FeetY, holdReason);
+                Hold(hero, sample.FeetPosition, holdReason);
                 return;
             }
             _holdReason = null;
 
             var safeHeight = NpcFallDomain.GetSafeFallHeight(_gameStateService.GuildValues, hero);
-            switch (_airborne.Tick(sample, safeHeight, out var landing))
+            switch (_airborne.Tick(sample, out var landing))
             {
                 case HeroAirEvent.JumpStarted:
                     SetAirBodyState(hero, VmGothicEnums.BodyState.BsJump);
@@ -115,9 +121,10 @@ namespace Gothic.Core.Services.Movement
                     Logger.Log($"[HeroFall] Falls from {_airborne.PeakY:F2} (FALLDOWN_HEIGHT {safeHeight:F1} m - " +
                                "no damage within it)", LogCat.Npc);
                     break;
-                case HeroAirEvent.DeepFallStarted:
-                    Logger.Log($"[HeroFall] Deeper than FALLDOWN_HEIGHT {safeHeight:F1} m - S_FALL, the damage " +
-                               "follows at the landing", LogCat.Npc);
+                case HeroAirEvent.LyingFallStarted:
+                    Logger.Log($"[HeroFall] Deeper than {NpcFallDomain.LyingFallHeight:F1} m - falls flat " +
+                               $"({(_airborne.IsBackwards ? "on his back" : "on his face")}), lands lying; damage " +
+                               $"only above FALLDOWN_HEIGHT {safeHeight:F1} m, at the landing", LogCat.Npc);
                     break;
                 case HeroAirEvent.Landed:
                     EndAirBodyState(hero);
@@ -135,13 +142,13 @@ namespace Gothic.Core.Services.Movement
         /// The player was teleported (thumbstick, Marvin, AI_Teleport, spawn, loading, ledge/ladder exits): whatever
         /// fall ran is dropped, a new one starts at the target.
         /// </summary>
-        public void OnTeleported(float feetY)
+        public void OnTeleported(Vector3 feetPosition)
         {
             var hero = _npcService.GetHeroContainer();
             if (hero?.Props != null)
-                Hold(hero, feetY, "teleported");
+                Hold(hero, feetPosition, "teleported");
             else
-                _airborne.Hold(feetY);
+                _airborne.Hold(feetPosition);
         }
 
         /// <summary>
@@ -167,8 +174,9 @@ namespace Gothic.Core.Services.Movement
                 : $"body state {hero.Props.BodyState}";
         }
 
-        private void Hold(NpcContainer hero, float feetY, string reason)
+        private void Hold(NpcContainer hero, Vector3 feet, string reason)
         {
+            var feetY = feet.y;
             if (_airborne.Phase != HeroAirPhase.Grounded)
                 Logger.Log($"[HeroFall] {_airborne.Phase} ended without a landing ({reason}) at {feetY:F2}, " +
                            $"{_airborne.PeakY - feetY:F2} m below the top - no fall damage", LogCat.Npc);
@@ -176,48 +184,66 @@ namespace Gothic.Core.Services.Movement
                 Logger.LogEditor($"[HeroFall] Not tracked: {reason}", LogCat.Npc);
             _holdReason = reason;
 
-            _airborne.Hold(feetY);
+            _airborne.Hold(feet);
             EndAirBodyState(hero);
         }
 
         /// <summary>
-        /// The landing, once: damage from the measured drop, the deep landing's lock, the event for the VR body.
+        /// The landing, once: damage from the measured drop alone (not the pose), the lying landing's lock, the event
+        /// for the VR body.
         /// </summary>
         private void Land(NpcContainer hero, HeroLanding landing, float safeHeight, float feetY)
         {
+            // On his back only with the model's back set - else on his face.
+            if (landing.IsBackwards && !HasPose(hero, HeroFallPose.Back))
+            {
+                Logger.Log("[HeroFall] No back fall animations - lands on his face", LogCat.Npc);
+                landing = new HeroLanding(landing.Height, landing.IsJump, landing.IsLying, false);
+            }
             LandingCount++;
             LastLanding = landing;
 
             var isDamageOn = _configService.Dev.EnableHeroFallDamage;
             var damage = NpcFallDomain.GetFallDamage(_gameStateService.GuildValues, hero, landing.Height);
-            var kind = landing.IsJump ? "jump" : landing.IsDeep ? "deep fall" : "fall";
+            var kind = landing.IsJump ? "jump" : !landing.IsLying ? "fall" :
+                landing.IsBackwards ? "lying landing on his back" : "lying landing on his face";
             Logger.Log($"[HeroFall] Landed ({kind}) at {feetY:F2} after {landing.Height:F2} m, FALLDOWN_HEIGHT " +
                        $"{safeHeight:F1} m, damage {damage}" +
                        (isDamageOn ? "" : " - not applied (DeveloperConfig.EnableHeroFallDamage off)"), LogCat.Npc);
 
             // Before the damage: a deadly fall's HeroDied comes after it, the VR body knows it lands lying.
-            GlobalEventDispatcher.HeroLanded.Invoke(landing.Height, landing.IsDeep);
-            if (landing.IsDeep)
-                LockForDeepLanding(hero);
+            GlobalEventDispatcher.HeroLanded.Invoke(landing);
+            if (landing.IsLying)
+                LockForLyingLanding(hero, landing.Pose);
 
             if (isDamageOn && damage > 0)
                 GlobalEventDispatcher.FallDamage.Invoke(hero, damage);
         }
 
         /// <summary>
-        /// He lies and gets up: no walking or teleporting until then (turning and the hands stay free).
+        /// He lies and gets up: no walking or teleporting until then (turning and the hands stay free). As long as the
+        /// pose's landing, lying and standing up take.
         /// </summary>
-        private void LockForDeepLanding(NpcContainer hero)
+        private void LockForLyingLanding(NpcContainer hero, HeroFallPose pose)
         {
-            var seconds = GetAnimationSeconds(hero, DeepLandingAnimation) + FallenHoldSeconds +
-                          GetAnimationSeconds(hero, StandUpAnimation);
+            var seconds = GetAnimationSeconds(hero, pose.Landing) + FallenHoldSeconds +
+                          GetAnimationSeconds(hero, pose.StandUp);
             if (seconds <= FallenHoldSeconds)
-                seconds = _defaultDeepLandingSeconds;
+                seconds = _defaultLyingLandingSeconds;
 
             _contextInteractionService.LockPlayer(PlayerLocks.FallLanding, PlayerControls.Walking);
             _isLandingLocked = true;
             _landingUnlockTime = Time.time + seconds;
-            Logger.Log($"[HeroFall] Deep landing - movement locked for {seconds:F2} s", LogCat.Npc);
+            Logger.Log($"[HeroFall] Lying landing ({pose.Landing}) - movement locked for {seconds:F2} s", LogCat.Npc);
+        }
+
+        /// <summary>
+        /// The hero's model can land in this pose and get up from it (lying itself may be missing - then he holds the
+        /// landing's last frame).
+        /// </summary>
+        private bool HasPose(NpcContainer hero, HeroFallPose pose)
+        {
+            return GetAnimationSeconds(hero, pose.Landing) > 0f && GetAnimationSeconds(hero, pose.StandUp) > 0f;
         }
 
         private float GetAnimationSeconds(NpcContainer hero, string animationName)

@@ -4,6 +4,7 @@ using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Movement;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
 using Reflex.Attributes;
@@ -163,11 +164,12 @@ namespace Gothic.VR.Services
         private void OnLedgeClimbRefused(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Error);
 
         /// <summary>
-        /// A fall deeper than FALLDOWN_HEIGHT: a short strong pulse in both hands. Small landings stay quiet.
+        /// A lying landing (a fall flat, deeper than 2 m): a short strong pulse in both hands. Standing landings stay
+        /// quiet.
         /// </summary>
-        private void OnHeroLanded(float height, bool isDeep)
+        private void OnHeroLanded(HeroLanding landing)
         {
-            if (isDeep)
+            if (landing.IsLying)
                 BothHandsVibration(VrHapticPreset.FistHit);
         }
 

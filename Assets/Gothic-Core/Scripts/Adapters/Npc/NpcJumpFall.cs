@@ -39,7 +39,6 @@ namespace Gothic.Core.Adapters.Npc
 
         private const float _gravity = 9.81f;
         private const float _maxFallSpeedH = 6f;
-        private const float _deepFallHeight = 2f;
         private const float _outOfWorldFallHeight = 100f;
         private const float _groundProbeExtra = 0.1f;
         private const float _climbMinSeconds = 0.6f;
@@ -271,7 +270,7 @@ namespace Gothic.Core.Adapters.Npc
             transform.position = position + moveH + Vector3.up * moveY;
 
             var fallen = _fallStartFeetY - (transform.position.y - RestHeight);
-            if (fallen > _deepFallHeight && _fallAnimName != "S_FALL")
+            if (fallen > NpcFallDomain.LyingFallHeight && _fallAnimName != "S_FALL")
             {
                 _npc.PrefabProps.AnimationSystem.StopAnimation(_fallAnimName);
                 _fallAnimName = "S_FALL";
@@ -293,7 +292,7 @@ namespace Gothic.Core.Adapters.Npc
         private void Land(float height)
         {
             _npc.PrefabProps.AnimationSystem.StopAnimation(_fallAnimName);
-            var isDeep = height > _deepFallHeight || _isThrown;
+            var isDeep = height > NpcFallDomain.LyingFallHeight || _isThrown;
             _isThrown = false;
             StartSequence(State.Landing, isDeep
                 ? new[] { "T_FALL_2_FALLEN", "T_FALLEN_2_STAND" }
