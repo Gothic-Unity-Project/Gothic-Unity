@@ -295,17 +295,15 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// S_FALLDN, deeper than NpcFallDomain.LyingFallHeight flat: S_FALL on his face, S_FALLB on his back (the face
-        /// set if the model has no S_FALLB).
+        /// S_FALLDN, deeper than NpcFallDomain.LyingFallHeight flat: HeroFallService's pose, S_FALL on his face or
+        /// S_FALLB on his back.
         /// </summary>
         private string GetFallAnimation()
         {
             if (!_heroFallService.IsLyingFall)
                 return _fallAnimation;
-            var flight = FallPose.Get(_heroFallService.IsFallingBackwards).Flight;
-            if (_animator.HasAnimation(flight))
-                return flight;
-            return _animator.HasAnimation(FallPose.Front.Flight) ? FallPose.Front.Flight : _fallAnimation;
+            var flight = _heroFallService.LyingFallPose.Flight;
+            return _animator.HasAnimation(flight) ? flight : _fallAnimation;
         }
 
         /// <summary>

@@ -1,8 +1,8 @@
 namespace Gothic.VR.Models
 {
     /// <summary>
-    /// Where the view is while the hero lies after a fall deeper than FALLDOWN_HEIGHT and gets up again
-    /// (VrHeroDownPose, HeroFallService's deep landing).
+    /// Where the view is while the hero lies after a fall flat and gets up again (VrHeroDownPose, HeroFallService's
+    /// lying landing).
     /// HINT: Stored as int in Gothic.ini (VRConstants.IniNames.HeroLandingView). Never change the values.
     /// </summary>
     public enum VrHeroLandingView

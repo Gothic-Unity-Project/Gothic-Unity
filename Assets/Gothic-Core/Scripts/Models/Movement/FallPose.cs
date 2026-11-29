@@ -24,7 +24,7 @@ namespace Gothic.Core.Models.Movement
         public readonly string Landing;
 
         /// <summary>
-        /// Lying (a loop) for HeroFallService.FallenHoldSeconds.
+        /// Lying (a loop) until getting up (the hero: HeroLanding.StandUpStart).
         /// </summary>
         public readonly string Lying;
 

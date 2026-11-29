@@ -17,13 +17,14 @@ namespace Gothic.Core.Services.Movement
 {
     /// <summary>
     /// The hero's jumps and falls like the engine's: BS_JUMP / BS_FALL while in the air, fall damage at the landing
-    /// (always, also without the combat system), lying and getting up after a fall flat. The platform measures (VR: the
-    /// rig port, VrHeroJumpFall) and calls Tick every frame; the phases come from HeroAirborneDomain.
+    /// (always, also without the combat system), lying and getting up after a fall flat. The platform measures (VR:
+    /// the rig port, VrHeroJumpFall) and calls Tick every frame; the phases come from HeroAirborneDomain.
     /// Pose and damage are separate rules:
     /// - Pose: S_FALLDN as soon as he falls; a fall deeper than NpcFallDomain.LyingFallHeight (2 m, like NPCs), a jump
     ///   deeper than FALLDOWN_HEIGHT below its take-off (like OpenGothic), falls flat (FallPose: on his face, on
-    ///   his back when he went over the edge backwards) and lands lying - he lies a moment and gets up, walking locked
-    ///   meanwhile.
+    ///   his back when he went over the edge backwards and his model has the back set) and lands lying - he lies a
+    ///   moment and gets up, walking locked meanwhile. This service times it from his animations (HeroLanding
+    ///   StandUpStart / StandUpEnd), the platform's body follows those times.
     /// - Damage - one place, once per landing, never per frame: only a lying landing hurts (landing on his feet costs
     ///   nothing, also from high up). It comes from the drop from the highest point of the jump/fall to the landing
     ///   point, NpcFallDomain.GetFallDamage = (drop - FALLDOWN_HEIGHT) * FALLDOWN_DAMAGE - PROT_FALL, at least 0. A
@@ -44,12 +45,10 @@ namespace Gothic.Core.Services.Movement
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly AnimationService _animationService;
 
-        /// <summary>
-        /// The hero lies this long (FallPose.Lying) after a fall flat before he gets up (FallPose.StandUp).
-        /// </summary>
-        public const float FallenHoldSeconds = 0.3f;
+        // The hero lies this long (FallPose.Lying) after a fall flat's landing before he gets up (FallPose.StandUp).
+        private const float _fallenHoldSeconds = 0.3f;
 
-        // Lock after a lying landing without the hero's animations: T_FALL_2_FALLEN + S_FALLEN + T_FALLEN_2_STAND (G1).
+        // A lying landing without the hero's animations: T_FALL_2_FALLEN + S_FALLEN + T_FALLEN_2_STAND (G1).
         private const float _defaultLyingLandingSeconds = 1.7f;
 
         // Just after a world load or a loaded game, objects under the spawn point may still be loading (bridges,
@@ -78,10 +77,10 @@ namespace Gothic.Core.Services.Movement
         public bool IsLyingFall => _airborne.IsLyingFall;
 
         /// <summary>
-        /// The fall flat is on his back (FallPose.Back) - the landing falls back to the front set when the model
-        /// lacks the back animations (HeroLanded).
+        /// The fall flat's animations (IsLyingFall): on his back (FallPose.Back) when he went over the edge backwards
+        /// and his model has the back set, else on his face. The landing's pose is HeroLanding.Pose.
         /// </summary>
-        public bool IsFallingBackwards => _airborne.IsBackwards;
+        public FallPose LyingFallPose { get; private set; } = FallPose.Front;
 
         /// <summary>
         /// The jump running now was taken at running speed: Gothic's running jump - the platform leaps forward (VR:
@@ -130,10 +129,12 @@ namespace Gothic.Core.Services.Movement
                                "no damage within it)", LogCat.Npc);
                     break;
                 case HeroAirEvent.LyingFallStarted:
+                    var isBackwards = IsBackFall(hero, _airborne.IsBackwards);
+                    LyingFallPose = FallPose.Get(isBackwards);
                     Logger.Log($"[HeroFall] More than {_airborne.LyingDepth:F1} m below " +
                                $"{_airborne.LyingReferenceY:F2} (jump take-off or fall start) - falls flat " +
-                               $"({(_airborne.IsBackwards ? "on his back" : "on his face")}), lands lying; damage " +
-                               $"only above FALLDOWN_HEIGHT {safeHeight:F1} m, at the landing", LogCat.Npc);
+                               $"({(isBackwards ? "on his back" : "on his face")}), lands lying; damage only above " +
+                               $"FALLDOWN_HEIGHT {safeHeight:F1} m, at the landing", LogCat.Npc);
                     break;
                 case HeroAirEvent.Landed:
                     EndAirBodyState(hero);
@@ -219,17 +220,13 @@ namespace Gothic.Core.Services.Movement
         }
 
         /// <summary>
-        /// The landing, once: damage from the measured drop (lying landings only), the lying landing's lock, the event
-        /// for the VR body.
+        /// The landing, once: damage from the measured drop (lying landings only), the lying landing's times and lock,
+        /// the event for the platform's body.
         /// </summary>
         private void Land(NpcContainer hero, HeroLanding landing, float safeHeight, float feetY)
         {
-            // On his back only with the model's back set - else on his face.
-            if (landing.IsBackwards && !HasPose(hero, FallPose.Back))
-            {
-                Logger.Log("[HeroFall] No back fall animations - lands on his face", LogCat.Npc);
-                landing = new HeroLanding(landing.Height, landing.IsJump, landing.IsLying, false);
-            }
+            if (landing.IsLying)
+                landing = TimeLyingLanding(hero, landing);
 
             // Only a lying landing hurts (author's choice): landing on his feet costs nothing, also from high up -
             // without the fall on his face the damage looked like a twisted ankle.
@@ -245,36 +242,61 @@ namespace Gothic.Core.Services.Movement
             // Before the damage: a deadly fall's HeroDied comes after it, the VR body knows it lands lying.
             GlobalEventDispatcher.HeroLanded.Invoke(landing);
             if (landing.IsLying)
-                LockForLyingLanding(hero, landing.Pose);
+                LockForLyingLanding(landing);
 
             if (damage > 0)
                 GlobalEventDispatcher.FallDamage.Invoke(hero, damage);
         }
 
         /// <summary>
-        /// He lies and gets up: no walking or teleporting until then (turning and the hands stay free). As long as the
-        /// pose's landing, lying and standing up take.
+        /// The lying landing's pose and timeline, the one for the lock and the platform's body: the pose's landing,
+        /// lying for _fallenHoldSeconds, standing up - as long as the hero's animations take.
         /// </summary>
-        private void LockForLyingLanding(NpcContainer hero, FallPose pose)
+        private HeroLanding TimeLyingLanding(NpcContainer hero, HeroLanding landing)
         {
-            var seconds = GetAnimationSeconds(hero, pose.Landing) + FallenHoldSeconds +
-                          GetAnimationSeconds(hero, pose.StandUp);
-            if (seconds <= FallenHoldSeconds)
-                seconds = _defaultLyingLandingSeconds;
-
-            _contextInteractionService.LockPlayer(PlayerLocks.FallLanding, PlayerControls.Walking);
-            _isLandingLocked = true;
-            _landingUnlockTime = Time.time + seconds;
-            Logger.Log($"[HeroFall] Lying landing ({pose.Landing}) - movement locked for {seconds:F2} s", LogCat.Npc);
+            var isBackwards = IsBackFall(hero, landing.IsBackwards);
+            var pose = FallPose.Get(isBackwards);
+            var standUpStart = GetAnimationSeconds(hero, pose.Landing) + _fallenHoldSeconds;
+            var standUpEnd = standUpStart + GetAnimationSeconds(hero, pose.StandUp);
+            if (standUpEnd <= _fallenHoldSeconds)
+            {
+                standUpStart = _defaultLyingLandingSeconds;
+                standUpEnd = _defaultLyingLandingSeconds;
+            }
+            return new HeroLanding(landing.Height, landing.IsJump, true, isBackwards, standUpStart, standUpEnd);
         }
 
         /// <summary>
-        /// The hero's model can land in this pose and get up from it (lying itself may be missing - then he holds the
-        /// landing's last frame).
+        /// He lies and gets up: no walking or teleporting until then (turning and the hands stay free).
+        /// </summary>
+        private void LockForLyingLanding(HeroLanding landing)
+        {
+            _contextInteractionService.LockPlayer(PlayerLocks.FallLanding, PlayerControls.Walking);
+            _isLandingLocked = true;
+            _landingUnlockTime = Time.time + landing.StandUpEnd;
+            Logger.Log($"[HeroFall] Lying landing ({landing.Pose.Landing}) - gets up after " +
+                       $"{landing.StandUpStart:F2} s, movement locked for {landing.StandUpEnd:F2} s", LogCat.Npc);
+        }
+
+        /// <summary>
+        /// On his back only when he went over the edge backwards and his model has the back set - else on his face.
+        /// </summary>
+        private bool IsBackFall(NpcContainer hero, bool isBackwards)
+        {
+            if (!isBackwards || HasPose(hero, FallPose.Back))
+                return isBackwards;
+            Logger.Log("[HeroFall] No back fall animations - falls on his face", LogCat.Npc);
+            return false;
+        }
+
+        /// <summary>
+        /// The hero's model can fall flat in this pose, land in it and get up from it (lying itself may be missing -
+        /// then he holds the landing's last frame).
         /// </summary>
         private bool HasPose(NpcContainer hero, FallPose pose)
         {
-            return GetAnimationSeconds(hero, pose.Landing) > 0f && GetAnimationSeconds(hero, pose.StandUp) > 0f;
+            return GetAnimationSeconds(hero, pose.Flight) > 0f && GetAnimationSeconds(hero, pose.Landing) > 0f &&
+                   GetAnimationSeconds(hero, pose.StandUp) > 0f;
         }
 
         private float GetAnimationSeconds(NpcContainer hero, string animationName)

@@ -30,12 +30,26 @@ namespace Gothic.Core.Models.Movement
         /// </summary>
         public readonly bool IsBackwards;
 
-        public HeroLanding(float height, bool isJump, bool isLying, bool isBackwards)
+        /// <summary>
+        /// Lying landing: s after the landing when he starts getting up (Pose.StandUp) - Pose.Landing, then lying
+        /// (Pose.Lying) until then. HeroFallService times it from the hero's animations, the VR hero body follows it.
+        /// </summary>
+        public readonly float StandUpStart;
+
+        /// <summary>
+        /// Lying landing: s after the landing when he stands again - walking is locked until then.
+        /// </summary>
+        public readonly float StandUpEnd;
+
+        public HeroLanding(float height, bool isJump, bool isLying, bool isBackwards, float standUpStart = 0f,
+            float standUpEnd = 0f)
         {
             Height = height;
             IsJump = isJump;
             IsLying = isLying;
             IsBackwards = isBackwards;
+            StandUpStart = standUpStart;
+            StandUpEnd = standUpEnd;
         }
 
         public FallPose Pose => FallPose.Get(IsBackwards);
