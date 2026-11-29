@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Movement;
+using Gothic.Core.Services.Movement;
 using Gothic.Core.Services.Npc;
 using Gothic.VR.Interaction.Ports;
 using Gothic.VR.Models;
@@ -15,7 +17,8 @@ namespace Gothic.VR.Adapters.Player
     /// Legs and torso of the VR hero body like the hero in Gothic: picks the animation and its playback speed from the
     /// player's velocity, the body state, the body's turn speed, crouching and swimming (VrHeroSwimPose) - idle,
     /// walk/run (played at the real speed - no sliding feet), walking backwards, strafing, turning on the spot,
-    /// falling, sneaking, swimming and diving. Worker of VRHeroBody (new().Inject(), Bind per built body).
+    /// jumping and falling (HeroFallService's phase), sneaking, swimming and diving. Worker of VRHeroBody
+    /// (new().Inject(), Bind per built body). A deep landing (lying, getting up) is VrHeroDownPose's.
     /// Publishes the body's walk/run/sneak speeds (its animations at its scale, VRPlayerService.HeroBodySpeeds) - the
     /// rig moves at them (VRHeroMovement), so the feet match the ground.
     /// </summary>
@@ -23,6 +26,7 @@ namespace Gothic.VR.Adapters.Player
     {
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly HeroFallService _heroFallService;
 
         private const float _idleSpeed = 0.15f;
         private const float _turnAnimationSpeed = 60f; // degrees per second
@@ -33,6 +37,24 @@ namespace Gothic.VR.Adapters.Player
         private const string _sneakAnimation = "S_SNEAKL";
         private const string _walkBackAnimation = "S_WALKBL";
         private const string _fallAnimation = "S_FALLDN";
+
+        // Jumps and falls: take-off -> S_JUMP -> landing, S_FALLDN -> S_FALL (deeper than FALLDOWN_HEIGHT) -> landing.
+        private const string _standToJump = "T_STAND_2_JUMP";
+        private const string _runToJump = "T_RUNL_2_JUMP";
+        private const string _jumpAnimation = "S_JUMP";
+        private const string _jumpToStand = "T_JUMP_2_STAND";
+        // Not in G1's HUMANS.MDS: landing from a run goes straight on running then.
+        private const string _jumpToRun = "T_JUMP_2_RUNL";
+        private const string _deepFallAnimation = "S_FALL";
+        private const string _fallToStand = "T_FALLDN_2_STAND";
+        // The take-off (G1: 0.96 s, the body rising 0.6 m) is over this fast - the physics jump (~0.46 m) is already in
+        // the air, the body should be in S_JUMP for it.
+        private const float _takeOffSeconds = 0.3f;
+        private HeroAirPhase _airPhase;
+        private int _landingCount;
+        // The take-off or landing one-shot running now (null = none) and its playback speed.
+        private string _airOneShot;
+        private float _airOneShotSpeed = 1f;
 
         private VRHeroBodyAnimator _animator;
         private float _lastBodyYaw;
@@ -100,9 +122,15 @@ namespace Gothic.VR.Adapters.Player
             var isBackwards = local.z < -_backwardsShare * speed;
             var isTurning = Mathf.Abs(_bodyYawSpeed) >= _turnAnimationSpeed;
 
+            if (TryPlayAirAnimation(speed, isMoving))
+            {
+                _animator.Update(Time.deltaTime);
+                return;
+            }
+
             var animation = _swimPose.GetAnimation(_animator, bodyState, speed, isMoving, isBackwards, isTurning,
                     _bodyYawSpeed < 0f)
-                ?? GetWalkAnimation(rig, velocity, speed, local, isMoving, isBackwards, isTurning, isCrouching,
+                ?? GetWalkAnimation(speed, local, isMoving, isBackwards, isTurning, isCrouching,
                     _vrPlayerService.HeroSpeeds.RunThreshold);
 
             if (!_animator.HasAnimation(animation))
@@ -188,15 +216,99 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// On land: falling, sneaking, idle/turning on the spot, walking backwards, strafing, walking/running (from the
+        /// The jump/fall animations of HeroFallService's phase, and the landing's one-shot - false: none, the normal
+        /// animations play. Not in water (the swim pose's). One-shots are played to their end (polled - the animator
+        /// has no NextAni), a landing is cut short when the player walks on.
+        /// </summary>
+        private bool TryPlayAirAnimation(float speed, bool isMoving)
+        {
+            var previousPhase = _airPhase;
+            _airPhase = _heroFallService.Phase;
+            var isNewLanding = _heroFallService.LandingCount != _landingCount;
+            _landingCount = _heroFallService.LandingCount;
+            if (_swimPose.IsInWater)
+            {
+                _airOneShot = null;
+                return false;
+            }
+
+            switch (_airPhase)
+            {
+                case HeroAirPhase.Jumping:
+                    if (previousPhase != HeroAirPhase.Jumping)
+                        StartAirOneShot(speed >= _vrPlayerService.HeroSpeeds.RunThreshold &&
+                                        _animator.HasAnimation(_runToJump)
+                            ? _runToJump
+                            : _standToJump, _takeOffSeconds);
+                    return PlayAirOneShot(false) || _animator.Play(_jumpAnimation);
+                case HeroAirPhase.Falling:
+                    _airOneShot = null;
+                    return _animator.Play(_heroFallService.IsDeepFall && _animator.HasAnimation(_deepFallAnimation)
+                        ? _deepFallAnimation
+                        : _fallAnimation);
+            }
+
+            if (isNewLanding)
+                StartLanding(speed, isMoving);
+            return PlayAirOneShot(isMoving && _airOneShot != _jumpToRun);
+        }
+
+        /// <summary>
+        /// Small landings only - a deep one lies down and gets up (VrHeroDownPose). Moving on: straight into the walk.
+        /// </summary>
+        private void StartLanding(float speed, bool isMoving)
+        {
+            _airOneShot = null;
+            var landing = _heroFallService.LastLanding;
+            if (landing.IsDeep)
+                return;
+
+            var isRunning = speed >= _vrPlayerService.HeroSpeeds.RunThreshold;
+            if (landing.IsJump && isRunning && _animator.HasAnimation(_jumpToRun))
+                StartAirOneShot(_jumpToRun, 0f);
+            else if (!isMoving)
+                StartAirOneShot(landing.IsJump ? _jumpToStand : _fallToStand, 0f);
+        }
+
+        /// <summary>
+        /// seconds: squeeze the one-shot into this time (never slower than its own), 0 = its own speed.
+        /// </summary>
+        private void StartAirOneShot(string animation, float seconds)
+        {
+            var track = _animationService.GetTrack(animation, _animator.MdsBase, _animator.MdsOverlay);
+            if (track == null)
+            {
+                _airOneShot = null;
+                return;
+            }
+
+            _airOneShot = animation;
+            _airOneShotSpeed = seconds > 0f && track.Duration > seconds ? track.Duration / seconds : 1f;
+        }
+
+        /// <summary>
+        /// The running one-shot until its end. isCut: ends it now.
+        /// </summary>
+        private bool PlayAirOneShot(bool isCut)
+        {
+            if (_airOneShot == null)
+                return false;
+            if (isCut || _animator.IsDone(_airOneShot))
+            {
+                _airOneShot = null;
+                return false;
+            }
+
+            return _animator.Play(_airOneShot, _airOneShotSpeed);
+        }
+
+        /// <summary>
+        /// On land: sneaking, idle/turning on the spot, walking backwards, strafing, walking/running (from the
         /// same speed on as BS_RUN, VrHeroSpeeds.RunThreshold).
         /// </summary>
-        private string GetWalkAnimation(IVrRig rig, Vector3 velocity, float speed, Vector3 local, bool isMoving,
-            bool isBackwards, bool isTurning, bool isCrouching, float runThreshold)
+        private string GetWalkAnimation(float speed, Vector3 local, bool isMoving, bool isBackwards, bool isTurning,
+            bool isCrouching, float runThreshold)
         {
-            if (rig != null && !rig.IsGrounded && velocity.y < -1f && !_swimPose.IsInWater &&
-                _animator.HasAnimation(_fallAnimation))
-                return _fallAnimation;
             if (isCrouching)
                 return !isMoving ? "S_SNEAK" : isBackwards ? "S_SNEAKBL" : "S_SNEAKL";
             if (!isMoving)
