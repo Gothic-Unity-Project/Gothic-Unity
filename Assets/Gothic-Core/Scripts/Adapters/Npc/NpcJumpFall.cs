@@ -28,6 +28,10 @@ namespace Gothic.Core.Adapters.Npc
     ///   the NPC down with S_SLIDE / S_SLIDEB, BS_STAND, until walkable ground (it walks on), a block, or an edge (it
     ///   falls). Walking up such a slope stays walking (ours - Gothic stops it like at a wall): waypoint routes over
     ///   steep ground don't loop between walking up and sliding down.
+    /// Can't move any more (dead, unconscious, swimming - NpcFallDomain.CanMove): a fall still lands and a climb still
+    /// reaches its end (nobody hangs in the air), a slide ends at once (it's on the ground) - with no more of our
+    /// animations, the death or the swimming takes over. Dead and unconscious bodies stay kinematic (their domains
+    /// made them so), all others get their physics back.
     /// Lives on the NPC (added on demand), not in an AI action: ZS_Attack_Loop clears the AI queue every ~2 s, an action
     /// would leave the NPC hanging in the air.
     /// Not saved - a loaded NPC stands on the ground anyway.
@@ -189,6 +193,10 @@ namespace Gothic.Core.Adapters.Npc
 
         private bool CanMove() => NpcFallDomain.CanMove(_gameStateService.GuildValues, _npc);
 
+        // NpcDeathDomain / NpcKnockoutDomain made the body kinematic: it stays so.
+        private bool IsDown => _npc.Props.BodyState is VmGothicEnums.BodyState.BsDead
+            or VmGothicEnums.BodyState.BsUnconscious;
+
         /// <summary>
         /// Walked off a ledge: start falling. False if the NPC stands still or isn't checked (far from the hero,
         /// swimming, dead...) - then the component may go to sleep.
@@ -335,15 +343,7 @@ namespace Gothic.Core.Adapters.Npc
         {
             Logger.Log($"[NpcJumpFall] {_npc.Go.name} slide ended ({reason}) after " +
                        $"{SlopeSlideDomain.GetSlidDistance(_slide, Feet):F1} m.", LogCat.Ai);
-            if (CanMove())
-            {
-                Finish();
-                return;
-            }
-
-            // Died or swims: no idle animation, the death or the swimming takes over.
-            StopSlideAnimation();
-            _state = State.None;
+            Finish();
         }
 
         private bool IsNearHero()
@@ -424,9 +424,9 @@ namespace Gothic.Core.Adapters.Npc
                 _fallAnimName = FallPose.Front.Flight;
                 PlayIfExists(_fallAnimName);
             }
-            else if (!_npc.PrefabProps.AnimationSystem.IsPlaying(_fallAnimName))
+            else if (!_npc.PrefabProps.AnimationSystem.IsPlaying(_fallAnimName) && CanMove())
             {
-                // Npc_ClearAIQueue stops all animations every ~2 s.
+                // Npc_ClearAIQueue stops all animations every ~2 s (a death's animation stays).
                 PlayIfExists(_fallAnimName);
             }
 
@@ -442,9 +442,12 @@ namespace Gothic.Core.Adapters.Npc
             _npc.PrefabProps.AnimationSystem.StopAnimation(_fallAnimName);
             var isDeep = height > NpcFallDomain.LyingFallHeight || _isThrown;
             _isThrown = false;
-            StartSequence(State.Landing, isDeep
-                ? new[] { FallPose.Front.Landing, FallPose.Front.StandUp }
-                : new[] { "T_FALLDN_2_STAND" });
+            var canMove = CanMove();
+            // Can't move (died in the air, landed in water): no landing animations.
+            if (canMove)
+                StartSequence(State.Landing, isDeep
+                    ? new[] { FallPose.Front.Landing, FallPose.Front.StandUp }
+                    : new[] { "T_FALLDN_2_STAND" });
 
             // NPCs' fall damage comes with the combat system, the hero's always (HeroFallService).
             var damage = NpcFallDomain.GetFallDamage(_gameStateService.GuildValues, _npc, height);
@@ -452,7 +455,10 @@ namespace Gothic.Core.Adapters.Npc
             if (isDamageOn && damage > 0)
                 GlobalEventDispatcher.FallDamage.Invoke(_npc, damage);
             Logger.Log($"[NpcJumpFall] {_npc.Go.name} landed after {height:F1} m, fall damage {damage}" +
-                       (isDamageOn || damage <= 0 ? "" : " - not applied (EnableCombatSystem off)"), LogCat.Ai);
+                       (isDamageOn || damage <= 0 ? "" : " - not applied (EnableCombatSystem off)") +
+                       (canMove ? "" : $" ({_npc.Props.BodyState}, no landing)"), LogCat.Ai);
+            if (!canMove)
+                Finish();
         }
 
         /// <summary>
@@ -739,7 +745,8 @@ namespace Gothic.Core.Adapters.Npc
             while (_sequenceIndex < _sequence.Length && _sequenceDurations[_sequenceIndex] <= 0f)
                 _sequenceIndex++;
 
-            if (_sequenceIndex < _sequence.Length)
+            // Can't move any more: the move ends without our animations (the death's or swimming's play).
+            if (_sequenceIndex < _sequence.Length && CanMove())
                 _npc.PrefabProps.AnimationSystem.PlayAnimation(_sequence[_sequenceIndex]);
         }
 
@@ -762,8 +769,10 @@ namespace Gothic.Core.Adapters.Npc
             if (_npc.Props.BodyState is VmGothicEnums.BodyState.BsFall or VmGothicEnums.BodyState.BsJump
                 or VmGothicEnums.BodyState.BsClimb)
                 _npc.Props.BodyState = VmGothicEnums.BodyState.BsStand;
-            _physicsService.EnablePhysicsForNpc(_npc.PrefabProps);
-            _npc.PrefabProps.AnimationSystem.PlayIdleAnimation();
+            if (!IsDown)
+                _physicsService.EnablePhysicsForNpc(_npc.PrefabProps);
+            if (CanMove())
+                _npc.PrefabProps.AnimationSystem.PlayIdleAnimation();
         }
 
         private void PlayIfExists(string animationName)
