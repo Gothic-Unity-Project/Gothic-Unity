@@ -45,7 +45,7 @@ never ticks them itself (Flat would feed the same `HeroBodySample`).
 `Adapters/Npc/NpcJumpFall` (added to the NPC on demand, asleep while nothing happens, only within 40 m of the hero)
 keeps the state switch, the fall and the landing. AI code reaches it through `Domain/Npc/INpcJumpFallFactory`:
 `NpcChaseMovement` (climb, ladder, safe drop ahead), `AbstractWalkAnimationAction2` (ladders on a route),
-`SpellHitDomain` (Windfist's throw). Its plain workers in `Adapters/Npc/`:
+`SpellHitDomain` (Windfist's throw). Its plain workers in `Adapters/Npc/`, internal to Core - nothing else uses them:
 
 | Class | Owns |
 |---|---|

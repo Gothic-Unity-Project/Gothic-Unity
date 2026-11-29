@@ -19,7 +19,7 @@ namespace Gothic.Core.Adapters.Npc
     /// its rest height, its guild's ledge and slide values, whether it can move, its animations, the ground below.
     /// Created by NpcJumpFall per NPC (new().Inject()) and shared with its workers - one place for what they all ask.
     /// </summary>
-    public class NpcMoveBody
+    internal class NpcMoveBody
     {
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly AnimationService _animationService;

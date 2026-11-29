@@ -19,7 +19,7 @@ namespace Gothic.Core.Adapters.Npc
     /// - Ladders (a NavMesh ladder link): onto the ladder, as many climb cycles as its height takes, off it - the
     ///   animations' own root lift carries the body where they have one, else a plain climb.
     /// </summary>
-    public class NpcLedgeClimb
+    internal class NpcLedgeClimb
     {
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly LedgeService _ledgeService;

@@ -7,7 +7,7 @@ namespace Gothic.Core.Adapters.Npc
     /// (NpcLedgeClimb). Animations the model doesn't have are skipped. Can't move any more (died, swimming): the rest
     /// plays none of them (the death's or swimming's animations take over), the time still runs to the end.
     /// </summary>
-    public class NpcAnimationSequence
+    internal class NpcAnimationSequence
     {
         private readonly NpcMoveBody _body;
 

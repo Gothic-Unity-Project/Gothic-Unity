@@ -16,7 +16,7 @@ namespace Gothic.Core.Adapters.Npc
     /// and sliding down.
     /// Moves the body itself (a wall ray ahead, held on the ground below) - NpcJumpFall decides the state.
     /// </summary>
-    public class NpcSlopeSlide
+    internal class NpcSlopeSlide
     {
         private readonly NpcMoveBody _body;
         private readonly SlopeSlideState _state = new();
