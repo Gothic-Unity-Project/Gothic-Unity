@@ -567,6 +567,18 @@ MonoBehaviour:
     m_Key: vr.help.ring.text
     m_Metadata:
       m_Items: []
+  - m_Id: 199062989374627840
+    m_Key: menuitem.heroLandingView.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570880
+    m_Key: menuitem.heroLandingView.value
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570881
+    m_Key: menuitem.heroLandingView.description
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

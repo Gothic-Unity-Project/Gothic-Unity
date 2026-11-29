@@ -459,6 +459,19 @@ MonoBehaviour:
     m_Localized: col corpo|dissolvenza
     m_Metadata:
       m_Items: []
+  - m_Id: 199062989374627840
+    m_Localized: Visuale dopo caduta
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570880
+    m_Localized: a lato|col corpo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570881
+    m_Localized: 'Dopo una caduta profonda l''eroe resta a terra e si rialza: la
+      visuale resta a lato (non scende) o scende e risale col corpo'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

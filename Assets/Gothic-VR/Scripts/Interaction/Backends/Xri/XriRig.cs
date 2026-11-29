@@ -163,6 +163,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private int _collidingLayers;
         private bool _isAirborneOnPurpose;
         private IVrLedgeHandler _ledgeHandler;
+        // SetLeapVelocity: a running jump's horizontal velocity, zero = none.
+        private Vector3 _leapVelocity;
 
         public event Action<Vector3> Teleported;
 
@@ -191,6 +193,18 @@ namespace Gothic.VR.Interaction.Backends.Xri
         /// A hand holds a ClimbInteractable. The ClimbProvider forces gravity off (GravityProvider lock) meanwhile.
         /// </summary>
         public bool IsClimbing => _climbProvider != null && _climbProvider.climbAnchorInteractable != null;
+
+        /// <summary>
+        /// XRI's jump from the take-off until grounded again (or cancelled by a grab mid-air).
+        /// </summary>
+        public bool IsJumping => _jumpProvider != null && _jumpProvider.isJumping;
+
+        /// <summary>
+        /// The ground snap's reach per frame (SnapToGround): the snap distance, at most the step offset.
+        /// </summary>
+        public float GroundSnapHeight => _snapToGround
+            ? Mathf.Min(_groundSnapDistance, _characterController.stepOffset)
+            : 0f;
 
         /// <summary>
         /// Height the origin adds below the HMD (Device mode's CameraYOffset, 0 on the floor) and the tracking space's
@@ -449,14 +463,55 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         private void Update()
         {
+            // UpdateClimbLock is the only place that enables the move and jump providers. It runs after UpdateLeap, so
+            // a leap that ended this frame gives the stick back at once. The providers' own Update may run before or
+            // after this one - a leap turns the stick off when it starts (SetLeapVelocity), not here.
+            UpdateLeap();
             UpdateClimbLock();
             UpdateSprint();
             UpdateCrouch();
         }
 
+        public void SetLeapVelocity(Vector3 velocity)
+        {
+            velocity.y = 0f;
+            _leapVelocity = velocity;
+            UpdateClimbLock();
+        }
+
         /// <summary>
-        /// Walking and jumping are off while climbing (the thumbstick would fight the climbing hands), and come
-        /// back to what the game set (MovementEnabled/CanJump) afterwards.
+        /// A running jump's leap (SetLeapVelocity): the stick doesn't move the rig meanwhile (UpdateClimbLock), the
+        /// CharacterController moves at the leap's velocity - walls stop it. Ends on the ground after the take-off,
+        /// when climbing and on a teleport. Gravity and the jump's rise stay XRI's.
+        /// </summary>
+        private void UpdateLeap()
+        {
+            if (_leapVelocity == Vector3.zero)
+                return;
+
+            if (_jumpProvider == null || _gravityProvider == null || _characterController == null)
+            {
+                _leapVelocity = Vector3.zero;
+                return;
+            }
+
+            var isLanded = !_jumpProvider.isJumping && (_gravityProvider.isGrounded || _characterController.isGrounded);
+            if (IsClimbing || isLanded || _gravity <= 0f || !_characterController.enabled)
+            {
+                _leapVelocity = Vector3.zero;
+                return;
+            }
+
+            // Teleports move the transform directly. A CharacterController.Move before the sync would undo them.
+            if (_isTeleportQueued || _lastTeleportFrame == Time.frameCount)
+                return;
+            _characterController.Move(_leapVelocity * Time.deltaTime);
+        }
+
+        /// <summary>
+        /// Walking and jumping are off while climbing (the thumbstick would fight the climbing hands), the stick also
+        /// during a running jump's leap (the leap is the whole horizontal speed), and come back to what the game set
+        /// (MovementEnabled/CanJump) afterwards. The only place that enables the move and jump providers.
         /// </summary>
         private void UpdateClimbLock()
         {
@@ -466,7 +521,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             if (isClimbing)
                 _jumpProvider.CancelJump();
 
-            _moveProvider.enabled = _isMovementEnabled && !isClimbing;
+            _moveProvider.enabled = _isMovementEnabled && !isClimbing && _leapVelocity == Vector3.zero;
             _jumpProvider.enabled = _isJumpEnabled && !isClimbing;
         }
 
@@ -529,7 +584,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             var bottom = _characterController.transform.TransformPoint(_characterController.center)
                          - up * (_characterController.height * 0.5f);
             var origin = bottom + up * (radius + skinWidth);
-            var maxDistance = Mathf.Min(_groundSnapDistance, _characterController.stepOffset) + 2f * skinWidth;
+            var maxDistance = GroundSnapHeight + 2f * skinWidth;
 
             if (!Physics.SphereCast(origin, radius, -up, out var hit, maxDistance, _collidingLayers,
                     QueryTriggerInteraction.Ignore))
@@ -754,6 +809,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 rotation = Quaternion.identity;
 
             ReleaseClimb();
+            _leapVelocity = Vector3.zero;
 
             _teleportPosition = position;
             _isTeleportQueued = true;

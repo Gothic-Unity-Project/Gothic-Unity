@@ -182,7 +182,8 @@ namespace Gothic.VR.Adapters.Player
         /// <summary>
         /// The engine sets BS_WALK/BS_RUN from the hero's movement. Scripts
         /// read it, e.g. G1 ZS_Attack_Loop gives up a chase ("$RUNCOWARD") after HAI_TIME_FOLLOW loops of a running
-        /// target. Only stand/walk/run are touched - swim/dive (VRSwimDive), unconscious, sitting, ... stay.
+        /// target. Only stand/walk/run are touched - jump/fall (HeroFallService), swim/dive (VRSwimDive), unconscious,
+        /// sitting, ... stay.
         /// </summary>
         private void UpdateHeroBodyState()
         {
@@ -196,9 +197,7 @@ namespace Gothic.VR.Adapters.Player
             _lastBodyStatePosition = position;
 
             var props = heroInstance.GetUserData()?.Props;
-            if (props == null || props.BodyState is not (VmGothicEnums.BodyState.BsStand
-                    or VmGothicEnums.BodyState.BsWalk or VmGothicEnums.BodyState.BsRun
-                    or VmGothicEnums.BodyState.BsSneak))
+            if (props == null || !props.BodyState.IsLocomotion())
                 return;
 
             // Crouched = sneaking.

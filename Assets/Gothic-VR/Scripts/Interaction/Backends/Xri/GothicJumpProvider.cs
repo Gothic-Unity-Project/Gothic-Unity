@@ -83,10 +83,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         private float GetTakeOffJumpHeight()
         {
-            var rise = _handler?.GetJumpRise() ?? 0f;
-            if (rise <= 0f)
-                return _normalJumpHeight;
-
+            // A ledge may want a higher jump (IVrLedgeHandler), never a lower one than the normal jump.
+            var rise = Mathf.Max(_handler?.GetJumpRise() ?? 0f, VRConstants.HeroNormalJumpRise);
             return Mathf.Max(_normalJumpHeight, GetJumpHeightForRise(rise, _gravity, maxJumpHoldTime,
                 disableGravityDuringJump));
         }

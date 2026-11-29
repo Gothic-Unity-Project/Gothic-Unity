@@ -42,6 +42,8 @@ namespace Gothic.VR.Services
 
         // Gothic.ini heroFallMode, read on first use and again when the menu changes it.
         private VrHeroFallMode? _heroFallMode;
+        // Gothic.ini heroLandingView, the same way.
+        private VrHeroLandingView? _heroLandingView;
         private bool _hasHeroFallBody;
 
         public VRPlayerService()
@@ -335,6 +337,24 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
+        /// The player's choice for the view while the hero lies after a deep fall and gets up (Gothic.ini
+        /// [GOTHIC_VR_IMMERSION] heroLandingView). Its only reader; VrHeroDownPose asks here.
+        /// </summary>
+        public VrHeroLandingView HeroLandingView
+        {
+            get
+            {
+                if (_heroLandingView.HasValue)
+                    return _heroLandingView.Value;
+                if (_configService.Gothic == null)
+                    return (VrHeroLandingView)VRConstants.HeroLandingViewDefaultValue;
+                _heroLandingView = (VrHeroLandingView)_configService.Gothic.GetInt(VRConstants.IniNames.HeroLandingView,
+                    VRConstants.HeroLandingViewDefaultValue);
+                return _heroLandingView.Value;
+            }
+        }
+
+        /// <summary>
         /// The one owner of the camera height while the hero is down (knocked out, dead, asleep): true while a VR hero
         /// body that can fall with its camera exists and the player chose to move with it (HeroFallMode) -
         /// VrKnockoutView lowers the view itself (blink) only without it.
@@ -353,6 +373,8 @@ namespace Gothic.VR.Services
         {
             if (key == VRConstants.IniNames.HeroFallMode)
                 _heroFallMode = null;
+            if (key == VRConstants.IniNames.HeroLandingView)
+                _heroLandingView = null;
         }
 
         /// <summary>

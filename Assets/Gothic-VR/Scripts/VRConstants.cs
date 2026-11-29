@@ -31,6 +31,10 @@ namespace Gothic.VR
             // 1 = hands stop at walls and push objects (VrPhysicsHand), 0 = hands follow the controllers directly.
             public const string PhysicalHands = "physicalHands";
 
+            // VrHeroLandingView: after a deep fall the body lies and gets up - 0 = the camera stays at the head,
+            // 1 = the view goes down and up with the body.
+            public const string HeroLandingView = "heroLandingView";
+
             // 1 = the hero's own fists are the VR hands (with the VR hero body, default), 0 = the VR hand models.
             public const string HeroHands = "heroHands";
             // 1 = both hands on a melee weapon and both triggers held parry like Gothic (VRContextHeroBlockService),
@@ -123,6 +127,7 @@ namespace Gothic.VR
 
         public const int LedgeClimbModeDefaultValue = 0;
         public const int HeroFallModeDefaultValue = 0;
+        public const int HeroLandingViewDefaultValue = 0;
         public const int LedgeHintsDefaultValue = 1;
 
         public const int ItemDetailsPopupDefaultValue = 1;
@@ -166,6 +171,10 @@ namespace Gothic.VR
         // Gothic's full swing trail right in front of the eyes on every swing is too much in VR - half of it
         // (TextureService.WeaponTrailOpacity, 1 = Gothic).
         public const float WeaponTrailOpacity = 0.5f;
+
+        // How high (m) a normal jump lifts the VR hero (GothicJumpProvider, the lower bound of every jump). The rig
+        // prefab's XRI jumpHeight 0.46 is a force unit, not metres - it lifted him only ~0.3 m.
+        public const float HeroNormalJumpRise = 1f;
 
         /// <summary>
         /// VR melee tunables: hero fists, blocking and the stab finish. Serialized prefab fields stay on the prefab.

@@ -469,6 +469,19 @@ MonoBehaviour:
     m_Localized: "s t\u011Blem|prolnut\xED"
     m_Metadata:
       m_Items: []
+  - m_Id: 199062989374627840
+    m_Localized: "Pohled po p\xE1du"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570880
+    m_Localized: "stranou|s t\u011Blem"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570881
+    m_Localized: "Po hlubok\xE9m p\xE1du hrdina le\u017E\xED a vst\xE1v\xE1: pohled
+      z\u016Fstane stranou (nekles\xE1) nebo klesne a vstane s t\u011Blem"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

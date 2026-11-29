@@ -3,6 +3,7 @@ using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Doc;
+using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Trade;
 using Gothic.Core.Models.UI;
@@ -175,8 +176,16 @@ namespace Gothic.Core
 
         // A fire hit set the NPC on fire (or keeps it burning longer) - NpcBurnService plays it.
         public static readonly UnityEvent<NpcContainer> NpcIgnited = new();
-        // NPC landed after a fall higher than FALLDOWN_HEIGHT (damage already minus PROT_FALL).
+        // NPC or hero landed after a fall higher than FALLDOWN_HEIGHT (damage already minus PROT_FALL). Raised only
+        // when it applies (NpcJumpFall: EnableCombatSystem, HeroFallService: always), FightService applies it.
         public static readonly UnityEvent<NpcContainer, int> FallDamage = new();
+
+        /// <summary>
+        /// The hero landed after a jump or fall (HeroFallService), raised before his FallDamage. A lying landing
+        /// (IsLying, on his face or back): the VR hero body lies down and gets up, the controllers vibrate, movement is
+        /// locked meanwhile. Height is the drop from the highest point; the damage depends on it alone.
+        /// </summary>
+        public static readonly UnityEvent<HeroLanding> HeroLanded = new();
         // Marvin's "kill": the NPC dies at once, no killer (no experience).
         public static readonly UnityEvent<NpcContainer> CheatKill = new();
 

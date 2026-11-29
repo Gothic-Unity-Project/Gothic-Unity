@@ -6,6 +6,7 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
+using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Movement;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.World;
@@ -32,6 +33,7 @@ namespace Gothic.Core.Adapters.Npc
     public class NpcJumpFall : MonoBehaviour, INpcJumpFall
     {
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly ConfigService _configService;
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly PhysicsService _physicsService;
         [Inject] private readonly LedgeService _ledgeService;
@@ -39,7 +41,6 @@ namespace Gothic.Core.Adapters.Npc
 
         private const float _gravity = 9.81f;
         private const float _maxFallSpeedH = 6f;
-        private const float _deepFallHeight = 2f;
         private const float _outOfWorldFallHeight = 100f;
         private const float _groundProbeExtra = 0.1f;
         private const float _climbMinSeconds = 0.6f;
@@ -218,7 +219,7 @@ namespace Gothic.Core.Adapters.Npc
 
             _physicsService.DisablePhysicsForNpc(_npc.PrefabProps);
             _npc.PrefabProps.AnimationSystem.StopAllAnimations();
-            _fallAnimName = "S_FALLDN";
+            _fallAnimName = FallPose.FallDown;
             PlayIfExists(_fallAnimName);
 
             Logger.Log($"[NpcJumpFall] {_npc.Go.name} falls (speed {_fallVelocityH.magnitude:F1} m/s).", LogCat.Ai);
@@ -271,10 +272,10 @@ namespace Gothic.Core.Adapters.Npc
             transform.position = position + moveH + Vector3.up * moveY;
 
             var fallen = _fallStartFeetY - (transform.position.y - RestHeight);
-            if (fallen > _deepFallHeight && _fallAnimName != "S_FALL")
+            if (fallen > NpcFallDomain.LyingFallHeight && _fallAnimName != FallPose.Front.Flight)
             {
                 _npc.PrefabProps.AnimationSystem.StopAnimation(_fallAnimName);
-                _fallAnimName = "S_FALL";
+                _fallAnimName = FallPose.Front.Flight;
                 PlayIfExists(_fallAnimName);
             }
             else if (!_npc.PrefabProps.AnimationSystem.IsPlaying(_fallAnimName))
@@ -293,16 +294,19 @@ namespace Gothic.Core.Adapters.Npc
         private void Land(float height)
         {
             _npc.PrefabProps.AnimationSystem.StopAnimation(_fallAnimName);
-            var isDeep = height > _deepFallHeight || _isThrown;
+            var isDeep = height > NpcFallDomain.LyingFallHeight || _isThrown;
             _isThrown = false;
             StartSequence(State.Landing, isDeep
-                ? new[] { "T_FALL_2_FALLEN", "T_FALLEN_2_STAND" }
-                : new[] { "T_FALLDN_2_STAND" });
+                ? new[] { FallPose.Front.Landing, FallPose.Front.StandUp }
+                : new[] { FallPose.FallDownToStand });
 
+            // NPCs' fall damage comes with the combat system, the hero's always (HeroFallService).
             var damage = NpcFallDomain.GetFallDamage(_gameStateService.GuildValues, _npc, height);
-            if (damage > 0)
+            var isDamageOn = _configService.Dev.EnableCombatSystem;
+            if (isDamageOn && damage > 0)
                 GlobalEventDispatcher.FallDamage.Invoke(_npc, damage);
-            Logger.Log($"[NpcJumpFall] {_npc.Go.name} landed after {height:F1} m.", LogCat.Ai);
+            Logger.Log($"[NpcJumpFall] {_npc.Go.name} landed after {height:F1} m, fall damage {damage}" +
+                       (isDamageOn || damage <= 0 ? "" : " - not applied (EnableCombatSystem off)"), LogCat.Ai);
         }
 
         /// <summary>
