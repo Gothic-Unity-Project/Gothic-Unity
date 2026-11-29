@@ -4,6 +4,7 @@ using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
+using Gothic.Core.Services.Movement;
 using Gothic.Core.Services.Npc;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Ports;
@@ -26,6 +27,10 @@ namespace Gothic.VR.Adapters.Player
     /// stays yours. It only follows the hero's events: FightService decides death and the locks, VRPlayer opens the
     /// death menu. Tells VRPlayerService whether a body that can fall exists (SetHeroFallBody); "blink" leaves the
     /// view to VrKnockoutView.
+    /// A fall deeper than FALLDOWN_HEIGHT (HeroLanded, deep) lands him lying - T_FALL_2_FALLEN, S_FALLEN for
+    /// HeroFallService.FallenHoldSeconds, T_FALLEN_2_STAND - whatever heroFallMode is; the Immersion option
+    /// heroLandingView decides whether the camera goes with the head (VRPlayerService.HeroLandingView, default: it stays
+    /// at the player's head). HeroFallService locks walking meanwhile. Killed by the fall, he stays lying dead (S_DEAD).
     /// Worker of VRHeroBody (new().Inject(), Initialize, Bind, Dispose).
     /// </summary>
     public class VrHeroDownPose
@@ -39,6 +44,8 @@ namespace Gothic.VR.Adapters.Player
             Knockout,
             Asleep,
             Dead,
+            // After a deep fall, until he starts getting up (Rising).
+            Landing,
             Rising
         }
 
@@ -52,6 +59,10 @@ namespace Gothic.VR.Adapters.Player
         private const string _standToSleep = "T_STAND_2_VICTIM_SLE";
         private const string _sleep = "S_VICTIM_SLE";
         private const string _sleepToStand = "T_VICTIM_SLE_2_STAND";
+        // Killed by a fall: lying on his front like S_FALLEN.
+        private const string _deadFront = "S_DEAD";
+        // A landing not started within this time (no body update meanwhile) is forgotten.
+        private const float _landingStartTimeout = 0.5f;
 
         private const float _downFloorMargin = 0.03f;
         private const float _minDownEyeHeight = 0.2f;
@@ -65,6 +76,14 @@ namespace Gothic.VR.Adapters.Player
         private bool _isKnockedOut;
         private bool _isDead;
         private bool _isAsleep;
+        // A deep landing (HeroLanded) to lie down for, when it was raised.
+        private bool _isLanding;
+        private float _landedTime;
+        // This down started as a landing: its camera follows the head only with heroLandingView "move with body".
+        private bool _isLandingDown;
+        private bool _isLandingViewOnBody;
+        // When S_FALLEN started (-1 = T_FALL_2_FALLEN still plays).
+        private float _fallenStartTime = -1f;
         // The hands' physics before the hero went down.
         private readonly Dictionary<VrPhysicsHand, bool> _physicalBeforeDown = new();
         private readonly Queue<string> _downAnimations = new();
@@ -103,6 +122,7 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.HeroDied.AddListener(OnHeroDied);
             GlobalEventDispatcher.HeroFellAsleep.AddListener(OnHeroFellAsleep);
             GlobalEventDispatcher.HeroWokeUp.AddListener(OnHeroWokeUp);
+            GlobalEventDispatcher.HeroLanded.AddListener(OnHeroLanded);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
             GlobalEventDispatcher.MenuOpened.AddListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.AddListener(OnMenuClosed);
@@ -116,6 +136,7 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.HeroDied.RemoveListener(OnHeroDied);
             GlobalEventDispatcher.HeroFellAsleep.RemoveListener(OnHeroFellAsleep);
             GlobalEventDispatcher.HeroWokeUp.RemoveListener(OnHeroWokeUp);
+            GlobalEventDispatcher.HeroLanded.RemoveListener(OnHeroLanded);
             GlobalEventDispatcher.LoadGameStart.RemoveListener(OnLoadGameStart);
             GlobalEventDispatcher.MenuOpened.RemoveListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.RemoveListener(OnMenuClosed);
@@ -181,12 +202,24 @@ namespace Gothic.VR.Adapters.Player
             _isAsleep = false;
         }
 
+        /// <summary>
+        /// Raised before the fall's damage: a deadly fall's HeroDied comes in the same frame, before UpdateDown.
+        /// </summary>
+        private void OnHeroLanded(float height, bool isDeep)
+        {
+            if (!isDeep)
+                return;
+            _isLanding = true;
+            _landedTime = Time.time;
+        }
+
         private void OnLoadGameStart()
         {
             // A loaded game: up at once, the loading screen covers it.
             _isKnockedOut = false;
             _isDead = false;
             _isAsleep = false;
+            _isLanding = false;
             EndDown();
         }
 
@@ -212,8 +245,12 @@ namespace Gothic.VR.Adapters.Player
                 EndDown();
                 return false;
             }
-            if (_vrPlayerService.HeroFallMode != VrHeroFallMode.MoveWithBody || _body == null || _animator == null ||
-                !_animator.IsValid || _headBone == null || standingScale <= 0f)
+            if (_isLanding && _downPhase == DownPhase.None && Time.time - _landedTime > _landingStartTimeout)
+                _isLanding = false;
+            // A deep landing lies down in either heroFallMode - "blink" is for knocked out, dead, asleep.
+            var isLandingOnly = !isDown && (_isLanding || _downPhase == DownPhase.Landing || _isLandingDown);
+            if ((_vrPlayerService.HeroFallMode != VrHeroFallMode.MoveWithBody && !isLandingOnly) || _body == null ||
+                _animator == null || !_animator.IsValid || _headBone == null || standingScale <= 0f)
             {
                 EndDown();
                 return false;
@@ -221,7 +258,7 @@ namespace Gothic.VR.Adapters.Player
 
             if (_downPhase == DownPhase.None)
             {
-                if (!isDown)
+                if (!isDown && !_isLanding)
                     return false;
                 StartDown(head, standingScale, feetY);
             }
@@ -230,16 +267,24 @@ namespace Gothic.VR.Adapters.Player
             {
                 if (_downPhase == DownPhase.Knockout)
                     SetDownAnimations(_woundedToDead, _dead);
+                else if (_downPhase == DownPhase.Landing)
+                    SetDownAnimations(_deadFront);
                 else
                     SetDownAnimations(_standToDead, _dead);
                 _downPhase = DownPhase.Dead;
+                _isLandingDown = false;
             }
-            // Knocked out while asleep (the hit woke him) or while getting up.
-            else if (!_isDead && _isKnockedOut && _downPhase is DownPhase.Rising or DownPhase.Asleep)
+            // Knocked out while asleep (the hit woke him), while getting up or lying after a fall.
+            else if (!_isDead && _isKnockedOut && _downPhase is DownPhase.Rising or DownPhase.Asleep
+                         or DownPhase.Landing)
             {
                 SetDownAnimations(_standToWounded, _wounded);
                 _downPhase = DownPhase.Knockout;
+                _isLandingDown = false;
+                _isLanding = false;
             }
+            else if (!isDown && _downPhase == DownPhase.Landing)
+                UpdateLanding();
             else if (!_isDead && !_isKnockedOut && _isAsleep && _downPhase == DownPhase.Rising)
             {
                 SetDownAnimations(_standToSleep, _sleep);
@@ -289,7 +334,7 @@ namespace Gothic.VR.Adapters.Player
             var eyeHeight = _headBone.position.y + _neckBelowEyes * scale - feetY;
             if (_downStartEyeHeight < 0f)
                 _downStartEyeHeight = eyeHeight;
-            if (IsRigAlive())
+            if (IsRigAlive() && (!_isLandingDown || _isLandingViewOnBody))
                 _rig.CameraYOffset = _downBaseCameraOffset +
                                      Mathf.Max(eyeHeight, _minDownEyeHeight) - _downStartEyeHeight;
 
@@ -299,6 +344,30 @@ namespace Gothic.VR.Adapters.Player
             // ...and the corpse goes while the menu is open: lying in front of the low camera, it was in the way.
             SetBodyShown(_downPhase != DownPhase.Dead || !_isMenuOpen);
             return true;
+        }
+
+        /// <summary>
+        /// Lying after a deep fall: T_FALL_2_FALLEN to its end, S_FALLEN for HeroFallService.FallenHoldSeconds, then
+        /// T_FALLEN_2_STAND (Rising, which ends the down when done). S_FALLEN loops - timed, not IsDone.
+        /// </summary>
+        private void UpdateLanding()
+        {
+            if (_fallenStartTime >= 0f)
+            {
+                if (Time.time - _fallenStartTime < HeroFallService.FallenHoldSeconds)
+                    return;
+                SetDownAnimations(HeroFallService.StandUpAnimation);
+                _downPhase = DownPhase.Rising;
+                _isLanding = false;
+                Logger.Log("[VRHeroBody] Deep landing - getting up", LogCat.VR);
+                return;
+            }
+
+            if (_downAnimation == null || _animator.IsDone(_downAnimation))
+            {
+                _fallenStartTime = Time.time;
+                SetDownAnimations(HeroFallService.FallenAnimation);
+            }
         }
 
         /// <summary>
@@ -366,21 +435,38 @@ namespace Gothic.VR.Adapters.Player
             _bodyBones = null;
             SetHandsThroughFloor(true);
             _vrPlayerService.IsHeroBodyDown = true;
+            _fallenStartTime = -1f;
+            _isLandingDown = false;
             if (_isDead)
             {
                 _downPhase = DownPhase.Dead;
-                SetDownAnimations(_standToDead, _dead);
+                // Killed by the fall: he lands on his front and stays there.
+                if (_isLanding)
+                    SetDownAnimations(HeroFallService.DeepLandingAnimation, _deadFront);
+                else
+                    SetDownAnimations(_standToDead, _dead);
             }
             else if (_isKnockedOut)
             {
                 _downPhase = DownPhase.Knockout;
                 SetDownAnimations(_standToWounded, _wounded);
             }
-            else
+            else if (_isAsleep)
             {
                 _downPhase = DownPhase.Asleep;
                 SetDownAnimations(_standToSleep, _sleep);
             }
+            else
+            {
+                _downPhase = DownPhase.Landing;
+                _isLandingDown = true;
+                _isLandingViewOnBody = _vrPlayerService.HeroLandingView == VrHeroLandingView.MoveWithBody;
+                SetDownAnimations(HeroFallService.DeepLandingAnimation);
+                Logger.Log("[VRHeroBody] Deep landing - body lies down, camera " +
+                           (_isLandingViewOnBody ? "follows its head" : "stays at the player's head"), LogCat.VR);
+                return;
+            }
+            _isLanding = false;
             Logger.Log("[VRHeroBody] Hero down - body falls, camera follows its head", LogCat.VR);
         }
 
@@ -401,10 +487,13 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private void EndDown()
         {
+            _isLanding = false;
             if (_downPhase == DownPhase.None)
                 return;
 
             _downPhase = DownPhase.None;
+            _isLandingDown = false;
+            _fallenStartTime = -1f;
             SetBodyShown(true);
             SetHandsThroughFloor(false);
             _vrPlayerService.IsHeroBodyDown = false;

@@ -116,6 +116,11 @@ namespace Gothic.VR.Services.Context
                     CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_MOVE_VIGNETTE", "moveVignette",
                         VRConstants.IniNames.MoveVignette, VRConstants.IniSectionImmersion,
                         VRConstants.MoveVignetteDefaultValue)),
+                // After a deep fall: the camera stays at the head or goes down and up with the body (VrHeroLandingView).
+                (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_HERO_LANDING_VIEW", "heroLandingView"),
+                    CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_HERO_LANDING_VIEW",
+                        "heroLandingView", VRConstants.IniNames.HeroLandingView, VRConstants.IniSectionImmersion,
+                        VRConstants.HeroLandingViewDefaultValue)),
                 (CreateToggleLabel(gameMenu, "ITEM_DETAILS_POPUP", "itemDetailsPopup"),
                     CreateToggleChoice(gameMenu, "ITEM_DETAILS_POPUP", VRConstants.IniNames.ItemDetailsPopup,
                         VRConstants.ItemDetailsPopupDefaultValue)),
