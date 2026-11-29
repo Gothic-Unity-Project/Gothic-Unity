@@ -41,6 +41,12 @@ namespace Gothic.VR.Interaction.Ports
         bool IsClimbing { get; }
 
         /// <summary>
+        /// The player's own jump runs, from the take-off until the landing (the hero's jump: BS_JUMP, T_STAND_2_JUMP).
+        /// Default: false, for backends without jumping.
+        /// </summary>
+        bool IsJumping => false;
+
+        /// <summary>
         /// The player crouches (crouch button or the head held low). Crouched = sneaking for the scripts.
         /// </summary>
         bool IsCrouching { get; }

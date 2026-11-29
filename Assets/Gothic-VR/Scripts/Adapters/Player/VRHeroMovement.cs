@@ -182,7 +182,8 @@ namespace Gothic.VR.Adapters.Player
         /// <summary>
         /// The engine sets BS_WALK/BS_RUN from the hero's movement. Scripts
         /// read it, e.g. G1 ZS_Attack_Loop gives up a chase ("$RUNCOWARD") after HAI_TIME_FOLLOW loops of a running
-        /// target. Only stand/walk/run are touched - swim/dive (VRSwimDive), unconscious, sitting, ... stay.
+        /// target. Only stand/walk/run are touched - jump/fall (HeroFallService), swim/dive (VRSwimDive), unconscious,
+        /// sitting, ... stay.
         /// </summary>
         private void UpdateHeroBodyState()
         {

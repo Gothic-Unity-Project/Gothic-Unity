@@ -225,6 +225,9 @@ namespace Gothic.VR.Services.Context
             // The hero's walk/run/sneak state, his footsteps and the speed potion's faster movement (any backend).
             _player.gameObject.AddComponent<VRHeroMovement>();
 
+            // His jumps and falls: BS_JUMP/BS_FALL, fall damage, the deep landing (HeroFallService).
+            _player.gameObject.AddComponent<VrHeroJumpFall>();
+
             // Both hands on a melee weapon + both triggers = parry (option heroBlock, VRHeroBlockService).
             var heroBlock = new GameObject("_HeroBlock").AddComponent<VRHeroBlock>();
             heroBlock.transform.SetParent(_player.transform, false);

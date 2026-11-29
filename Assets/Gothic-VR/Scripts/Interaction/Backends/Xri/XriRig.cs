@@ -193,6 +193,11 @@ namespace Gothic.VR.Interaction.Backends.Xri
         public bool IsClimbing => _climbProvider != null && _climbProvider.climbAnchorInteractable != null;
 
         /// <summary>
+        /// XRI's jump from the take-off until grounded again (or cancelled by a grab mid-air).
+        /// </summary>
+        public bool IsJumping => _jumpProvider != null && _jumpProvider.isJumping;
+
+        /// <summary>
         /// Height the origin adds below the HMD (Device mode's CameraYOffset, 0 on the floor) and the tracking space's
         /// scale (Standing) - XriHvrStyleSimulator keeps the simulated eyes at a fixed height with them.
         /// </summary>
