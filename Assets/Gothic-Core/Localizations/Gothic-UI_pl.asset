@@ -465,6 +465,19 @@ MonoBehaviour:
       dr\u0105\u017Cek, gdy jest otwarty)"
     m_Metadata:
       m_Items: []
+  - m_Id: 199062989374627840
+    m_Localized: Widok po upadku
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570880
+    m_Localized: "z boku|z cia\u0142em"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570881
+    m_Localized: "Po g\u0142\u0119bokim upadku bohater le\u017Cy i wstaje: widok
+      zostaje z boku (nie opada) albo opada i wstaje razem z cia\u0142em"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

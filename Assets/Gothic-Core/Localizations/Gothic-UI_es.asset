@@ -458,6 +458,19 @@ MonoBehaviour:
     m_Localized: con el cuerpo|fundido
     m_Metadata:
       m_Items: []
+  - m_Id: 199062989374627840
+    m_Localized: "Vista tras ca\xEDda"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570880
+    m_Localized: a un lado|con el cuerpo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570881
+    m_Localized: "Tras una ca\xEDda profunda el h\xE9roe queda tendido y se levanta:
+      la vista se queda a un lado (no baja) o baja y sube con el cuerpo"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

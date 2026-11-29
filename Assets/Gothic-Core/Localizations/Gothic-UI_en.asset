@@ -607,6 +607,19 @@ MonoBehaviour:
       it off in Immersion: "Favorites ring".'
     m_Metadata:
       m_Items: []
+  - m_Id: 199062989374627840
+    m_Localized: Deep Fall View
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570880
+    m_Localized: aside|with body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570881
+    m_Localized: 'After a deep fall the hero lies down and gets up: the view stays
+      aside (it doesn''t go down) or goes down and up with the body'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

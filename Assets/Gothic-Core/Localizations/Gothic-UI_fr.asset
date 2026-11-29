@@ -463,6 +463,20 @@ MonoBehaviour:
     m_Localized: avec le corps|fondu
     m_Metadata:
       m_Items: []
+  - m_Id: 199062989374627840
+    m_Localized: "Vue apr\xE8s chute"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570880
+    m_Localized: "\xE0 c\xF4t\xE9|avec le corps"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570881
+    m_Localized: "Apr\xE8s une chute profonde le h\xE9ros reste \xE0 terre et se
+      rel\xE8ve : la vue reste \xE0 c\xF4t\xE9 (elle ne descend pas) ou descend et
+      remonte avec le corps"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
