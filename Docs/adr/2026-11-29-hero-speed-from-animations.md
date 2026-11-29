@@ -18,12 +18,13 @@ In Gothic the speed comes from the animation itself: the hero moves as far as th
 2. **The speed potion runs with its own run animation** (Gothic's sprint animation of the potion). Walking and sneaking stay as they are, like in Gothic, where the potion only has a run animation. A potion whose overlay has no run animation (a mod) keeps the old rule: walking and running half again as fast. Not chosen: half again as fast always (the run animation would not fit its speed).
 3. **Running starts halfway between walking and running speed,** the same for the body's run animation and for what the scripts see (running for them). So the stick walks, sprint runs, and NPCs see a walking hero as walking. Running still stays on for a moment after slowing down, and a teleport still counts as running.
 4. **Crouched is always sneaking speed,** also without the sneak talent: the body sneaks then, only the scripts see a walking hero, as before. Sprint does nothing while crouched, like in Gothic.
-5. **Without an animated VR body** (body switched off, an armor that can't be built, a mod without walk or run animations) the hero moves at the VR rig's own speeds (1.5 and 3.5 m/s), with a warning in the log when animations are missing.
+5. **Walking and running are 1.4 times as fast as Gothic's loops, and the loops play 1.4 times as fast.** At 1x the hero felt slow in VR (playtest); the feet still match the ground because the steps speed up by as much. Sneaking keeps the loop's own speed. Not chosen: Gothic's speeds exactly (too slow in VR), faster without faster steps (sliding feet).
+6. **Without an animated VR body** (body switched off, an armor that can't be built, a mod without walk or run animations) the hero moves at the VR rig's own speeds (1.5 and 3.5 m/s), with a warning in the log when animations are missing.
 
 ## Consequences
 
-- At full stick the walk and run animations play at their normal pace; a half pushed stick still slows them down.
-- A hero of normal height is a bit slower than before (1.37 instead of 1.5 m/s walking, 3.28 instead of 3.5 m/s running); a tall player is faster than a short one.
+- At full stick the walk and run animations play 1.4 times as fast as in Gothic, the sneak animation at its normal pace; a half pushed stick still slows them down.
+- A hero of normal height is a bit faster than before (about 1.9 instead of 1.5 m/s walking, 4.6 instead of 3.5 m/s running); a tall player is faster than a short one.
 - Water and a transformation into a monster keep setting their own speeds, the land speeds come back afterwards. The speed potion no longer speeds up a transformed hero.
 - Moving sideways while sprinting is faster than Gothic's side step animation (the VR rig has one speed for all directions), so the feet can still slide there.
 - Nothing is saved: the speeds are read again from the animations.

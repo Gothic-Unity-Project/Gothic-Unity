@@ -154,7 +154,8 @@ namespace Gothic.VR.Adapters.Player
             if (sneak <= 0f)
                 sneak = walk;
 
-            var speeds = new VrHeroSpeeds(walk * scale, run * scale, sneak * scale,
+            var factor = scale * VrHeroSpeeds.WalkRunFactor;
+            var speeds = new VrHeroSpeeds(walk * factor, run * factor, sneak * scale,
                 _animator.IsFromOverlayOverride(_runAnimation));
             _vrPlayerService.HeroBodySpeeds = speeds;
             if (isNewOverlay)
