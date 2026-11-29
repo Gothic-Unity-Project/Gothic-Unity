@@ -45,6 +45,9 @@ namespace Gothic.Core.Domain.Movement
         /// </summary>
         public const float BlockedReleaseDistance = 0.5f;
 
+        // normal.y below this is a wall (about 89.4 deg), never slide ground.
+        private const float _wallNormalY = 0.01f;
+
         /// <summary>
         /// OpenGothic MoveAlgo::testSlide: slideBegin = sin(90 - SLIDE_ANGLE), slideEnd = sin(SLIDE_ANGLE2), the ground
         /// slides when slideEnd &lt; normal.y &lt; slideBegin.
@@ -52,7 +55,8 @@ namespace Gothic.Core.Domain.Movement
         public static bool IsSlideGround(Vector3 normal, LedgeRules rules)
         {
             var slideBegin = Mathf.Min(Mathf.Cos(rules.SlideAngle * Mathf.Deg2Rad), 1f);
-            var slideEnd = Mathf.Sin(rules.SlideAngle2 * Mathf.Deg2Rad);
+            // SLIDE_ANGLE2 0 (Species.d never sets it): at least a wall, also for a float 90 deg normal (y ~ 1e-8).
+            var slideEnd = Mathf.Max(Mathf.Sin(rules.SlideAngle2 * Mathf.Deg2Rad), _wallNormalY);
             return slideEnd < normal.y && normal.y < slideBegin;
         }
 
