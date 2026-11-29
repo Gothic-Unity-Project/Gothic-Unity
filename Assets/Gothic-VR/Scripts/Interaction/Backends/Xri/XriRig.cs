@@ -70,11 +70,19 @@ namespace Gothic.VR.Interaction.Backends.Xri
         [Header("Teleport")] [Tooltip("Thumbstick teleport (arc + ring). Child of this GameObject.")] [SerializeField]
         private XriTeleportAimer _teleportAimer;
 
-        [Header("Movement")] [Tooltip("Walking speed in m/s.")] [SerializeField]
+        [Header("Movement")]
+        [Tooltip("Walking speed in m/s as configured (DefaultMoveSpeed) - the game's MoveSpeed doesn't change it.")]
+        [SerializeField]
         private float _moveSpeed = 1.5f;
 
-        [Tooltip("Speed in m/s while sprinting (sprint button, simulator: Left Shift).")] [SerializeField]
+        [Tooltip("Speed in m/s while sprinting (sprint button, simulator: Left Shift) as configured (DefaultRunSpeed).")]
+        [SerializeField]
         private float _runSpeed = 3.5f;
+
+        // MoveSpeed/RunSpeed as the game set them, null = the configured ones above - so those stay readable as the
+        // defaults, whoever sets the speeds first.
+        private float? _setMoveSpeed;
+        private float? _setRunSpeed;
 
         [Tooltip("Thumbstick deflection below which a clicked sprint ends.")] [SerializeField]
         private float _sprintStopThreshold = 0.1f;
@@ -290,15 +298,18 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         public float MoveSpeed
         {
-            get => _moveSpeed;
-            set => _moveSpeed = value;
+            get => _setMoveSpeed ?? _moveSpeed;
+            set => _setMoveSpeed = value;
         }
 
         public float RunSpeed
         {
-            get => _runSpeed;
-            set => _runSpeed = value;
+            get => _setRunSpeed ?? _runSpeed;
+            set => _setRunSpeed = value;
         }
+
+        public float DefaultMoveSpeed => _moveSpeed;
+        public float DefaultRunSpeed => _runSpeed;
 
         public float StepOffset
         {
@@ -591,7 +602,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 _isSprintLatched = false;
 
             var isSprinting = _canSprint && (_isSprintLatched || sprintAction.IsActive);
-            _moveProvider.moveSpeed = isSprinting ? _runSpeed : _moveSpeed;
+            _moveProvider.moveSpeed = isSprinting ? RunSpeed : MoveSpeed;
         }
 
         private void UpdateCrouch()

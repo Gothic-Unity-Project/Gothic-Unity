@@ -44,7 +44,6 @@ namespace Gothic.VR.Adapters.Player
 
         // Speed potions (Mdl_ApplyOverlayMDSTimed HUMANS_SPRINT.MDS): the overlay's run loop for the potion's time.
         private const string _sprintOverlayName = "SPRINT";
-        private bool _isSpeedBoosted;
         private string _speedOverlay;
         private float _speedBoostEndTime;
 
@@ -56,10 +55,6 @@ namespace Gothic.VR.Adapters.Player
         private float _lastRunTime = float.MinValue;
         private Vector3 _lastBodyStatePosition;
 
-        // The rig's own speeds (its prefab values) - without an animated VR hero body. Read once in Awake: it must run
-        // before water (VRSwimDive) or a transformation (VRSpellTransformPuppet) change the rig's speeds, else theirs
-        // stay the "own" speeds for the session. Goes away once VRHeroMovement is the rig speeds' only writer.
-        private VrHeroSpeeds _rigSpeeds = VrHeroSpeeds.Fallback;
         // Water (VRSwimDive) or a transformation (VRSpellTransformPuppet) sets the rig's speeds meanwhile.
         private VRSwimDive _swimDive;
         private bool _isSpeedSetElsewhere;
@@ -88,8 +83,6 @@ namespace Gothic.VR.Adapters.Player
             if (_rig == null)
                 Logger.LogWarning("[VRHeroMovement] No VR rig above - no body states, steps or speed changes.",
                     LogCat.VR);
-            else
-                _rigSpeeds = new VrHeroSpeeds(_rig.MoveSpeed, _rig.RunSpeed, _rig.MoveSpeed);
             GlobalEventDispatcher.ScriptHeroOverlayTimed.AddListener(OnHeroOverlayTimed);
         }
 
@@ -97,6 +90,7 @@ namespace Gothic.VR.Adapters.Player
         {
             GlobalEventDispatcher.ScriptHeroOverlayTimed.RemoveListener(OnHeroOverlayTimed);
             SpeedOverlay = null;
+            _vrPlayerService.IsHeroSpeedBoosted = false;
         }
 
         private void Update()
@@ -120,16 +114,13 @@ namespace Gothic.VR.Adapters.Player
         private void UpdateSpeeds()
         {
             var bodySpeeds = _vrPlayerService.HeroBodySpeeds;
-            var speeds = bodySpeeds ?? _rigSpeeds;
-            if (_isSpeedBoosted && !speeds.IsSpeedOverlayRun)
-                speeds = speeds.WithSpeedPotion();
-            _vrPlayerService.HeroSpeeds = speeds;
+            var speeds = _vrPlayerService.HeroSpeeds;
             if (_isBodySpeedLogged != bodySpeeds.HasValue)
             {
                 _isBodySpeedLogged = bodySpeeds.HasValue;
                 Logger.Log(bodySpeeds.HasValue
                     ? "[VRHeroMovement] Moving at the VR hero body's animation speeds."
-                    : $"[VRHeroMovement] No animated VR hero body - the rig's own speeds ({_rigSpeeds}).", LogCat.VR);
+                    : $"[VRHeroMovement] No animated VR hero body - the rig's own speeds ({speeds}).", LogCat.VR);
             }
 
             var isSpeedSetElsewhere = _vrSpellTransformService.IsTransformed ||
@@ -169,17 +160,17 @@ namespace Gothic.VR.Adapters.Player
                 return;
 
             _speedOverlay = overlayName;
-            _isSpeedBoosted = true;
+            _vrPlayerService.IsHeroSpeedBoosted = true;
             _speedBoostEndTime = Time.time + seconds;
             SpeedOverlay = _speedOverlay;
         }
 
         private void UpdateSpeedBoost()
         {
-            if (!_isSpeedBoosted || Time.time < _speedBoostEndTime)
+            if (!_vrPlayerService.IsHeroSpeedBoosted || Time.time < _speedBoostEndTime)
                 return;
 
-            _isSpeedBoosted = false;
+            _vrPlayerService.IsHeroSpeedBoosted = false;
             SpeedOverlay = null;
         }
 

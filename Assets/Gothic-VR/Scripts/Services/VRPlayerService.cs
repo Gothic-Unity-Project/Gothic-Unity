@@ -367,10 +367,28 @@ namespace Gothic.VR.Services
         public VrHeroSpeeds? HeroBodySpeeds { get; set; }
 
         /// <summary>
-        /// The speeds the hero moves with on land (VRHeroMovement: the body's, else the rig's own, with the speed
-        /// potion). Its RunThreshold is BS_RUN for the scripts and the body's run animation.
+        /// The speed potion works (Mdl_ApplyOverlayMDSTimed HUMANS_SPRINT.MDS) - VRHeroMovement times it.
         /// </summary>
-        public VrHeroSpeeds HeroSpeeds { get; set; } = VrHeroSpeeds.Fallback;
+        public bool IsHeroSpeedBoosted { get; set; }
+
+        /// <summary>
+        /// The speeds the hero moves with on land (GetHeroSpeeds). VRHeroMovement makes the rig's speeds of them, their
+        /// RunThreshold is BS_RUN for the scripts and the body's run animation.
+        /// </summary>
+        public VrHeroSpeeds HeroSpeeds => GetHeroSpeeds();
+
+        /// <summary>
+        /// The VR hero body's speeds, else the rig's own (all 0 before the rig exists). The speed potion runs with its
+        /// overlay's own run loop, without one walking and running are half again as fast.
+        /// </summary>
+        private VrHeroSpeeds GetHeroSpeeds()
+        {
+            var rig = Rig;
+            var speeds = HeroBodySpeeds ?? (rig == null
+                ? default
+                : new VrHeroSpeeds(rig.DefaultMoveSpeed, rig.DefaultRunSpeed, rig.DefaultMoveSpeed));
+            return IsHeroSpeedBoosted && !speeds.IsSpeedOverlayRun ? speeds.WithSpeedPotion() : speeds;
+        }
 
         public GameObject GrabbedItemLeft;
         public GameObject GrabbedItemRight;
