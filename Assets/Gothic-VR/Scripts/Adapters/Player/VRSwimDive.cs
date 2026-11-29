@@ -20,6 +20,8 @@ using Gothic.Core.Services.Player;
 using Gothic.Core.Services.Vm;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
+using Gothic.VR.Models;
+using Gothic.VR.Services;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Daedalus;
@@ -45,14 +47,7 @@ namespace Gothic.VR.Adapters.Player
         // private string _diveBubbleParticleName;
         
         private float _initialGravity;
-        private float _initialMoveSpeed;
-        private float _initialRunSpeed;
         private float _initialFallSpeed;
-
-        /// <summary>
-        /// Wading, swimming or diving: the water sets the rig's speeds, VRHeroMovement leaves them alone meanwhile.
-        /// </summary>
-        public bool IsInWater { get; private set; }
 
         private VmGothicEnums.WalkMode _mode = VmGothicEnums.WalkMode.Walk;
 
@@ -97,6 +92,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly MeshService _meshService;
         [Inject] private readonly PlayerService _playerService;
+        [Inject] private readonly VRPlayerService _vrPlayerService;
         [Inject] private readonly IVrInput _vrInput;
         [Inject] private readonly IVrSfxPlayer _vrSfxPlayer;
         [Inject] private readonly ConfigService _configService;
@@ -176,8 +172,6 @@ namespace Gothic.VR.Adapters.Player
             });
             
             _initialGravity = _rig.Gravity;
-            _initialMoveSpeed = _rig.MoveSpeed;
-            _initialRunSpeed = _rig.RunSpeed;
             _initialFallSpeed = _rig.MaxFallSpeed;
         }
 
@@ -281,7 +275,6 @@ namespace Gothic.VR.Adapters.Player
                 _waterBobbingCoroutine = null;
             }
 
-            IsInWater = _playerAi.WaterLevel != (int)ZenGineConst.WaterLevel.Normal;
             switch ((ZenGineConst.WaterLevel)_playerAi.WaterLevel)
             {
                 case ZenGineConst.WaterLevel.Normal:
@@ -295,8 +288,8 @@ namespace Gothic.VR.Adapters.Player
                     Shader.SetGlobalInt(Constants.ShaderPropertyWaterEffectToggle, 0);
 
                     _rig.Gravity = _initialGravity;
-                    _rig.MoveSpeed = _initialMoveSpeed;
-                    _rig.RunSpeed = _initialRunSpeed;
+                    // The land speeds again (VRHeroMovement).
+                    _vrPlayerService.ClearHeroSpeedOverride(VrHeroSpeedSource.Water);
                     _rig.CanSprint = true;
                     _rig.MaxFallSpeed = _initialFallSpeed;
                     
@@ -320,8 +313,8 @@ namespace Gothic.VR.Adapters.Player
                     Shader.SetGlobalInt(Constants.ShaderPropertyWaterEffectToggle, 0);
 
                     _rig.Gravity = _initialGravity;
-                    _rig.MoveSpeed = _initialMoveSpeed / 2;
-                    _rig.RunSpeed = _initialMoveSpeed / 2; // No running, but it might be, that we run into deep water, then we need to slow it down like walking.
+                    // Wading: no running, also when running into the water - half the land walk speed.
+                    SetWaterSpeeds();
                     _rig.CanSprint = false;
                     _rig.MaxFallSpeed = _initialFallSpeed;
                     
@@ -344,6 +337,8 @@ namespace Gothic.VR.Adapters.Player
                     _mode = VmGothicEnums.WalkMode.Swim;
                     _rig.Gravity = 0f;
                     _rig.MaxFallSpeed = 0f;
+                    // Also straight into deep water (a teleport, a jump) - not the land speeds.
+                    SetWaterSpeeds();
 
                     _contextInteractionService.SetSwimmingControls();
                     
@@ -355,6 +350,16 @@ namespace Gothic.VR.Adapters.Player
             }
 
             UpdateHeroBodyState();
+        }
+
+        /// <summary>
+        /// Wading, swimming and diving move at a share of the land walk speed (VrHeroSpeedOverride follows the VR hero
+        /// body's speeds) - VRHeroMovement sets the rig's speeds of it.
+        /// </summary>
+        private void SetWaterSpeeds()
+        {
+            _vrPlayerService.SetHeroSpeedOverride(VrHeroSpeedOverride.ShareOfWalk(VrHeroSpeedSource.Water,
+                VRConstants.Swim.WaterWalkSpeedShare));
         }
 
         /// <summary>

@@ -17,9 +17,9 @@ namespace Gothic.VR.Adapters.Player
 {
     /// <summary>
     /// What the engine derives from the hero's movement, for any VR backend (IVrRig): BS_WALK/BS_RUN/BS_SNEAK, the
-    /// hero's own footsteps and the rig's speeds on land - Gothic's walk/run/sneak loops at the VR hero body's scale
-    /// (VRPlayerService.HeroBodySpeeds), with the speed potion. Sits next to VRPlayer (added by
-    /// VRContextInteractionService).
+    /// hero's own footsteps and the rig's speeds - their only writer: on land Gothic's walk/run/sneak loops at the VR
+    /// hero body's scale with the speed potion (VRPlayerService.HeroSpeeds), in water or transformed what those hand
+    /// over (VRPlayerService.HeroSpeedOverride). Sits next to VRPlayer (added by VRContextInteractionService).
     /// </summary>
     public class VRHeroMovement : MonoBehaviour
     {
@@ -27,7 +27,6 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly AudioService _audioService;
         [Inject] private readonly GroundSoundService _groundSoundService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
-        [Inject] private readonly VRSpellTransformService _vrSpellTransformService;
 
         // Gothic.ini footstepSounds: the hero's own steps - Gothic's RUN_<ground> every stride of the way
         // walked (the VR body plays no step events; a timer stepped on while the run state lingered after a tap).
@@ -55,11 +54,10 @@ namespace Gothic.VR.Adapters.Player
         private float _lastRunTime = float.MinValue;
         private Vector3 _lastBodyStatePosition;
 
-        // Water (VRSwimDive) or a transformation (VRSpellTransformPuppet) sets the rig's speeds meanwhile.
-        private VRSwimDive _swimDive;
-        private bool _isSpeedSetElsewhere;
-        // Which speeds the rig got last (logged once per change): the body's (true), the rig's own (false).
+        // Which speeds the rig got last (logged once per change): the body's (true), the rig's own (false) - and who
+        // sets them instead of the land speeds (null: nobody).
         private bool? _isBodySpeedLogged;
+        private VrHeroSpeedSource? _speedOverrideSource;
 
         // NPC_TALENT_SNEAK (G1/G2: 8) - read from the scripts.
         private const string _sneakTalentSymbol = "NPC_TALENT_SNEAK";
@@ -79,7 +77,6 @@ namespace Gothic.VR.Adapters.Player
         {
             this.Inject();
             _rig = GetComponentInParent<IVrRig>();
-            _swimDive = GetComponent<VRSwimDive>();
             if (_rig == null)
                 Logger.LogWarning("[VRHeroMovement] No VR rig above - no body states, steps or speed changes.",
                     LogCat.VR);
@@ -105,11 +102,12 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// The rig's speeds on land: the stick walks and sprint runs at the VR hero body's walk/run loops (its feet
-        /// match the ground), the rig's own speeds without an animated body. The speed potion runs with its overlay's
-        /// run loop, half again as fast without one. Crouched is sneaking speed for both, like vanilla Gothic's "no
-        /// sprint while sneaking" - also without the sneak talent: the body sneaks then, only the scripts hear a walk.
-        /// Water (VRSwimDive) and a transformation (VRSpellTransformPuppet) set their own speeds and restore ours.
+        /// The rig's speeds - VRHeroMovement is their only writer. On land the stick walks and sprint runs at the VR
+        /// hero body's walk/run loops (its feet match the ground), the rig's own speeds without an animated body, the
+        /// speed potion included (VRPlayerService.HeroSpeeds). Crouched is sneaking speed for both, like vanilla
+        /// Gothic's "no sprint while sneaking" - also without the sneak talent: the body sneaks then, only the scripts
+        /// hear a walk. Water (VRSwimDive) and a transformation (VRSpellTransformPuppet) hand over their own speeds
+        /// (VRPlayerService.HeroSpeedOverride) - the land speeds come back the frame they let go.
         /// </summary>
         private void UpdateSpeeds()
         {
@@ -123,21 +121,28 @@ namespace Gothic.VR.Adapters.Player
                     : $"[VRHeroMovement] No animated VR hero body - the rig's own speeds ({speeds}).", LogCat.VR);
             }
 
-            var isSpeedSetElsewhere = _vrSpellTransformService.IsTransformed ||
-                                      (_swimDive != null && _swimDive.IsInWater);
-            if (isSpeedSetElsewhere != _isSpeedSetElsewhere)
+            var speedOverride = _vrPlayerService.HeroSpeedOverride;
+            if (speedOverride?.Source != _speedOverrideSource)
             {
-                _isSpeedSetElsewhere = isSpeedSetElsewhere;
-                Logger.Log(isSpeedSetElsewhere
-                    ? "[VRHeroMovement] Water or a transformation sets the speeds."
+                _speedOverrideSource = speedOverride?.Source;
+                Logger.Log(speedOverride.HasValue
+                    ? $"[VRHeroMovement] Speeds of {speedOverride.Value}."
                     : $"[VRHeroMovement] Land speeds again ({speeds}).", LogCat.VR);
             }
-            if (isSpeedSetElsewhere)
-                return;
 
-            var isSneaking = IsCrouchSneaking();
-            var moveSpeed = isSneaking ? speeds.Sneak : speeds.Walk;
-            var runSpeed = isSneaking ? speeds.Sneak : speeds.Run;
+            float moveSpeed;
+            float runSpeed;
+            if (speedOverride.HasValue)
+            {
+                moveSpeed = speedOverride.Value.GetMoveSpeed(speeds);
+                runSpeed = speedOverride.Value.GetRunSpeed(speeds);
+            }
+            else
+            {
+                var isSneaking = IsCrouchSneaking();
+                moveSpeed = isSneaking ? speeds.Sneak : speeds.Walk;
+                runSpeed = isSneaking ? speeds.Sneak : speeds.Run;
+            }
             if (!Mathf.Approximately(_rig.MoveSpeed, moveSpeed))
                 _rig.MoveSpeed = moveSpeed;
             if (!Mathf.Approximately(_rig.RunSpeed, runSpeed))

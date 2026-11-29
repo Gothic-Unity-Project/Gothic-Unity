@@ -390,6 +390,41 @@ namespace Gothic.VR.Services
             return IsHeroSpeedBoosted && !speeds.IsSpeedOverlayRun ? speeds.WithSpeedPotion() : speeds;
         }
 
+        // Per VrHeroSpeedSource (its value is the index), null = that source doesn't set the speeds.
+        private readonly VrHeroSpeedOverride?[] _heroSpeedOverrides =
+            new VrHeroSpeedOverride?[Enum.GetValues(typeof(VrHeroSpeedSource)).Length];
+
+        /// <summary>
+        /// The speeds instead of the land speeds (HeroSpeeds) - the first source set in VrHeroSpeedSource's order
+        /// (water before a transformation), null on land. VRHeroMovement makes the rig's speeds of it.
+        /// </summary>
+        public VrHeroSpeedOverride? HeroSpeedOverride
+        {
+            get
+            {
+                foreach (var speedOverride in _heroSpeedOverrides)
+                {
+                    if (speedOverride.HasValue)
+                        return speedOverride;
+                }
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Its source (water, a transformation) moves the hero at these speeds until ClearHeroSpeedOverride - the rig's
+        /// speeds are VRHeroMovement's alone.
+        /// </summary>
+        public void SetHeroSpeedOverride(VrHeroSpeedOverride speedOverride)
+        {
+            _heroSpeedOverrides[(int)speedOverride.Source] = speedOverride;
+        }
+
+        public void ClearHeroSpeedOverride(VrHeroSpeedSource source)
+        {
+            _heroSpeedOverrides[(int)source] = null;
+        }
+
         public GameObject GrabbedItemLeft;
         public GameObject GrabbedItemRight;
 
