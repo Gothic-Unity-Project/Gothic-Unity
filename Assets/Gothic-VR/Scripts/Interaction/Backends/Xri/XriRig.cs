@@ -456,8 +456,11 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         private void Update()
         {
-            UpdateClimbLock();
+            // UpdateClimbLock is the only place that enables the move and jump providers. It runs after UpdateLeap, so
+            // a leap that ended this frame gives the stick back at once. The providers' own Update may run before or
+            // after this one - a leap turns the stick off when it starts (SetLeapVelocity), not here.
             UpdateLeap();
+            UpdateClimbLock();
             UpdateSprint();
             UpdateCrouch();
         }
@@ -466,17 +469,24 @@ namespace Gothic.VR.Interaction.Backends.Xri
         {
             velocity.y = 0f;
             _leapVelocity = velocity;
+            UpdateClimbLock();
         }
 
         /// <summary>
-        /// A running jump's leap (SetLeapVelocity): the stick doesn't move the rig meanwhile (the leap is the whole
-        /// horizontal speed), the CharacterController moves at the leap's velocity - walls stop it. Ends on the ground
-        /// after the take-off, when climbing and on a teleport. Gravity and the jump's rise stay XRI's.
+        /// A running jump's leap (SetLeapVelocity): the stick doesn't move the rig meanwhile (UpdateClimbLock), the
+        /// CharacterController moves at the leap's velocity - walls stop it. Ends on the ground after the take-off,
+        /// when climbing and on a teleport. Gravity and the jump's rise stay XRI's.
         /// </summary>
         private void UpdateLeap()
         {
             if (_leapVelocity == Vector3.zero)
                 return;
+
+            if (_jumpProvider == null || _gravityProvider == null || _characterController == null)
+            {
+                _leapVelocity = Vector3.zero;
+                return;
+            }
 
             var isLanded = !_jumpProvider.isJumping && (_gravityProvider.isGrounded || _characterController.isGrounded);
             if (IsClimbing || isLanded || _gravity <= 0f || !_characterController.enabled)
@@ -485,7 +495,6 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 return;
             }
 
-            _moveProvider.enabled = false;
             // Teleports move the transform directly. A CharacterController.Move before the sync would undo them.
             if (_isTeleportQueued || _lastTeleportFrame == Time.frameCount)
                 return;
@@ -493,8 +502,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
         }
 
         /// <summary>
-        /// Walking and jumping are off while climbing (the thumbstick would fight the climbing hands), and come
-        /// back to what the game set (MovementEnabled/CanJump) afterwards.
+        /// Walking and jumping are off while climbing (the thumbstick would fight the climbing hands), the stick also
+        /// during a running jump's leap (the leap is the whole horizontal speed), and come back to what the game set
+        /// (MovementEnabled/CanJump) afterwards. The only place that enables the move and jump providers.
         /// </summary>
         private void UpdateClimbLock()
         {
@@ -504,9 +514,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
             if (isClimbing)
                 _jumpProvider.CancelJump();
 
-            _moveProvider.enabled = _isMovementEnabled && !isClimbing;
-            // A blocked walk (MovementEnabled: lying after a fall, dialogs, knocked out) blocks jumping as well.
-            _jumpProvider.enabled = _isJumpEnabled && _isMovementEnabled && !isClimbing;
+            _moveProvider.enabled = _isMovementEnabled && !isClimbing && _leapVelocity == Vector3.zero;
+            _jumpProvider.enabled = _isJumpEnabled && !isClimbing;
         }
 
         /// <summary>
