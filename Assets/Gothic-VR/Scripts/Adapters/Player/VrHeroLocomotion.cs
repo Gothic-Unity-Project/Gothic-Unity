@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using Gothic.Core;
 using Gothic.Core.Const;
-using Gothic.Core.Domain.Movement;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Movement;
