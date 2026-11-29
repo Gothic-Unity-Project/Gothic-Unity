@@ -17,6 +17,8 @@ namespace Gothic.Tests.EditMode.Movement
         private const float _maxFallSpeed = 20f;
         // FALLDOWN_HEIGHT of humans: a jump falls flat only this far below its take-off.
         private const float _safeHeight = 5f;
+        // From this horizontal speed the hero runs (VR: halfway between walking and running).
+        private const float _runSpeed = 2.5f;
 
         private HeroAirborneDomain _domain;
         // The platform's ground snap (the XRI rig's 0.3 m).
@@ -50,7 +52,7 @@ namespace Gothic.Tests.EditMode.Movement
         {
             _feet = new Vector3(_feet.x, feetY, _feet.z) + _moveVelocity * dt;
             var sample = new HeroFallSample(_feet, _forward, isGrounded, isJumping, false, false, _gravity,
-                _maxFallSpeed, _groundSnapHeight, dt);
+                _maxFallSpeed, _groundSnapHeight, _runSpeed, dt);
             switch (_domain.Tick(sample, _safeHeight, out var landing))
             {
                 case HeroAirEvent.Landed:
@@ -103,6 +105,49 @@ namespace Gothic.Tests.EditMode.Movement
             Assert.IsFalse(_landing.IsLying);
             Assert.AreEqual(0, _falls);
             Assert.AreEqual(0.46f, _landing.Height, 0.05f);
+        }
+
+        /// <summary>
+        /// Taken at running speed: Gothic's running jump (the leap) from the take-off until the landing.
+        /// </summary>
+        [Test]
+        public void JumpAtRunningSpeedIsARunningJumpUntilTheLanding()
+        {
+            _moveVelocity = Vector3.forward * 4f;
+            Stand(0f);
+            Tick(0f, true, true);
+            Assert.AreEqual(HeroAirPhase.Jumping, _domain.Phase);
+            Assert.IsTrue(_domain.IsRunningJump);
+            Tick(0.05f, false, true);
+            Assert.IsTrue(_domain.IsRunningJump);
+            FallTo(0.05f, 0f - 0.0001f, 3f, true);
+
+            Assert.AreEqual(1, _landings);
+            Assert.IsTrue(_landing.IsJump);
+            Assert.IsFalse(_domain.IsRunningJump);
+        }
+
+        [Test]
+        public void JumpAtWalkingSpeedIsNoRunningJump()
+        {
+            _moveVelocity = Vector3.forward * 1.2f;
+            Stand(0f);
+            Tick(0f, true, true);
+
+            Assert.AreEqual(HeroAirPhase.Jumping, _domain.Phase);
+            Assert.IsFalse(_domain.IsRunningJump);
+        }
+
+        [Test]
+        public void RunningOffAnEdgeIsNoRunningJump()
+        {
+            _moveVelocity = Vector3.forward * 4f;
+            Stand(3f);
+            Tick(2.9f, false);
+            Tick(2.6f, false);
+
+            Assert.AreEqual(HeroAirPhase.Falling, _domain.Phase);
+            Assert.IsFalse(_domain.IsRunningJump);
         }
 
         [Test]

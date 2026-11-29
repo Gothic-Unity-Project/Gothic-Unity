@@ -17,6 +17,8 @@ namespace Gothic.Core.Domain.Movement
     ///   below where it started; a jump only deeper than the guild's FALLDOWN_HEIGHT (5 m human) below its take-off,
     ///   like OpenGothic - the jump's own rise doesn't count, and a jump down a steep slope lands on his feet. A jump
     ///   stays a jump (its pose in the air, the jump's landing) until that deep.
+    /// - A jump taken at running speed (HeroFallSample.RunSpeed) is Gothic's running jump (IsRunningJump), the
+    ///   platform makes it the leap.
     /// - No fall without real falling: off the ground (beyond the platform's grounded grace) the hero falls only when
     ///   moving down faster than FallSpeed and deeper below the top than the platform's ground snap
     ///   (HeroFallSample.GroundSnapHeight) - stairs, slopes and lifts stay walking.
@@ -72,6 +74,12 @@ namespace Gothic.Core.Domain.Movement
         public bool IsBackwards { get; private set; }
 
         /// <summary>
+        /// The current jump was taken at running speed: Gothic's running jump (T_RUNL_2_JUMP, a leap forward), until
+        /// the landing - also when it becomes a fall.
+        /// </summary>
+        public bool IsRunningJump { get; private set; }
+
+        /// <summary>
         /// Where the depth for falling flat is measured from: a jump's take-off, else the fall's start (its top).
         /// The landing's damage height is always from the top (PeakY).
         /// </summary>
@@ -121,6 +129,7 @@ namespace Gothic.Core.Domain.Movement
                 TakeOffY = PeakY;
                 IsLyingFall = false;
                 IsBackwards = false;
+                IsRunningJump = false;
                 _isFromJump = false;
                 Phase = HeroAirPhase.Airborne;
             }
@@ -130,6 +139,7 @@ namespace Gothic.Core.Domain.Movement
             {
                 Phase = HeroAirPhase.Jumping;
                 _isFromJump = true;
+                IsRunningJump = sample.RunSpeed > 0f && _moveVelocity.sqrMagnitude >= sample.RunSpeed * sample.RunSpeed;
                 return HeroAirEvent.JumpStarted;
             }
 
@@ -159,6 +169,7 @@ namespace Gothic.Core.Domain.Movement
             Phase = HeroAirPhase.Grounded;
             IsLyingFall = false;
             IsBackwards = false;
+            IsRunningJump = false;
             _isFromJump = false;
             _moveVelocity = Vector3.zero;
             _previousFeet = feet;
@@ -175,6 +186,7 @@ namespace Gothic.Core.Domain.Movement
             Phase = HeroAirPhase.Grounded;
             IsLyingFall = false;
             IsBackwards = false;
+            IsRunningJump = false;
             _isFromJump = false;
             _moveVelocity = Vector3.zero;
             _hasPrevious = false;
@@ -201,6 +213,7 @@ namespace Gothic.Core.Domain.Movement
             Phase = HeroAirPhase.Grounded;
             IsLyingFall = false;
             IsBackwards = false;
+            IsRunningJump = false;
 
             // A step down or a flicker: no jump, no fall - no landing.
             if (phase is HeroAirPhase.Grounded or HeroAirPhase.Airborne)

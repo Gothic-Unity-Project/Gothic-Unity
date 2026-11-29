@@ -44,7 +44,7 @@ namespace Gothic.VR.Adapters.Player
         private const string _standToJumpUp = "T_STAND_2_JUMPUP";
         private const string _jumpUpAnimation = "S_JUMPUP";
         private const string _standToJump = "T_STAND_2_JUMP";
-        // Running (VRPlayerService.IsRunningJump, the leap): Gothic's running jump.
+        // Running (HeroFallService.IsRunningJump, the leap): Gothic's running jump.
         private const string _runToJump = "T_RUNL_2_JUMP";
         private const string _jumpAnimation = "S_JUMP";
         private const string _jumpToStand = "T_JUMP_2_STAND";
@@ -260,7 +260,7 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private void StartTakeOff()
         {
-            if (_vrPlayerService.IsRunningJump && _animator.HasAnimation(_runToJump))
+            if (_heroFallService.IsRunningJump && _animator.HasAnimation(_runToJump))
             {
                 StartAirOneShot(_runToJump);
                 _jumpLoop = _jumpAnimation;

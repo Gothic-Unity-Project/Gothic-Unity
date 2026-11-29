@@ -84,6 +84,12 @@ namespace Gothic.Core.Services.Movement
         public bool IsFallingBackwards => _airborne.IsBackwards;
 
         /// <summary>
+        /// The jump running now was taken at running speed: Gothic's running jump - the platform leaps forward (VR:
+        /// VrHeroJumpFall) and plays T_RUNL_2_JUMP, a jump-up otherwise. From the take-off until the landing.
+        /// </summary>
+        public bool IsRunningJump => _airborne.IsRunningJump;
+
+        /// <summary>
         /// Counts the landings - a new value: LastLanding just happened (the VR hero body picks the landing animation).
         /// </summary>
         public int LandingCount { get; private set; }
@@ -122,7 +128,8 @@ namespace Gothic.Core.Services.Movement
             {
                 case HeroAirEvent.JumpStarted:
                     SetAirBodyState(hero, VmGothicEnums.BodyState.BsJump);
-                    Logger.Log($"[HeroFall] Jump from {_airborne.TakeOffY:F2}", LogCat.Npc);
+                    Logger.Log($"[HeroFall] {(_airborne.IsRunningJump ? "Running jump" : "Jump")} from " +
+                               $"{_airborne.TakeOffY:F2} (running from {sample.RunSpeed:F2} m/s)", LogCat.Npc);
                     break;
                 case HeroAirEvent.FallStarted:
                     SetAirBodyState(hero, VmGothicEnums.BodyState.BsFall);

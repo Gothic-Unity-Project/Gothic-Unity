@@ -54,12 +54,19 @@ namespace Gothic.Core.Models.Movement
         /// </summary>
         public readonly float GroundSnapHeight;
 
+        /// <summary>
+        /// m/s horizontally from which the hero runs (VR: VrHeroSpeeds.RunThreshold, where BS_RUN starts) - a jump
+        /// taken this fast is a running jump. 0: no running jumps.
+        /// </summary>
+        public readonly float RunSpeed;
+
         public readonly float DeltaTime;
 
         public float FeetY => FeetPosition.y;
 
         public HeroFallSample(Vector3 feetPosition, Vector3 forward, bool isGrounded, bool isJumping, bool isClimbing,
-            bool isTransformed, float gravity, float maxFallSpeed, float groundSnapHeight, float deltaTime)
+            bool isTransformed, float gravity, float maxFallSpeed, float groundSnapHeight, float runSpeed,
+            float deltaTime)
         {
             FeetPosition = feetPosition;
             Forward = forward;
@@ -70,6 +77,7 @@ namespace Gothic.Core.Models.Movement
             Gravity = gravity;
             MaxFallSpeed = maxFallSpeed;
             GroundSnapHeight = groundSnapHeight;
+            RunSpeed = runSpeed;
             DeltaTime = deltaTime;
         }
     }

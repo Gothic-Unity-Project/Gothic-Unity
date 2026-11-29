@@ -12,11 +12,12 @@ namespace Gothic.VR.Adapters.Player
 {
     /// <summary>
     /// Feeds the hero's jumps and falls (HeroFallService: body state, fall damage, lying landing) from the VR rig port:
-    /// feet height, grounded (with the rig's grace time), jumping, climbing, gravity, teleports. Measures only - the
-    /// rules are in Core. Sits next to VRPlayer (added by VRContextInteractionService).
-    /// A jump taken at running speed (VrHeroSpeeds.RunThreshold, the sprint) is Gothic's running jump: a long leap at
-    /// T_RUNL_2_JUMP's forward speed (VrHeroSpeeds.RunJump) in the direction of the run, until he lands, grabs or is
-    /// teleported (IVrRig.SetLeapVelocity). The standing and walking jump stays straight up.
+    /// feet height, grounded (with the rig's grace time), jumping, climbing, gravity, ground snap, the speed he runs
+    /// from (VrHeroSpeeds.RunThreshold), teleports. Measures only - the rules are in Core.
+    /// Sits next to VRPlayer (added by VRContextInteractionService).
+    /// A running jump (HeroFallService.IsRunningJump, the sprint) is a long leap at T_RUNL_2_JUMP's forward speed
+    /// (VrHeroSpeeds.RunJump) in the direction of the run, until he lands, grabs or is teleported
+    /// (IVrRig.SetLeapVelocity). The standing and walking jump stays straight up.
     /// </summary>
     public class VrHeroJumpFall : MonoBehaviour
     {
@@ -63,7 +64,7 @@ namespace Gothic.VR.Adapters.Player
 
             var sample = new HeroFallSample(feet, GetFacing(), _rig.IsGrounded, _rig.IsJumping, _rig.IsClimbing,
                 _vrSpellTransformService != null && _vrSpellTransformService.IsTransformed, _rig.Gravity,
-                _rig.MaxFallSpeed, _rig.GroundSnapHeight, Time.deltaTime);
+                _rig.MaxFallSpeed, _rig.GroundSnapHeight, _vrPlayerService.HeroSpeeds.RunThreshold, Time.deltaTime);
             _heroFallService.Tick(sample);
             UpdateLeap();
         }
@@ -80,8 +81,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// The leap starts with a jump at running speed and lasts while he is in the air (jumping or falling) - landing,
-        /// water, a ledge or ladder, a teleport end it (HeroFallService's phase is back on the ground then).
+        /// The leap starts with a running jump and lasts while he is in the air (jumping or falling) - landing, water,
+        /// a ledge or ladder, a teleport end it (HeroFallService's phase is back on the ground then).
         /// </summary>
         private void UpdateLeap()
         {
@@ -91,19 +92,19 @@ namespace Gothic.VR.Adapters.Player
 
             if (phase == HeroAirPhase.Jumping && previousPhase != HeroAirPhase.Jumping)
             {
-                var speeds = _vrPlayerService.HeroSpeeds;
-                var speed = _horizontalVelocity.magnitude;
-                _vrPlayerService.IsRunningJump = speed >= speeds.RunThreshold;
-                if (!_vrPlayerService.IsRunningJump)
+                if (!_heroFallService.IsRunningJump)
                     return;
 
-                var leap = _horizontalVelocity / speed * speeds.RunJump;
-                _rig.SetLeapVelocity(leap);
+                var runJump = _vrPlayerService.HeroSpeeds.RunJump;
+                var direction = _horizontalVelocity.sqrMagnitude > 0.0001f
+                    ? _horizontalVelocity.normalized
+                    : GetFacing().normalized;
+                _rig.SetLeapVelocity(direction * runJump);
                 _isLeaping = true;
                 _leapStart = _rig.Root.position;
                 _leapStartTime = Time.time;
-                Logger.Log($"[VrHeroJumpFall] Running jump ({speed:F2} m/s, run from {speeds.RunThreshold:F2}) - " +
-                           $"leap at {speeds.RunJump:F2} m/s", LogCat.VR);
+                Logger.Log($"[VrHeroJumpFall] Running jump ({_horizontalVelocity.magnitude:F2} m/s) - leap at " +
+                           $"{runJump:F2} m/s", LogCat.VR);
                 return;
             }
 
@@ -116,7 +117,6 @@ namespace Gothic.VR.Adapters.Player
             if (!_isLeaping)
                 return;
             _isLeaping = false;
-            _vrPlayerService.IsRunningJump = false;
             _rig.SetLeapVelocity(Vector3.zero);
             var distance = Vector3.ProjectOnPlane(_rig.Root.position - _leapStart, Vector3.up).magnitude;
             Logger.Log($"[VrHeroJumpFall] Leap ended ({reason}) after {distance:F2} m in " +
