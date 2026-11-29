@@ -18,9 +18,6 @@ namespace Gothic.Core.Adapters.Npc
     /// </summary>
     public class NpcSlopeSlide
     {
-        // A wall ray hit with a normal.y above this (~80 deg) is the rising slope beside it, not a wall.
-        private const float _wallMaxNormalY = 0.17f;
-
         private readonly NpcMoveBody _body;
         private readonly SlopeSlideState _state = new();
         private string _animationName;
@@ -67,7 +64,7 @@ namespace Gothic.Core.Adapters.Npc
             _animationName = null;
             PlayAnimation();
 
-            Logger.Log($"[NpcJumpFall] {_body.Name} slides down a {_state.GroundAngle:F0} deg slope (SLIDE_ANGLE " +
+            Logger.Log($"[NpcSlide] {_body.Name} slides down a {_state.GroundAngle:F0} deg slope (SLIDE_ANGLE " +
                        $"{_body.Rules.SlideAngle:F0}).", LogCat.Ai);
             return true;
         }
@@ -85,10 +82,8 @@ namespace Gothic.Core.Adapters.Npc
             var move = _state.Velocity * dt;
             var moveH = new Vector3(move.x, 0f, move.z);
             // Against a wall: the slide gets nowhere and ends as blocked. Across a slope the ray may hit the slope
-            // rising beside the NPC - only near-vertical hits are walls.
-            if (moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized, out var wall,
-                    moveH.magnitude + NpcMoveBody.WallLookAhead, 1 << Constants.DefaultLayer,
-                    QueryTriggerInteraction.Ignore) && wall.normal.y <= _wallMaxNormalY)
+            // rising beside the NPC - no wall (NpcMoveBody.IsWallAhead).
+            if (_body.IsWallAhead(position, moveH))
                 move = Vector3.zero;
 
             var next = position + move;
@@ -97,7 +92,7 @@ namespace Gothic.Core.Adapters.Npc
                 fallVelocity = _state.Velocity;
                 Hold();
                 StopAnimation();
-                Logger.Log($"[NpcJumpFall] {_body.Name} slides off an edge.", LogCat.Ai);
+                Logger.Log($"[NpcSlide] {_body.Name} slides off an edge.", LogCat.Ai);
                 _body.Transform.position = next;
                 return SlopeSlideEvent.LostGround;
             }
@@ -153,7 +148,7 @@ namespace Gothic.Core.Adapters.Npc
 
         private void LogEnd(string reason)
         {
-            Logger.Log($"[NpcJumpFall] {_body.Name} slide ended ({reason}) after " +
+            Logger.Log($"[NpcSlide] {_body.Name} slide ended ({reason}) after " +
                        $"{SlopeSlideDomain.GetSlidDistance(_state, _body.Feet):F1} m.", LogCat.Ai);
         }
     }

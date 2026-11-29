@@ -275,11 +275,9 @@ namespace Gothic.Core.Adapters.Npc
 
             var position = transform.position;
             var moveH = _fallVelocityH * dt;
-            if (moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized,
-                    moveH.magnitude + NpcMoveBody.WallLookAhead, 1 << Constants.DefaultLayer,
-                    QueryTriggerInteraction.Ignore))
+            if (_body.IsWallAhead(position, moveH))
             {
-                // Against a wall: slide down it.
+                // Against a wall: slide down it. A slope rising ahead is no wall - the fall lands on it.
                 _fallVelocityH = Vector3.zero;
                 moveH = Vector3.zero;
             }

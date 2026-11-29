@@ -37,6 +37,8 @@ namespace Gothic.Core.Adapters.Npc
         public const float WallLookAhead = 0.3f;
 
         private const float _groundProbeExtra = 0.1f;
+        // A wall ray hit with a normal.y above this (~80 deg) is a slope rising ahead or beside, not a wall.
+        private const float _wallMaxNormalY = 0.17f;
 
         public readonly NpcContainer Npc;
         public readonly Transform Transform;
@@ -74,6 +76,18 @@ namespace Gothic.Core.Adapters.Npc
             var probe = RestHeight + Rules.StepHeight + _groundProbeExtra;
             return Physics.Raycast(position, Vector3.down, out hit, probe, 1 << Constants.DefaultLayer,
                 QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>
+        /// A wall in the way of this frame's horizontal move from a root at position (WallLookAhead beyond it) - for a
+        /// fall and a slide alike. Only near-vertical hits are walls: a slope rising ahead or beside is no wall, the
+        /// move goes on until the ground ray finds it.
+        /// </summary>
+        public bool IsWallAhead(Vector3 position, Vector3 moveH)
+        {
+            return moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized, out var hit,
+                    moveH.magnitude + WallLookAhead, 1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) &&
+                hit.normal.y <= _wallMaxNormalY;
         }
 
         /// <summary>

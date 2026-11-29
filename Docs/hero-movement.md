@@ -49,8 +49,8 @@ keeps the state switch, the fall and the landing. AI code reaches it through `Do
 
 | Class | Owns |
 |---|---|
-| `NpcMoveBody` | what all of them ask of the body: rest height, guild rules, can it move, ground below, physics on/off, tracks |
-| `NpcSlopeSlide` | the slide: start (not uphill), wall look-ahead, held on the ground, off an edge into NpcJumpFall's fall |
+| `NpcMoveBody` | what all of them ask of the body: rest height, guild rules, can it move, ground below, the wall ahead of a fall or slide (near-vertical hits only), physics on/off, tracks |
+| `NpcSlopeSlide` | the slide: start (not uphill), wall look-ahead, held on the ground, off an edge into NpcJumpFall's fall; logs `[NpcSlide]` |
 | `NpcLedgeClimb` | ledge climbs (`LedgeService.ProbeNpcClimb`) and ladders (NavMesh links, root lift per animation) |
 | `NpcAnimationSequence` | animations one after another for a landing or a climb |
 
