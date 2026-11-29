@@ -39,6 +39,10 @@ namespace Gothic.Core.Const
         public const string AniSwimForward = "S_SWIMF";
         public const string AniSwimBack = "S_SWIMB";
 
+        // Sliding down a slope, facing downhill and backwards (SlopeSlideDomain.GetAnimation).
+        public const string AniSlide = "S_SLIDE";
+        public const string AniSlideBack = "S_SLIDEB";
+
         // Ammunition an NPC shoots when its inventory names none of the bow's/crossbow's munition (G1, G2).
         public static readonly string[] FallbackArrowInstances = { "ItAmArrow", "ItRw_Arrow" };
         public static readonly string[] FallbackBoltInstances = { "ItAmBolt", "ItRw_Bolt" };

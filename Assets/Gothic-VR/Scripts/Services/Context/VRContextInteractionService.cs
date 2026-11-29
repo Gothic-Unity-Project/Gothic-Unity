@@ -75,6 +75,8 @@ namespace Gothic.VR.Services.Context
         private bool _isTeleportAllowedHere = true;
         // Grabbing is off while swimming and diving (as in G1), whatever the locks say.
         private bool _isGrabbingAllowedHere = true;
+        // Jumping is off in water (wading, swimming, diving), whatever the locks say.
+        private bool _isJumpAllowedHere = true;
 
         /// <summary>
         /// The player body of the active VR backend. null before SetupPlayerController().
@@ -227,6 +229,9 @@ namespace Gothic.VR.Services.Context
 
             // The hero's walk/run/sneak state, his footsteps and the speed potion's faster movement (any backend).
             _player.gameObject.AddComponent<VRHeroMovement>();
+
+            // His jumps and falls: BS_JUMP/BS_FALL, fall damage, the deep landing (HeroFallService).
+            _player.gameObject.AddComponent<VrHeroJumpFall>();
 
             // Both hands on a melee weapon + both triggers = parry (option heroBlock, VRHeroBlockService).
             var heroBlock = new GameObject("_HeroBlock").AddComponent<VRHeroBlock>();
@@ -414,7 +419,16 @@ namespace Gothic.VR.Services.Context
             _rig.MovementEnabled = (_blockedControls & PlayerControls.Move) == 0;
             _rig.TurnEnabled = (_blockedControls & PlayerControls.Turn) == 0;
             _rig.TeleportEnabled = IsTeleportAllowed();
+            _rig.CanJump = IsJumpAllowed();
             _rig.SetGrabbingEnabled(IsGrabbingAllowed());
+        }
+
+        /// <summary>
+        /// A blocked walk (lying after a fall, dialogs, knocked out) blocks jumping as well - for any backend.
+        /// </summary>
+        private bool IsJumpAllowed()
+        {
+            return _isJumpAllowedHere && (_blockedControls & PlayerControls.Move) == 0;
         }
 
         private bool IsTeleportAllowed()
@@ -433,7 +447,8 @@ namespace Gothic.VR.Services.Context
             _rig.SetGrabbingEnabled(IsGrabbingAllowed());
 
             _rig.CanCrouch = true;
-            _rig.CanJump = true;
+            _isJumpAllowedHere = true;
+            _rig.CanJump = IsJumpAllowed();
             _isTeleportAllowedHere = true;
             _rig.TeleportEnabled = IsTeleportAllowed();
             _rig.StepOffset = _defaultStepOffset;
@@ -445,6 +460,7 @@ namespace Gothic.VR.Services.Context
             _rig.SetGrabbingEnabled(IsGrabbingAllowed());
 
             _rig.CanCrouch = false;
+            _isJumpAllowedHere = false;
             _rig.CanJump = false;
             _isTeleportAllowedHere = false;
             _rig.TeleportEnabled = false;
@@ -458,6 +474,7 @@ namespace Gothic.VR.Services.Context
             _rig.SetGrabbingEnabled(false);
 
             _rig.CanCrouch = false;
+            _isJumpAllowedHere = false;
             _rig.CanJump = false;
             _isTeleportAllowedHere = false;
             _rig.TeleportEnabled = false;

@@ -84,7 +84,9 @@ namespace Gothic.VR.Interaction.Components
         [SerializeField]
         private float _rigSnapAngle = 10f;
 
-        [Tooltip("A rig move larger than this (m per frame) is a teleport: the hand snaps with the rig.")]
+        [Tooltip("A rig move larger than this (m per frame) is a teleport: the hand snaps with the rig. At least " +
+                 "what the rig can fall in the frame (terminal speed + 5 m/s) - a fast fall at a low frame rate " +
+                 "isn't one.")]
         [SerializeField]
         private float _rigSnapDistance = 1f;
 
@@ -176,7 +178,13 @@ namespace Gothic.VR.Interaction.Components
         private Vector3 _lastTargetVelocity;
         private Vector3 _lastRigPosition;
         private Quaternion _lastRigRotation = Quaternion.identity;
+        // The rig's movement since the last physics step (m/s), measured in FixedUpdate: the rig moves once per frame,
+        // so between two steps of one frame it stands still, and after a frame with no step it moved two frames' worth.
         private Vector3 _rigVelocity;
+        private Vector3 _lastStepRigPosition;
+        private bool _isStepRigPositionKnown;
+        // Above the rig's terminal fall speed, a move per frame is still falling, not a teleport (_rigSnapDistance).
+        private const float _rigSnapSpeedMargin = 5f;
 
         // Inactive hand: offset of the visual from its rest pose (controller space), blended to 0.
         private Vector3 _inactiveOffsetPosition;
@@ -507,7 +515,10 @@ namespace Gothic.VR.Interaction.Components
             _heldPassThrough.Update(GetViewpoint());
 
             if (!_isActive)
+            {
+                _isStepRigPositionKnown = false;
                 return;
+            }
 
             if (_body == null)
             {
@@ -519,6 +530,7 @@ namespace Gothic.VR.Interaction.Components
             }
 
             var deltaTime = Time.fixedDeltaTime;
+            UpdateRigStepVelocity(deltaTime);
             GetTargetPose(out var targetPosition, out var targetRotation);
 
             // Result of the last step: how far the physics kept the hand from where it should be.
@@ -1167,19 +1179,23 @@ namespace Gothic.VR.Interaction.Components
                 return;
             }
 
+            // Real teleports raise Teleported (_isTeleportPending); a long move per frame is one only beyond what
+            // falling can do in it - at 20 m/s and a low frame rate a fall moved more than 1 m per frame and snapped.
+            var snapDistance = Mathf.Max(_rigSnapDistance,
+                (Mathf.Max(_rig.MaxFallSpeed, 0f) + _rigSnapSpeedMargin) * Time.deltaTime);
             var hasJumped = _isTeleportPending
                             || Quaternion.Angle(_lastRigRotation, rigRotation) > _rigSnapAngle
-                            || (rigPosition - _lastRigPosition).sqrMagnitude > _rigSnapDistance * _rigSnapDistance;
+                            || (rigPosition - _lastRigPosition).sqrMagnitude > snapDistance * snapDistance;
             _isTeleportPending = false;
             if (!hasJumped)
             {
-                var deltaTime = Time.deltaTime;
-                _rigVelocity = deltaTime > 0f ? (rigPosition - _lastRigPosition) / deltaTime : Vector3.zero;
                 StoreRigPose(rigPosition, rigRotation);
                 return;
             }
 
+            // The jump is no movement for the next physics step.
             _rigVelocity = Vector3.zero;
+            _lastStepRigPosition = rigPosition;
 
             var deltaRotation = rigRotation * Quaternion.Inverse(_lastRigRotation);
             var isItemMoved = MoveHeldItemWithRig(_lastRigPosition, rigPosition, deltaRotation);
@@ -1232,6 +1248,29 @@ namespace Gothic.VR.Interaction.Components
             Logger.LogEditor($"[VrPhysicsHand] {_side} hand moved its held item {_heldBody.name} with the rig.",
                 LogCat.VR);
             return true;
+        }
+
+        /// <summary>
+        /// The rig's movement since the last physics step - Drive follows it unlimited (Max Speed is relative to it).
+        /// Measured per frame it was the frame's average: in the second step of a frame the rig stood still, but the
+        /// hand was still driven at the full fall speed (clamped by Max Speed from 20 m/s only to 5 m/s), overshot
+        /// the controller by ~10 cm, and above the 5 mm blocked distance the visual switched to the interpolated body
+        /// one step behind - the hands flickered in fast falls at editor frame rates.
+        /// </summary>
+        private void UpdateRigStepVelocity(float deltaTime)
+        {
+            if (_rig == null)
+            {
+                _rigVelocity = Vector3.zero;
+                return;
+            }
+
+            var rigPosition = _rig.Root.position;
+            _rigVelocity = _isStepRigPositionKnown && deltaTime > 0f
+                ? (rigPosition - _lastStepRigPosition) / deltaTime
+                : Vector3.zero;
+            _lastStepRigPosition = rigPosition;
+            _isStepRigPositionKnown = true;
         }
 
         private void StoreRigPose(Vector3 position, Quaternion rotation)

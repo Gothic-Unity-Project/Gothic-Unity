@@ -41,6 +41,28 @@ namespace Gothic.VR.Interaction.Ports
         bool IsClimbing { get; }
 
         /// <summary>
+        /// The player's own jump runs, from the take-off until the landing (the hero's jump: BS_JUMP, T_STAND_2_JUMP).
+        /// Default: false, for backends without jumping.
+        /// </summary>
+        bool IsJumping => false;
+
+        /// <summary>
+        /// How far in m the backend pulls the player down to the ground per frame (slopes, stairs) - a smaller drop is
+        /// no fall for the hero (HeroBodySample). Default: 0, for backends without snapping.
+        /// </summary>
+        float GroundSnapHeight => 0f;
+
+        /// <summary>
+        /// A running jump's leap (Gothic's T_RUNL_2_JUMP): the rig moves horizontally at this velocity (m/s) until it
+        /// lands, instead of the stick's movement - not on top of it. Vector3.zero ends it; the backend also ends it on
+        /// the ground, on a teleport and when a hand grabs a ladder or ledge. Default: not supported, the jump stays as
+        /// the stick moves it.
+        /// </summary>
+        void SetLeapVelocity(Vector3 velocity)
+        {
+        }
+
+        /// <summary>
         /// The player crouches (crouch button or the head held low). Crouched = sneaking for the scripts.
         /// </summary>
         bool IsCrouching { get; }
@@ -59,8 +81,19 @@ namespace Gothic.VR.Interaction.Ports
         bool CanSprint { get; set; }
         float Gravity { get; set; }
         float MaxFallSpeed { get; set; }
+        /// <summary>
+        /// Walking and sprinting speed (m/s) right now. VRHeroMovement is the only writer.
+        /// </summary>
         float MoveSpeed { get; set; }
         float RunSpeed { get; set; }
+
+        /// <summary>
+        /// The backend's own walking and sprinting speed (m/s) as configured - setting MoveSpeed/RunSpeed never changes
+        /// them. The hero moves at them without an animated VR hero body.
+        /// </summary>
+        float DefaultMoveSpeed { get; }
+        float DefaultRunSpeed { get; }
+
         float StepOffset { get; set; }
 
         /// <summary>
@@ -187,6 +220,41 @@ namespace Gothic.VR.Interaction.Ports
         /// </summary>
         void SetEyeHeightOverride(float? meters)
         {
+        }
+
+        /// <summary>
+        /// The ground straight under the feet (a ray down from the body's center, so stair risers and walls beside it
+        /// don't count), within a step below the feet - the world mesh only (Default layer: world and solid VOBs), not
+        /// NPCs, items or movables. Asked per frame: backends probe once per frame.
+        /// Default: no ground known (no slides).
+        /// </summary>
+        bool TryGetGround(out Vector3 point, out Vector3 normal)
+        {
+            point = default;
+            normal = Vector3.up;
+            return false;
+        }
+
+        /// <summary>
+        /// The hero slides down a slope with this world velocity (m/s), zero = no slide (HeroSlideService decides). Set
+        /// every frame. Meanwhile the backend moves the body with it, removes the player's own movement up the slope,
+        /// holds gravity's fall speed and counts the body as grounded (a slide is no fall).
+        /// Default: not supported, the body stands on any slope.
+        /// </summary>
+        Vector3 SlideVelocity
+        {
+            get => Vector3.zero;
+            set { }
+        }
+
+        /// <summary>
+        /// The ground is too steep to jump from (SLIDE_ANGLE): a press of the jump button does nothing until released.
+        /// Set every frame. Default: not supported.
+        /// </summary>
+        bool IsTakeOffBlocked
+        {
+            get => false;
+            set { }
         }
     }
 }

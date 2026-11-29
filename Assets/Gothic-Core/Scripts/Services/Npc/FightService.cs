@@ -81,6 +81,9 @@ namespace Gothic.Core.Services.Npc
             // Scripts (B_KillNpc), drowning and damage zones kill with or without the combat system.
             GlobalEventDispatcher.HitPointsDepleted.AddListener(OnHitPointsDepleted);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
+            // Fall damage hurts also without the combat system - the raisers decide (NpcJumpFall: EnableCombatSystem,
+            // HeroFallService: always).
+            GlobalEventDispatcher.FallDamage.AddListener(OnFallDamage);
 
             if (!_configService.Dev.EnableCombatSystem)
                 return;
@@ -89,7 +92,6 @@ namespace Gothic.Core.Services.Npc
             GlobalEventDispatcher.SpellHit.AddListener(_spellHitDomain.OnSpellHit);
             GlobalEventDispatcher.SpellSpreadHit.AddListener((caster, pos, damage) =>
                 _spellHitDomain.ApplySpreadHit(caster, pos, damage, null));
-            GlobalEventDispatcher.FallDamage.AddListener(OnFallDamage);
             GlobalEventDispatcher.CheatKill.AddListener(OnCheatKill);
             GlobalEventDispatcher.RangedHit.AddListener(_rangedHitDomain.OnRangedHit);
             GlobalEventDispatcher.FightFinishingMove.AddListener(OnFinishingMove);
@@ -170,16 +172,24 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Fall damage (NpcJumpFall). Like the engine a fall can kill.
+        /// Fall damage (NpcJumpFall, the hero's HeroFallService): applied as raised - the raisers check their switches.
+        /// Like the engine a fall can kill. Marvin's god mode ignores it.
         /// </summary>
         private void OnFallDamage(NpcContainer npc, int damage)
         {
-            if (npc?.Vob == null || npc.Props.BodyState == VmGothicEnums.BodyState.BsDead || IsHeroInGodMode(npc))
+            if (npc?.Vob == null || npc.Props.BodyState == VmGothicEnums.BodyState.BsDead)
                 return;
+            if (IsHeroInGodMode(npc))
+            {
+                Logger.Log($"[FightService] God mode: the hero's fall damage {damage} is ignored", LogCat.Fight);
+                return;
+            }
 
-            var hitPoints = npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) - damage;
+            // Never below 0, like the engine - the hero's health bar showed negative hit points.
+            var hitPoints = Mathf.Max(npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) - damage, 0);
             _npcService.SetAttribute(npc, NpcAttribute.HitPoints, hitPoints);
-            Logger.Log($"[FightService] {npc.Instance.GetName(NpcNameSlot.Slot0)} fall damage {damage} -> HP {hitPoints}", LogCat.Fight);
+            Logger.Log($"[FightService] {npc.Instance.GetName(NpcNameSlot.Slot0)} fall damage {damage} -> " +
+                       $"HP {hitPoints}", LogCat.Fight);
 
             if (hitPoints > 0)
                 return;
@@ -239,7 +249,10 @@ namespace Gothic.Core.Services.Npc
 
         private bool IsHeroInGodMode(NpcContainer npc)
         {
-            return _playerService.IsGodMode && npc?.PrefabProps != null && npc.PrefabProps.IsHero();
+            // The instance too: the fall damage of a hero without prefab properties (VR rig) skipped god mode.
+            return _playerService.IsGodMode && npc != null &&
+                   ((npc.PrefabProps != null && npc.PrefabProps.IsHero()) ||
+                    npc.Instance.IsHero(_gameStateService.GothicVm));
         }
 
         /// <summary>

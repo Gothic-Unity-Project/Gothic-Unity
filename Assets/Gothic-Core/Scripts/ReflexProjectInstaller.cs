@@ -150,6 +150,9 @@ namespace Gothic.Core
             containerBuilder.AddSingleton(typeof(PhysicsService));
             containerBuilder.AddSingleton(typeof(RoomService));
             containerBuilder.AddSingleton(typeof(LedgeService));
+            containerBuilder.AddSingleton(typeof(HeroFallService));
+            containerBuilder.AddSingleton(typeof(HeroSlideService));
+            containerBuilder.AddSingleton(typeof(HeroBodyService));
 
             // Misc
             containerBuilder.AddSingleton(typeof(AudioService));

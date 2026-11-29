@@ -520,6 +520,19 @@ MonoBehaviour:
       komputerach"
     m_Metadata:
       m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: Widok po upadku
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: "z boku|z cia\u0142em"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: "Po g\u0142\u0119bokim upadku bohater le\u017Cy i wstaje: widok
+      zostaje z boku (nie opada) albo opada i wstaje razem z cia\u0142em"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

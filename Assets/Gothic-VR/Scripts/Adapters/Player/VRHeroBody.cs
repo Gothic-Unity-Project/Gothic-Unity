@@ -158,6 +158,7 @@ namespace Gothic.VR.Adapters.Player
             _hands.RestoreHeldItemAttachPoints();
             _meshCutter.DestroyCreatedMeshes();
             _hands.Dispose();
+            _locomotion.Unbind();
             if (_rig != null)
                 _rig.CrouchHeightOverride = null;
         }
@@ -167,6 +168,8 @@ namespace Gothic.VR.Adapters.Player
             SetHeroHandsShown(false);
             _downPose.SetEnabled(false);
             _hands.RestoreHeldItemAttachPoints();
+            // The rig moves at its own speeds without the body.
+            _locomotion.ForgetSpeeds();
         }
 
         private void OnNpcVisualBodyChanged(NpcContainer npc)
@@ -504,6 +507,7 @@ namespace Gothic.VR.Adapters.Player
                 _body = null;
                 _builtVisual = visualKey; // don't retry (only on the next visual change)
                 _downPose.Bind(null, null, null, null, null);
+                _locomotion.ForgetSpeeds();
                 return;
             }
 

@@ -515,6 +515,19 @@ MonoBehaviour:
       Red\xFAcelo en PC m\xE1s lentos"
     m_Metadata:
       m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: "Vista tras ca\xEDda"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: a un lado|con el cuerpo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: "Tras una ca\xEDda profunda el h\xE9roe queda tendido y se levanta:
+      la vista se queda a un lado (no baja) o baja y sube con el cuerpo"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

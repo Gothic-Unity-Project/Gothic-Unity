@@ -524,6 +524,19 @@ MonoBehaviour:
       PC sni\u017Ete"
     m_Metadata:
       m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: "Pohled po p\xE1du"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: "stranou|s t\u011Blem"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: "Po hlubok\xE9m p\xE1du hrdina le\u017E\xED a vst\xE1v\xE1: pohled
+      z\u016Fstane stranou (nekles\xE1) nebo klesne a vstane s t\u011Blem"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

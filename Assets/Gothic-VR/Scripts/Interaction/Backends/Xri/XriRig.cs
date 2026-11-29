@@ -25,7 +25,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
 {
     /// <summary>
     /// IVrRig on top of XRI's XR Origin and locomotion providers. Sits on the XR Origin GameObject next to VRPlayer.
-    /// Sprinting and crouching are ours, as XRI has no providers for them.
+    /// Sprinting and crouching are ours, as XRI has no providers for them; sliding down slopes too (XriSlopeSlide).
     /// Gothic logic (menu, control modes, ini settings) lives in VRPlayer and VRContextInteractionService, not here.
     /// </summary>
     public class XriRig : MonoBehaviour, IVrRig
@@ -70,11 +70,19 @@ namespace Gothic.VR.Interaction.Backends.Xri
         [Header("Teleport")] [Tooltip("Thumbstick teleport (arc + ring). Child of this GameObject.")] [SerializeField]
         private XriTeleportAimer _teleportAimer;
 
-        [Header("Movement")] [Tooltip("Walking speed in m/s.")] [SerializeField]
+        [Header("Movement")]
+        [Tooltip("Walking speed in m/s as configured (DefaultMoveSpeed) - the game's MoveSpeed doesn't change it.")]
+        [SerializeField]
         private float _moveSpeed = 1.5f;
 
-        [Tooltip("Speed in m/s while sprinting (sprint button, simulator: Left Shift).")] [SerializeField]
+        [Tooltip("Speed in m/s while sprinting (sprint button, simulator: Left Shift) as configured (DefaultRunSpeed).")]
+        [SerializeField]
         private float _runSpeed = 3.5f;
+
+        // MoveSpeed/RunSpeed as the game set them, null = the configured ones above - so those stay readable as the
+        // defaults, whoever sets the speeds first.
+        private float? _setMoveSpeed;
+        private float? _setRunSpeed;
 
         [Tooltip("Thumbstick deflection below which a clicked sprint ends.")] [SerializeField]
         private float _sprintStopThreshold = 0.1f;
@@ -155,6 +163,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private int _collidingLayers;
         private bool _isAirborneOnPurpose;
         private IVrLedgeHandler _ledgeHandler;
+        // SetLeapVelocity: a running jump's horizontal velocity, zero = none.
+        private Vector3 _leapVelocity;
+        private XriSlopeSlide _slopeSlide;
 
         public event Action<Vector3> Teleported;
 
@@ -172,7 +183,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
         {
             get
             {
-                if (_gravityProvider.isGrounded || _characterController.isGrounded)
+                // A slide keeps the feet on the slope, also where XRI's head-down cast misses it (steep and thin).
+                if (_gravityProvider.isGrounded || _characterController.isGrounded || SlopeSlide.IsSliding)
                     _lastGroundedTime = Time.time;
 
                 return Time.time - _lastGroundedTime <= _groundedGraceTime;
@@ -183,6 +195,18 @@ namespace Gothic.VR.Interaction.Backends.Xri
         /// A hand holds a ClimbInteractable. The ClimbProvider forces gravity off (GravityProvider lock) meanwhile.
         /// </summary>
         public bool IsClimbing => _climbProvider != null && _climbProvider.climbAnchorInteractable != null;
+
+        /// <summary>
+        /// XRI's jump from the take-off until grounded again (or cancelled by a grab mid-air).
+        /// </summary>
+        public bool IsJumping => _jumpProvider != null && _jumpProvider.isJumping;
+
+        /// <summary>
+        /// The ground snap's reach per frame (SnapToGround): the snap distance, at most the step offset.
+        /// </summary>
+        public float GroundSnapHeight => _snapToGround
+            ? Mathf.Min(_groundSnapDistance, _characterController.stepOffset)
+            : 0f;
 
         /// <summary>
         /// Height the origin adds below the HMD (Device mode's CameraYOffset, 0 on the floor) and the tracking space's
@@ -290,15 +314,18 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         public float MoveSpeed
         {
-            get => _moveSpeed;
-            set => _moveSpeed = value;
+            get => _setMoveSpeed ?? _moveSpeed;
+            set => _setMoveSpeed = value;
         }
 
         public float RunSpeed
         {
-            get => _runSpeed;
-            set => _runSpeed = value;
+            get => _setRunSpeed ?? _runSpeed;
+            set => _setRunSpeed = value;
         }
+
+        public float DefaultMoveSpeed => _moveSpeed;
+        public float DefaultRunSpeed => _runSpeed;
 
         public float StepOffset
         {
@@ -307,6 +334,26 @@ namespace Gothic.VR.Interaction.Backends.Xri
         }
 
         public float FadeAlpha => _screenFade != null ? _screenFade.FadeAlpha : 0f;
+
+        /// <summary>
+        /// HeroSlideService's slide, set every frame. Ignored while a teleport is on its way.
+        /// </summary>
+        public Vector3 SlideVelocity
+        {
+            get => SlopeSlide.Velocity;
+            set => SlopeSlide.Velocity = _isTeleportQueued ? Vector3.zero : value;
+        }
+
+        public bool IsTakeOffBlocked
+        {
+            get => _jumpProvider.IsTakeOffBlocked;
+            set => _jumpProvider.IsTakeOffBlocked = value;
+        }
+
+        /// <summary>
+        /// Created on first use: adapters on this GameObject may ask before Start.
+        /// </summary>
+        private XriSlopeSlide SlopeSlide => _slopeSlide ??= new XriSlopeSlide(_characterController);
 
         /// <summary>
         /// One Near-Far interactor per hand. Resolved lazily, as adapters on this GameObject ask in their Awake.
@@ -363,6 +410,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 _bodyManipulator = ScriptableObject.CreateInstance<XriBodyManipulator>();
                 _bodyTransformer.beforeApplyTransformations += OnBeforeApplyTransformations;
                 _bodyTransformer.afterApplyTransformations += OnAfterApplyTransformations;
+                SlopeSlide.SetBodyTransformer(_bodyTransformer);
             }
             else
             {
@@ -438,14 +486,59 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         private void Update()
         {
+            // UpdateClimbLock is the only place that enables the move and jump providers. It runs after UpdateLeap, so
+            // a leap that ended this frame gives the stick back at once. The providers' own Update may run before or
+            // after this one - a leap turns the stick off when it starts (SetLeapVelocity), not here.
+            UpdateLeap();
             UpdateClimbLock();
             UpdateSprint();
             UpdateCrouch();
+
+            // The slide moves the body down the slope: gravity's own fall speed would pile up on top of it.
+            if (SlopeSlide.IsSliding)
+                _gravityProvider.ResetFallForce();
+        }
+
+        public void SetLeapVelocity(Vector3 velocity)
+        {
+            velocity.y = 0f;
+            _leapVelocity = velocity;
+            UpdateClimbLock();
         }
 
         /// <summary>
-        /// Walking and jumping are off while climbing (the thumbstick would fight the climbing hands), and come
-        /// back to what the game set (MovementEnabled/CanJump) afterwards.
+        /// A running jump's leap (SetLeapVelocity): the stick doesn't move the rig meanwhile (UpdateClimbLock), the
+        /// CharacterController moves at the leap's velocity - walls stop it. Ends on the ground after the take-off,
+        /// when climbing and on a teleport. Gravity and the jump's rise stay XRI's.
+        /// </summary>
+        private void UpdateLeap()
+        {
+            if (_leapVelocity == Vector3.zero)
+                return;
+
+            if (_jumpProvider == null || _gravityProvider == null || _characterController == null)
+            {
+                _leapVelocity = Vector3.zero;
+                return;
+            }
+
+            var isLanded = !_jumpProvider.isJumping && (_gravityProvider.isGrounded || _characterController.isGrounded);
+            if (IsClimbing || isLanded || _gravity <= 0f || !_characterController.enabled)
+            {
+                _leapVelocity = Vector3.zero;
+                return;
+            }
+
+            // Teleports move the transform directly. A CharacterController.Move before the sync would undo them.
+            if (_isTeleportQueued || _lastTeleportFrame == Time.frameCount)
+                return;
+            _characterController.Move(_leapVelocity * Time.deltaTime);
+        }
+
+        /// <summary>
+        /// Walking and jumping are off while climbing (the thumbstick would fight the climbing hands), the stick also
+        /// during a running jump's leap (the leap is the whole horizontal speed), and come back to what the game set
+        /// (MovementEnabled/CanJump) afterwards. The only place that enables the move and jump providers.
         /// </summary>
         private void UpdateClimbLock()
         {
@@ -455,7 +548,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             if (isClimbing)
                 _jumpProvider.CancelJump();
 
-            _moveProvider.enabled = _isMovementEnabled && !isClimbing;
+            _moveProvider.enabled = _isMovementEnabled && !isClimbing && _leapVelocity == Vector3.zero;
             _jumpProvider.enabled = _isJumpEnabled && !isClimbing;
         }
 
@@ -467,6 +560,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
         {
             if (!ReferenceEquals(bodyTransformer.constrainedBodyManipulator, _bodyManipulator))
                 bodyTransformer.constrainedBodyManipulator = _bodyManipulator;
+            SlopeSlide.OnBeforeMoves(Root.position);
         }
 
         private void OnAfterApplyTransformations(ApplyBodyTransformationsEventArgs args)
@@ -518,7 +612,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             var bottom = _characterController.transform.TransformPoint(_characterController.center)
                          - up * (_characterController.height * 0.5f);
             var origin = bottom + up * (radius + skinWidth);
-            var maxDistance = Mathf.Min(_groundSnapDistance, _characterController.stepOffset) + 2f * skinWidth;
+            var maxDistance = GroundSnapHeight + 2f * skinWidth;
 
             if (!Physics.SphereCast(origin, radius, -up, out var hit, maxDistance, _collidingLayers,
                     QueryTriggerInteraction.Ignore))
@@ -591,7 +685,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 _isSprintLatched = false;
 
             var isSprinting = _canSprint && (_isSprintLatched || sprintAction.IsActive);
-            _moveProvider.moveSpeed = isSprinting ? _runSpeed : _moveSpeed;
+            _moveProvider.moveSpeed = isSprinting ? RunSpeed : MoveSpeed;
         }
 
         private void UpdateCrouch()
@@ -618,6 +712,11 @@ namespace Gothic.VR.Interaction.Backends.Xri
             var position = CameraOffset.localPosition;
             position.y = baseOffset + _heightOffset - _crouchOffset + CameraYOffset;
             CameraOffset.localPosition = position;
+        }
+
+        public bool TryGetGround(out Vector3 point, out Vector3 normal)
+        {
+            return SlopeSlide.TryGetGround(out point, out normal);
         }
 
         public void SetEyeHeightOverride(float? meters)
@@ -743,6 +842,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 rotation = Quaternion.identity;
 
             ReleaseClimb();
+            _leapVelocity = Vector3.zero;
 
             _teleportPosition = position;
             _isTeleportQueued = true;

@@ -619,6 +619,18 @@ MonoBehaviour:
     m_Key: menuitem.shadowRange.description
     m_Metadata:
       m_Items: []
+  - m_Id: 198879951059558400
+    m_Key: menuitem.heroLandingView.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Key: menuitem.heroLandingView.value
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Key: menuitem.heroLandingView.description
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

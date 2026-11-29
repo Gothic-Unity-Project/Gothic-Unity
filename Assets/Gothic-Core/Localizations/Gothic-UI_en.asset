@@ -664,6 +664,19 @@ MonoBehaviour:
       slower PCs
     m_Metadata:
       m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: Deep Fall View
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: aside|with body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: 'After a deep fall the hero lies down and gets up: the view stays
+      aside (it doesn''t go down) or goes down and up with the body'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

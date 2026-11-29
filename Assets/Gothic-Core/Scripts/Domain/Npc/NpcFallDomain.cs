@@ -24,6 +24,12 @@ namespace Gothic.Core.Domain.Npc
         private const float _dropProbeDistance = 1f;
 
         /// <summary>
+        /// A drop deeper than this (m) is fallen flat (S_FALL) and landed lying (T_FALL_2_FALLEN, then up again) - NPCs
+        /// and the hero. Only the pose: the damage starts at the guild's FALLDOWN_HEIGHT (GetFallDamage).
+        /// </summary>
+        public const float LyingFallHeight = 2f;
+
+        /// <summary>
         /// Both water depths (cm) of a guild mark it as flying.
         /// </summary>
         public static bool IsFlyer(int waterDepthKneeCm, int waterDepthChestCm)
