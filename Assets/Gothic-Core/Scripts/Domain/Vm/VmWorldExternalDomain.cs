@@ -122,7 +122,12 @@ namespace Gothic.Core.Domain.Vm
                        $"(level {effectLevel}, " +
                        $"projectile {isProjectile})", LogCat.Vob);
             if (originGo == null)
+            {
+                if (origin is ItemInstance)
+                    Logger.LogWarning($"[Wld_PlayEffect] {effect}: the item wasn't put into this world by " +
+                                      "Wld_InsertItem (or is gone) - no effect.", LogCat.Vob);
                 return;
+            }
             _particleService.PlayVisualFx(effect, originGo.transform.position, originGo.transform);
         }
 

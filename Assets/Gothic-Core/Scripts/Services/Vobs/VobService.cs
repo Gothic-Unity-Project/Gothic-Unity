@@ -124,6 +124,7 @@ namespace Gothic.Core.Services.Vobs
         {
             _gameStateService.VobsInteractable.Clear();
             _gameStateService.ClearNamedVobs();
+            _lastInsertedItems.Clear();
             Logger.ResetWarningsOnce(); // "warn once" means once per world
         }
 
@@ -608,7 +609,7 @@ namespace Gothic.Core.Services.Vobs
         /// <summary>
         /// Like the engine, after Wld_InsertItem the item's instance in the scripts is the item just inserted: G2's dig
         /// spot plays Wld_PlayEffect("spellFX_ItemAusbuddeln", ItSe_GoldPocket25, ...) on the gold it dug up. Null if
-        /// none was inserted in this session or it's gone (picked up, another world).
+        /// none was inserted in this world since it was entered or loaded, or it's gone (picked up).
         /// </summary>
         [CanBeNull]
         public GameObject GetLastInsertedItem(int itemInstanceIndex)
