@@ -19,11 +19,11 @@ namespace Gothic.VR.Interaction.Components
     /// climbable lip it reaches, so that the hand can grip it. What a grip does is VrLedgeClimb's part.
     /// Hints (Gothic.ini ledgeHints): a hand near a climbable lip half closes and ticks once, with ledgeHints Glow a
     /// short strip glows on the lip. Nothing is shown from afar.
-    /// Jump reach: in the hero's jump (HeroFallService.Phase Jumping) and _jumpReachGrace after its landing, a hand
-    /// reaches lips _jumpReach away. The anchor's grab box stretches to the hand (VrLedgeAnchor.ReachTo), the hints are
-    /// on in full, and the grip pulls the body until the hand sits on the lip (IVrRig.MoveBody) - from there the
-    /// climb is a normal one. While falling no ledge can be grabbed, like in Gothic (Immersion option ledgeGrabFalling
-    /// turns it on, with the normal reach).
+    /// Reach (VrLedgeReachMode): in the hero's jump (HeroFallService.Phase Jumping) and _jumpReachGrace after its
+    /// landing, a hand reaches lips _jumpReach away. The anchor's grab box stretches to the hand
+    /// (VrLedgeAnchor.ReachTo), the hints are on in full, and the backend pulls the body on the grip until the hand
+    /// sits on the lip (IVrGripOffset) - from there the climb is a normal one. While falling no ledge can be grabbed,
+    /// like in Gothic (Immersion option ledgeGrabFalling turns it on, with the normal reach).
     /// Owns whether ledge climbing is on (Climber): VrLedgeClimb and VrLedgeLocomotion work only while the reach does.
     ///
     /// Sits on the player rig. Runs before XRI's interaction manager (-105), so that the anchors are in place when the
@@ -74,7 +74,7 @@ namespace Gothic.VR.Interaction.Components
         private VrLedgeReachMode _reachMode;
 
         /// <summary>
-        /// A hand gripped an anchor. Raised within XRI's select event.
+        /// A hand gripped an anchor. Raised within the backend's select event, after a pull onto the lip.
         /// </summary>
         public event Action<VrLedgeAnchor, VrGrabArgs> Grabbed;
 
@@ -259,47 +259,6 @@ namespace Gothic.VR.Interaction.Components
             anchor.SetGlow(_hint == VrLedgeHint.Glow ? 1f : 0f);
         }
 
-        /// <summary>
-        /// Raised within XRI's select event, before XRI's ClimbProvider anchors the hand: the grip of a stretched
-        /// anchor (jump reach) first pulls the body until the hand sits on the lip, so that the climb holds it there.
-        /// </summary>
-        private void OnAnchorGrabbed(VrLedgeAnchor anchor, VrGrabArgs args)
-        {
-            if (anchor.IsStretched)
-                PullOntoLip(anchor, args);
-
-            Grabbed?.Invoke(anchor, args);
-        }
-
-        /// <summary>
-        /// Not while another hand already climbs: the pull would tear that hand off its lip, this one grips where it
-        /// is (the climb follows the newest grip).
-        /// </summary>
-        private void PullOntoLip(VrLedgeAnchor anchor, VrGrabArgs args)
-        {
-            var rig = _climber.Rig;
-            if (args.Kind != VrGrabberKind.Hand)
-                return;
-
-            if (rig.IsClimbing)
-            {
-                Logger.Log($"[Ledge] Jump reach: the {args.HandSide} hand grips the lip at {anchor.Info.EdgePoint} " +
-                           "where it is - another hand climbs already.", LogCat.VR);
-                return;
-            }
-
-            var hand = GetHand(args.HandSide);
-            var start = hand.position;
-            var offset = anchor.GetGripOffset(start);
-            if (offset.sqrMagnitude > 0.0001f)
-                rig.MoveBody(offset);
-
-            anchor.ResetReach();
-            var pulled = Vector3.Distance(start, hand.position);
-            Logger.Log($"[Ledge] Jump reach: the {args.HandSide} hand gripped the lip at {anchor.Info.EdgePoint} " +
-                       $"from {offset.magnitude:F2} m, the body was pulled {pulled:F2} m.", LogCat.VR);
-        }
-
         private bool CanReach(VrHandSide side)
         {
             var grabber = _grabbers[(int)side];
@@ -388,7 +347,7 @@ namespace Gothic.VR.Interaction.Components
             {
                 var anchor = Instantiate(_anchorPrefab, _anchorRoot.transform);
                 anchor.name = $"Ledge Anchor {(VrHandSide)i}";
-                anchor.Interactable.Grabbed += args => OnAnchorGrabbed(anchor, args);
+                anchor.Interactable.Grabbed += args => Grabbed?.Invoke(anchor, args);
                 anchor.Interactable.Released += args => Released?.Invoke(args);
                 _anchors[i] = anchor;
             }

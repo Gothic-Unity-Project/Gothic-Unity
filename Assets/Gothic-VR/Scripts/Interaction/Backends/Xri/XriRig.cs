@@ -165,6 +165,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private IVrLedgeHandler _ledgeHandler;
         // SetLeapVelocity: a running jump's horizontal velocity, zero = none.
         private Vector3 _leapVelocity;
+        private bool _isPullBodyWarned;
 
         public event Action<Vector3> Teleported;
 
@@ -799,16 +800,25 @@ namespace Gothic.VR.Interaction.Backends.Xri
         }
 
         /// <summary>
-        /// Like the leap: the CharacterController moves the XR Origin with the hands at once. In a ledge anchor's
-        /// select event this runs before XRI's ClimbProvider.StartClimbGrab, which then anchors the hand where it
-        /// arrived (ClimbInteractable.OnSelectEntered raises selectEntered first, XRI 3.6.1).
+        /// Moves the body by motion (m) at once, stopped by walls - like the leap, the CharacterController moves the
+        /// XR Origin with the hands. For a grip that pulls the body (XriInteractableBridge, IVrGripOffset). Without an
+        /// enabled CharacterController nothing moves (moving the origin directly would pass through walls), warned
+        /// once.
         /// </summary>
-        public void MoveBody(Vector3 motion)
+        internal void PullBody(Vector3 motion)
         {
             if (_characterController != null && _characterController.enabled)
+            {
                 _characterController.Move(motion);
-            else
-                Root.position += motion;
+                return;
+            }
+
+            if (_isPullBodyWarned)
+                return;
+
+            _isPullBodyWarned = true;
+            Logger.LogWarning("[XRI] A grip wanted to pull the body, but the CharacterController is off: the body " +
+                              "stays, the hand grips where it is.", LogCat.VR);
         }
 
         /// <summary>
