@@ -1,0 +1,64 @@
+using Gothic.Core.Domain.Vobs;
+using NUnit.Framework;
+
+namespace Gothic.Tests.EditMode.Vobs
+{
+    /// <summary>
+    /// One use by the hero moves a self-animating mob one state, like the engine's oCMobInter for the player.
+    /// </summary>
+    public class MobHeroUseDomainTest
+    {
+        [Test]
+        public void AtRest_GoesUp()
+        {
+            Assert.AreEqual(0, MobHeroUseDomain.GetFromState(0));
+            Assert.AreEqual(1, MobHeroUseDomain.GetTargetState(0, 1));
+        }
+
+        [Test]
+        public void LeftByNpc_CountsAsRest()
+        {
+            Assert.AreEqual(0, MobHeroUseDomain.GetFromState(-1));
+            Assert.AreEqual(1, MobHeroUseDomain.GetTargetState(-1, 1));
+        }
+
+        [Test]
+        public void InUsedState_GoesBack()
+        {
+            // The fallen pillar (S1) used again: the engine starts the player's use in reverse.
+            Assert.AreEqual(0, MobHeroUseDomain.GetTargetState(1, 1));
+            Assert.AreEqual(1, MobHeroUseDomain.GetTargetState(2, 2));
+        }
+
+        [Test]
+        public void SeveralStates_OneStepPerUse()
+        {
+            Assert.AreEqual(1, MobHeroUseDomain.GetTargetState(0, 3));
+        }
+
+        [Test]
+        public void NoStateCount_CountsAsOne()
+        {
+            Assert.AreEqual(1, MobHeroUseDomain.GetTargetState(0, 0));
+        }
+
+        [Test]
+        public void HeroCanLeaveAtTarget_Stays()
+        {
+            // T_PILLAR_S1_2_STAND: the pillar stays fallen.
+            Assert.IsFalse(MobHeroUseDomain.IsComingBack(0, 1, canHeroLeaveAtTarget: true));
+        }
+
+        [Test]
+        public void HeroCanNotLeaveAtTarget_ComesBack()
+        {
+            Assert.IsTrue(MobHeroUseDomain.IsComingBack(0, 1, canHeroLeaveAtTarget: false));
+        }
+
+        [Test]
+        public void GoingBack_NeverComesBack()
+        {
+            Assert.IsFalse(MobHeroUseDomain.IsComingBack(1, 0, canHeroLeaveAtTarget: false));
+        }
+    }
+}
