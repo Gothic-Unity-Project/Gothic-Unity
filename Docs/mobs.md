@@ -52,7 +52,7 @@ Where one grab moves the mob (`MobHeroUseDomain`, like OpenGothic's `Interactive
 | Mob state | One grab |
 |---|---|
 | 0 at rest (or -1, an NPC left it) | one state up, at most `stateNum` (the VOB's `State`, the number of states; below 1 counts as 1) |
-| > 0, the hero has no way into the state | nothing - final (`IsFinal`): his model has no `T_[scheme]_Stand_2_S[n]`, so the engine can't start his use there. G1's HUMANS.MDS has `t_Lever_Stand_2_S1`, `t_VWheel_Stand_2_S1`, `t_Ropeway_Stand_2_S1`, but no `t_PILLAR_Stand_2_S1`: a fallen pillar is never lifted again |
+| > 0, the hero has no way into the state | nothing - final (`IsFinal`): his model has no `T_[scheme]_Stand_2_S[n]`, so the engine can't start his use there. G1's HUMANS.MDS has `t_Lever_Stand_2_S1` and `t_VWheel_Stand_2_S1`, but no `t_PILLAR_Stand_2_S1`: a fallen pillar is never lifted again |
 | > 0, else | one state back (`T_S1_2_S0`) - the engine starts the player's use there in reverse |
 
 Going up, the mob stays there if the hero can leave the mob in that state: his model has `T_[scheme]_S[n]_2_STAND`
@@ -60,9 +60,12 @@ Going up, the mob stays there if the hero can leave the mob in that state: his m
 the mob works once, there and back, and its state stays. The engine steps a mob with several states through all of
 them in one use; one grab takes one step. `[onStateFunc]_S[n]` of the reached state is called if the scripts have it -
 `_S2` and up, since a mob whose scripts have `_S1` takes the dialog path first. Levers and wheels with a trigger target
-take the same step (trigger going up, untrigger going back), without the final state: a gate or code may need the way
-back. The hero's transitions are checked by name only (`AnimationService.HasAnimation`, nothing baked); the names come
-from `MobAnimationNames`, shared with `UseMob`.
+take the same step (trigger going up, untrigger going back) between S0 and S1 only - a chain expects one trigger and one
+untrigger - and without the final state: a gate or code may need the way back. They take a use under the same
+conditions (not moving, the useWithItem in the inventory, no NPC at the mob), and a lever whose model has no transition
+jumps into the new state's pose. The hero's transitions are checked by name only (`AnimationService.HasAnimation`, the
+same lookup as `GetTrack`, nothing baked); all mob animation names come from `MobAnimationNames` (`UseMob`,
+`MobAnimationService`, `MobInteractionService`).
 
 No use while the mob's own transition plays (engine `waitAnim`: a second grab doesn't lift a falling pillar or swing
 a lever back halfway) - this holds for the trigger branch too - and none while an NPC uses the mob. Two hands on one

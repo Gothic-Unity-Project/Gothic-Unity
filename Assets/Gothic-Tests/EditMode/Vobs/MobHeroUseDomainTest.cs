@@ -34,6 +34,15 @@ namespace Gothic.Tests.EditMode.Vobs
         public void SeveralStates_OneStepPerUse()
         {
             Assert.AreEqual(1, MobHeroUseDomain.GetTargetState(0, 3));
+            Assert.AreEqual(1, MobHeroUseDomain.GetTargetState(0, 2));
+            Assert.AreEqual(0, MobHeroUseDomain.GetTargetState(1, 2));
+        }
+
+        [Test]
+        public void SeveralStates_GoingUpAboveOne_ComesBackWithoutWayOut()
+        {
+            Assert.IsTrue(MobHeroUseDomain.IsComingBack(1, 2, canHeroLeaveAtTarget: false));
+            Assert.IsFalse(MobHeroUseDomain.IsComingBack(1, 2, canHeroLeaveAtTarget: true));
         }
 
         [Test]

@@ -313,14 +313,16 @@ namespace Gothic.Core.Domain.Vobs
             // Trees and grass with Gothic's wind mode sway - WindService decides which.
             _windService.Register(vob, go);
 
-            // A root VOB's container is the lazy loader's above it, a child's its own VobLoader.
-            var ownContainer = isRootVob
-                ? go.GetComponentInParent<VobLoader>()?.Container
-                : EnsureOwnVobLoader(vob, go, parentVob);
+            var ownContainer = isRootVob ? null : EnsureOwnVobLoader(vob, go, parentVob);
 
-            // A mob saved in a used state (a pillar pushed over, a lever pulled) shows that state's pose.
-            if (vob is IInteractiveObject && ownContainer?.Vob == vob)
-                _mobAnimationService.ShowStatePose(ownContainer);
+            // A mob saved in a used state (a pillar pushed over, a lever pulled) shows that state's pose. A root VOB's
+            // container is the lazy loader's above it, a child's its own VobLoader.
+            if (vob is IInteractiveObject)
+            {
+                ownContainer ??= go.GetComponentInParent<VobLoader>()?.Container;
+                if (ownContainer?.Vob == vob)
+                    _mobAnimationService.ShowStatePose(ownContainer);
+            }
 
             // Static VOBs in caves/houses take the light of the floor below (StationaryLightsService).
             if (vob.Type is not (VirtualObjectType.oCItem or VirtualObjectType.zCVobLight or
