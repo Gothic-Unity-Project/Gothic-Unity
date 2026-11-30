@@ -98,54 +98,53 @@ namespace Gothic.Core.Services.Vobs
                 }
             }
 
-            // Crafting mobs that take their useWithItem into the hand (forge, anvil, ...): items swapped like the engine.
-            if (string.IsNullOrEmpty(mob.Target) &&
-                TryUseMobWithItemEvents(loader, mob, createDialogAnchor, beginStateFunction))
-                return;
-
-            // Mobs without a mover target but with an onStateFunc (G2 shrines, alchemy/rune tables, bookstands, ...).
-            if (string.IsNullOrEmpty(mob.Target) &&
-                TryUseMobStateFunction(loader, mob, createDialogAnchor, beginStateFunction))
-                return;
-
-            // Mobs that animate themselves (G1's pillar in the old monastery ruins falls over and becomes a bridge).
-            if (string.IsNullOrEmpty(mob.Target) && TryUseSelfAnimatingMob(loader.Container, mob))
-                return;
-
-            var target = mob.Target;
-            if (string.IsNullOrEmpty(target))
-            {
-                Logger.Log($"[MobInteractionService] HandleMobGrab: no Target on {loader.gameObject.name}",
-                    LogCat.Vob);
-                return;
-            }
-
-            if (IsBusy(loader.Container) || IsMissingRequiredItem(mob))
-                return;
-
-            // Like the engine (OpenGothic Interactive::implTick): the mob keeps its state. Used from state 0 it sends a
-            // trigger, used again from its upper state an untrigger (e.g. a TriggerControl gate closes again).
-            // Movers react per their behavior (MoverAdapter.OnTrigger/OnUntrigger), other targets (CodeMaster,
-            // TriggerList, TriggerScript, ...) run their chain. The mob's VOB name is the sender, so a CodeMaster
-            // can match it against its Slaves list.
-            // The current state is runtime state (saved by MobStatesSaveSection). The VOB's State is Gothic's
-            // stateNum (the number of its states), which a save game must keep.
-            var container = loader.Container;
-            var senderName = container.Vob.Name;
-            var previousState = container.MobState;
-            if (container.MobState > 0)
-            {
-                container.MobState = 0;
-                _vobService.DispatchUntrigger(target, senderName);
-            }
+            if (string.IsNullOrEmpty(mob.Target))
+                UseMobWithoutTarget(loader, mob, createDialogAnchor, beginStateFunction);
             else
-            {
-                container.MobState = 1;
-                _vobService.DispatchTrigger(target, senderName);
-            }
+                UseTriggerMob(loader.Container, mob);
+        }
+
+        /// <summary>
+        /// A mob without a target, first match wins: an item swap (forge, anvil: the useWithItem goes into the hand)
+        /// comes before "[onStateFunc]_S1" (shrines, alchemy/rune tables, bookstands open a dialog), and only a mob
+        /// with neither animates itself (G1's pillar in the old monastery ruins falls over and becomes a bridge).
+        /// </summary>
+        private void UseMobWithoutTarget(VobLoader loader, IInteractiveObject mob, Func<GameObject> createDialogAnchor,
+            Func<Action> beginStateFunction)
+        {
+            if (TryUseMobWithItemEvents(loader, mob, createDialogAnchor, beginStateFunction) ||
+                TryUseMobStateFunction(loader, mob, createDialogAnchor, beginStateFunction) ||
+                TryUseSelfAnimatingMob(loader.Container, mob))
+                return;
+
+            Logger.Log($"[MobInteractionService] HandleMobGrab: no Target on {loader.gameObject.name}", LogCat.Vob);
+        }
+
+        /// <summary>
+        /// Like the engine (OpenGothic Interactive::implTick): the mob keeps its state, one step per use
+        /// (MobHeroUseDomain, as a self-animating mob). Going up it sends a trigger, going back an untrigger (e.g. a
+        /// TriggerControl gate closes again). Movers react per their behavior (MoverAdapter.OnTrigger/OnUntrigger),
+        /// other targets (CodeMaster, TriggerList, TriggerScript, ...) run their chain. The mob's VOB name is the
+        /// sender, so a CodeMaster can match it against its Slaves list. The current state is runtime state (saved by
+        /// MobStatesSaveSection); the VOB's State is Gothic's stateNum (the number of its states), which a save game
+        /// must keep. No final state here: a target's chain (a gate, a code) may need the way back, and levers and
+        /// wheels can be stepped into in S1 anyway.
+        /// </summary>
+        private void UseTriggerMob(VobContainer container, IInteractiveObject mob)
+        {
+            if (IsBusy(container) || IsMissingRequiredItem(mob))
+                return;
+
+            var from = MobHeroUseDomain.GetFromState(container.MobState);
+            var to = MobHeroUseDomain.GetTargetState(container.MobState, mob.State);
+            container.MobState = to;
+            if (to > from)
+                _vobService.DispatchTrigger(mob.Target, container.Vob.Name);
+            else
+                _vobService.DispatchUntrigger(mob.Target, container.Vob.Name);
 
             // The lever or wheel swings into its new state and stays there (no user keeps it busy).
-            _mobAnimationService.OnStateChanged(container, null, Math.Max(0, previousState), container.MobState);
+            _mobAnimationService.PlayHeroUse(container, from, to, isComingBack: false);
         }
 
         /// <summary>
@@ -153,8 +152,8 @@ namespace Gothic.Core.Services.Vobs
         /// focus "PILLAR"): like the engine's oCMobInter used by the player, its state goes one step (MobHeroUseDomain)
         /// and it plays its own transition with the model's sounds (T_S0_2_S1: Pillar_move, Pillar_Crash). Its
         /// colliders sit on the animated nodes, so the fallen pillar is walkable. The onStateFunc's "_S[state]" is
-        /// called for the reached state if the scripts have it. Saved by MobStatesSaveSection, shown in its pose after a
-        /// load (MobAnimationService.ShowStatePose).
+        /// called for the reached state if the scripts have it ("_S2" and up - a "_S1" took the dialog path before).
+        /// Saved by MobStatesSaveSection, shown in its pose after a load (MobAnimationService.ShowStatePose).
         /// </summary>
         private bool TryUseSelfAnimatingMob(VobContainer container, IInteractiveObject mob)
         {
@@ -173,15 +172,15 @@ namespace Gothic.Core.Services.Vobs
             }
 
             var from = MobHeroUseDomain.GetFromState(container.MobState);
-            if (MobHeroUseDomain.IsFinal(from, CanHeroLeaveAt(mob, from)))
+            if (MobHeroUseDomain.IsFinal(from, HasHeroTransition(mob, -1, from)))
             {
-                Logger.Log($"[MobInteractionService] '{mob.Name}' stays in S{from} for good - it can't be used again " +
-                           "(a fallen pillar isn't lifted).", LogCat.Vob);
+                Logger.Log($"[MobInteractionService] '{mob.Name}' stays in S{from} for good - the hero has no way " +
+                           "into that state (a fallen pillar isn't lifted).", LogCat.Vob);
                 return true;
             }
 
             var to = MobHeroUseDomain.GetTargetState(container.MobState, mob.State);
-            var isComingBack = MobHeroUseDomain.IsComingBack(from, to, CanHeroLeaveAt(mob, to));
+            var isComingBack = MobHeroUseDomain.IsComingBack(from, to, HasHeroTransition(mob, to, -1));
             container.MobState = isComingBack ? from : to;
             Logger.Log($"[MobInteractionService] Self-animating mob '{mob.Name}' ({mob.Visual?.Name}) used: " +
                        $"S{from} -> S{to}{(isComingBack ? " and back" : string.Empty)}, state now " +
@@ -209,13 +208,14 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
-        /// Like the engine (OpenGothic Interactive::canQuitAtState): the hero can leave a mob in this state if his
-        /// model has T_[scheme]_S[state]_2_STAND (T_PILLAR_S1_2_STAND, T_LEVER_S1_2_STAND).
+        /// Whether the hero's model has the mob transition from -> to (-1 = Stand), without baking it. S[n] -> Stand is
+        /// OpenGothic's Interactive::canQuitAtState (t_PILLAR_S1_2_Stand), Stand -> S[n] the way into a used state.
         /// </summary>
-        private bool CanHeroLeaveAt(IInteractiveObject mob, int state)
+        private bool HasHeroTransition(IInteractiveObject mob, int from, int to)
         {
-            var animationName = "T_" + mob.GetVisualScheme() + "_S" + state + "_2_STAND";
-            return _animationService.GetTrack(animationName, Constants.Animations.HumanModelScript, null) != null;
+            var animationName = MobAnimationNames.GetUserTransition(mob.GetVisualScheme(), MobAnimationNames.NoPosition,
+                from, to);
+            return _animationService.HasAnimation(animationName, Constants.Animations.HumanModelScript);
         }
 
         /// <summary>

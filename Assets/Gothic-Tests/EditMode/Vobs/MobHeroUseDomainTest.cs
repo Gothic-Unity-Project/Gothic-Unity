@@ -62,17 +62,25 @@ namespace Gothic.Tests.EditMode.Vobs
         }
 
         [Test]
-        public void UsedStateTheHeroLeavesIn_IsFinal()
+        public void UsedStateWithoutWayIn_IsFinal()
         {
-            // The fallen pillar (T_PILLAR_S1_2_STAND): it can't be lifted again.
-            Assert.IsTrue(MobHeroUseDomain.IsFinal(1, canHeroLeaveAtState: true));
+            // The fallen pillar: no t_PILLAR_Stand_2_S1, it can't be lifted again.
+            Assert.IsTrue(MobHeroUseDomain.IsFinal(1, canHeroStepInAtState: false));
+            Assert.IsTrue(MobHeroUseDomain.IsFinal(2, canHeroStepInAtState: false));
         }
 
         [Test]
-        public void RestOrNoWayToLeave_IsNotFinal()
+        public void UsedStateWithWayIn_IsNotFinal()
         {
-            Assert.IsFalse(MobHeroUseDomain.IsFinal(0, canHeroLeaveAtState: true));
-            Assert.IsFalse(MobHeroUseDomain.IsFinal(1, canHeroLeaveAtState: false));
+            // A lever without a target (t_Lever_Stand_2_S1) can be pushed back.
+            Assert.IsFalse(MobHeroUseDomain.IsFinal(1, canHeroStepInAtState: true));
+        }
+
+        [Test]
+        public void AtRest_IsNeverFinal()
+        {
+            Assert.IsFalse(MobHeroUseDomain.IsFinal(0, canHeroStepInAtState: false));
+            Assert.IsFalse(MobHeroUseDomain.IsFinal(-1, canHeroStepInAtState: false));
         }
     }
 }

@@ -1,5 +1,6 @@
 using System.Linq;
 using Gothic.Core.Adapters.Vob;
+using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Models.Vob;
