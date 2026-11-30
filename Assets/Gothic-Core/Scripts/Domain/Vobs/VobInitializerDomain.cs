@@ -51,6 +51,7 @@ namespace Gothic.Core.Domain.Vobs
         [Inject] private readonly SaveGameService _saveGameService;
         [Inject] private readonly WindService _windService;
         [Inject] private readonly FireService _fireService;
+        [Inject] private readonly MobAnimationService _mobAnimationService;
 
         // Ids of logic VOBs below lazily loaded VOBs that were created with the world (MarkCreatedEarly).
         private readonly HashSet<int> _createdEarlyVobIds = new();
@@ -314,6 +315,10 @@ namespace Gothic.Core.Domain.Vobs
 
             if (!isRootVob)
                 EnsureOwnVobLoader(vob, go, parentVob);
+
+            // A mob saved in a used state (a pillar pushed over, a lever pulled) shows that state's pose.
+            if (vob is IInteractiveObject)
+                ShowMobStatePose(vob, go);
 
             // Static VOBs in caves/houses take the light of the floor below (StationaryLightsService).
             if (vob.Type is not (VirtualObjectType.oCItem or VirtualObjectType.zCVobLight or
@@ -1042,6 +1047,17 @@ namespace Gothic.Core.Domain.Vobs
                 _gameStateService.RegisterNamedVob(go.GetComponent<VobLoader>().Container);
             Logger.Log($"[ChildVob] '{vob.Name}' ({vob.Type}) under '{loader?.Container?.Vob?.Name}' got its own " +
                        "VobLoader.", LogCat.Vob);
+        }
+
+        /// <summary>
+        /// The mob's state (VobContainer.MobState, restored by MobStatesSaveSection) is on its container, which the
+        /// VobLoader of the mob holds.
+        /// </summary>
+        private void ShowMobStatePose(IVirtualObject vob, GameObject go)
+        {
+            var loader = go.GetComponentInParent<VobLoader>();
+            if (loader != null && loader.Container?.Vob == vob)
+                _mobAnimationService.ShowStatePose(loader.Container);
         }
 
         private static void AddOwnVobLoader(IVirtualObject vob, GameObject go, [CanBeNull] IVirtualObject parentVob)

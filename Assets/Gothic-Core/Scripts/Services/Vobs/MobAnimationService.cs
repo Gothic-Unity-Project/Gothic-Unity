@@ -118,6 +118,95 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
+        /// The mob animates itself when the hero uses it (a pillar that falls over): it plays state animations of its
+        /// own, at least T_S0_2_S1. MobInteractionService decides when such a mob is used this way.
+        /// </summary>
+        public bool HasOwnUseAnimation([CanBeNull] VobContainer mob)
+        {
+            if (!IsAnimated(mob))
+                return false;
+
+            var visualName = mob.Vob.Visual.Name;
+            return GetSkeleton(visualName) != null && GetTrack(visualName, GetTransitionName(0, 1)) != null;
+        }
+
+        /// <summary>
+        /// The mob's own transition plays (a pillar falling, a lever swinging): the engine takes no new use meanwhile.
+        /// </summary>
+        public bool IsInTransition([CanBeNull] VobContainer mob)
+        {
+            return _mobAnimatorFactory.TryGet(mob)?.IsInTransition ?? false;
+        }
+
+        /// <summary>
+        /// The hero used a self-animating mob (MobHeroUseDomain): the transition from -> to plays and the mob rests
+        /// there; isComingBack plays the way back right after it (there and back). Without the transition the mob
+        /// shows the pose of the state it ends in at once.
+        /// </summary>
+        public void PlayHeroUse([CanBeNull] VobContainer mob, int from, int to, bool isComingBack)
+        {
+            if (!IsAnimated(mob))
+                return;
+
+            var visualName = mob.Vob.Visual.Name;
+            var skeleton = GetSkeleton(visualName);
+            var animator = skeleton != null ? _mobAnimatorFactory.GetOrCreate(mob, skeleton) : null;
+            if (animator == null)
+                return;
+
+            var transition = GetTrack(visualName, GetTransitionName(from, to));
+            if (transition == null)
+            {
+                var restState = isComingBack ? from : to;
+                animator.ShowPose(restState, GetStatePoseTrack(visualName, restState));
+                return;
+            }
+
+            animator.Play(to, transition, null);
+            if (isComingBack)
+                animator.PlayBackAndStop(GetTrack(visualName, GetTransitionName(to, from)));
+
+            Logger.Log($"[MobAnimation] {mob.Vob.Name} ({visualName}): the hero's use plays {GetStateName(from)} -> " +
+                       $"{GetStateName(to)}{(isComingBack ? " and back" : string.Empty)}.", LogCat.Vob);
+        }
+
+        /// <summary>
+        /// A mob is built (VobInitializerDomain) in a used state - a loaded game (MobStatesSaveSection) or a revisited
+        /// world: it shows that state's pose at once, no sound. A pillar pushed over lies as a bridge, a lever stays
+        /// down. Mobs at rest have their rest pose already.
+        /// </summary>
+        public void ShowStatePose([CanBeNull] VobContainer mob)
+        {
+            if (mob == null || mob.MobState <= 0 || !IsAnimated(mob))
+                return;
+
+            var visualName = mob.Vob.Visual.Name;
+            var skeleton = GetSkeleton(visualName);
+            var poseTrack = skeleton != null ? GetStatePoseTrack(visualName, mob.MobState) : null;
+            if (poseTrack == null)
+                return;
+
+            var animator = _mobAnimatorFactory.GetOrCreate(mob, skeleton);
+            if (animator == null)
+                return;
+
+            animator.ShowPose(mob.MobState, poseTrack);
+            Logger.Log($"[MobAnimation] {mob.Vob.Name} ({visualName}) built in {GetStateName(mob.MobState)} - " +
+                       "shown in its pose.", LogCat.Vob);
+        }
+
+        /// <summary>
+        /// The track whose last frame is the state's pose: its loop S_S[n], else the transition that ends in it.
+        /// </summary>
+        [CanBeNull]
+        private AnimationTrack GetStatePoseTrack(string visualName, int state)
+        {
+            return GetTrack(visualName, GetLoopName(state)) ??
+                   GetTrack(visualName, GetTransitionName(state - 1, state)) ??
+                   GetTrack(visualName, GetTransitionName(state + 1, state));
+        }
+
+        /// <summary>
         /// The user doesn't use the mob any more. The last one stops its animation: a running transition ends, the
         /// transition back plays (T_S1_2_S0, a lever swings back), then the mob rests.
         /// </summary>
