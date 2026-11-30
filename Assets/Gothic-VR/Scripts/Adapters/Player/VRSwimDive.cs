@@ -53,6 +53,8 @@ namespace Gothic.VR.Adapters.Player
 
         // Swim + Dive properties
         private Vector3 _currentVelocity;
+        // The hero died (in water or wherever): swimming stops until a game is loaded - one log per death.
+        private bool _isStoppedByDeath;
         // If we lift the grips, we set it to false again to re-enable sounds later.
         private bool _isSwimDiveForceLeftJustStarted;
         private bool _isSwimDiveForceRightJustStarted;
@@ -178,7 +180,7 @@ namespace Gothic.VR.Adapters.Player
 
         private void Update()
         {
-            if (_playerAi == null)
+            if (_playerAi == null || IsStoppedByDeath())
                 return;
 
             if (_mode == VmGothicEnums.WalkMode.Swim)
@@ -195,7 +197,7 @@ namespace Gothic.VR.Adapters.Player
              * 3. Check if we need to swim as w are chest deep in water.
              */
             
-			if (_playerVob == null)
+			if (_playerVob == null || IsStoppedByDeath())
 				return;
 
             // FIXME - As we have different sizes of people in VR, we should use the size based on real heights.
@@ -539,6 +541,28 @@ namespace Gothic.VR.Adapters.Player
             {
                 StartDive();
             }
+        }
+
+        /// <summary>
+        /// A dead hero doesn't swim: no strokes (the hands moving for the death menu pushed the corpse and the menu
+        /// with it), no dive, no switch of the water controls. Loading a game makes him alive again.
+        /// </summary>
+        private bool IsStoppedByDeath()
+        {
+            if (_gameStateService.IsHeroAlive)
+            {
+                _isStoppedByDeath = false;
+                return false;
+            }
+
+            if (!_isStoppedByDeath)
+            {
+                _isStoppedByDeath = true;
+                _currentVelocity = Vector3.zero;
+                Logger.Log($"[VRSwimDive] The hero is dead - swimming stops (was {_mode}).", LogCat.VR);
+            }
+
+            return true;
         }
 
         private bool IsHandBelowWater(Transform handTransform)
