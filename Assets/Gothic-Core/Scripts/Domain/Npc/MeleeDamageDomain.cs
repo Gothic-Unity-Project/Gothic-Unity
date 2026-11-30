@@ -30,8 +30,6 @@ namespace Gothic.Core.Domain.Npc
         private int? _minimalDamage;
         // The hero swung a weapon without its requirements (CalculateMeleeDamage) - the hit does 1.
         private bool _isRequirementCapped;
-        // The roll of the last CalculateMeleeDamage (full damage or Gothic's weak hit).
-        private bool _isLastRollSuccess;
 
 
         /// <summary>
@@ -48,6 +46,7 @@ namespace Gothic.Core.Domain.Npc
 
             int damage;
             bool isImmune;
+            var isRollSuccess = false;
             if (damageOverride.HasValue)
             {
                 // FIXME: spells use their own damage type (overrideProtectionIndex stays Fire for them).
@@ -57,7 +56,7 @@ namespace Gothic.Core.Domain.Npc
             }
             else
             {
-                damage = CalculateMeleeDamage(attacker, target, heroWeapon, out isImmune);
+                damage = CalculateMeleeDamage(attacker, target, heroWeapon, out isImmune, out isRollSuccess);
             }
 
             // Like the engine, a hit never does less than NPC_MINIMAL_DAMAGE (Balancing.d, G1: 1) unless the target is
@@ -72,7 +71,7 @@ namespace Gothic.Core.Domain.Npc
 
             if (!damageOverride.HasValue && heroWeapon != null && attacker.Instance.IsHero(_gameStateService.GothicVm))
                 GlobalEventDispatcher.HeroMeleeHitResolved.Invoke(heroWeapon,
-                    _isLastRollSuccess && !_isRequirementCapped);
+                    isRollSuccess && !_isRequirementCapped);
             _isRequirementCapped = false;
 
             var isTargetHero = target.Instance.IsHero(_gameStateService.GothicVm);
@@ -156,7 +155,7 @@ namespace Gothic.Core.Domain.Npc
         /// he hit with his strength alone (an NPC in heavy armor took 30 instead of 80). Swung without its requirements
         /// (cond_atr/cond_value, e.g. 50 strength), every hit does only 1 damage.
         private int CalculateMeleeDamage(NpcContainer attacker, NpcContainer target, ItemInstance heroWeapon,
-            out bool isImmune)
+            out bool isImmune, out bool isRollSuccess)
         {
             var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
             // The hero: the hit's weapon decides, not his FightMode - in VR one hand can punch while the other holds a
@@ -176,8 +175,7 @@ namespace Gothic.Core.Domain.Npc
             var isTwoHanded = weapon != null && ((VmGothicEnums.ItemFlags)weapon.Flags &
                 (VmGothicEnums.ItemFlags.Item2HdSwd | VmGothicEnums.ItemFlags.Item2HdAxe)) != 0;
             var diceRoll = Random.Range(0, 100);
-            var isRollSuccess = _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
-            _isLastRollSuccess = isRollSuccess;
+            isRollSuccess = _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
             var strength = attacker.Vob.GetAttribute((int)NpcAttribute.Strength);
 
             var damage = target.ApplyProtection(mask, (type, protection) =>
