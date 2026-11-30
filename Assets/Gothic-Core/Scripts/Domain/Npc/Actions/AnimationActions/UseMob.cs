@@ -1,5 +1,6 @@
 using System.Linq;
 using Gothic.Core.Adapters.Vob;
+using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Npc;
@@ -19,8 +20,6 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         [Inject] private readonly NpcService _npcService;
         [Inject] private readonly MobAnimationService _mobAnimationService;
 
-        private const string _mobTransitionAnimationString = "T_{0}{1}{2}_2_{3}";
-        private const string _mobLoopAnimationString = "S_{0}{1}S{2}";
         private VobContainer _mobContainer;
         private GameObject _slotGo;
         private Vector3 _destination;
@@ -211,7 +210,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             else
             {
                 // Loop animations carry the slot position as well (e.g. s_Bed_Front_S1 vs. s_Cauldron_S1).
-                var animName = GetMobAnimationName(tag => string.Format(_mobLoopAnimationString, _mobsiScheme, tag, TargetState));
+                var animName = GetMobAnimationName(tag =>
+                    MobAnimationNames.GetUserLoop(_mobsiScheme, tag, TargetState));
                 PrefabProps.AnimationSystem.PlayAnimation(animName);
             }
 
@@ -355,12 +355,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             var current = Props.CurrentInteractableStateId;
             var next = current + (TargetState > current ? +1 : -1);
 
-            // -1 is the not-in-use state and is named Stand inside the animations.
             // Both directions exist as own animations (e.g. t_Cauldron_Stand_2_S0, t_Cauldron_S0_2_S1, t_Cauldron_S1_2_S0).
-            var from = current == -1 ? "Stand" : $"S{current}";
-            var to = next == -1 ? "Stand" : $"S{next}";
-
-            var animName = GetMobAnimationName(tag => string.Format(_mobTransitionAnimationString, _mobsiScheme, tag, from, to));
+            var animName = GetMobAnimationName(tag =>
+                MobAnimationNames.GetUserTransition(_mobsiScheme, tag, current, next));
 
             _currentMobAnimation = animName;
             PrefabProps.AnimationSystem.PlayAnimation(animName);

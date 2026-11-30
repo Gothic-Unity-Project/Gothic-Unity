@@ -96,6 +96,27 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
+        /// Whether the model script has the animation (also as an AniAlias or AniComb) - without baking its track, for
+        /// rule checks like "can the hero step into this mob state" (MobInteractionService).
+        /// </summary>
+        public bool HasAnimation(string animName, string mdsName)
+        {
+            if (mdsName == null)
+                return false;
+
+            if (GetMdsTrackCache(mdsName).TryGetValue(animName, out var track))
+                return track != null;
+
+            var mds = _resourceCacheService.TryGetModelScript(mdsName);
+            if (mds == null)
+                return false;
+
+            return mds.Animations.Any(i => i.Name.EqualsIgnoreCase(animName)) ||
+                   mds.AnimationAliases.Any(i => i.Name.EqualsIgnoreCase(animName)) ||
+                   mds.AnimationCombines.Any(i => i.Name.EqualsIgnoreCase(animName));
+        }
+
+        /// <summary>
         /// The animation played back to front (e.g. a walk loop as walking backwards for models without a backwards
         /// walk). Registered next to the real tracks under "{animName}_REVERSED" - share the baked samples, root motion
         /// runs the other way. Returns the name to play, or null if the animation doesn't exist.

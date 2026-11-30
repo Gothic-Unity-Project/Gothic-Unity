@@ -313,12 +313,14 @@ namespace Gothic.Core.Domain.Vobs
             // Trees and grass with Gothic's wind mode sway - WindService decides which.
             _windService.Register(vob, go);
 
-            if (!isRootVob)
-                EnsureOwnVobLoader(vob, go, parentVob);
+            // A root VOB's container is the lazy loader's above it, a child's its own VobLoader.
+            var ownContainer = isRootVob
+                ? go.GetComponentInParent<VobLoader>()?.Container
+                : EnsureOwnVobLoader(vob, go, parentVob);
 
             // A mob saved in a used state (a pillar pushed over, a lever pulled) shows that state's pose.
-            if (vob is IInteractiveObject)
-                ShowMobStatePose(vob, go);
+            if (vob is IInteractiveObject && ownContainer?.Vob == vob)
+                _mobAnimationService.ShowStatePose(ownContainer);
 
             // Static VOBs in caves/houses take the light of the floor below (StationaryLightsService).
             if (vob.Type is not (VirtualObjectType.oCItem or VirtualObjectType.zCVobLight or
@@ -1030,41 +1032,35 @@ namespace Gothic.Core.Domain.Vobs
         /// (VRVobContainer, chest lid physics, door lock picking, VRFocus) call
         /// GetComponentInParent&lt;VobLoader&gt;() and got the PARENT's vob (often an unnamed zCVob) -
         /// InvalidCastExceptions, "No door or container found for ><", doors/chests that don't work (G2 Xardas' tower).
+        /// Returns the VOB's own container (found or made), null for VOBs that need none.
         /// </summary>
-        private void EnsureOwnVobLoader(IVirtualObject vob, GameObject go, [CanBeNull] IVirtualObject parentVob)
+        [CanBeNull]
+        private VobContainer EnsureOwnVobLoader(IVirtualObject vob, GameObject go, [CanBeNull] IVirtualObject parentVob)
         {
             if (vob is not (IInteractiveObject or IItem) && !vob.Type.IsLookedUpByName())
-                return;
+                return null;
 
             var loader = go.GetComponentInParent<VobLoader>();
             if (loader != null && loader.Container?.Vob == vob)
-                return;
+                return loader.Container;
 
-            AddOwnVobLoader(vob, go, parentVob);
+            var ownContainer = AddOwnVobLoader(vob, go, parentVob);
             // Movers, triggers and chests are looked up by name (Wld_SendTrigger, chained targets, Mob_HasItems),
             // child VOBs included.
             if (vob.Type.IsLookedUpByName())
-                _gameStateService.RegisterNamedVob(go.GetComponent<VobLoader>().Container);
+                _gameStateService.RegisterNamedVob(ownContainer);
             Logger.Log($"[ChildVob] '{vob.Name}' ({vob.Type}) under '{loader?.Container?.Vob?.Name}' got its own " +
                        "VobLoader.", LogCat.Vob);
+            return ownContainer;
         }
 
-        /// <summary>
-        /// The mob's state (VobContainer.MobState, restored by MobStatesSaveSection) is on its container, which the
-        /// VobLoader of the mob holds.
-        /// </summary>
-        private void ShowMobStatePose(IVirtualObject vob, GameObject go)
-        {
-            var loader = go.GetComponentInParent<VobLoader>();
-            if (loader != null && loader.Container?.Vob == vob)
-                _mobAnimationService.ShowStatePose(loader.Container);
-        }
-
-        private static void AddOwnVobLoader(IVirtualObject vob, GameObject go, [CanBeNull] IVirtualObject parentVob)
+        private static VobContainer AddOwnVobLoader(IVirtualObject vob, GameObject go,
+            [CanBeNull] IVirtualObject parentVob)
         {
             var ownLoader = go.AddComponent<VobLoader>();
             ownLoader.Container = new VobContainer(vob) { Go = go, ParentVob = parentVob };
             ownLoader.IsLoaded = true;
+            return ownLoader.Container;
         }
 
         private GameObject CreateDefaultMesh(IVirtualObject vob, GameObject parent)
