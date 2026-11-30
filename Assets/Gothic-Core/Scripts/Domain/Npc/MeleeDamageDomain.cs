@@ -28,6 +28,8 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly PlayerService _playerService;
 
         private int? _minimalDamage;
+        // The roll of the last CalculateMeleeDamage (full damage or Gothic's weak hit).
+        private bool _isLastRollSuccess;
 
 
         /// <summary>
@@ -74,6 +76,10 @@ namespace Gothic.Core.Domain.Npc
             // 1 also against the minimal damage (Mroczne Tajemnice: 5).
             if (isRequirementCapped && !isImmune)
                 damage = 1;
+
+            if (!damageOverride.HasValue && heroWeapon != null && attacker.Instance.IsHero(_gameStateService.GothicVm))
+                GlobalEventDispatcher.HeroMeleeHitResolved.Invoke(heroWeapon,
+                    _isLastRollSuccess && !_isRequirementCapped);
 
             var isTargetHero = target.Instance.IsHero(_gameStateService.GothicVm);
             // NPC_FLAG_IMMORTAL: take no damage, but combat still plays out normally. Marvin's god mode for the hero
@@ -171,6 +177,7 @@ namespace Gothic.Core.Domain.Npc
             var diceRoll = Random.Range(0, 100);
             var isRollSuccess = !isForcedWeak &&
                                 _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
+            _isLastRollSuccess = isRollSuccess;
             var strength = attacker.Vob.GetAttribute((int)NpcAttribute.Strength);
 
             var damage = target.ApplyProtection(mask, (type, protection) =>
