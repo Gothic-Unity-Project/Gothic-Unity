@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Movement;
@@ -61,10 +62,16 @@ namespace Gothic.VR.Interaction.Components
         [SerializeField]
         private float _jumpReachGrace = 0.2f;
 
+        // A hand this close (m) to where the jump reach's probe last found nothing isn't probed again.
+        private const float JumpProbeStep = 0.05f;
+
         private readonly VrLedgeAnchor[] _anchors = new VrLedgeAnchor[2];
         private readonly VrBlockHand[] _blockHands = new VrBlockHand[2];
         private readonly IVrGrabber[] _grabbers = new IVrGrabber[2];
         private readonly bool[] _isInTouchRange = new bool[2];
+        // Per hand: where the jump reach's probe last found no lip, null = probe.
+        private readonly Vector3?[] _jumpProbeMisses = new Vector3?[2];
+        private readonly List<VrInteractable> _touched = new();
 
         private VrLedgeClimber _climber;
         private bool _isClimberChecked;
@@ -146,8 +153,8 @@ namespace Gothic.VR.Interaction.Components
             // Before the guards: the mode follows the hero's jump and fall also while nothing is shown.
             var rig = _climber.Rig;
             var phase = _heroFallService?.Phase ?? HeroAirPhase.Grounded;
-            if (_reachMode.Update(phase, rig.IsClimbing, Time.time) && _reachMode.Current != VrLedgeReachKind.Jump)
-                HideStretchedAnchors();
+            if (_reachMode.Update(phase, rig.IsClimbing, Time.time))
+                OnReachModeChanged();
 
             if (IsSuspended)
             {
@@ -241,22 +248,67 @@ namespace Gothic.VR.Interaction.Components
         /// </summary>
         private void UpdateJumpReach(VrHandSide side, VrLedgeAnchor anchor, Vector3 hand)
         {
-            if (!anchor.IsWithinReach(hand, _jumpReach, _anchorKeepMargin))
+            // The stretched box would win XRI's pick over a ladder or item at the hand (it's ranked by the lip, not
+            // by the box): the ledge yields to what the hand touches.
+            if (IsTouchingOther(side))
             {
-                var info = _climber.ProbeAtHand(hand, _baseFeetY, _jumpReach);
-                var point = VrLedgeClimber.ClosestOnLip(info, hand);
-                if (!info.IsClimbable || Vector3.Distance(hand, point) > _jumpReach)
-                {
-                    HideHand(side);
-                    return;
-                }
+                HideHand(side);
+                return;
+            }
 
-                anchor.Place(info, point);
+            if (!anchor.IsWithinReach(hand, _jumpReach, _anchorKeepMargin) && !TryPlaceInJumpReach(side, anchor, hand))
+            {
+                HideHand(side);
+                return;
             }
 
             anchor.ReachTo(hand);
             SetTouch(side, true);
             anchor.SetGlow(_hint == VrLedgeHint.Glow ? 1f : 0f);
+        }
+
+        /// <summary>
+        /// The nearest lip within the jump reach. Pre-gate: a hand that stays within JumpProbeStep of where the probe
+        /// last found nothing isn't probed again (up to 5 rays down plus the wall rays) - the world doesn't change
+        /// within a jump.
+        /// </summary>
+        private bool TryPlaceInJumpReach(VrHandSide side, VrLedgeAnchor anchor, Vector3 hand)
+        {
+            var index = (int)side;
+            var miss = _jumpProbeMisses[index];
+            if (miss.HasValue && (hand - miss.Value).sqrMagnitude < JumpProbeStep * JumpProbeStep)
+                return false;
+
+            var info = _climber.ProbeAtHand(hand, _baseFeetY, _jumpReach);
+            var point = VrLedgeClimber.ClosestOnLip(info, hand);
+            if (!info.IsClimbable || Vector3.Distance(hand, point) > _jumpReach)
+            {
+                _jumpProbeMisses[index] = hand;
+                return false;
+            }
+
+            _jumpProbeMisses[index] = null;
+            anchor.Place(info, point);
+            return true;
+        }
+
+        /// <summary>
+        /// The hand's direct grab range holds an interactable other than the ledge anchors.
+        /// </summary>
+        private bool IsTouchingOther(VrHandSide side)
+        {
+            var grabber = _grabbers[(int)side];
+            if (grabber == null)
+                return false;
+
+            grabber.GetTouched(_touched);
+            foreach (var interactable in _touched)
+            {
+                if (interactable != _anchors[0].Interactable && interactable != _anchors[1].Interactable)
+                    return true;
+            }
+
+            return false;
         }
 
         private bool CanReach(VrHandSide side)
@@ -290,11 +342,16 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// The jump reach ended: the anchors it stretched go, the hands place them again with the new reach. The
-        /// hints stay - a hand that still touches its lip doesn't tick again.
+        /// A new jump probes afresh. When the jump reach ends, the anchors it stretched go and the hands place them
+        /// again with the new reach. The hints stay - a hand that still touches its lip doesn't tick again.
         /// </summary>
-        private void HideStretchedAnchors()
+        private void OnReachModeChanged()
         {
+            _jumpProbeMisses[0] = null;
+            _jumpProbeMisses[1] = null;
+            if (_reachMode.Current == VrLedgeReachKind.Jump)
+                return;
+
             foreach (var anchor in _anchors)
             {
                 if (!anchor.IsHeld)
