@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Gothic.Core.Logging;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Models;
@@ -33,6 +34,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
         public event Action<VrGrabArgs> BeforeGrabbed;
         public event Action<VrGrabArgs> Grabbed;
         public event Action<VrGrabArgs> Released;
+
+        // GetTouched's overlap, shared by both hands (main thread, one call at a time).
+        private static readonly Collider[] _touchBuffer = new Collider[16];
 
         private NearFarInteractor _interactor;
         private VrGrabberKind _heldKind = VrGrabberKind.Hand;
@@ -211,6 +215,33 @@ namespace Gothic.VR.Interaction.Backends.Xri
         {
             if (Interactor.hasSelection && Interactor.interactionManager != null)
                 Interactor.interactionManager.CancelInteractorSelection((IXRSelectInteractor)Interactor);
+        }
+
+        /// <summary>
+        /// One overlap at the near caster, as far as a grab still counts as Hand (ResolveKind), with the caster's
+        /// layers and triggers. Colliders map to interactables like the caster's do (the interaction manager), so
+        /// the list is what the hand could take now - not only the closest one, which is all the hover shows.
+        /// </summary>
+        public void GetTouched(List<VrInteractable> results)
+        {
+            results.Clear();
+            var manager = Interactor.interactionManager;
+            if (manager == null || !Interactor.enableNearCasting ||
+                Interactor.nearInteractionCaster is not SphereInteractionCaster caster)
+                return;
+
+            var origin = caster.effectiveCastOrigin != null ? caster.effectiveCastOrigin : Interactor.transform;
+            var count = Physics.OverlapSphereNonAlloc(origin.position, caster.castRadius + _nearGrabMargin,
+                _touchBuffer, caster.physicsLayerMask, caster.physicsTriggerInteraction);
+            for (var i = 0; i < count; i++)
+            {
+                if (!manager.TryGetInteractableForCollider(_touchBuffer[i], out var xrInteractable))
+                    continue;
+
+                var interactable = GetInteractable(xrInteractable);
+                if (interactable != null && !results.Contains(interactable))
+                    results.Add(interactable);
+            }
         }
 
         /// <summary>

@@ -1,5 +1,7 @@
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Movement;
+using Gothic.VR.Interaction.Models;
+using Gothic.VR.Interaction.Ports;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -15,10 +17,11 @@ namespace Gothic.VR.Interaction.Components
     /// physics scene at once, without a global Physics.SyncTransforms() (Physics.autoSyncTransforms is off).
     /// Local axes: x along the lip, y up, z into the wall.
     /// In a jump (VrLedgeReach's jump reach) the box stretches from the lip to the hand (ReachTo), so that the hand
-    /// can grip from further away: GetGripOffset is then how far the body is pulled for the hand to sit on the lip.
+    /// can grip from further away: GetGripOffset (IVrGripOffset) is then how far the backend pulls the body for the
+    /// hand to sit on the lip. The box shrinks back by itself once it's placed, hidden, gripped or let go.
     /// </summary>
     [RequireComponent(typeof(VrInteractable), typeof(Rigidbody))]
-    public class VrLedgeAnchor : MonoBehaviour
+    public class VrLedgeAnchor : MonoBehaviour, IVrGripOffset
     {
         [Tooltip("Grab box in m along the lip (x), up (y) and into the wall (z), centered on the lip.")]
         [SerializeField]
@@ -37,9 +40,14 @@ namespace Gothic.VR.Interaction.Components
         [Tooltip("Length in m of the glowing strip along the lip.")] [SerializeField]
         private float _glowLength = 0.35f;
 
+        // A hand moving less than this (m) doesn't resize the stretched box: no broadphase update per frame.
+        private const float ReachResizeStep = 0.01f;
+
         private Color _glowColor = Color.white;
         private Rigidbody _body;
         private bool _isStretched;
+        // The point the box was last stretched to, local.
+        private Vector3 _reachPoint;
 
         public VrInteractable Interactable { get; private set; }
 
@@ -51,14 +59,12 @@ namespace Gothic.VR.Interaction.Components
         public bool IsPlaced => _collider != null && _collider.enabled;
         public bool IsHeld => Interactable != null && Interactable.IsHeld;
 
-        /// <summary>
-        /// The grab box reaches out to a hand (ReachTo) instead of only covering the lip.
-        /// </summary>
-        public bool IsStretched => _isStretched;
-
         private void Awake()
         {
             Interactable = GetComponent<VrInteractable>();
+            // Subscribed before VrLedgeReach: the box is back on the lip before a grip reaches VrLedgeClimb.
+            Interactable.Grabbed += OnGrabbed;
+            Interactable.Released += OnReleased;
             _body = GetComponent<Rigidbody>();
             if (!_body.isKinematic)
                 Logger.LogWarning($"[Ledge] {name}: the anchor's Rigidbody isn't kinematic, it falls once placed.",
@@ -74,6 +80,15 @@ namespace Gothic.VR.Interaction.Components
             }
 
             Hide();
+        }
+
+        private void OnDestroy()
+        {
+            if (Interactable == null)
+                return;
+
+            Interactable.Grabbed -= OnGrabbed;
+            Interactable.Released -= OnReleased;
         }
 
         /// <summary>
@@ -94,11 +109,15 @@ namespace Gothic.VR.Interaction.Components
 
         /// <summary>
         /// Stretches the grab box from the lip to the point (a hand), padded by half the box's height. The anchor
-        /// itself stays on the lip, with its glow strip.
+        /// itself stays on the lip, with its glow strip. Until it's placed, hidden, gripped or let go.
         /// </summary>
         public void ReachTo(Vector3 point)
         {
             var local = transform.InverseTransformPoint(point);
+            if (_isStretched && (local - _reachPoint).sqrMagnitude < ReachResizeStep * ReachResizeStep)
+                return;
+
+            _reachPoint = local;
             var half = _size / 2f;
             var pad = Vector3.one * half.y;
             var min = Vector3.Min(-half, local - pad);
@@ -108,20 +127,13 @@ namespace Gothic.VR.Interaction.Components
             _isStretched = true;
         }
 
-        /// <summary>
-        /// Back to the grab box on the lip.
-        /// </summary>
-        public void ResetReach()
-        {
-            _collider.size = _size;
-            _collider.center = Vector3.zero;
-            _isStretched = false;
-        }
-
         public void Hide()
         {
             if (_collider != null)
+            {
+                ResetReach();
                 _collider.enabled = false;
+            }
 
             SetGlow(0f);
         }
@@ -140,7 +152,8 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// The point is at most range (m) from the lip and beside the box on the lip, grown by margin (m), along it.
+        /// The point is at most range (m) from the lip and beside the box on the lip, grown by margin (m), along it -
+        /// on the open side: not behind the wall's face below the lip (in the wall).
         /// </summary>
         public bool IsWithinReach(Vector3 point, float range, float margin)
         {
@@ -148,20 +161,55 @@ namespace Gothic.VR.Interaction.Components
                 return false;
 
             var local = transform.InverseTransformPoint(point);
+            var half = _size / 2f;
+            if (local.z > half.z + margin && local.y < half.y)
+                return false;
+
             var crossSqr = local.y * local.y + local.z * local.z;
-            return Mathf.Abs(local.x) <= _size.x / 2f + margin && crossSqr <= range * range;
+            return Mathf.Abs(local.x) <= half.x + margin && crossSqr <= range * range;
         }
 
         /// <summary>
-        /// From the point (a hand) to the nearest point of the grab box on the lip: zero inside it.
+        /// While stretched (ReachTo): from the point (a hand) to the nearest point of the grab box on the lip, zero
+        /// inside it. Not stretched: zero, the hand grips where it is.
         /// </summary>
         public Vector3 GetGripOffset(Vector3 point)
         {
+            if (!_isStretched)
+                return Vector3.zero;
+
             var local = transform.InverseTransformPoint(point);
             var half = _size / 2f;
             var onBox = new Vector3(Mathf.Clamp(local.x, -half.x, half.x), Mathf.Clamp(local.y, -half.y, half.y),
                 Mathf.Clamp(local.z, -half.z, half.z));
             return transform.TransformPoint(onBox) - point;
+        }
+
+        /// <summary>
+        /// Within the backend's select event, after the backend pulled the body (IVrGripOffset): the hand holds the
+        /// lip, the box goes back onto it - the other hand can't grab the stretched box meanwhile.
+        /// </summary>
+        private void OnGrabbed(VrGrabArgs args)
+        {
+            ResetReach();
+        }
+
+        private void OnReleased(VrGrabArgs args)
+        {
+            ResetReach();
+        }
+
+        /// <summary>
+        /// Back to the grab box on the lip.
+        /// </summary>
+        private void ResetReach()
+        {
+            if (!_isStretched)
+                return;
+
+            _collider.size = _size;
+            _collider.center = Vector3.zero;
+            _isStretched = false;
         }
 
         /// <summary>

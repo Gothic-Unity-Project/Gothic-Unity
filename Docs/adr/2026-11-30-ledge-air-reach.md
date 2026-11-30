@@ -19,5 +19,8 @@ In the play test, grabbing a ledge while jumping straight up below it was very h
 
 - Grabbing in a jump moves you up to 60 cm at once, which feels like a short pull. Players who get motion sick can use the comfort climb, which fades anyway.
 - If the second hand grips in the same moment as the first, only the first one is pulled onto its edge; the second holds where it gripped.
+- The pull happens in the VR backend, at the moment a hand grips, before the backend's climbing takes over the hand. It depends on the order inside the XR Interaction Toolkit 3.6.1; the game warns once in the log if a pulled hand doesn't end up on the edge (e.g. after an upgrade), see Docs/ledge-climbing.md > Pitfalls. The ledge parts themselves only say how far a grip pulls.
+- While a hand touches a ladder or an item in a jump, the ledge next to it can't be gripped from afar, so the ladder or item is taken.
+- "A falling hero catches no ledge" is a game rule in Core (LedgeService), the 60 cm reach stays a VR matter.
 - Nothing new is saved.
 - The new option needs its texts (label, choices, description) in the localization tables.
