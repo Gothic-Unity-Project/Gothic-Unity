@@ -105,6 +105,9 @@ Shader "Lit/SingleMesh"
 
             half4 frag(v2f i) : SV_Target
             {
+                // Single-pass stereo: the fragment reads this eye's slice of URP's screen space textures (SSAO). Without
+                // it the right eye read the left eye's ambient occlusion - a dark ghost next to every NPC, right eye only.
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 half4 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
                 GothicOcclusion occlusion = GothicGetOcclusion(i.vertex);
                 half3 light = GothicSunAndAmbient(i.sunDiffuse, i.worldPos, occlusion) +

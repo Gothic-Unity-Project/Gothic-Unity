@@ -138,6 +138,9 @@ Shader "Lit/World"
 
             half4 frag(v2f i) : SV_Target
             {
+                // Single-pass stereo: the fragment reads this eye's slice of URP's screen space textures (SSAO). Without
+                // it the right eye read the left eye's ambient occlusion - a dark ghost next to every NPC, right eye only.
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float mipLevel = CalcMipLevel(i.uv.xy * _MainTex_TexelSize.zw);
                 half4 albedo = SAMPLE_TEXTURE2D_ARRAY_LOD(_MainTex, sampler_MainTex, i.uv.xy, i.uv.z,
                 clamp(mipLevel, 0, i.uv.w));
