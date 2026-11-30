@@ -1,8 +1,9 @@
 # Mobs
 
 How mobs (Gothic's `oCMobInter` family: anvils, forges, grindstones, cauldrons, benches, levers, wheels, beds,
-doors, chests) keep their state and play their own animations. Why the animations are built this way:
-Docs/adr/2026-11-25-mob-animations.md. The NPC AI in general is mapped in `Docs/npc-ai.md`.
+doors, chests, G1's falling pillar) keep their state and play their own animations. Why the animations are built
+this way: Docs/adr/2026-11-25-mob-animations.md; how the hero uses mobs that animate themselves:
+Docs/adr/2026-11-30-self-animating-mobs.md. The NPC AI in general is mapped in `Docs/npc-ai.md`.
 
 ## The mob state
 
@@ -14,11 +15,14 @@ format keeps). Scripts read it with `Wld_GetMobState` (never below 0).
 |---|---|
 | `UseMob` (`AI_UseMob`) | each finished transition of its user moves the state one step towards the target (`UpdateState`), a linked mover is opened/closed |
 | `NpcService.ReleaseMob` | the last NPC still in one of the mob's states leaves it without `AI_UseMob(-1)` (`AI_StandUp`, death, starting over when culled or re-enabled): -1 |
-| `MobInteractionService` | the hero uses a lever/wheel with a target: 0 -> 1 triggers, 1 -> 0 untriggers (the trigger branch) |
+| `MobInteractionService` | the hero uses a lever/wheel with a target: 0 -> 1 triggers, 1 -> 0 untriggers (the trigger branch); the hero uses a self-animating mob (`MobHeroUseDomain`, see below) |
 | `VRMobHinge` (VR) | the hand opens (1) or closes (0) a door or chest lid |
 | `MobStatesSaveSection` | a loaded game restores the states > 0 (section `core.mobStates`, per world, by type and position) |
 
-Saving: only the state is saved. Nothing about a mob's animation is: it starts again with the next use after a load.
+Saving: only the state is saved, not a running animation. A mob built in a state > 0 (a loaded game, a revisited
+world) shows that state's pose at once, without sound (`MobAnimationService.ShowStatePose`, called by
+`VobInitializerDomain`): the last frame of `S_S[n]`, else of the transition that ends in it. A lever saved down stays
+down, a pillar pushed over lies as a bridge.
 
 ## Who uses a mob
 
@@ -34,7 +38,36 @@ starts over (`AiHandler`).
 
 The hero doesn't set `CurrentInteractable`. He uses a mob through `MobInteractionService` (the VR grab,
 `VRMobUseService`): its condition function, then either the item swap of crafting mobs, the mob's dialog
-(`[onStateFunc]_S1`) or the trigger branch.
+(`[onStateFunc]_S1`), a self-animating mob or the trigger branch.
+
+### Self-animating mobs (the hero's use)
+
+A mob without a trigger target, dialog or item swap whose own model has `T_S0_2_S1` animates itself when the hero
+grabs it: G1's pillar in the old monastery ruins (`MOBSISEULE`, focus `PILLAR`, `PILLAR_7M.MDS`) falls over the chasm
+(`T_S0_2_S1`, frames 6-174, `Pillar_move` and `Pillar_Crash`) and rests in `S_S1`. Its MeshColliders sit on the
+animated nodes (`BIP01 UPPER`), so the collision falls with it and the pillar is a bridge to walk on.
+
+Where one grab moves the mob (`MobHeroUseDomain`, like OpenGothic's `Interactive::attach`/`implTick` for the player):
+
+| Mob state | One grab |
+|---|---|
+| 0 at rest (or -1, an NPC left it) | one state up, at most `stateNum` (the VOB's `State`, the number of states; below 1 counts as 1) |
+| > 0 | one state back (`T_S1_2_S0`) - the engine starts the player's use there in reverse |
+
+Going up, the mob stays there if the hero can leave the mob in that state: his model has `T_[scheme]_S[n]_2_STAND`
+(OpenGothic `canQuitAtState`; `T_PILLAR_S1_2_STAND`, `T_LEVER_S1_2_STAND`). Else he'd go back first in the engine, so
+the mob works once, there and back, and its state stays. The engine steps a mob with several states through all of
+them in one use; one grab takes one step. `[onStateFunc]_S[n]` of the reached state is called if the scripts have it.
+
+No use while the mob's own transition plays (engine `waitAnim`: a second grab doesn't lift a falling pillar or swing
+a lever back halfway) - this holds for the trigger branch too - and none while an NPC uses the mob. Two hands on one
+grab use it once (`VRMobInteraction`). The pillar's own `T_S1_2_S0` replays frames 25 -> 6 (`R`): pushing it back
+up jumps from the fallen pose to nearly upright, as in the original's data.
+
+Collision: the colliders are static (no Rigidbody) and move with their node transforms; physics picks them up at its
+next step (`Physics.autoSyncTransforms` is off). A kinematic Rigidbody wasn't added: it would turn the mob's colliders
+into one compound body, which changes how XRI, the physics hands and trigger zones see the mob, for one object moving
+a few seconds.
 
 ## A mob's own animations
 
@@ -46,7 +79,7 @@ State -1 is called `STAND` in the names (`T_STAND_2_S0` - most mobs don't have i
 
 | Class | Owns |
 |---|---|
-| `MobAnimationService` (Services/Vobs) | which mobs animate (`IsAnimated`: an `.MDS` visual, no door, chest, bed or fireplace), the track names, users, the hero's dialog use, the safety net rule (`IsStillUsing`), baking the world's mob tracks at load |
+| `MobAnimationService` (Services/Vobs) | which mobs animate (`IsAnimated`: an `.MDS` visual, no door, chest, bed or fireplace), the track names, users, the hero's dialog use, the hero's use of a self-animating mob (`PlayHeroUse`), a state's pose after a load (`ShowStatePose`), the safety net rule (`IsStillUsing`), baking the world's mob tracks at load |
 | `IMobAnimator` / `IMobAnimatorFactory` (Services/Vobs) | the port; `MobAnimatorFactory` (Adapters/Vob) adds a `MobAnimator` on first use, bound in `ReflexProjectInstaller` |
 | `MobAnimator` (Adapters/Vob) | plays: maps the model's nodes once, samples them on the CPU, transition -> loop -> way back, the users, the per-loop safety net |
 | `AnimationEffectPlayer` (Adapters/Animations) | the sound and particle events of a track instance - shared with `AnimationSystem` (NPCs) |
@@ -70,7 +103,8 @@ The hero: a lever or wheel plays only its transition into the new state and rest
 dialog (anvil, grindstone, rune table) works like for a smith while its dialog is open: `StartHeroUse` before
 `[onStateFunc]_S1`, `StopHeroUse` on `GlobalEventDispatcher.MobDialogEnded` (DialogService raises it where it drops
 the mob dialog anchor - also when `_S1` opened no dialog: the mob works once, there and back). The forge's item swap
-without a dialog works once too.
+without a dialog works once too. A self-animating mob plays its transition (and back, see above) with
+`PlayHeroUse`.
 
 VR water pipe (`VRWaterPipe`, ADR 2026-11-26-vr-water-pipe): the hose `BIP01 FLEX0..4` bends towards the hand holding
 the mouthpiece `BIP01 FLEXEND` (its own handle); at the mouth (`VRMouth`) `StartHeroUse`, away from it or let go
@@ -94,12 +128,15 @@ event timeline (`AnimationTrackInstance`) and the baked tracks of `AnimationServ
 - Particles: built once per effect on its first event and replayed (an anvil hit twice per loop doesn't rebuild its
   sparks), destroyed after fading when the mob rests. Effects not attached to a node are parented to the mob, so they
   are culled with it.
-- Per frame: `Update` only while a transition or loop plays, nothing allocates. A mob culled with its VOB pauses and
-  goes on when visible again.
+- Per frame: `Update` only while a transition or loop plays, nothing allocates. A mob culled with its VOB pauses its
+  loop and goes on when visible again. A transition culled halfway isn't resumed: on re-enable it jumps to its end
+  pose (and through a way back after it), without sounds - a pillar culled while falling lies as a bridge.
+- `ShowPose`: the last frame of a track at once (a state's pose after a load), the sound and particles stopped.
 
-Not done (follow-ups): a lever's or wheel's pose after a load or a stop in the middle of a transition (it shows its
-rest pose until used again), idle loops of unused mobs (`S_S0`), a light from the forge (the original has none),
-doors, chests and beds (the VR hand moves them), `oCMobFire` (FireService).
+Not done (follow-ups): idle loops of unused mobs (`S_S0`), a light from the forge (the original has none), doors,
+chests and beds (the VR hand moves them), `oCMobFire` (FireService), the `rewind` flag (OpenGothic: a mob without
+user steps back; ZenKit's docs: the trigger fires every time) - not read yet, child mobs with their own loader
+(their state isn't saved).
 
 ## Where does my change go?
 
@@ -111,4 +148,6 @@ doors, chests and beds (the VR hand moves them), `oCMobFire` (FireService).
 | change mob sounds or particles (also for NPCs) | `AnimationEffectPlayer` |
 | end an NPC's mob usage on a new path | call `NpcService.ReleaseMob` - never clear `CurrentInteractable` by hand |
 | change what the hero's grab of a mob does | `MobInteractionService.HandleMobGrab` |
+| change where one grab moves a self-animating mob | `MobHeroUseDomain` (rule, EditMode tests), `MobInteractionService.TryUseSelfAnimatingMob` |
+| change the pose a mob shows after a load | `MobAnimationService.ShowStatePose` |
 | save more mob state | `MobStatesSaveSection` (`Docs/save-game.md`) |
