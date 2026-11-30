@@ -170,6 +170,8 @@ namespace Gothic.Core.Domain.Culling
             if (_states[index] == desiredState)
                 return;
 
+            // The first check of a new entry (world loaded, NPC spawned): the NPC stands where its loader put it.
+            var isFirstCheck = _states[index] == ObjectState.Unknown;
             _states[index] = desiredState;
 
             var loader = _loaders[index];
@@ -190,10 +192,16 @@ namespace Gothic.Core.Domain.Culling
                 _visibleNpcs.Add(index);
             }
             // When an NPC gets invisible, we need to check for their next respawn from their scheduled routine position.
+            // Not at its first check: it stands at its save game position or its spawn point already. The first check
+            // runs at WorldSceneLoaded, while the VR rig's teleport to the loaded hero is still queued (XRI applies it
+            // in its next update) - every NPC of a save was culled and moved to its routine's waypoint: Bartok guiding
+            // the hero to the hunt stood at the guide's destination, said "we're there" and went home. Later routine
+            // changes move a culled NPC (OnNpcRoutineChanged), like the engine.
             else
             {
                 npcData.PrefabProps?.AiHandler?.DisableNpc();
-                MoveToRoutineWayPoint(index, npcData);
+                if (!isFirstCheck)
+                    MoveToRoutineWayPoint(index, npcData);
                 _visibleNpcs.Remove(index);
             }
         }
