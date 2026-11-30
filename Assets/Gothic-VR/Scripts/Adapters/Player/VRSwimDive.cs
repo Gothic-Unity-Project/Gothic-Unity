@@ -53,7 +53,7 @@ namespace Gothic.VR.Adapters.Player
 
         // Swim + Dive properties
         private Vector3 _currentVelocity;
-        // The hero died (in water or wherever): swimming stops until a game is loaded - one log per death.
+        // The hero died (HeroDied): swimming, diving and the bobbing stop until a game is loaded (LoadGameStart).
         private bool _isStoppedByDeath;
         // If we lift the grips, we set it to false again to re-enable sounds later.
         private bool _isSwimDiveForceLeftJustStarted;
@@ -106,6 +106,9 @@ namespace Gothic.VR.Adapters.Player
         private void Start()
         {
             Shader.SetGlobalInt(Constants.ShaderPropertyWaterEffectToggle, 0);
+
+            GlobalEventDispatcher.HeroDied.AddListener(OnHeroDied);
+            GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
 
 			GlobalEventDispatcher.ZenKitBootstrapped.AddListener(() =>
             {
@@ -178,9 +181,15 @@ namespace Gothic.VR.Adapters.Player
             _initialFallSpeed = _rig.MaxFallSpeed;
         }
 
+        private void OnDestroy()
+        {
+            GlobalEventDispatcher.HeroDied.RemoveListener(OnHeroDied);
+            GlobalEventDispatcher.LoadGameStart.RemoveListener(OnLoadGameStart);
+        }
+
         private void Update()
         {
-            if (_playerAi == null || IsStoppedByDeath())
+            if (_playerAi == null || _isStoppedByDeath)
                 return;
 
             if (_mode == VmGothicEnums.WalkMode.Swim)
@@ -197,7 +206,7 @@ namespace Gothic.VR.Adapters.Player
              * 3. Check if we need to swim as w are chest deep in water.
              */
             
-			if (_playerVob == null || IsStoppedByDeath())
+			if (_playerVob == null || _isStoppedByDeath)
 				return;
 
             // FIXME - As we have different sizes of people in VR, we should use the size based on real heights.
@@ -545,24 +554,40 @@ namespace Gothic.VR.Adapters.Player
 
         /// <summary>
         /// A dead hero doesn't swim: no strokes (the hands moving for the death menu pushed the corpse and the menu
-        /// with it), no dive, no switch of the water controls. Loading a game makes him alive again.
+        /// with it), no bobbing, no dive (its dark fade ends), no switch of the water controls. The mode stays as it
+        /// was - loading a game starts over (LoadGameStart, then WorldSceneLoaded leaves the water if needed).
         /// </summary>
-        private bool IsStoppedByDeath()
+        private void OnHeroDied(NpcContainer hero)
         {
-            if (_gameStateService.IsHeroAlive)
+            if (_isStoppedByDeath)
+                return;
+
+            _isStoppedByDeath = true;
+            _currentVelocity = Vector3.zero;
+            if (_waterBobbingCoroutine != null)
             {
-                _isStoppedByDeath = false;
-                return false;
+                StopCoroutine(_waterBobbingCoroutine);
+                _waterBobbingCoroutine = null;
+            }
+            if (_mode == VmGothicEnums.WalkMode.Dive)
+            {
+                _playerService.StopDiving();
+                _rig.Fade(0, float.MaxValue);
             }
 
-            if (!_isStoppedByDeath)
-            {
-                _isStoppedByDeath = true;
-                _currentVelocity = Vector3.zero;
-                Logger.Log($"[VRSwimDive] The hero is dead - swimming stops (was {_mode}).", LogCat.VR);
-            }
+            Logger.Log($"[VRSwimDive] The hero died ({_mode}) - swimming stops until a game is loaded.", LogCat.VR);
+        }
 
-            return true;
+        /// <summary>
+        /// A game is loaded: swimming works again, and the old world's hero isn't read while the new one loads
+        /// (WorldSceneLoaded sets him again).
+        /// </summary>
+        private void OnLoadGameStart()
+        {
+            _isStoppedByDeath = false;
+            _heroContainer = null;
+            _playerVob = null;
+            _playerAi = null;
         }
 
         private bool IsHandBelowWater(Transform handTransform)
