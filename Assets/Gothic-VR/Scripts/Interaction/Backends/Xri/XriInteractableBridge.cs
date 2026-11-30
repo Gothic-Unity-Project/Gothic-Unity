@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core.Logging;
@@ -22,9 +23,21 @@ namespace Gothic.VR.Interaction.Backends.Xri
     /// Prefabs carry the components of both backends. The XRI interactable is disabled in the prefab and only this
     /// bridge enables it, if XRI is the active backend. Otherwise, it stays disabled and never looks for (or
     /// creates) an XRInteractionManager.
+    ///
+    /// A climbable with an IVrGripOffset next to it (a ledge anchor in the jump reach) pulls the body when a hand
+    /// grips it directly, before XRI's ClimbProvider holds the hand (PullToGrip).
     /// </summary>
     public class XriInteractableBridge : MonoBehaviour, IVrInteractableBackend
     {
+        // A grip offset shorter than this (m) grips where the hand is.
+        private const float GripMinPull = 0.01f;
+
+        // A pulled hand this far (m) from its grip a frame later is off its hold: warned.
+        private const float GripPullTolerance = 0.05f;
+
+        // Once per session for all bridges: the cause is the same each time.
+        private static bool _isGripPullWarned;
+
         [Tooltip("Trigger colliders that count for hovering and grabbing by hand anyway (XRI ignores triggers). " +
                  "E.g. the backpack's grab volume, which HVR used, as its hull alone is hard to grab.")]
         [SerializeField]
@@ -41,6 +54,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         private XRBaseInteractable _xrInteractable;
         private VrInteractable _interactable;
+        // Climbables only: asked how far a hand's grip pulls the body, null for most.
+        private IVrGripOffset _gripOffset;
         private bool _isSubscribed;
         private float _lastHandReleaseTime = float.NegativeInfinity;
         private bool _isGrabEnabled = true;
@@ -134,6 +149,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
                                 $"{nameof(XriInteractableBridge)}.", LogCat.VR);
                 return;
             }
+
+            if (_xrInteractable is ClimbInteractable)
+                _gripOffset = GetComponent<IVrGripOffset>();
 
             _xrInteractable.hoverEntered.AddListener(OnHoverEntered);
             _xrInteractable.hoverExited.AddListener(OnHoverExited);
@@ -340,7 +358,65 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 _selectArgs[args.interactorObject] = grabArgs;
             }
 
+            if (_gripOffset != null && grabArgs.Kind == VrGrabberKind.Hand)
+                PullToGrip(args.interactorObject, grabArgs);
+
             _interactable.RaiseGrabbed(grabArgs);
+        }
+
+        /// <summary>
+        /// Moves the body by the climbable's grip offset (IVrGripOffset), so that the climb starts with the hand on
+        /// its hold. XRI 3.6.1: ClimbInteractable.OnSelectEntered raises selectEntered (this listener) before
+        /// ClimbProvider.StartClimbGrab, which anchors the hand at its world position then - with all
+        /// allowFree*Movement on, moving the anchor afterwards changes nothing. So the move happens here, within the
+        /// select event; CheckPulledGrip warns once if that order ever changes. Not while a hand already climbs: the
+        /// move would tear that hand off its hold, this one grips where it is.
+        /// </summary>
+        private void PullToGrip(IXRSelectInteractor interactor, VrGrabArgs grabArgs)
+        {
+            var rig = interactor is Component component ? component.GetComponentInParent<XriRig>() : null;
+            if (rig == null)
+                return;
+
+            var hand = grabArgs.HandSide == VrHandSide.Left ? rig.LeftHand : rig.RightHand;
+            var start = hand.position;
+            var offset = _gripOffset.GetGripOffset(start);
+            if (offset.sqrMagnitude < GripMinPull * GripMinPull)
+                return;
+
+            if (rig.IsClimbing)
+            {
+                Logger.Log($"[XRI] Grip pull: the {grabArgs.HandSide} hand grips {name} at {transform.position} " +
+                           $"{offset.magnitude:F2} m off, where it is - another hand climbs already.", LogCat.VR);
+                return;
+            }
+
+            rig.PullBody(offset);
+            var pulled = Vector3.Distance(start, hand.position);
+            Logger.Log($"[XRI] Grip pull: the {grabArgs.HandSide} hand gripped {name} at {transform.position} from " +
+                       $"{offset.magnitude:F2} m, the body was pulled {pulled:F2} m.", LogCat.VR);
+
+            if (!_isGripPullWarned && offset.magnitude > GripPullTolerance)
+                StartCoroutine(CheckPulledGrip(hand, start + offset));
+        }
+
+        /// <summary>
+        /// A frame after a pulled grip, once XRI's climb held the hand: it should be at its grip. If not, a wall
+        /// stopped the body, or XRI's climb no longer anchors after selectEntered (an XRI upgrade, see
+        /// Docs/ledge-climbing.md > Pitfalls) - then every pulled grip hangs off its hold.
+        /// </summary>
+        private IEnumerator CheckPulledGrip(Transform hand, Vector3 grip)
+        {
+            yield return null;
+
+            var distance = Vector3.Distance(hand.position, grip);
+            if (_isGripPullWarned || !IsHeld || distance <= GripPullTolerance)
+                yield break;
+
+            _isGripPullWarned = true;
+            Logger.LogWarning($"[XRI] Grip pull: the hand holding {name} is {distance:F2} m off its grip - a wall " +
+                              "stopped the body, or XRI's ClimbProvider anchored the hand before the pull " +
+                              "(Docs/ledge-climbing.md > Pitfalls). Warned once.", LogCat.VR);
         }
 
         private void OnSelectExited(SelectExitEventArgs args)

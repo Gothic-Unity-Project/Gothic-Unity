@@ -482,6 +482,19 @@ MonoBehaviour:
       z\u016Fstane stranou (nekles\xE1) nebo klesne a vstane s t\u011Blem"
     m_Metadata:
       m_Items: []
+  - m_Id: 199086245615902720
+    m_Localized: "\xDAchop p\u0159i p\xE1du"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651456
+    m_Localized: vyp|zap
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651457
+    m_Localized: "Chyt\xE1n\xED \u0159\xEDmsy p\u0159i p\xE1du. Vyp: jako v Gothicu,
+      bez \xFAchopu."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

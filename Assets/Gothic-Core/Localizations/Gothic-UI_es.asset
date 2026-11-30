@@ -471,6 +471,18 @@ MonoBehaviour:
       la vista se queda a un lado (no baja) o baja y sube con el cuerpo"
     m_Metadata:
       m_Items: []
+  - m_Id: 199086245615902720
+    m_Localized: Agarrar al caer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651456
+    m_Localized: "no|s\xED"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651457
+    m_Localized: 'Agarrar bordes al caer. No: como en Gothic, sin agarre.'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

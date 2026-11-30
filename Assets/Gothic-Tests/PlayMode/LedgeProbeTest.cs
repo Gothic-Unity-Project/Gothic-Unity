@@ -118,6 +118,22 @@ namespace Gothic.Tests.PlayMode
         }
 
         [Test]
+        public void ProbeEdgeWithReachFindsTheLipAboveAJumpingHand()
+        {
+            CreateBlock(2.5f);
+            var hand = new Vector3(0f, 2f, WallZ - 0.3f);
+
+            Assert.AreEqual(LedgeBand.None, _domain.ProbeEdge(hand, Vector3.forward, 0f, Body, Rules).Band,
+                "Without a reach the lip is too far from the hand.");
+
+            var info = _domain.ProbeEdge(hand, Vector3.forward, 0f, Body, Rules, 0.6f);
+
+            Assert.AreEqual(LedgeBand.High, info.Band);
+            Assert.AreEqual(WallZ, info.EdgePoint.z, 0.01f);
+            Assert.AreEqual(2.5f, info.EdgePoint.y, 0.01f);
+        }
+
+        [Test]
         public void ProbeEdgeAtOpenFloorIsNoLedge()
         {
             var info = _domain.ProbeEdge(new Vector3(0f, 0.1f, 0.3f), Vector3.forward, 0f, Body, Rules);

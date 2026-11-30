@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Models;
 
@@ -31,5 +32,15 @@ namespace Gothic.VR.Interaction.Ports
         event Action<VrGrabArgs> Released;
 
         void ForceRelease();
+
+        /// <summary>
+        /// The interactables within the hand's direct grab range right now (a grab now would take one of them as
+        /// Kind Hand), each once. Asked per frame only while needed (VrLedgeReach in a jump). Default: none, for
+        /// grabbers without a direct range (sockets).
+        /// </summary>
+        void GetTouched(List<VrInteractable> results)
+        {
+            results.Clear();
+        }
     }
 }

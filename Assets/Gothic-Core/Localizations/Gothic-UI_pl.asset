@@ -478,6 +478,18 @@ MonoBehaviour:
       zostaje z boku (nie opada) albo opada i wstaje razem z cia\u0142em"
     m_Metadata:
       m_Items: []
+  - m_Id: 199086245615902720
+    m_Localized: Chwyt przy spadaniu
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651456
+    m_Localized: nie|tak
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651457
+    m_Localized: "\u0141apanie kraw\u0119dzi podczas spadania. Nie: jak w Gothicu."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
