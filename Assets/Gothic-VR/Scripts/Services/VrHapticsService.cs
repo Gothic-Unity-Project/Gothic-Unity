@@ -48,7 +48,6 @@ namespace Gothic.VR.Services
             // Fight
             GlobalEventDispatcher.FightWindowAttack.AddListener(OnFightWindowAttack);
             GlobalEventDispatcher.FightWindowCombo.AddListener(OnFightWindowCombo);
-            GlobalEventDispatcher.FightWindowComboFailed.AddListener(OnFightWindowComboFailed);
             GlobalEventDispatcher.HeroBlockStarted.AddListener(OnHeroBlockStarted);
             GlobalEventDispatcher.HeroBlockedHit.AddListener(OnHeroBlockedHit);
             GlobalEventDispatcher.FistSwung.AddListener(OnFistSwung);
@@ -89,7 +88,6 @@ namespace Gothic.VR.Services
         {
             GlobalEventDispatcher.FightWindowAttack.RemoveListener(OnFightWindowAttack);
             GlobalEventDispatcher.FightWindowCombo.RemoveListener(OnFightWindowCombo);
-            GlobalEventDispatcher.FightWindowComboFailed.RemoveListener(OnFightWindowComboFailed);
             GlobalEventDispatcher.HeroBlockStarted.RemoveListener(OnHeroBlockStarted);
             GlobalEventDispatcher.HeroBlockedHit.RemoveListener(OnHeroBlockedHit);
             GlobalEventDispatcher.FistSwung.RemoveListener(OnFistSwung);
@@ -127,11 +125,6 @@ namespace Gothic.VR.Services
         // Now you can start another attack
         private void OnFightWindowCombo(NpcContainer combatant) => AttackVibration(combatant, VrHapticPreset.Info);
 
-        // Attack window passed - no buzz: after every single swing the strong Error pulse drowned the hit.
-        private void OnFightWindowComboFailed(NpcContainer combatant)
-        {
-        }
-
         /// <summary>
         /// The weapon's hit took its damage: strong for a full hit, weaker for Gothic's weak one (G2's near miss, a
         /// weapon without its requirements).
@@ -144,6 +137,9 @@ namespace Gothic.VR.Services
                 BothHandsVibration(preset);
             else if (handSide.TryToVrHandSide(out var vrHandSide))
                 Vibrate(vrHandSide, preset);
+            else
+                Logger.LogEditor($"[VrHapticsService] Hit with '{weapon?.Name}' but no hand holds it - no pulse.",
+                    LogCat.VR);
         }
 
         private void OnHeroGrabbedUnusableWeapon(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Error);
