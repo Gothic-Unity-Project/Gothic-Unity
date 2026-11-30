@@ -1016,20 +1016,6 @@ namespace Gothic.Core.Domain.Vobs
         }
 
         /// <summary>
-        /// In G2 the X is a child of the RAKEPLACE decal, which (WIP EnableDecalVisuals) applies the vob's
-        /// position+rotation a second time below its already placed loader. Snap to the loader, upright.
-        /// </summary>
-        private static void SnapDigSpotToLoader(GameObject go)
-        {
-            var loader = go.GetComponentInParent<VobLoader>();
-            if (loader == null)
-                return;
-
-            go.transform.SetPositionAndRotation(loader.transform.position,
-                Quaternion.Euler(0f, loader.transform.eulerAngles.y, 0f));
-        }
-
-        /// <summary>
         /// Child vobs are created inside their parent's GO without a VobLoader of their own. Their adapters
         /// (VRVobContainer, chest lid physics, door lock picking, VRFocus) call
         /// GetComponentInParent&lt;VobLoader&gt;() and got the PARENT's vob (often an unnamed zCVob) -
@@ -1147,8 +1133,6 @@ namespace Gothic.Core.Domain.Vobs
                 // A few objects are broken and have no meshes. We need to destroy them immediately again.
                 if (ret == null)
                     Object.Destroy(go);
-                else if (isDigSpot)
-                    SnapDigSpotToLoader(ret);
                 else if (isHiddenMob)
                 {
                     HideVisual(ret, keepColliders: false);
@@ -1213,10 +1197,18 @@ namespace Gothic.Core.Domain.Vobs
             return null;
         }
 
+        /// <summary>
+        /// The decal builder places locally. Like the other visuals, the VOB's pose is a world pose: a root decal's
+        /// lazy loader stands at it already - as a local pose it was applied twice, rotated, and G2's RAKEPLACE decals
+        /// with the treasure X below them stood hundreds of meters away (no X to dig). A child is then placed at its
+        /// offset to its parent (InitVob).
+        /// </summary>
         private GameObject CreateDecal(IVirtualObject vob, GameObject parent)
         {
-            return _meshService.CreateVobDecal(vob, (VisualDecal)vob.Visual,
-                vob.Position.ToUnityVector(), vob.Rotation.ToUnityQuaternion(), parent);
+            var go = _meshService.CreateVobDecal(vob, (VisualDecal)vob.Visual, parent: parent);
+            if (go != null)
+                go.transform.SetPositionAndRotation(vob.Position.ToUnityVector(), vob.Rotation.ToUnityQuaternion());
+            return go;
         }
 
         /// <summary>
