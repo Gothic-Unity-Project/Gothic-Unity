@@ -54,7 +54,6 @@ namespace Gothic.Core.Services.Vobs
             GlobalEventDispatcher.MobDialogEnded.AddListener(StopHeroUse);
             GlobalEventDispatcher.LoadGameStart.AddListener(ForgetHeroUse);
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(ForgetHeroUse);
-            GlobalEventDispatcher.MobDialogEnded.AddListener(StopHeroUse);
         }
 
         /// <summary>
@@ -123,7 +122,7 @@ namespace Gothic.Core.Services.Vobs
                 return false;
 
             var visualName = mob.Vob.Visual.Name;
-            return GetSkeleton(visualName) != null && GetTrack(visualName, GetTransitionName(0, 1)) != null;
+            return GetSkeleton(visualName) != null && GetTrack(visualName, MobStateNames.GetTransitionName(0, 1)) != null;
         }
 
         /// <summary>
@@ -150,7 +149,7 @@ namespace Gothic.Core.Services.Vobs
             if (animator == null)
                 return;
 
-            var transition = GetTrack(visualName, GetTransitionName(from, to));
+            var transition = GetTrack(visualName, MobStateNames.GetTransitionName(from, to));
             if (transition == null)
             {
                 var restState = isComingBack ? from : to;
@@ -160,10 +159,10 @@ namespace Gothic.Core.Services.Vobs
 
             animator.Play(to, transition, null);
             if (isComingBack)
-                animator.PlayBackAndStop(GetTrack(visualName, GetTransitionName(to, from)));
+                animator.PlayBackAndStop(GetTrack(visualName, MobStateNames.GetTransitionName(to, from)));
 
-            Logger.Log($"[MobAnimation] {mob.Vob.Name} ({visualName}): the hero's use plays {GetStateName(from)} -> " +
-                       $"{GetStateName(to)}{(isComingBack ? " and back" : string.Empty)}.", LogCat.Vob);
+            Logger.Log($"[MobAnimation] {mob.Vob.Name} ({visualName}): the hero's use plays {MobStateNames.GetStateName(from)} -> " +
+                       $"{MobStateNames.GetStateName(to)}{(isComingBack ? " and back" : string.Empty)}.", LogCat.Vob);
         }
 
         /// <summary>
@@ -187,7 +186,7 @@ namespace Gothic.Core.Services.Vobs
                 return;
 
             animator.ShowPose(mob.MobState, poseTrack);
-            Logger.Log($"[MobAnimation] {mob.Vob.Name} ({visualName}) built in {GetStateName(mob.MobState)} - " +
+            Logger.Log($"[MobAnimation] {mob.Vob.Name} ({visualName}) built in {MobStateNames.GetStateName(mob.MobState)} - " +
                        "shown in its pose.", LogCat.Vob);
         }
 
@@ -197,9 +196,9 @@ namespace Gothic.Core.Services.Vobs
         [CanBeNull]
         private AnimationTrack GetStatePoseTrack(string visualName, int state)
         {
-            return GetTrack(visualName, GetLoopName(state)) ??
-                   GetTrack(visualName, GetTransitionName(state - 1, state)) ??
-                   GetTrack(visualName, GetTransitionName(state + 1, state));
+            return GetTrack(visualName, MobStateNames.GetLoopName(state)) ??
+                   GetTrack(visualName, MobStateNames.GetTransitionName(state - 1, state)) ??
+                   GetTrack(visualName, MobStateNames.GetTransitionName(state + 1, state));
         }
 
         /// <summary>

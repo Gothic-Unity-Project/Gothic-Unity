@@ -128,15 +128,16 @@ namespace Gothic.Core.Services.Vobs
         /// sender, so a CodeMaster can match it against its Slaves list. The current state is runtime state (saved by
         /// MobStatesSaveSection); the VOB's State is Gothic's stateNum (the number of its states), which a save game
         /// must keep. No final state here: a target's chain (a gate, a code) may need the way back, and levers and
-        /// wheels can be stepped into in S1 anyway.
+        /// wheels can be stepped into in S1 anyway. Only S0 and S1: a chain (CodeMaster, TriggerList) expects one
+        /// trigger and one untrigger, not one per state.
         /// </summary>
         private void UseTriggerMob(VobContainer container, IInteractiveObject mob)
         {
-            if (IsBusy(container) || IsMissingRequiredItem(mob))
+            if (!IsFreeForHero(container, mob))
                 return;
 
             var from = MobHeroUseDomain.GetFromState(container.MobState);
-            var to = MobHeroUseDomain.GetTargetState(container.MobState, mob.State);
+            var to = MobHeroUseDomain.GetTargetState(container.MobState, 1);
             container.MobState = to;
             if (to > from)
                 _vobService.DispatchTrigger(mob.Target, container.Vob.Name);
@@ -161,15 +162,8 @@ namespace Gothic.Core.Services.Vobs
             if (_vmCacheService.IsDigSpot(mob) || !_mobAnimationService.HasOwnUseAnimation(container))
                 return false;
 
-            if (IsBusy(container) || IsMissingRequiredItem(mob))
+            if (!IsFreeForHero(container, mob))
                 return true;
-
-            if (_vobService.GetOtherMobUsers(container, null).Any())
-            {
-                Logger.Log($"[MobInteractionService] '{mob.Name}' is used by an NPC - the hero can't use it now.",
-                    LogCat.Vob);
-                return true;
-            }
 
             var from = MobHeroUseDomain.GetFromState(container.MobState);
             if (MobHeroUseDomain.IsFinal(from, HasHeroTransition(mob, -1, from)))
@@ -195,16 +189,27 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
-        /// Like the engine (OpenGothic Interactive::tick waits for waitAnim), a mob takes no use while its own
-        /// transition plays: a second grab doesn't swing a lever back or lift a falling pillar halfway.
+        /// The hero can use the mob now: it doesn't move (like the engine, OpenGothic Interactive::tick waits for
+        /// waitAnim - a second grab doesn't swing a lever back or lift a falling pillar halfway), he has its useWithItem
+        /// and no NPC uses it.
         /// </summary>
-        private bool IsBusy(VobContainer container)
+        private bool IsFreeForHero(VobContainer container, IInteractiveObject mob)
         {
-            if (!_mobAnimationService.IsInTransition(container))
+            if (_mobAnimationService.IsInTransition(container))
+            {
+                Logger.Log($"[MobInteractionService] '{container.Vob.Name}' still moves - use ignored.", LogCat.Vob);
+                return false;
+            }
+
+            if (IsMissingRequiredItem(mob))
                 return false;
 
-            Logger.Log($"[MobInteractionService] '{container.Vob.Name}' still moves - use ignored.", LogCat.Vob);
-            return true;
+            if (!_vobService.GetOtherMobUsers(container, null).Any())
+                return true;
+
+            Logger.Log($"[MobInteractionService] '{mob.Name}' is used by an NPC - the hero can't use it now.",
+                LogCat.Vob);
+            return false;
         }
 
         /// <summary>
