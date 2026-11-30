@@ -25,7 +25,7 @@ namespace Gothic.Tests.EditMode.Vobs
         [Test]
         public void InUsedState_GoesBack()
         {
-            // The fallen pillar (S1) used again: the engine starts the player's use in reverse.
+            // A used mob the hero can't leave there (not final): the engine starts the player's use in reverse.
             Assert.AreEqual(0, MobHeroUseDomain.GetTargetState(1, 1));
             Assert.AreEqual(1, MobHeroUseDomain.GetTargetState(2, 2));
         }
@@ -59,6 +59,20 @@ namespace Gothic.Tests.EditMode.Vobs
         public void GoingBack_NeverComesBack()
         {
             Assert.IsFalse(MobHeroUseDomain.IsComingBack(1, 0, canHeroLeaveAtTarget: false));
+        }
+
+        [Test]
+        public void UsedStateTheHeroLeavesIn_IsFinal()
+        {
+            // The fallen pillar (T_PILLAR_S1_2_STAND): it can't be lifted again.
+            Assert.IsTrue(MobHeroUseDomain.IsFinal(1, canHeroLeaveAtState: true));
+        }
+
+        [Test]
+        public void RestOrNoWayToLeave_IsNotFinal()
+        {
+            Assert.IsFalse(MobHeroUseDomain.IsFinal(0, canHeroLeaveAtState: true));
+            Assert.IsFalse(MobHeroUseDomain.IsFinal(1, canHeroLeaveAtState: false));
         }
     }
 }

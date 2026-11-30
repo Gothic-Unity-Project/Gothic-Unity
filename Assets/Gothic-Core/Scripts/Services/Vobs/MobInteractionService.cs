@@ -173,6 +173,13 @@ namespace Gothic.Core.Services.Vobs
             }
 
             var from = MobHeroUseDomain.GetFromState(container.MobState);
+            if (MobHeroUseDomain.IsFinal(from, CanHeroLeaveAt(mob, from)))
+            {
+                Logger.Log($"[MobInteractionService] '{mob.Name}' stays in S{from} for good - it can't be used again " +
+                           "(a fallen pillar isn't lifted).", LogCat.Vob);
+                return true;
+            }
+
             var to = MobHeroUseDomain.GetTargetState(container.MobState, mob.State);
             var isComingBack = MobHeroUseDomain.IsComingBack(from, to, CanHeroLeaveAt(mob, to));
             container.MobState = isComingBack ? from : to;

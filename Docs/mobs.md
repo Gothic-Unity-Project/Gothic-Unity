@@ -52,7 +52,8 @@ Where one grab moves the mob (`MobHeroUseDomain`, like OpenGothic's `Interactive
 | Mob state | One grab |
 |---|---|
 | 0 at rest (or -1, an NPC left it) | one state up, at most `stateNum` (the VOB's `State`, the number of states; below 1 counts as 1) |
-| > 0 | one state back (`T_S1_2_S0`) - the engine starts the player's use there in reverse |
+| > 0, the hero can leave it there (see below) | nothing - final: a fallen pillar is never lifted again in Gothic |
+| > 0, else | one state back (`T_S1_2_S0`) - the engine starts the player's use there in reverse |
 
 Going up, the mob stays there if the hero can leave the mob in that state: his model has `T_[scheme]_S[n]_2_STAND`
 (OpenGothic `canQuitAtState`; `T_PILLAR_S1_2_STAND`, `T_LEVER_S1_2_STAND`). Else he'd go back first in the engine, so
@@ -61,8 +62,8 @@ them in one use; one grab takes one step. `[onStateFunc]_S[n]` of the reached st
 
 No use while the mob's own transition plays (engine `waitAnim`: a second grab doesn't lift a falling pillar or swing
 a lever back halfway) - this holds for the trigger branch too - and none while an NPC uses the mob. Two hands on one
-grab use it once (`VRMobInteraction`). The pillar's own `T_S1_2_S0` replays frames 25 -> 6 (`R`): pushing it back
-up jumps from the fallen pose to nearly upright, as in the original's data.
+grab use it once (`VRMobInteraction`). A mob that stayed in its used state is final (`MobHeroUseDomain.IsFinal`):
+another grab only logs, so a hand closing on the fallen pillar while crossing it can't reset the bridge.
 
 Collision: the colliders are static (no Rigidbody) and move with their node transforms; physics picks them up at its
 next step (`Physics.autoSyncTransforms` is off). A kinematic Rigidbody wasn't added: it would turn the mob's colliders
