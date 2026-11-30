@@ -15,6 +15,11 @@ namespace Gothic.Core.Services.Vobs
         int State { get; }
 
         /// <summary>
+        /// A transition plays (e.g. T_S0_2_S1, a pillar falling) - the mob can't be used meanwhile, like in the engine.
+        /// </summary>
+        bool IsInTransition { get; }
+
+        /// <summary>
         /// Plays the transition into the state (e.g. T_S0_2_S1), then its loop (S_S1). Either may be null: without a
         /// loop the mob rests in the transition's last pose (a lever stays down).
         /// </summary>
@@ -25,5 +30,11 @@ namespace Gothic.Core.Services.Vobs
         /// particles fade out.
         /// </summary>
         void PlayBackAndStop(AnimationTrack backTransition);
+
+        /// <summary>
+        /// Stops whatever plays and shows the last frame of the track (e.g. S_S1) at once, without sounds or particles:
+        /// the pose of a mob's state after a load. A null track only sets the state.
+        /// </summary>
+        void ShowPose(int state, AnimationTrack poseTrack);
     }
 }
