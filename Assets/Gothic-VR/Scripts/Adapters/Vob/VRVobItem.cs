@@ -149,8 +149,8 @@ namespace Gothic.VR.Adapters.Vob
             _vrPlayerService.SetGrab(args);
 
             // The engine's "missing ... points" (G_CanNotUse) for a weapon the hero can't use - a melee weapon hits
-            // for 1, a bow/crossbow doesn't shoot.
-            TryShowWeaponRequirement();
+            // for 1, a bow/crossbow doesn't shoot. The hand feels it too, the message is easily missed.
+            TryShowWeaponRequirement(args.HandSide);
 
             // One hand is enough for ranged weapons.
             SetRangedWeaponHeld(true);
@@ -598,12 +598,13 @@ namespace Gothic.VR.Adapters.Vob
             _dynamicMaterialService.ResetAllDynamicValues(gameObject);
         }
 
-        private void TryShowWeaponRequirement()
+        private void TryShowWeaponRequirement(VrHandSide handSide)
         {
             var container = GetComponentInParent<VobLoader>()?.Container;
             if (container != null && container.Vob.Type == ZenKit.Vobs.VirtualObjectType.oCItem &&
-                (container.IsMeleeWeapon() || container.IsRangedWeapon()))
-                _fightService.CheckHeroWeaponRequirement(container.GetItemInstance(), isMessageShown: true);
+                (container.IsMeleeWeapon() || container.IsRangedWeapon()) &&
+                !_fightService.CheckHeroWeaponRequirement(container.GetItemInstance(), isMessageShown: true))
+                GlobalEventDispatcher.HeroGrabbedUnusableWeapon.Invoke((int)handSide);
         }
     }
 }

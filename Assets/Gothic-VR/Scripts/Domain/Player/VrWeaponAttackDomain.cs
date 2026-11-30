@@ -343,8 +343,10 @@ namespace Gothic.VR.Domain.Player
                 return;
             }
 
+            // The sound plays as the attack starts, not at the animation's sound frame: the swing is detected near
+            // its end already (VrSwingSampler), the frame's delay let the woosh come after the arm had stopped.
             _swingSwordSound = _vmCacheService.TryGetSfxData(soundAttack.Name);
-            _soundPlayTime = soundAttack.Frame / attackAnim.Fps;
+            _soundPlayTime = 0f;
         }
 
         /// <summary>
