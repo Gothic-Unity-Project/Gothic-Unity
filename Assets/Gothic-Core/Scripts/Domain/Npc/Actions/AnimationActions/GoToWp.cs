@@ -50,8 +50,34 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             Logger.Log($"[GoToWp] {NpcInstance.GetName(NpcNameSlot.Slot0)}: path {currentWaypoint.Name}→{Destination} steps={path.Length} firstHop={path[path.Length - 1].Name}", LogCat.Ai);
 
             _route = new Stack<DijkstraWaypoint>(path);
+            SkipPassedFirstHop();
 
             base.Start();
+        }
+
+        /// <summary>
+        /// The route starts at the last waypoint the NPC reached. Stopped on the way to the next one (ZS_Guide_Player
+        /// waits for the hero with Npc_ClearAIQueue), it walked back to that waypoint first on its next AI_GotoWP - a
+        /// guide ran back and forth whenever the hero fell behind. Like the engine (OpenGothic WayMatrix::wayTo
+        /// measures from the NPC's own position), an NPC already nearer to the second waypoint than the first one is
+        /// goes on to the second.
+        /// </summary>
+        private void SkipPassedFirstHop()
+        {
+            if (_route.Count < 2)
+                return;
+
+            var npcPosition = PrefabProps.Bip01.position;
+            var first = _route.Pop();
+            var second = _route.Peek();
+            if (Vector3.Distance(npcPosition, second.Position) < Vector3.Distance(first.Position, second.Position))
+            {
+                Logger.Log($"[GoToWp] {NpcInstance.GetName(NpcNameSlot.Slot0)}: past {first.Name} already - goes on " +
+                           $"to {second.Name}", LogCat.Ai);
+                return;
+            }
+
+            _route.Push(first);
         }
 
         protected override Vector3 GetWalkDestination()
