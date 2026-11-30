@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -36,6 +37,7 @@ namespace Gothic.Core.Services.Vobs
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly FireService _fireService;
         [Inject] private readonly MobAnimationService _mobAnimationService;
+        [Inject] private readonly AnimationService _animationService;
 
         /// <summary>
         /// Doors use VR hinge physics and chests their lid physics - not the mob/trigger path.
@@ -106,6 +108,10 @@ namespace Gothic.Core.Services.Vobs
                 TryUseMobStateFunction(loader, mob, createDialogAnchor, beginStateFunction))
                 return;
 
+            // Mobs that animate themselves (G1's pillar in the old monastery ruins falls over and becomes a bridge).
+            if (string.IsNullOrEmpty(mob.Target) && TryUseSelfAnimatingMob(loader.Container, mob))
+                return;
+
             var target = mob.Target;
             if (string.IsNullOrEmpty(target))
             {
@@ -114,7 +120,7 @@ namespace Gothic.Core.Services.Vobs
                 return;
             }
 
-            if (IsMissingRequiredItem(mob))
+            if (IsBusy(loader.Container) || IsMissingRequiredItem(mob))
                 return;
 
             // Like the engine (OpenGothic Interactive::implTick): the mob keeps its state. Used from state 0 it sends a
@@ -143,6 +149,82 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
+        /// A mob without a target, dialog or item swap that has state animations of its own (G1's pillar PILLAR_7M.MDS,
+        /// focus "PILLAR"): like the engine's oCMobInter used by the player, its state goes one step (MobHeroUseDomain)
+        /// and it plays its own transition with the model's sounds (T_S0_2_S1: Pillar_move, Pillar_Crash). Its
+        /// colliders sit on the animated nodes, so the fallen pillar is walkable. The onStateFunc's "_S[state]" is
+        /// called for the reached state if the scripts have it. Saved by MobStatesSaveSection, shown in its pose after a
+        /// load (MobAnimationService.ShowStatePose).
+        /// </summary>
+        private bool TryUseSelfAnimatingMob(VobContainer container, IInteractiveObject mob)
+        {
+            // X marks are dug up by hitting them (VRDigSpot) - grabbing must not dig.
+            if (_vmCacheService.IsDigSpot(mob) || !_mobAnimationService.HasOwnUseAnimation(container))
+                return false;
+
+            if (IsBusy(container) || IsMissingRequiredItem(mob))
+                return true;
+
+            if (_vobService.GetOtherMobUsers(container, null).Any())
+            {
+                Logger.Log($"[MobInteractionService] '{mob.Name}' is used by an NPC - the hero can't use it now.",
+                    LogCat.Vob);
+                return true;
+            }
+
+            var from = MobHeroUseDomain.GetFromState(container.MobState);
+            var to = MobHeroUseDomain.GetTargetState(container.MobState, mob.State);
+            var isComingBack = MobHeroUseDomain.IsComingBack(from, to, CanHeroLeaveAt(mob, to));
+            container.MobState = isComingBack ? from : to;
+            Logger.Log($"[MobInteractionService] Self-animating mob '{mob.Name}' ({mob.Visual?.Name}) used: " +
+                       $"S{from} -> S{to}{(isComingBack ? " and back" : string.Empty)}, state now " +
+                       $"{container.MobState}.", LogCat.Vob);
+
+            var stateFunction = GetStateFunctionName(mob, to);
+            if (stateFunction != null)
+                _vmService.CallAsHero(stateFunction, LogCat.Vob);
+
+            _mobAnimationService.PlayHeroUse(container, from, to, isComingBack);
+            return true;
+        }
+
+        /// <summary>
+        /// Like the engine (OpenGothic Interactive::tick waits for waitAnim), a mob takes no use while its own
+        /// transition plays: a second grab doesn't swing a lever back or lift a falling pillar halfway.
+        /// </summary>
+        private bool IsBusy(VobContainer container)
+        {
+            if (!_mobAnimationService.IsInTransition(container))
+                return false;
+
+            Logger.Log($"[MobInteractionService] '{container.Vob.Name}' still moves - use ignored.", LogCat.Vob);
+            return true;
+        }
+
+        /// <summary>
+        /// Like the engine (OpenGothic Interactive::canQuitAtState): the hero can leave a mob in this state if his
+        /// model has T_[scheme]_S[state]_2_STAND (T_PILLAR_S1_2_STAND, T_LEVER_S1_2_STAND).
+        /// </summary>
+        private bool CanHeroLeaveAt(IInteractiveObject mob, int state)
+        {
+            var animationName = "T_" + mob.GetVisualScheme() + "_S" + state + "_2_STAND";
+            return _animationService.GetTrack(animationName, Constants.Animations.HumanModelScript, null) != null;
+        }
+
+        /// <summary>
+        /// "[onStateFunc]_S[state]" (e.g. PrayShrine_S1) if the mob has an onStateFunc and the scripts have the
+        /// function, else null.
+        /// </summary>
+        private string GetStateFunctionName(IInteractiveObject mob, int state)
+        {
+            if (string.IsNullOrEmpty(mob.OnStateChangeFunction))
+                return null;
+
+            var functionName = mob.OnStateChangeFunction + "_S" + state;
+            return _gameStateService.GothicVm.GetSymbolByName(functionName) != null ? functionName : null;
+        }
+
+        /// <summary>
         /// Like the engine reaching mob state 1: call "[onStateFunc]_S1" with self = hero. MOBSI scripts like
         /// PrayShrine_S1 then open a dialog via AI_ProcessInfos(hero) whose choices are C_INFOs with npc = PC_Hero.
         /// The dialog box is anchored next to the mob (like at an NPC).
@@ -157,11 +239,11 @@ namespace Gothic.Core.Services.Vobs
             if (_vmCacheService.IsDigSpot(loader.Container.Vob))
                 return false;
 
-            var functionName = mob.OnStateChangeFunction + "_S1";
-            if (_gameStateService.GothicVm.GetSymbolByName(functionName) == null)
+            var functionName = GetStateFunctionName(mob, 1);
+            if (functionName == null)
             {
-                Logger.Log($"[MobDialog] '{functionName}' not in the scripts - mob '{loader.name}' ignored.",
-                    LogCat.Dialog);
+                Logger.Log($"[MobDialog] '{mob.OnStateChangeFunction}_S1' not in the scripts - mob '{loader.name}' " +
+                           "ignored.", LogCat.Dialog);
                 return false;
             }
 
@@ -210,8 +292,9 @@ namespace Gothic.Core.Services.Vobs
         /// <summary>
         /// Like the engine (OpenGothic Interactive::checkUseConditions), a mob
         /// with useWithItem only works when the player has that item, else Player_Mob_Missing_Item is said. G2's
-        /// Jharkendar portal (ItMi_PortalRing_Addon) opened without the ornament ring. Only for mobs with a trigger
-        /// target - the crafting mobs (anvil, stove, ...) are handled above. The item isn't taken, as in OpenGothic.
+        /// Jharkendar portal (ItMi_PortalRing_Addon) opened without the ornament ring. For mobs with a trigger target
+        /// and self-animating ones - the crafting mobs (anvil, stove, ...) are handled above. The item isn't taken, as
+        /// in OpenGothic.
         /// </summary>
         private bool IsMissingRequiredItem(IInteractiveObject mob)
         {
