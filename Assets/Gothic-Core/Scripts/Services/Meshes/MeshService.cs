@@ -39,6 +39,9 @@ namespace Gothic.Core.Services.Meshes
             npcBuilder.SetMdm(mdmName);
             npcBuilder.SetBodyData(bodyData);
             npcBuilder.SetHitboxExpected(isHitboxExpected);
+            // Color-only armor parts (e.g. Greg's captain hat, material KOPFTUCH) are drawn in their color like in the
+            // engine. Skipping them hid the part and shifted all following materials by one sub mesh.
+            npcBuilder.SetAllowUntextured(true);
 
             var npcGo = npcBuilder.Build();
 
@@ -51,6 +54,22 @@ namespace Gothic.Core.Services.Meshes
             npcHeadBuilder.Build();
 
             return npcGo;
+        }
+
+        /// <summary>
+        /// Swaps the body/armor mesh of an already built NPC (runtime armor change) on its existing skeleton.
+        /// </summary>
+        public bool RebuildNpcBody(GameObject npcRoot, string mdmName, string mdhName, ExtSetVisualBodyData bodyData)
+        {
+            var npcBuilder = new NpcMeshBuilder().Inject();
+            npcBuilder.SetGameObject(npcRoot);
+            npcBuilder.SetMeshName(mdmName);
+            npcBuilder.SetMdh(mdhName);
+            npcBuilder.SetMdm(mdmName);
+            npcBuilder.SetBodyData(bodyData);
+            npcBuilder.SetAllowUntextured(true);
+
+            return npcBuilder.RebuildBody();
         }
 
         public GameObject CreateNpcWeapon(GameObject npcGo, ItemInstance itemData,
@@ -109,7 +128,7 @@ namespace Gothic.Core.Services.Meshes
             GameObject parent = null, GameObject rootGo = null, bool useTextureArray = true,
             bool allowUntextured = false)
         {
-            if (!allowUntextured && !HasMeshes(mdl.Mesh))
+            if (!allowUntextured && !HasTexturedMeshes(mdl.Mesh))
             {
                 return null;
             }
@@ -149,7 +168,7 @@ namespace Gothic.Core.Services.Meshes
             Vector3 position = default, Quaternion rotation = default,
             GameObject parent = null, GameObject rootGo = null, bool useTextureArray = true)
         {
-            if (!HasMeshes(mdm))
+            if (!HasTexturedMeshes(mdm))
             {
                 return null;
             }
@@ -173,7 +192,10 @@ namespace Gothic.Core.Services.Meshes
             return !mrm.Materials.All(m => m.Texture.IsEmpty());
         }
 
-        private static bool HasMeshes(IModelMesh mdm)
+        /// <summary>
+        /// The model has something to draw: at least one textured mesh or attachment.
+        /// </summary>
+        public static bool HasTexturedMeshes(IModelMesh mdm)
         {
             // Check if there are completely empty elements without any texture.
             // G1: e.g. Harp, Flute, and WASH_SLOT (usage moved to a FreePoint within daedalus functions)
@@ -192,10 +214,12 @@ namespace Gothic.Core.Services.Meshes
         }
 
         public GameObject CreateVobPfx(string pfxName, Vector3 position = default, Quaternion rotation = default,
-            GameObject parent = null, bool destroyAfterPlay = false, bool isFullRate = false)
+            GameObject parent = null, bool destroyAfterPlay = false, bool isFullRate = false,
+            bool isFollowingEmitter = false)
         {
             var vobPfxBuilder = new VobPfxMeshBuilder().Inject();
             vobPfxBuilder.SetFullRate(isFullRate);
+            vobPfxBuilder.SetFollowingEmitter(isFollowingEmitter);
             vobPfxBuilder.SetGameObject(null, pfxName);
             vobPfxBuilder.SetParent(parent);
             vobPfxBuilder.SetRootPosAndRot(position, rotation);

@@ -43,6 +43,13 @@ namespace Gothic.Core.Manager
         private const float _heroQueueActionTimeout = 30f;
         private bool _isHeroQueueRunning;
 
+        /// <summary>
+        /// A dialog is open or the hero's queue is about to open one (a mob's _S1 queued AI_ProcessInfos). Like the
+        /// engine, no mob is used then: a second grab at a bed started a new mob dialog that destroyed the open one's
+        /// anchor - with the dialog box on it - and every dialog after failed (Bartok turned to the hero, said nothing).
+        /// </summary>
+        public bool IsBusy => _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning;
+
         private readonly DialogHeroHoldDomain _heroHoldDomain = new DialogHeroHoldDomain().Inject();
 
         /// <summary>
@@ -61,6 +68,8 @@ namespace Gothic.Core.Manager
         /// </summary>
         private void StopDialogOnUnloadGame()
         {
+            // The hero queue's coroutine stops with the scene without its finally - the flag would block mobs (IsBusy).
+            _isHeroQueueRunning = false;
             var dialogNpc = _gameStateService.Dialogs.CurrentDialogNpc;
             if (!_gameStateService.Dialogs.IsInDialog || dialogNpc == null)
                 return;
@@ -138,9 +147,16 @@ namespace Gothic.Core.Manager
                 _gameStateService.Dialogs.IsChoosing = true;
                 _gameStateService.Dialogs.ExitInfo = null;
             }
-            // There is at least one important entry, the NPC wants to talk to the hero about.
-            else if (initialDialogStarting && TryGetImportant(npcContainer, out var infoInstance))
+            // There is at least one important entry, the NPC wants to talk to the hero about. Like the engine, after
+            // one important info the next one starts by itself (G2 Hanna: her greeting, then the thieves' cellar one),
+            // not only when the dialog starts. A permanent important info only at the start - it would repeat forever.
+            else if (TryGetImportant(npcContainer, out var infoInstance) &&
+                     (initialDialogStarting || infoInstance.Permanent != 1))
             {
+                if (!initialDialogStarting)
+                    Logger.Log($"[Dialog] {npcContainer.Instance.GetName(NpcNameSlot.Slot0)}: next important info " +
+                               $"{infoInstance.Index} (nr {infoInstance.Nr}) starts by itself", LogCat.Dialog);
+
                 _gameStateService.Dialogs.CurrentInstance = infoInstance;
                 CallMainInformation(npcContainer, infoInstance);
             }
@@ -161,6 +177,15 @@ namespace Gothic.Core.Manager
                     // Dialog condition is false
                     if (conditionResult == 0)
                     {
+                        continue;
+                    }
+
+                    // Important infos are the NPC's to start, never a choice for the hero: they have no description
+                    // and showed up as an empty option (G2 Hanna's cellar info).
+                    if (dialog.Important == 1)
+                    {
+                        Logger.Log($"[Dialog] {npcContainer.Instance.GetName(NpcNameSlot.Slot0)}: important info " +
+                                   $"{dialog.Index} (nr {dialog.Nr}) is not a choice", LogCat.Dialog);
                         continue;
                     }
 
@@ -417,6 +442,16 @@ namespace Gothic.Core.Manager
         /// </summary>
         public void PrepareMobDialog(GameObject anchor)
         {
+            // The open dialog's box hangs on the old anchor - end it first (moves the box away), or it's destroyed
+            // with the anchor and every later dialog fails. MobInteractionService doesn't get here while busy.
+            var openDialogNpc = _gameStateService.Dialogs.CurrentDialogNpc;
+            if (_gameStateService.Dialogs.IsInDialog && openDialogNpc != null)
+            {
+                Logger.LogWarning("[MobDialog] A new mob dialog while one is open - closing the open one.",
+                    LogCat.Dialog);
+                StopDialog(openDialogNpc);
+            }
+
             if (MobDialogAnchor != null)
                 Object.Destroy(MobDialogAnchor);
 
@@ -552,7 +587,8 @@ namespace Gothic.Core.Manager
 
         public void StopDialog(NpcContainer npc)
         {
-            _tradeService.End();
+            // The dialog is over: its choices must not come back with the trade's end.
+            _tradeService.End(isResumingDialog: false);
             _gameStateService.Dialogs.CurrentInstance = null;
             _gameStateService.Dialogs.CurrentOptions.Clear();
             _gameStateService.Dialogs.IsInDialog = false;
@@ -630,6 +666,9 @@ namespace Gothic.Core.Manager
                 Logger.LogError($"Dialog function threw an exception - dialog may be incomplete: {ex}",
                     LogCat.Dialog);
             }
+
+            // After the function: the variables it set (Kapitel, MIS_*) are seen now (DialogInfoTold came before).
+            GlobalEventDispatcher.DialogInfoFinished.Invoke(information);
 
             var animationQueue = npcContainer.Props.AnimationQueue;
 
@@ -709,17 +748,28 @@ namespace Gothic.Core.Manager
                 Told = true
             };
             
+            var isStored = false;
             for (var i = 0; i < allStates.InfoStateCount; i++)
             {
                 if (allStates.GetInfoState(i).Name == infoInstanceName)
                 {
                     allStates.SetInfoState(i, infoState);
-                    return;
+                    isStored = true;
+                    break;
                 }
             }
-            
+
             // If not yet existing, then create it.
-            allStates.AddInfoState(infoState);
+            if (!isStored)
+                allStates.AddInfoState(infoState);
+
+            // Before the info function runs: variables it sets are seen at DialogInfoFinished.
+            GlobalEventDispatcher.DialogInfoTold.Invoke(informationIndex);
+        }
+
+        public bool IsInfoTold(int informationIndex)
+        {
+            return GetInfoState(informationIndex).Told;
         }
 
         private GameObject GetGo(NpcInstance npc)
