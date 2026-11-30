@@ -112,6 +112,16 @@ namespace Gothic.Core.Services.Movement
             return _probeDomain.ProbeTop(target, from, body, HeroRules);
         }
 
+        /// <summary>
+        /// Whether the hero can catch a ledge in this air phase (HeroFallService.Phase): not while falling, like in
+        /// Gothic - a falling hero lands. allowWhileFalling: the player's option to catch ledges anyway (VR's
+        /// ledgeGrabFalling). How far a hand reaches is up to the platform.
+        /// </summary>
+        public bool CanCatchLedge(HeroAirPhase phase, bool allowWhileFalling)
+        {
+            return phase != HeroAirPhase.Falling || allowWhileFalling;
+        }
+
         private static LedgeRules CreateHeroRules(GuildValuesInstance values)
         {
             const int guild = (int)VmGothicEnums.Guild.GIL_HUMAN;
