@@ -30,6 +30,8 @@ namespace Gothic.Core.Domain.Npc
         private int? _minimalDamage;
         // The hero swung a weapon without its requirements (CalculateMeleeDamage) - the hit does 1.
         private bool _isRequirementCapped;
+        // The roll of the last CalculateMeleeDamage (full damage or Gothic's weak hit).
+        private bool _isLastRollSuccess;
 
 
         /// <summary>
@@ -67,6 +69,10 @@ namespace Gothic.Core.Domain.Npc
             // 1 also against the minimal damage (Mroczne Tajemnice: 5).
             if (_isRequirementCapped && !isImmune)
                 damage = 1;
+
+            if (!damageOverride.HasValue && heroWeapon != null && attacker.Instance.IsHero(_gameStateService.GothicVm))
+                GlobalEventDispatcher.HeroMeleeHitResolved.Invoke(heroWeapon,
+                    _isLastRollSuccess && !_isRequirementCapped);
             _isRequirementCapped = false;
 
             var isTargetHero = target.Instance.IsHero(_gameStateService.GothicVm);
@@ -171,6 +177,7 @@ namespace Gothic.Core.Domain.Npc
                 (VmGothicEnums.ItemFlags.Item2HdSwd | VmGothicEnums.ItemFlags.Item2HdAxe)) != 0;
             var diceRoll = Random.Range(0, 100);
             var isRollSuccess = _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
+            _isLastRollSuccess = isRollSuccess;
             var strength = attacker.Vob.GetAttribute((int)NpcAttribute.Strength);
 
             var damage = target.ApplyProtection(mask, (type, protection) =>

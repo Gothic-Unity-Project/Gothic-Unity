@@ -36,13 +36,19 @@ namespace Gothic.VR.Interaction.Models
         Touch,
 
         /// <summary>
-        /// e.g., a fist swing fast enough to punch. Very short soft tick.
+        /// e.g., a fist or weapon swing fast enough to attack. Very short soft tick.
         /// </summary>
-        FistSwing,
+        Swing,
 
         /// <summary>
-        /// e.g., a fist hit an NPC. Short strong pulse.
+        /// e.g., a fist or weapon hit an NPC with full force. Short strong pulse.
         /// </summary>
-        FistHit
+        Hit,
+
+        /// <summary>
+        /// e.g., a weapon hit an NPC, but Gothic's roll made it a weak one (G2's near miss, a weapon without its
+        /// requirements). Between Swing and Hit.
+        /// </summary>
+        GlancingHit
     }
 }

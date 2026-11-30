@@ -387,6 +387,20 @@ namespace Gothic.VR.Services
                 _secondAttackDomain.AdvanceStateAfterAttack();
         }
 
+        /// <summary>
+        /// The hand(s) holding the hero's weapon of this item instance (FightHit carries it), None if neither holds it.
+        /// </summary>
+        public GlobalEventDispatcher.HandSide GetHandSideForWeapon(ItemInstance weapon)
+        {
+            if (weapon == null)
+                return GlobalEventDispatcher.HandSide.None;
+            if (_firstAttackDomain.WeaponVobContainer?.GetItemInstance()?.Index == weapon.Index)
+                return _firstAttackDomain.GetHandSide();
+            if (_secondAttackDomain.WeaponVobContainer?.GetItemInstance()?.Index == weapon.Index)
+                return _secondAttackDomain.GetHandSide();
+            return GlobalEventDispatcher.HandSide.None;
+        }
+
         private static bool IsHitOfDomain(VrWeaponAttackDomain domain, NpcContainer attacker, ItemInstance weapon)
         {
             return domain.IsInAttackState() && domain.GetOwner() == attacker &&

@@ -324,6 +324,15 @@ namespace Gothic.Core
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
         public static readonly UnityEvent<int> FistPunchLanded = new();
 
+        // The hero's weapon hit took its damage (MeleeDamageDomain) - VR feels a full hit apart from a weak one.
+        // 1. ItemInstance -> the weapon of the hit (FightHit)
+        // 2. bool -> full hit: Gothic's roll succeeded and the hero meets the weapon's requirements
+        public static readonly UnityEvent<ItemInstance, bool> HeroMeleeHitResolved = new();
+
+        // VR: the hero took a weapon into his hand he lacks the requirements for (FightService prints what's missing).
+        // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
+        public static readonly UnityEvent<int> HeroGrabbedUnusableWeapon = new();
+
         // VR magic: the rune hand locked an NPC as the target of thrown spells (VrSpellLockDomain).
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
         public static readonly UnityEvent<int> HeroSpellTargetLocked = new();
