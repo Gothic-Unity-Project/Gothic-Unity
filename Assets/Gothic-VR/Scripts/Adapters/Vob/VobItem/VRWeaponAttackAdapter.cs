@@ -92,6 +92,9 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
             Logger.LogEditor("[WeaponAttackAdapter] Failed to fire hit (not in attack window or VR unavailable)",
                 LogCat.Fight);
+            // TEMP playtest log (builds) - remove after the melee playtest.
+            Logger.Log($"[TEMP-VrSwing] Blade touched {targetNpcContainer.Instance.GetName(NpcNameSlot.Slot0)} " +
+                       "outside an attack (no swing or its window passed) - no hit", LogCat.Fight);
             // TODO - Add support for flat-screen weapon hits and NPC-to-NPC hits here
         }
 

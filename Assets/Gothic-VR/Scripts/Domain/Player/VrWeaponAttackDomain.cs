@@ -463,6 +463,8 @@ namespace Gothic.VR.Domain.Player
             // Which values made this a swing (to tune the thresholds from). Built inside the call: LogEditor is
             // stripped in release, its arguments then cost nothing.
             Logger.LogEditor($"[VrSwing] Attack: {_swing.Describe()}", LogCat.VR);
+            // TEMP playtest log (builds) - remove after the melee playtest.
+            Logger.Log($"[TEMP-VrSwing] Attack starts: {_swing.Describe()}", LogCat.Fight);
 
             // If no sound is set, ignore playing it and mark it as "played".
             _soundPlayed = _swingSwordSound == null;
