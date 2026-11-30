@@ -47,6 +47,9 @@ namespace Gothic.Core.Services.Vobs
         // Supporter class where the whole Init() logic is outsourced for better readability.
         private readonly VobInitializerDomain _initializerDomain = new VobInitializerDomain().Inject();
 
+        // Per item instance (symbol index) the item Wld_InsertItem put into the world last (GetLastInsertedItem).
+        private readonly Dictionary<int, VobContainer> _lastInsertedItems = new();
+
 
         public Dictionary<string, List<(int hour, int minute, int status)>> ObjectRoutines = new();
         
@@ -598,7 +601,22 @@ namespace Gothic.Core.Services.Vobs
             var container = CreateContainerWithLoader(vob);
             _vobMeshCullingService.AddCullingEntry(container);
             _saveGameService.AddVobToWorld(container.Vob);
+            _lastInsertedItems[item.Index] = container;
             GlobalEventDispatcher.WorldItemInserted.Invoke(container.Vob);
+        }
+
+        /// <summary>
+        /// Like the engine, after Wld_InsertItem the item's instance in the scripts is the item just inserted: G2's dig
+        /// spot plays Wld_PlayEffect("spellFX_ItemAusbuddeln", ItSe_GoldPocket25, ...) on the gold it dug up. Null if
+        /// none was inserted in this session or it's gone (picked up, another world).
+        /// </summary>
+        [CanBeNull]
+        public GameObject GetLastInsertedItem(int itemInstanceIndex)
+        {
+            if (!_lastInsertedItems.TryGetValue(itemInstanceIndex, out var container))
+                return null;
+
+            return container.Go != null ? container.Go : null;
         }
 
         /// <summary>

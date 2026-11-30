@@ -105,13 +105,19 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The VISUALFX at the origin NPC (hips height). Projectiles (bIsProjectile) and damage aren't simulated -
+        /// The VISUALFX at the origin NPC (hips height) or item (the one Wld_InsertItem put into the world last - G2's
+        /// dig spot: spellFX_ItemAusbuddeln on the treasure). Projectiles (bIsProjectile) and damage aren't simulated -
         /// the effect plays at the origin.
         /// </summary>
         public void Wld_PlayEffect(string effect, DaedalusInstance origin, DaedalusInstance target, int effectLevel,
             int damage, int damageType, int isProjectile)
         {
-            var originGo = (origin as NpcInstance)?.GetUserData()?.Go;
+            var originGo = origin switch
+            {
+                NpcInstance npc => npc.GetUserData()?.Go,
+                ItemInstance item => _vobService.GetLastInsertedItem(item.Index),
+                _ => null
+            };
             Logger.Log($"[Wld_PlayEffect] {effect} at {(originGo != null ? originGo.name : "-")} " +
                        $"(level {effectLevel}, " +
                        $"projectile {isProjectile})", LogCat.Vob);

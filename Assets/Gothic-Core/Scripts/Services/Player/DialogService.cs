@@ -314,11 +314,21 @@ namespace Gothic.Core.Manager
         public void ExtAiOutputSvmOverlay(NpcInstance npc, NpcInstance target, string svmName)
         {
             var npcContainer = GetNpcContainer(npc);
-            var queue = npcContainer.Props.AnimationQueue;
+            var isHero = IsHero(npc);
             var svmAction = new OutputSvm(
-                new AnimationAction(int0: GetSpeakerId(npcContainer.Instance, IsHero(npc)), string0: svmName,
+                new AnimationAction(int0: GetSpeakerId(npcContainer.Instance, isHero), string0: svmName,
                     bool0: true),
                 npcContainer);
+
+            // The hero's queue never runs: an overlay line of his own (G2's dig spot: B_Say_Overlay(self, self,
+            // "$FOUNDTREASURE") - "I think I found something") was never said. An overlay doesn't wait - it's said now.
+            if (isHero)
+            {
+                svmAction.Start();
+                return;
+            }
+
+            var queue = npcContainer.Props.AnimationQueue;
 
             // Daedalus queues GoToNpc before AI_OutputSVM_Overlay in the same script execution.
             // Reorder so the SVM fires first (fire-and-forget), then the NPC runs.
