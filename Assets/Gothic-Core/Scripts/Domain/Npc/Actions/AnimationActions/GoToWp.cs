@@ -15,6 +15,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         private Stack<DijkstraWaypoint> _route;
 
+        // How far beside the way from the first to the second waypoint an NPC may stand and still count as on it (m).
+        private const float _maxDistanceBesideWay = 1.5f;
+
         public GoToWp(AnimationAction action, NpcContainer npcContainer) : base(action, npcContainer)
         {
         }
@@ -59,18 +62,18 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// The route starts at the last waypoint the NPC reached. Stopped on the way to the next one (ZS_Guide_Player
         /// waits for the hero with Npc_ClearAIQueue), it walked back to that waypoint first on its next AI_GotoWP - a
         /// guide ran back and forth whenever the hero fell behind. Like the engine (OpenGothic WayMatrix::wayTo
-        /// measures from the NPC's own position), an NPC already nearer to the second waypoint than the first one is
-        /// goes on to the second.
+        /// measures from the NPC's own position), the first waypoint is skipped when the NPC stands on the way to the
+        /// second one already - past the first, beside the way by at most 1.5 m (seen from above). An NPC elsewhere
+        /// (around a corner, behind a wall, at a door or ladder it hasn't passed) still walks to the first one.
         /// </summary>
         private void SkipPassedFirstHop()
         {
-            if (_route.Count < 2)
+            if (_route.Count < 2 || PrefabProps.Bip01 == null)
                 return;
 
-            var npcPosition = PrefabProps.Bip01.position;
             var first = _route.Pop();
             var second = _route.Peek();
-            if (Vector3.Distance(npcPosition, second.Position) < Vector3.Distance(first.Position, second.Position))
+            if (IsOnWayPast(PrefabProps.Bip01.position, first.Position, second.Position))
             {
                 Logger.Log($"[GoToWp] {NpcInstance.GetName(NpcNameSlot.Slot0)}: past {first.Name} already - goes on " +
                            $"to {second.Name}", LogCat.Ai);
@@ -78,6 +81,21 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             }
 
             _route.Push(first);
+        }
+
+        private static bool IsOnWayPast(Vector3 position, Vector3 from, Vector3 to)
+        {
+            var way = new Vector2(to.x - from.x, to.z - from.z);
+            var offset = new Vector2(position.x - from.x, position.z - from.z);
+            var lengthSquared = way.sqrMagnitude;
+            if (lengthSquared < 0.0001f)
+                return false;
+
+            var along = Vector2.Dot(offset, way) / lengthSquared;
+            if (along <= 0f || along >= 1f)
+                return false;
+
+            return (offset - way * along).magnitude <= _maxDistanceBesideWay;
         }
 
         protected override Vector3 GetWalkDestination()
