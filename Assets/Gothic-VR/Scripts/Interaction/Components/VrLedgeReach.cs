@@ -71,11 +71,7 @@ namespace Gothic.VR.Interaction.Components
         private GameObject _anchorRoot;
         private VrLedgeHint _hint = (VrLedgeHint)VRConstants.LedgeHintsDefaultValue;
         private float _baseFeetY;
-        private bool _isGrabWhileFalling = VRConstants.LedgeGrabFallingDefaultValue == 1;
-        // The jump reach holds until this time (Time.time), set while jumping.
-        private float _jumpReachEndTime = float.MinValue;
-        private bool _isJumpReach;
-        private bool _isFallBlocked;
+        private VrLedgeReachMode _reachMode;
 
         /// <summary>
         /// A hand gripped an anchor. Raised within XRI's select event.
@@ -115,6 +111,10 @@ namespace Gothic.VR.Interaction.Components
                 return;
             }
 
+            _reachMode = new VrLedgeReachMode(_ledgeService, _jumpReach, _jumpReachGrace)
+            {
+                IsGrabWhileFalling = VRConstants.LedgeGrabFallingDefaultValue == 1
+            };
             CreateAnchors();
             FindHands();
             ReadSettings();
@@ -143,6 +143,12 @@ namespace Gothic.VR.Interaction.Components
 
         private void Update()
         {
+            // Before the guards: the mode follows the hero's jump and fall also while nothing is shown.
+            var rig = _climber.Rig;
+            var phase = _heroFallService?.Phase ?? HeroAirPhase.Grounded;
+            if (_reachMode.Update(phase, rig.IsClimbing, Time.time) && _reachMode.Current != VrLedgeReachKind.Jump)
+                HideStretchedAnchors();
+
             if (IsSuspended)
             {
                 HideHand(VrHandSide.Left);
@@ -150,11 +156,9 @@ namespace Gothic.VR.Interaction.Components
                 return;
             }
 
-            var rig = _climber.Rig;
             if (rig.IsGrounded && !rig.IsClimbing)
                 _baseFeetY = _climber.Feet.y;
 
-            UpdateReachMode(rig);
             UpdateHand(VrHandSide.Left);
             UpdateHand(VrHandSide.Right);
         }
@@ -198,21 +202,18 @@ namespace Gothic.VR.Interaction.Components
                 return;
             }
 
-            if (_isFallBlocked || !CanReach(side))
+            if (_reachMode.Current == VrLedgeReachKind.Blocked || !CanReach(side))
             {
                 HideHand(side);
                 return;
             }
 
             var hand = GetHand(side).position;
-            if (_isJumpReach)
+            if (_reachMode.Current == VrLedgeReachKind.Jump)
             {
                 UpdateJumpReach(side, anchor, hand);
                 return;
             }
-
-            if (anchor.IsStretched)
-                anchor.ResetReach();
 
             if (anchor.Contains(hand, _anchorKeepMargin))
             {
@@ -231,37 +232,6 @@ namespace Gothic.VR.Interaction.Components
 
             anchor.Place(info, point);
             UpdateHints(side, distance);
-        }
-
-        /// <summary>
-        /// Jump reach (in a jump and shortly after its landing, not while climbing) and the fall's block (falling,
-        /// unless the option allows it). Logged when they change.
-        /// </summary>
-        private void UpdateReachMode(IVrRig rig)
-        {
-            var phase = _heroFallService?.Phase ?? HeroAirPhase.Grounded;
-            if (phase == HeroAirPhase.Jumping)
-                _jumpReachEndTime = Time.time + _jumpReachGrace;
-            else if (phase == HeroAirPhase.Falling)
-                _jumpReachEndTime = float.MinValue;
-
-            var isJumpReach = !rig.IsClimbing && Time.time <= _jumpReachEndTime;
-            if (isJumpReach != _isJumpReach)
-            {
-                _isJumpReach = isJumpReach;
-                Logger.Log(isJumpReach
-                    ? $"[Ledge] Jump reach on: lips within {_jumpReach:F2} m of a hand can be gripped."
-                    : "[Ledge] Jump reach off.", LogCat.VR);
-            }
-
-            var isFallBlocked = phase == HeroAirPhase.Falling && !_isGrabWhileFalling;
-            if (isFallBlocked != _isFallBlocked)
-            {
-                _isFallBlocked = isFallBlocked;
-                Logger.Log(isFallBlocked
-                    ? "[Ledge] Falling: no ledge can be grabbed (Immersion option ledgeGrabFalling is off)."
-                    : "[Ledge] Not falling any more: ledges can be grabbed again.", LogCat.VR);
-            }
         }
 
         /// <summary>
@@ -360,6 +330,19 @@ namespace Gothic.VR.Interaction.Components
                 GlobalEventDispatcher.LedgeTouched.Invoke(index);
         }
 
+        /// <summary>
+        /// The jump reach ended: the anchors it stretched go, the hands place them again with the new reach. The
+        /// hints stay - a hand that still touches its lip doesn't tick again.
+        /// </summary>
+        private void HideStretchedAnchors()
+        {
+            foreach (var anchor in _anchors)
+            {
+                if (!anchor.IsHeld)
+                    anchor.Hide();
+            }
+        }
+
         private void HideHand(VrHandSide side)
         {
             var anchor = _anchors[(int)side];
@@ -431,7 +414,7 @@ namespace Gothic.VR.Interaction.Components
 
             _hint = (VrLedgeHint)gothicIni.GetInt(VRConstants.IniNames.LedgeHints,
                 VRConstants.LedgeHintsDefaultValue);
-            _isGrabWhileFalling = gothicIni.GetInt(VRConstants.IniNames.LedgeGrabFalling,
+            _reachMode.IsGrabWhileFalling = gothicIni.GetInt(VRConstants.IniNames.LedgeGrabFalling,
                 VRConstants.LedgeGrabFallingDefaultValue) == 1;
         }
 
