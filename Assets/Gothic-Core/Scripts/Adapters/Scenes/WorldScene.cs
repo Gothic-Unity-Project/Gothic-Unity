@@ -12,6 +12,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Vob.WayNet;
+using Gothic.Core.Services.Culling;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Achievements;
 using Gothic.Core.Services.Caches;
@@ -45,6 +46,7 @@ namespace Gothic.Core.Adapters.Scenes
         [Inject] private readonly StaticCacheService _staticCacheService;
         [Inject] private readonly StationaryLightsService _stationaryLightsService;
         [Inject] private readonly PlayerService _playerService;
+        [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly SurroundingsBuildService _surroundingsBuildService;
@@ -278,7 +280,7 @@ namespace Gothic.Core.Adapters.Scenes
         private void TeleportPlayerToStart(Vector3 position, Quaternion rotation)
         {
             _spawnPosition = position;
-            _playerService.WorldEntryPosition = position;
+            _npcMeshCullingService.SetHeroWorldEntry(position);
             _contextInteractionService.TeleportPlayerTo(position, rotation);
             // A world starts free. Only a video playing on keeps its lock until it ends.
             _contextInteractionService.UnlockPlayer(PlayerLocks.Loading | PlayerLocks.Dialog | PlayerLocks.Seat);

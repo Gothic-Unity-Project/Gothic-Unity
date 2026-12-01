@@ -24,12 +24,6 @@ namespace Gothic.Core.Services.Player
     {
         public Vector3 HeroSpawnPosition;
         public Quaternion HeroSpawnRotation;
-
-        /// <summary>
-        /// Where the hero enters the current world: WorldScene places him there before WorldSceneLoaded, but the VR
-        /// rig's teleport lands a frame later. The NPC culling's first check measures from here.
-        /// </summary>
-        public Vector3? WorldEntryPosition { get; set; }
         
         public string LastLevelChangeTriggerVobName;
 
