@@ -5,7 +5,6 @@ using Gothic.Core.Creator;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Extensions;
-using Gothic.Core.Services.Player;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Daedalus;
@@ -16,7 +15,6 @@ namespace Gothic.Core.Domain.Culling
     public class NpcMeshCullingDomain : AbstractCullingDomain
     {
         [Inject] private readonly WayNetService _wayNetService;
-        [Inject] private readonly PlayerService _playerService;
 
 
         // Real-world sized sphere around an NPC. The culling distance itself is handled via BoundingDistances.
@@ -37,6 +35,12 @@ namespace Gothic.Core.Domain.Culling
         private const float _heroArrivedDistance = 5f;
         // Frames the culling waits for the camera at most - a world entered without moving the camera still starts.
         private const int _maxStartWaitFrames = 60;
+
+        /// <summary>
+        /// Where the hero enters the current world: WorldScene places him there before WorldSceneLoaded, but the VR
+        /// rig's teleport lands a frame later (NpcMeshCullingService.SetHeroWorldEntry).
+        /// </summary>
+        public Vector3? HeroWorldEntry { get; set; }
 
         // PostWorldCreate ran, the camera isn't at the hero's world entry yet (TryStart).
         private bool _isStartPending;
@@ -148,7 +152,7 @@ namespace Gothic.Core.Domain.Culling
         /// </summary>
         private void TryStart()
         {
-            var entry = _playerService.WorldEntryPosition;
+            var entry = HeroWorldEntry;
             if (entry.HasValue && !IsNearFromAbove(ReferencePoint.position, entry.Value))
             {
                 if (++_startWaitFrames < _maxStartWaitFrames)
