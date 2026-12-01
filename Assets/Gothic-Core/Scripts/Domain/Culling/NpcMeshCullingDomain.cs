@@ -5,6 +5,7 @@ using Gothic.Core.Creator;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Extensions;
+using Gothic.Core.Services.Player;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Daedalus;
@@ -15,6 +16,7 @@ namespace Gothic.Core.Domain.Culling
     public class NpcMeshCullingDomain : AbstractCullingDomain
     {
         [Inject] private readonly WayNetService _wayNetService;
+        [Inject] private readonly PlayerService _playerService;
 
 
         // Real-world sized sphere around an NPC. The culling distance itself is handled via BoundingDistances.
@@ -29,6 +31,16 @@ namespace Gothic.Core.Domain.Culling
         private int _count;
 
         private readonly Dictionary<NpcInstance, int> _indexByInstance = new();
+
+        // The camera counts as arrived at the hero's world entry within this distance (m, seen from above): the VR head
+        // stands somewhere in the play area around the rig.
+        private const float _heroArrivedDistance = 5f;
+        // Frames the culling waits for the camera at most - a world entered without moving the camera still starts.
+        private const int _maxStartWaitFrames = 60;
+
+        // PostWorldCreate ran, the camera isn't at the hero's world entry yet (TryStart).
+        private bool _isStartPending;
+        private int _startWaitFrames;
 
         // Indices of NPCs currently in visible range. The loader itself is resolved via _loaders[index],
         // so a set of indices is the single source of truth (no parallel index->loader map to keep in sync).
@@ -45,6 +57,7 @@ namespace Gothic.Core.Domain.Culling
             _count = 0;
             _indexByInstance.Clear();
             _visibleNpcs.Clear();
+            _isStartPending = false;
         }
 
         public void AddCullingEntry(GameObject go)
@@ -73,7 +86,7 @@ namespace Gothic.Core.Domain.Culling
             _indexByInstance[loader.Npc] = index;
 
             // NPCs spawned at runtime (e.g. summoned monsters) are added after the world finished loading.
-            if (CurrentState == State.WorldLoaded)
+            if (CurrentState == State.WorldLoaded && !_isStartPending)
             {
                 CullingGroup.SetBoundingSphereCount(_count);
                 ApplyStateByDistance(index);
@@ -121,6 +134,31 @@ namespace Gothic.Core.Domain.Culling
         {
             base.PostWorldCreate();
 
+            _isStartPending = true;
+            _startWaitFrames = 0;
+            TryStart();
+        }
+
+        /// <summary>
+        /// The culling starts once the camera stands at the hero's world entry: WorldScene places him before
+        /// WorldSceneLoaded, but the VR rig's teleport lands a frame or more later. Measured from the camera before
+        /// that - the first check here and the CullingGroup's own first events - every NPC of a save counted as far
+        /// and moved to its routine's waypoint: Bartok guiding the hero to the hunt stood at its end, said "we're
+        /// there" and went home. Called again every frame (Update) until the camera arrived.
+        /// </summary>
+        private void TryStart()
+        {
+            var entry = _playerService.WorldEntryPosition;
+            if (entry.HasValue && !IsNearFromAbove(ReferencePoint.position, entry.Value))
+            {
+                if (++_startWaitFrames < _maxStartWaitFrames)
+                    return;
+
+                Logger.LogWarning($"[NpcCulling] The camera didn't reach the hero's world entry {entry.Value} within " +
+                                  $"{_maxStartWaitFrames} frames - the culling starts from where it is.", LogCat.Npc);
+            }
+
+            _isStartPending = false;
             if (ConfigService.Dev.EnableNpcMeshCulling)
             {
                 var cullingDistance = ConfigService.Dev.NpcCullingDistance;
@@ -137,6 +175,11 @@ namespace Gothic.Core.Domain.Culling
             {
                 ApplyStateByDistance(i);
             }
+        }
+
+        private static bool IsNearFromAbove(Vector3 a, Vector3 b)
+        {
+            return new Vector2(a.x - b.x, a.z - b.z).sqrMagnitude <= _heroArrivedDistance * _heroArrivedDistance;
         }
 
         /// <summary>
@@ -170,8 +213,6 @@ namespace Gothic.Core.Domain.Culling
             if (_states[index] == desiredState)
                 return;
 
-            // The first check of a new entry (world loaded, NPC spawned): the NPC stands where its loader put it.
-            var isFirstCheck = _states[index] == ObjectState.Unknown;
             _states[index] = desiredState;
 
             var loader = _loaders[index];
@@ -192,16 +233,10 @@ namespace Gothic.Core.Domain.Culling
                 _visibleNpcs.Add(index);
             }
             // When an NPC gets invisible, we need to check for their next respawn from their scheduled routine position.
-            // Not at its first check: it stands at its save game position or its spawn point already. The first check
-            // runs at WorldSceneLoaded, while the VR rig's teleport to the loaded hero is still queued (XRI applies it
-            // in its next update) - every NPC of a save was culled and moved to its routine's waypoint: Bartok guiding
-            // the hero to the hunt stood at the guide's destination, said "we're there" and went home. Later routine
-            // changes move a culled NPC (OnNpcRoutineChanged), like the engine.
             else
             {
                 npcData.PrefabProps?.AiHandler?.DisableNpc();
-                if (!isFirstCheck)
-                    MoveToRoutineWayPoint(index, npcData);
+                MoveToRoutineWayPoint(index, npcData);
                 _visibleNpcs.Remove(index);
             }
         }
@@ -213,7 +248,8 @@ namespace Gothic.Core.Domain.Culling
         /// </summary>
         public void OnNpcRoutineChanged(NpcContainer npcData)
         {
-            if (!_indexByInstance.TryGetValue(npcData.Instance, out var index))
+            // Before the culling started, its first check places the culled NPCs at their (new) routine's waypoint.
+            if (_isStartPending || !_indexByInstance.TryGetValue(npcData.Instance, out var index))
                 return;
 
             if (_states[index] == ObjectState.Enabled)
@@ -275,6 +311,12 @@ namespace Gothic.Core.Domain.Culling
         /// </summary>
         public void Update()
         {
+            if (_isStartPending)
+            {
+                TryStart();
+                return;
+            }
+
             foreach (var index in _visibleNpcs)
             {
                 var rootTransform = _loaders[index].transform;

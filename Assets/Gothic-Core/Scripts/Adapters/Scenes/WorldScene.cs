@@ -278,6 +278,7 @@ namespace Gothic.Core.Adapters.Scenes
         private void TeleportPlayerToStart(Vector3 position, Quaternion rotation)
         {
             _spawnPosition = position;
+            _playerService.WorldEntryPosition = position;
             _contextInteractionService.TeleportPlayerTo(position, rotation);
             // A world starts free. Only a video playing on keeps its lock until it ends.
             _contextInteractionService.UnlockPlayer(PlayerLocks.Loading | PlayerLocks.Dialog | PlayerLocks.Seat);
