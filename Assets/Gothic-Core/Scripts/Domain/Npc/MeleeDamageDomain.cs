@@ -175,14 +175,15 @@ namespace Gothic.Core.Domain.Npc
             var isTwoHanded = weapon != null && ((VmGothicEnums.ItemFlags)weapon.Flags &
                 (VmGothicEnums.ItemFlags.Item2HdSwd | VmGothicEnums.ItemFlags.Item2HdAxe)) != 0;
             var diceRoll = Random.Range(0, 100);
-            isRollSuccess = _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
+            var isRoll = _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
+            isRollSuccess = isRoll;
             var strength = attacker.Vob.GetAttribute((int)NpcAttribute.Strength);
 
             var damage = target.ApplyProtection(mask, (type, protection) =>
             {
                 var typeDamage = attacker.Instance.GetDamage((DamageType)type) +
                                  (weapon != null ? weapon.GetDamage((DamageType)type) + weapon.DamageTotal : 0);
-                return _meleeDamageRule.TypeDamage(strength, typeDamage, protection, isRollSuccess);
+                return _meleeDamageRule.TypeDamage(strength, typeDamage, protection, isRoll);
             }, out isImmune);
 
             if (isHeroAttacker && weapon != null && !IsWeaponRequirementMet(attacker, weapon, out var requirement, out _,
