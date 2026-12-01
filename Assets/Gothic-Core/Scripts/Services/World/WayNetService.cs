@@ -267,6 +267,52 @@ namespace Gothic.Core.Creator
         }
 
 
+        // How far beside the way from the first to the second waypoint an NPC may stand and still count as on it (m).
+        private const float _maxDistanceBesideWay = 1.5f;
+
+        /// <summary>
+        /// The route an NPC at position walks from startWaypoint to endWaypoint, the next waypoint on top - the one
+        /// rule for GoToWp and GoToNpc. Null if there's no path.
+        /// Like the engine (OpenGothic WayMatrix::wayTo measures from the NPC's own position), the start waypoint is
+        /// left out when the NPC stands on the way to the second one already: past the start, beside the way by at
+        /// most 1.5 m (seen from above). Before, an NPC stopped between two waypoints walked back first - a guide
+        /// (ZS_Guide_Player waits with Npc_ClearAIQueue) ran back and forth whenever the hero fell behind. An NPC
+        /// elsewhere (around a corner, behind a wall, before a door it hasn't passed) still walks to the start.
+        /// </summary>
+        [CanBeNull]
+        public Stack<DijkstraWaypoint> FindRoute(Vector3 position, string startWaypoint, string endWaypoint)
+        {
+            var path = FindFastestPath(startWaypoint, endWaypoint);
+            if (path == null || path.Length == 0)
+                return null;
+
+            var route = new Stack<DijkstraWaypoint>(path);
+            if (route.Count < 2)
+                return route;
+
+            var first = route.Pop();
+            if (IsOnWayPast(position, first.Position, route.Peek().Position))
+                return route;
+
+            route.Push(first);
+            return route;
+        }
+
+        private static bool IsOnWayPast(Vector3 position, Vector3 from, Vector3 to)
+        {
+            var way = new Vector2(to.x - from.x, to.z - from.z);
+            var offset = new Vector2(position.x - from.x, position.z - from.z);
+            var lengthSquared = way.sqrMagnitude;
+            if (lengthSquared < 0.0001f)
+                return false;
+
+            var along = Vector2.Dot(offset, way) / lengthSquared;
+            if (along <= 0f || along >= 1f)
+                return false;
+
+            return (offset - way * along).magnitude <= _maxDistanceBesideWay;
+        }
+
         /// <summary>
         /// The shortest way over the waynet, as waypoints from the end back to the start (GoToWp stacks them, so the
         /// start comes out first). Unreachable: only the end. Runs whenever an NPC starts walking, so it allocates
