@@ -280,7 +280,7 @@ namespace Gothic.Core.Services.Npc
                     or VmGothicEnums.BodyState.BsUnconscious)
                 return;
 
-            if (_meleeDamageDomain.ApplyHit(hero, hero, damage, (int)DamageType.Magic))
+            if (_meleeDamageDomain.ApplyHit(hero, hero, damage, (int)DamageType.Magic).IsDown)
             {
                 Logger.LogWarning("[FightService] The hero zapped himself down", LogCat.Fight);
                 _knockoutDomain.KnockOutHero(hero, hero);
@@ -330,13 +330,17 @@ namespace Gothic.Core.Services.Npc
             if (IsHitBlocked(attacker, target, position, isHero, isHeroAttacker, damageOverride, heroWeapon))
                 return;
 
-            // Blood only now - not for a parried or blocked hit.
-            if (damageOverride == null)
-                GlobalEventDispatcher.MeleeHitLanded.Invoke(attacker, target, position);
-
             Logger.Log($"[FightService.OnHit] *** {attacker.Instance.GetName(NpcNameSlot.Slot0)} HIT " +
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
-            if (_meleeDamageDomain.ApplyHit(attacker, target, damageOverride, overrideProtectionIndex, heroWeapon))
+            var hit = _meleeDamageDomain.ApplyHit(attacker, target, damageOverride, overrideProtectionIndex,
+                heroWeapon);
+
+            // Blood only now - not for a parried or blocked hit. After the damage, which tells a full hit from
+            // Gothic's weak one.
+            if (damageOverride == null)
+                GlobalEventDispatcher.MeleeHitLanded.Invoke(attacker, target, position, hit.IsFullHit);
+
+            if (hit.IsDown)
                 GoDown(attacker, target, isHero, damageOverride);
             else
                 ReactToHurt(attacker, target, isHeroAttacker);
@@ -385,7 +389,7 @@ namespace Gothic.Core.Services.Npc
             if (_knockoutDomain.IsInKnockoutGraceTime(target))
                 return;
 
-            GlobalEventDispatcher.MeleeHitLanded.Invoke(attacker, target, position);
+            GlobalEventDispatcher.MeleeHitLanded.Invoke(attacker, target, position, true);
             GlobalEventDispatcher.FightFinishingMove.Invoke(attacker, target);
         }
 
