@@ -428,8 +428,7 @@ namespace Gothic.Core.Services.Vobs
                 return;
 
             hero.Props.AnimationQueue.Clear();
-            _vmService.CallAsHero("PLAYER_MOB_MISSING_ITEM", LogCat.Dialog);
-            _dialogService.RunHeroQueue();
+            _dialogService.CallAsHeroAndRunQueue("PLAYER_MOB_MISSING_ITEM", LogCat.Dialog);
         }
     }
 }

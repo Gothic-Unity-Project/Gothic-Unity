@@ -59,3 +59,13 @@ Core code is in `Assets/Gothic-Core/Scripts/`.
 | Rule | Lives in |
 |------|----------|
 | A world whose BSP tree is indoor (mines, temples) has no sun and no fog, the time of day doesn't darken it | `Services/World/SkyService.cs` |
+
+## Decals
+
+| Rule | Lives in |
+|------|----------|
+| A decal (zCDecal, e.g. G2's RAKEPLACE - the red X over a dig spot) is a DecalProjector at the VOB's world pose; objects below it are placed at their offset to it | `Domain/Vobs/VobInitializerDomain.cs` (CreateDecal) |
+| Every renderer has URP's Decal feature in screen space - DBuffer needs URP's own Lit shaders, our world shaders don't read it | `Settings/URP-*-Renderer.asset` |
+| Decals are only built with the developer setting EnableDecalVisuals | `Models/Config/DeveloperConfig.cs` |
+
+Decision: [ADR 2026-12-01 decals screen space](adr/2026-12-01-decals-screen-space.md).
