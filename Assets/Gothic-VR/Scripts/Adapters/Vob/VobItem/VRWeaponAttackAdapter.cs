@@ -162,7 +162,16 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             // The weapon in the hand isn't equipped in VR - the hit carries it, FightService takes its damage from it.
             // By its symbol: a world item's vob name isn't always it (the hero hit with his strength alone).
             var weapon = _weaponVobContainer?.GetItemInstance();
-            GlobalEventDispatcher.FightHit.Invoke(attacker, targetNpcContainer, transform.position, weapon);
+            // The haptics feel the hit in the hand holding this weapon (MeleeHitLanded during the dispatch).
+            _vrWeaponService.BeginWeaponHit(_weaponVobContainer);
+            try
+            {
+                GlobalEventDispatcher.FightHit.Invoke(attacker, targetNpcContainer, transform.position, weapon);
+            }
+            finally
+            {
+                _vrWeaponService.EndWeaponHit();
+            }
             return true;
         }
     }

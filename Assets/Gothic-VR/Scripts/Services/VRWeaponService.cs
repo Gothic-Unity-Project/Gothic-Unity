@@ -43,6 +43,9 @@ namespace Gothic.VR.Services
         [Inject] private VRPlayerService _vrPlayerService;
 
         private readonly VrWeaponAttackDomain _firstAttackDomain = new VrWeaponAttackDomain().Inject();
+
+        // The weapon whose FightHit is being dispatched (BeginWeaponHit/EndWeaponHit).
+        private VobContainer _hittingWeapon;
         private readonly VrWeaponAttackDomain _secondAttackDomain = new VrWeaponAttackDomain().Inject();
 
         // The hero's stab finish (one stuck blade at a time).
@@ -388,24 +391,29 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// The hand(s) holding the hero's weapon of this item instance (FightHit carries it), None if neither holds it.
-        /// The weapon that is attacking wins - two swords of the same instance, the one that swung is felt.
+        /// The weapon is hitting: its FightHit is being dispatched (VRWeaponAttackAdapter), until EndWeaponHit.
         /// </summary>
-        public GlobalEventDispatcher.HandSide GetHandSideForWeapon(ItemInstance weapon)
+        public void BeginWeaponHit(VobContainer weapon) => _hittingWeapon = weapon;
+
+        public void EndWeaponHit() => _hittingWeapon = null;
+
+        /// <summary>
+        /// The hand(s) of the weapon whose hit is being dispatched (FightHit -> MeleeHitLanded), None outside of one -
+        /// a fist, a spell, an NPC's hit. The weapon itself, not its item instance: two swords of one kind are told
+        /// apart.
+        /// </summary>
+        public GlobalEventDispatcher.HandSide HittingWeaponHandSide
         {
-            if (weapon == null)
+            get
+            {
+                if (_hittingWeapon == null)
+                    return GlobalEventDispatcher.HandSide.None;
+                if (_hittingWeapon == _firstAttackDomain.WeaponVobContainer)
+                    return _firstAttackDomain.GetHandSide();
+                if (_hittingWeapon == _secondAttackDomain.WeaponVobContainer)
+                    return _secondAttackDomain.GetHandSide();
                 return GlobalEventDispatcher.HandSide.None;
-
-            var first = IsHolding(_firstAttackDomain, weapon);
-            var second = IsHolding(_secondAttackDomain, weapon);
-            if (first && (!second || _firstAttackDomain.IsInAttackState()))
-                return _firstAttackDomain.GetHandSide();
-            return second ? _secondAttackDomain.GetHandSide() : GlobalEventDispatcher.HandSide.None;
-        }
-
-        private static bool IsHolding(VrWeaponAttackDomain domain, ItemInstance weapon)
-        {
-            return domain.WeaponVobContainer?.GetItemInstance()?.Index == weapon.Index;
+            }
         }
 
         private static bool IsHitOfDomain(VrWeaponAttackDomain domain, NpcContainer attacker, ItemInstance weapon)

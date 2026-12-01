@@ -351,7 +351,7 @@ namespace Gothic.Core.Services.Meshes
             UnityEngine.Object.Destroy(flightGo, _npcSpellFadeSeconds);
         }
 
-        private void EmitBlood(NpcContainer _, NpcContainer target, Vector3 position)
+        private void EmitBlood(NpcContainer _, NpcContainer target, Vector3 position, bool __)
         {
             if (target == null || target.Instance == null)
                 return;
