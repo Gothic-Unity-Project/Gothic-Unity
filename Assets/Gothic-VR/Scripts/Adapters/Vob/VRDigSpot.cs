@@ -5,7 +5,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
-using Gothic.Core.Services.Vm;
+using Gothic.Core.Services.Player;
 using Gothic.VR.Services;
 using Reflex.Attributes;
 using UnityEngine;
@@ -36,7 +36,7 @@ namespace Gothic.VR.Adapters.Vob
         private const float _boundsPadding = 0.1f;
         private const string _stateOneSuffix = "_S1";
 
-        [Inject] private readonly VmService _vmService;
+        [Inject] private readonly DialogService _dialogService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
 
         private IInteractiveObject _mob;
@@ -184,7 +184,8 @@ namespace Gothic.VR.Adapters.Vob
         private void Dig()
         {
             var functionName = _mob.OnStateChangeFunction + _stateOneSuffix;
-            if (_vmService.CallAsHero(functionName, LogCat.VR))
+            // The script queues the hero's "I think I found something" (B_Say_Overlay) - his queue runs right away.
+            if (_dialogService.CallAsHeroAndRunQueue(functionName, LogCat.VR))
             {
                 Logger.Log($"[VRDigSpot] Called '{functionName}'", LogCat.VR);
                 GlobalEventDispatcher.MobStateFunctionFinished.Invoke(functionName);
