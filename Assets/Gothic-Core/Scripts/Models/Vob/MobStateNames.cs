@@ -1,3 +1,6 @@
+using System;
+using System.Linq;
+
 namespace Gothic.Core.Models.Vob
 {
     /// <summary>
@@ -28,6 +31,34 @@ namespace Gothic.Core.Models.Vob
         public static string GetLoopName(int state)
         {
             return "S_" + GetStateName(state);
+        }
+
+        /// <summary>
+        /// A state animation of the mob's own model script: a loop (S_S1) or a transition between two states
+        /// (T_S0_2_S1, T_STAND_2_S0). Not the NPCs' tracks with a scheme in front (T_CAULDRON_S0_2_S1).
+        /// </summary>
+        public static bool IsOwnStateAnimation(string animationName)
+        {
+            if (animationName == null)
+                return false;
+
+            var name = animationName.ToUpperInvariant();
+            if (name.StartsWith("S_", StringComparison.Ordinal))
+                return IsStateName(name.Substring(2));
+            if (!name.StartsWith("T_", StringComparison.Ordinal))
+                return false;
+
+            var states = name.Substring(2).Split(new[] { "_2_" }, StringSplitOptions.None);
+            return states.Length == 2 && IsStateName(states[0]) && IsStateName(states[1]);
+        }
+
+        // STAND or S0, S1, ...
+        private static bool IsStateName(string name)
+        {
+            if (name == _standStateName)
+                return true;
+
+            return name.Length > 1 && name[0] == 'S' && name.Skip(1).All(char.IsDigit);
         }
 
         /// <summary>

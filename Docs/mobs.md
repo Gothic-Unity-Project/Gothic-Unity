@@ -56,8 +56,11 @@ State -1 is called `STAND` in the names (`T_STAND_2_S0` - most mobs don't have i
 
 ### Data flow
 
-1. World load: `MobAnimationService` bakes `T_S0_2_S1`, `S_S1`, `T_S1_2_S0` of every animated mob model in
-   `GameStateService.VobsInteractable` and decodes their sounds (P3). The Editor log lists the tracks found per model.
+1. World load: right after the VOBs, while the loading screen is still shown, `WorldScene` awaits
+   `MobAnimationService.WarmWorldMobsAsync`. It bakes every state animation each animated mob model in
+   `GameStateService.VobsInteractable` has (`MobStateNames.IsOwnStateAnimation`: `T_S0_2_S1`, `S_S2`,
+   `T_STAND_2_S0`, ...) and decodes their sounds (P3), one track per step with `FrameSkipperService` yielding in
+   between. The log gives the time and model count, the Editor log the tracks found per model.
 2. An NPC's `UseMob` plays its own transition and calls `OnStateChanged(mob, npc, from, to)`. The mob's transition
    starts with it, then its loop runs while the NPC stays.
 3. A second NPC on the same mob (another slot) joins: the mob doesn't restart; a user leaving while others stay

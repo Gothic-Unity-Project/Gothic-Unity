@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Animations;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vob;
+using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Npc;
 using JetBrains.Annotations;
 using Reflex.Attributes;
@@ -29,14 +31,12 @@ namespace Gothic.Core.Services.Vobs
     {
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly AudioService _audioService;
+        [Inject] private readonly FrameSkipperService _frameSkipperService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly IMobAnimatorFactory _mobAnimatorFactory;
+        [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly VobService _vobService;
 
-
-        // The states a used mob plays in nearly every model script - looked up at world load (see WarmWorldMobs).
-        private static readonly (int From, int To)[] _warmedStateChanges = { (0, 1), (1, 0) };
-        private static readonly int[] _warmedLoops = { 1 };
 
         // Model scripts (visual names, any casing) whose tracks are looked up already.
         private readonly HashSet<string> _warmedModels = new(StringComparer.OrdinalIgnoreCase);
@@ -51,7 +51,6 @@ namespace Gothic.Core.Services.Vobs
 
         public void Init()
         {
-            GlobalEventDispatcher.WorldSceneLoaded.AddListener(WarmWorldMobs);
             GlobalEventDispatcher.MobDialogEnded.AddListener(StopHeroUse);
             GlobalEventDispatcher.LoadGameStart.AddListener(ForgetHeroUse);
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(ForgetHeroUse);
@@ -222,48 +221,68 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
-        /// The tracks of the world's mobs are baked while the world loads (P3): the first anvil hit or lever pull
-        /// would read and bake the model's .MAN files in the middle of the game otherwise. Their sounds are decoded
-        /// too. Each model only once per game session (AnimationService keeps the baked tracks).
+        /// The tracks of the world's mobs are baked while the world loads (P3, WorldScene after the VOBs, the loading
+        /// screen is still shown): the first anvil hit or lever pull would read and bake the model's .MAN files in the
+        /// middle of the game otherwise. Their sounds are decoded too. Each model only once per game session
+        /// (AnimationService keeps the baked tracks). One track per step, the frame skipper yields in between.
         /// </summary>
-        private void WarmWorldMobs()
+        public async Task WarmWorldMobsAsync()
         {
             var watch = Stopwatch.StartNew();
-            var modelCount = 0;
+
+            // Collected first: the dictionary may change while we yield.
+            var visualNames = new List<string>();
             foreach (var mobs in _gameStateService.VobsInteractable.Values)
             {
                 foreach (var mob in mobs)
                 {
-                    if (!IsAnimated(mob))
-                        continue;
-
-                    var visualName = mob.Vob.Visual.Name;
-                    if (!_warmedModels.Add(visualName))
-                        continue;
-
-                    WarmModel(visualName);
-                    modelCount++;
+                    if (IsAnimated(mob) && _warmedModels.Add(mob.Vob.Visual.Name))
+                        visualNames.Add(mob.Vob.Visual.Name);
                 }
             }
 
-            if (modelCount > 0)
-                Logger.Log($"[MobAnimation] Animations of {modelCount} mob models baked in " +
+            var trackCount = 0;
+            foreach (var visualName in visualNames)
+            {
+                trackCount += await WarmModelAsync(visualName);
+                await _frameSkipperService.TrySkipToNextFrame();
+            }
+
+            if (visualNames.Count > 0)
+                Logger.Log($"[MobAnimation] {trackCount} animations of {visualNames.Count} mob models baked in " +
                            $"{watch.ElapsedMilliseconds} ms.", LogCat.Vob);
         }
 
-        private void WarmModel(string visualName)
+        /// <summary>
+        /// Bakes every state animation the model script has (MobStateNames.IsOwnStateAnimation: T_S0_2_S1, S_S2,
+        /// T_STAND_2_S0, ...), not a guessed list - a mob can reach S2 or more.
+        /// </summary>
+        private async Task<int> WarmModelAsync(string visualName)
         {
             if (GetSkeleton(visualName) == null)
-                return;
+                return 0;
+
+            var mds = _resourceCacheService.TryGetModelScript(visualName, false);
+            if (mds == null)
+                return 0;
+
+            var animationNames = mds.Animations.Select(i => i.Name)
+                .Concat(mds.AnimationAliases.Select(i => i.Name))
+                .Concat(mds.AnimationCombines.Select(i => i.Name))
+                .Where(MobStateNames.IsOwnStateAnimation)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
             var found = new StringBuilder();
-            foreach (var (from, to) in _warmedStateChanges)
-                WarmTrack(visualName, MobStateNames.GetTransitionName(from, to), found);
-            foreach (var state in _warmedLoops)
-                WarmTrack(visualName, MobStateNames.GetLoopName(state), found);
+            foreach (var animationName in animationNames)
+            {
+                WarmTrack(visualName, animationName, found);
+                await _frameSkipperService.TrySkipToNextFrame();
+            }
 
             var foundNames = found.Length > 0 ? found.ToString() : "no state animations";
             Logger.LogEditor($"[MobAnimation] {visualName}: {foundNames}", LogCat.Vob);
+            return animationNames.Count;
         }
 
         private void WarmTrack(string visualName, string animationName, StringBuilder found)
