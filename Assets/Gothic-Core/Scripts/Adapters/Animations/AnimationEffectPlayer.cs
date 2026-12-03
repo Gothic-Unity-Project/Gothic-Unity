@@ -1,10 +1,8 @@
 using System.Collections.Generic;
-using Gothic.Core.Domain.Audio;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Animations;
-using Gothic.Core.Services.Audio;
 using Gothic.Core.Services.Meshes;
 using Reflex.Attributes;
 using UnityEngine;
@@ -28,7 +26,6 @@ namespace Gothic.Core.Adapters.Animations
     {
         [Inject] private readonly AudioService _audioService;
         [Inject] private readonly MeshService _meshService;
-        [Inject] private readonly GroundSoundService _groundSoundService;
 
         // *eventPFX effects that run until their *eventPFXStop (same index). Safety: gone after this time anyway.
         private const float _pfxMaxSeconds = 12f;
@@ -93,29 +90,25 @@ namespace Gothic.Core.Adapters.Animations
 
             foreach (var sfx in sfxEvents)
             {
-                // A step - its sound by the ground below (RUN_EARTH, RUN_STONE), on top of the other sounds (it mustn't
-                // cut a swing or a scream). Skipped if the player turned footsteps off (Gothic.ini footstepSounds).
-                if (sfx.Name.StartsWith(GroundSoundDomain.GroundEventPrefix, System.StringComparison.Ordinal))
+                // What to play (footstep by the ground below, Gothic's volume and range) is AudioService's decision.
+                // No clip (footsteps off, missing or nosound): nothing changes, a clip still playing on the source
+                // (a fire loop) keeps playing.
+                var toPlay = _audioService.GetAnimationSfx(sfx.Name, sfx.Range.ToMeter(), _stepOrigin.position);
+                if (toPlay.Clip == null)
+                    continue;
+
+                // A step plays on top of the other sounds (it mustn't cut a swing or a scream).
+                if (toPlay.IsStep)
                 {
-                    if (!_groundSoundService.IsEnabled)
-                        continue;
-                    var stepName = _groundSoundService.GetSoundName(
-                        sfx.Name.Substring(GroundSoundDomain.GroundEventPrefix.Length), _stepOrigin.position);
-                    var stepClip = _audioService.GetRandomSoundClip(stepName, out var stepVolume);
-                    if (stepClip != null)
-                        _stepSound.PlayOneShot(stepClip, stepVolume);
+                    _stepSound.PlayOneShot(toPlay.Clip, toPlay.Volume);
                     continue;
                 }
 
                 // Gothic's volume of the sound (Forge_Sharpen 40 of 127). The player's sound effects slider works
                 // through the source's mixer group (AudioService.SoundEffectsGroup). One clip at a time.
-                var clip = _audioService.GetRandomSoundClip(sfx.Name, out var volume);
-                // No clip (missing or nosound): a clip still playing on the source (a fire loop) keeps playing.
-                if (clip == null)
-                    continue;
-                _clipSound.clip = clip;
-                _clipSound.volume = _soundBaseVolume * volume;
-                _clipSound.maxDistance = _audioService.GetSfxRangeMeters(sfx.Name, sfx.Range.ToMeter());
+                _clipSound.clip = toPlay.Clip;
+                _clipSound.volume = _soundBaseVolume * toPlay.Volume;
+                _clipSound.maxDistance = toPlay.RangeMeters;
                 _clipSound.Play();
             }
 

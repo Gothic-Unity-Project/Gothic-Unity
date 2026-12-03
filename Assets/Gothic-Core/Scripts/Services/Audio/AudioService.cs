@@ -4,9 +4,11 @@ using System.Threading.Tasks;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Audio;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Audio;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
+using Gothic.Core.Services.Audio;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Config;
@@ -29,6 +31,7 @@ namespace Gothic.Core.Manager
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
         [Inject] private readonly GameTimeService _gameTimeService;
+        [Inject] private readonly GroundSoundService _groundSoundService;
 
         // #503: the last music situation, logged when it changes.
         private MusicDomain.MusicTagsMode _lastMusicMode;
@@ -278,6 +281,29 @@ namespace Gothic.Core.Manager
             _mixer.SetFloat(_soundEffectsVolumeParameter, decibel);
             Logger.Log($"[SoundVolume] Sound effects slider {volume:0.##} (Gothic.ini soundVolume): {decibel:0.#} dB.",
                 LogCat.Audio);
+        }
+
+        /// <summary>
+        /// Decides what an animation sound event plays with. A step (*eventSFXGrnd, name with
+        /// GroundSoundDomain.GroundEventPrefix) takes its sound from the ground below stepOrigin (RUN_EARTH, RUN_STONE)
+        /// and is silent if the player turned footsteps off (Gothic.ini footstepSounds). Any other sound brings
+        /// Gothic's volume and its range (GetSfxRangeMeters). Clip is null if there is nothing to play.
+        /// </summary>
+        public AnimationSfx GetAnimationSfx(string sfxName, float gothicRangeMeters, Vector3 stepOrigin)
+        {
+            if (sfxName.StartsWith(GroundSoundDomain.GroundEventPrefix, StringComparison.Ordinal))
+            {
+                if (!_groundSoundService.IsEnabled)
+                    return default;
+
+                var stepName = _groundSoundService.GetSoundName(
+                    sfxName.Substring(GroundSoundDomain.GroundEventPrefix.Length), stepOrigin);
+                var stepClip = GetRandomSoundClip(stepName, out var stepVolume);
+                return new AnimationSfx(stepClip, stepVolume, gothicRangeMeters, true);
+            }
+
+            var clip = GetRandomSoundClip(sfxName, out var volume);
+            return new AnimationSfx(clip, volume, GetSfxRangeMeters(sfxName, gothicRangeMeters), false);
         }
 
         /// <summary>
