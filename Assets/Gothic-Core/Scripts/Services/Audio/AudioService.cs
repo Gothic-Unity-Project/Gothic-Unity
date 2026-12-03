@@ -280,7 +280,7 @@ namespace Gothic.Core.Manager
         /// Decides what an animation sound event plays with. A step (*eventSFXGrnd, name with
         /// GroundSoundDomain.GroundEventPrefix) takes its sound from the ground below stepOrigin (RUN_EARTH, RUN_STONE)
         /// and is silent if the player turned footsteps off (Gothic.ini footstepSounds). Any other sound brings
-        /// Gothic's volume and its range (GetSfxRangeMeters). Clip is null if there is nothing to play.
+        /// Gothic's volume and exactly Gothic's range (R:, in meters). Clip is null if there is nothing to play.
         /// </summary>
         public AnimationSfx GetAnimationSfx(string sfxName, float gothicRangeMeters, Vector3 stepOrigin)
         {
@@ -296,21 +296,7 @@ namespace Gothic.Core.Manager
             }
 
             var clip = GetRandomSoundClip(sfxName, out var volume);
-            return new AnimationSfx(clip, volume, GetSfxRangeMeters(sfxName, gothicRangeMeters), false);
-        }
-
-        /// <summary>
-        /// Range (m) in which an animation sound (*eventSFX) is audible: the override of the few sounds that carry
-        /// further than Gothic's range, else Gothic's own.
-        /// Chosen in play: Fellan's hammering (R:1000 = 10 m) must reach Alwin's sheep pen ~18 m away (his quest asks
-        /// whether you hear it); 60 m was heard across the harbour, 24 m reaches the pen. Unity's linear rolloff is
-        /// quiet long before Gothic's range is felt; a general rolloff change is a follow-up.
-        /// </summary>
-        public float GetSfxRangeMeters(string sfxName, float gothicRangeMeters)
-        {
-            return Constants.Audio.SfxRangeOverridesMeters.TryGetValue(sfxName, out var overrideMeters)
-                ? overrideMeters
-                : gothicRangeMeters;
+            return new AnimationSfx(clip, volume, gothicRangeMeters, false);
         }
 
         /// <summary>
