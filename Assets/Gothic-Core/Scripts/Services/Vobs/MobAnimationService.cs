@@ -8,6 +8,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Animations;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Npc;
 using JetBrains.Annotations;
 using Reflex.Attributes;
@@ -32,8 +33,6 @@ namespace Gothic.Core.Services.Vobs
         [Inject] private readonly IMobAnimatorFactory _mobAnimatorFactory;
         [Inject] private readonly VobService _vobService;
 
-        private const string _mdsExtension = ".MDS";
-        private const string _standStateName = "STAND";
 
         // The states a used mob plays in nearly every model script - looked up at world load (see WarmWorldMobs).
         private static readonly (int From, int To)[] _warmedStateChanges = { (0, 1), (1, 0) };
@@ -69,9 +68,7 @@ namespace Gothic.Core.Services.Vobs
             if (vob is not IInteractiveObject || vob is IFire || vob.IsHingeMob() || vob.IsBed())
                 return false;
 
-            var visualName = vob.Visual?.Name;
-            return !string.IsNullOrEmpty(visualName) &&
-                   visualName.EndsWith(_mdsExtension, StringComparison.OrdinalIgnoreCase);
+            return vob.HasModelScriptVisual();
         }
 
         /// <summary>
@@ -101,8 +98,8 @@ namespace Gothic.Core.Services.Vobs
             if (skeleton == null)
                 return;
 
-            var transition = GetTrack(visualName, GetTransitionName(from, to));
-            var loop = user != null ? GetTrack(visualName, GetLoopName(to)) : null;
+            var transition = GetTrack(visualName, MobStateNames.GetTransitionName(from, to));
+            var loop = user != null ? GetTrack(visualName, MobStateNames.GetLoopName(to)) : null;
             if (transition == null && loop == null)
                 return;
 
@@ -111,8 +108,8 @@ namespace Gothic.Core.Services.Vobs
                 return;
 
             animator.Play(to, transition, loop);
-            Logger.LogEditor($"[MobAnimation] {mob.Vob.Name} ({visualName}): {GetStateName(from)} -> " +
-                             $"{GetStateName(to)} by {user?.Instance?.GetName(NpcNameSlot.Slot0) ?? "nobody"}",
+            Logger.LogEditor($"[MobAnimation] {mob.Vob.Name} ({visualName}): {MobStateNames.GetStateName(from)} -> " +
+                             $"{MobStateNames.GetStateName(to)} by {user?.Instance?.GetName(NpcNameSlot.Slot0) ?? "nobody"}",
                 LogCat.Vob);
         }
 
@@ -143,9 +140,9 @@ namespace Gothic.Core.Services.Vobs
                 return;
 
             var state = animator.State;
-            var back = state > 0 ? GetTrack(mob.Vob.Visual.Name, GetTransitionName(state, state - 1)) : null;
+            var back = state > 0 ? GetTrack(mob.Vob.Visual.Name, MobStateNames.GetTransitionName(state, state - 1)) : null;
             animator.PlayBackAndStop(back);
-            Logger.LogEditor($"[MobAnimation] {mob.Vob.Name}: last user left - stopping from {GetStateName(state)}.",
+            Logger.LogEditor($"[MobAnimation] {mob.Vob.Name}: last user left - stopping from {MobStateNames.GetStateName(state)}.",
                 LogCat.Vob);
         }
 
@@ -196,24 +193,6 @@ namespace Gothic.Core.Services.Vobs
                 return true;
 
             return _vobService.GetOtherMobUsers(mob, user).Any(i => i.IsUsingMob());
-        }
-
-        /// <summary>
-        /// The name of a mob state inside its animations: -1 (not used) is STAND, the others S0, S1, ...
-        /// </summary>
-        private static string GetStateName(int state)
-        {
-            return state < 0 ? _standStateName : "S" + state;
-        }
-
-        private static string GetTransitionName(int from, int to)
-        {
-            return "T_" + GetStateName(from) + "_2_" + GetStateName(to);
-        }
-
-        private static string GetLoopName(int state)
-        {
-            return "S_" + GetStateName(state);
         }
 
         /// <summary>
@@ -279,9 +258,9 @@ namespace Gothic.Core.Services.Vobs
 
             var found = new StringBuilder();
             foreach (var (from, to) in _warmedStateChanges)
-                WarmTrack(visualName, GetTransitionName(from, to), found);
+                WarmTrack(visualName, MobStateNames.GetTransitionName(from, to), found);
             foreach (var state in _warmedLoops)
-                WarmTrack(visualName, GetLoopName(state), found);
+                WarmTrack(visualName, MobStateNames.GetLoopName(state), found);
 
             var foundNames = found.Length > 0 ? found.ToString() : "no state animations";
             Logger.LogEditor($"[MobAnimation] {visualName}: {foundNames}", LogCat.Vob);
