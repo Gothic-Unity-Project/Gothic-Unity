@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Gothic.Core.Extensions;
 using Gothic.Core.Services;
 using UnityEngine;
@@ -96,6 +98,23 @@ namespace Gothic.Core.Const
             public const float CullDistance = 60f;
             // A fire this close (meters) to light mapped polygons (houses, caves, mines) is indoors - it always burns.
             public const float IndoorRadius = 3f;
+        }
+
+        /// <summary>
+        /// Tuning values of animation sounds (AudioService).
+        /// </summary>
+        public static class Audio
+        {
+            // Animation sounds that carry further than their *eventSFX range (R:). Finite list, all others keep theirs.
+            // Chosen in play: Fellan's hammering (R:1000 = 10 m) must reach Alwin's sheep pen ~18 m away (his quest asks
+            // whether you hear it); 60 m was heard across the harbour, 24 m reaches the pen. It applies to every NPC's
+            // HAMMER. Unity's linear rolloff is quiet long before Gothic's range is felt; a general rolloff change is a
+            // follow-up.
+            public static readonly IReadOnlyDictionary<string, float> SfxRangeOverridesMeters =
+                new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "HAMMER", 24f }
+                };
         }
 
         // Unity shaders

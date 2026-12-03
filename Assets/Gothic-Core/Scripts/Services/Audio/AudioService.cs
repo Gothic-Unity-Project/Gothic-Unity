@@ -47,13 +47,6 @@ namespace Gothic.Core.Manager
 
         private readonly SoundDomain _soundDomain = new SoundDomain().Inject();
 
-        // Animation sounds that carry further than their *eventSFX range (R:). Finite list, all others keep theirs.
-        private static readonly Dictionary<string, float> _sfxRangeOverridesMeters =
-            new(StringComparer.OrdinalIgnoreCase)
-            {
-                { "HAMMER", 24f }
-            };
-
         private AudioSource _scriptSoundSource;
         // Sound names without a C_SFX_DEF, warned about once each (animations ask for them on every frame crossed).
         private readonly HashSet<string> _missingSfxNames = new(StringComparer.OrdinalIgnoreCase);
@@ -315,7 +308,7 @@ namespace Gothic.Core.Manager
         /// </summary>
         public float GetSfxRangeMeters(string sfxName, float gothicRangeMeters)
         {
-            return _sfxRangeOverridesMeters.TryGetValue(sfxName, out var overrideMeters)
+            return Constants.Audio.SfxRangeOverridesMeters.TryGetValue(sfxName, out var overrideMeters)
                 ? overrideMeters
                 : gothicRangeMeters;
         }
