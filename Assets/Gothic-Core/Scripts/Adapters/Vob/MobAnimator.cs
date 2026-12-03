@@ -67,7 +67,11 @@ namespace Gothic.Core.Adapters.Vob
         {
             _nodes = new Transform[skeleton.NodeCount];
             if (skeleton.RootNodeIndex < 0)
+            {
+                Logger.LogWarning($"[MobAnimation] {name}: its skeleton has no root node - the mob won't move.",
+                    LogCat.Vob);
                 return;
+            }
 
             var rootName = skeleton.Paths[skeleton.RootNodeIndex];
             var root = transform.FindChildRecursively(rootName);
