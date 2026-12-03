@@ -808,8 +808,9 @@ namespace Gothic.Core.Domain.Vobs
         private void PrepareAudioSource(AudioSource source, Sound soundData, string soundName)
         {
             source.maxDistance = soundData.Radius / 100f; // Gothic's values are in cm, Unity's in m.
-            // Gothic's volume is 0...100, Unity's is 0...1. Times the player's sound volume, a loop follows the slider.
-            _audioService.SetSfxVolume(source, soundData.Volume / 100f);
+            // The VOB's own volume (Gothic's 0...100, Unity's 0...1). The player's sound effects slider works on top of
+            // it through the prefab's SoundEffects mixer group (AudioService), also on a loop that plays.
+            source.volume = soundData.Volume / 100f;
 
             // Random sounds shouldn't play initially, but after certain time.
             source.playOnAwake = soundData.InitiallyPlaying && soundData.Mode != SoundMode.Random;

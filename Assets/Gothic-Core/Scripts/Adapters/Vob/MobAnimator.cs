@@ -4,6 +4,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Models.Animations;
 using Gothic.Core.Services.Vobs;
 using UnityEngine;
+using UnityEngine.Audio;
 using AnimationState = Gothic.Core.Models.Animations.AnimationState;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -42,13 +43,15 @@ namespace Gothic.Core.Adapters.Vob
 
         /// <summary>
         /// Called once by MobAnimatorFactory: maps the skeleton's nodes to the mob's node GameObjects and creates the
-        /// sound source for its *eventSFX (3D, linear fall-off to the event's range like an NPC's sound).
+        /// sound source for its *eventSFX (3D, linear fall-off to the event's range like an NPC's sound), played through
+        /// soundGroup (the sound effects slider).
         /// </summary>
-        public void Init(AnimationSkeleton skeleton)
+        public void Init(AnimationSkeleton skeleton, AudioMixerGroup soundGroup)
         {
             MapNodes(skeleton);
 
             _sound = gameObject.AddComponent<AudioSource>();
+            _sound.outputAudioMixerGroup = soundGroup;
             _sound.playOnAwake = false;
             _sound.spatialBlend = 1f;
             _sound.rolloffMode = AudioRolloffMode.Linear;
