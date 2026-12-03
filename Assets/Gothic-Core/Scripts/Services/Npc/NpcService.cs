@@ -900,8 +900,9 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// The NPC is no longer the user of its mob: no mob, no slot, the not-in-use state (-1), standing, and the
         /// mob's own animation stops (MobAnimationService). The one place where a mob usage ends - after the last back
-        /// transition of AI_UseMob(-1), at AI_StandUp(Quick), at death and when the NPC starts over (culled,
-        /// re-enabled: AiHandler). The last user who was in one of the mob's states leaves it at -1 (Wld_GetMobState
+        /// transition of AI_UseMob(-1), at AI_StandUp(Quick), at death, when knocked out and when the NPC starts over
+        /// (culled, re-enabled: AiHandler). A world change or load drops the NPCs and mobs together, so nothing is
+        /// released there. The last user who was in one of the mob's states leaves it at -1 (Wld_GetMobState
         /// reads 0, a save doesn't keep it) - a smith killed at the anvil frees it. An NPC only walking there
         /// doesn't touch it (a lever the hero switched keeps its state).
         /// </summary>

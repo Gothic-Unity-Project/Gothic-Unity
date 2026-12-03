@@ -574,7 +574,7 @@ namespace Gothic.VR.Adapters.Player
 
             var clip = _audioService.CreateAudioClip(_audioService.InvOpen.File);
             if (clip != null)
-                AudioSource.PlayClipAtPoint(clip, soundPosition);
+                _audioService.PlaySfxAtPoint(clip, soundPosition);
             _hapticsService.Vibrate(side, VrHapticPreset.Success);
             Logger.Log($"[Pickpocket] Robbing {victimName}", LogCat.VR);
         }

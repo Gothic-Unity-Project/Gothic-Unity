@@ -1,10 +1,8 @@
 using System.Collections.Generic;
-using Gothic.Core.Domain.Audio;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Animations;
-using Gothic.Core.Services.Audio;
 using Gothic.Core.Services.Meshes;
 using Reflex.Attributes;
 using UnityEngine;
@@ -28,7 +26,6 @@ namespace Gothic.Core.Adapters.Animations
     {
         [Inject] private readonly AudioService _audioService;
         [Inject] private readonly MeshService _meshService;
-        [Inject] private readonly GroundSoundService _groundSoundService;
 
         // *eventPFX effects that run until their *eventPFXStop (same index). Safety: gone after this time anyway.
         private const float _pfxMaxSeconds = 12f;
@@ -48,7 +45,10 @@ namespace Gothic.Core.Adapters.Animations
 
         private readonly Transform _boneRoot;
         private readonly Transform _stepOrigin;
-        private readonly AudioSource _sound;
+        private readonly AudioSource _stepSound;
+        private readonly AudioSource _clipSound;
+        // The volume the clip source had: Gothic's volume of each sound is applied on top of it.
+        private readonly float _soundBaseVolume;
         private readonly bool _isReusingPfx;
 
         // One-off mode: effects with an index, until their *eventPFXStop.
@@ -62,13 +62,20 @@ namespace Gothic.Core.Adapters.Animations
         /// <param name="boneRoot">The bones of *eventPFX are searched below it; effects without a bone start at it.
         /// </param>
         /// <param name="stepOrigin">Where a step sound (*eventSFXGrnd) asks for the ground below.</param>
-        /// <param name="sound">Plays the *eventSFX sounds (one at a time, like the engine's model sound).</param>
+        /// <param name="stepSound">Plays the step sounds as one-shots on top of everything else. An NPC's NpcSound
+        /// (shared with hits, weapon draws, ...).</param>
+        /// <param name="clipSound">Plays the *eventSFX clips, one at a time like the engine's model sound. Needs an own
+        /// source: a clip's volume (Gothic's of each sound) and range would turn down the one-shots of a shared source.
+        /// Mobs pass their single source for both.</param>
         /// <param name="isReusingPfx">Build each effect once and replay it (mobs), see class summary.</param>
-        public AnimationEffectPlayer(Transform boneRoot, Transform stepOrigin, AudioSource sound, bool isReusingPfx)
+        public AnimationEffectPlayer(Transform boneRoot, Transform stepOrigin, AudioSource stepSound,
+            AudioSource clipSound, bool isReusingPfx)
         {
             _boneRoot = boneRoot;
             _stepOrigin = stepOrigin;
-            _sound = sound;
+            _stepSound = stepSound;
+            _clipSound = clipSound;
+            _soundBaseVolume = clipSound != null ? clipSound.volume : 1f;
             _isReusingPfx = isReusingPfx;
         }
 
@@ -83,24 +90,26 @@ namespace Gothic.Core.Adapters.Animations
 
             foreach (var sfx in sfxEvents)
             {
-                // A step - its sound by the ground below (RUN_EARTH, RUN_STONE), on top of the other sounds (it mustn't
-                // cut a swing or a scream). Skipped if the player turned footsteps off (Gothic.ini footstepSounds).
-                if (sfx.Name.StartsWith(GroundSoundDomain.GroundEventPrefix))
+                // What to play (footstep by the ground below, Gothic's volume and range) is AudioService's decision.
+                // No clip (footsteps off, missing or nosound): nothing changes, a clip still playing on the source
+                // (a fire loop) keeps playing.
+                var toPlay = _audioService.GetAnimationSfx(sfx.Name, sfx.Range.ToMeter(), _stepOrigin.position);
+                if (toPlay.Clip == null)
+                    continue;
+
+                // A step plays on top of the other sounds (it mustn't cut a swing or a scream).
+                if (toPlay.IsStep)
                 {
-                    if (!_groundSoundService.IsEnabled)
-                        continue;
-                    var stepName = _groundSoundService.GetSoundName(
-                        sfx.Name.Substring(GroundSoundDomain.GroundEventPrefix.Length), _stepOrigin.position);
-                    var stepClip = _audioService.GetRandomSoundClip(stepName);
-                    if (stepClip != null)
-                        _sound.PlayOneShot(stepClip);
+                    _stepSound.PlayOneShot(toPlay.Clip, toPlay.Volume);
                     continue;
                 }
 
-                var clip = _audioService.GetRandomSoundClip(sfx.Name);
-                _sound.clip = clip;
-                _sound.maxDistance = _audioService.GetSfxRangeMeters(sfx.Name, sfx.Range.ToMeter());
-                _sound.Play();
+                // Gothic's volume of the sound (Forge_Sharpen 40 of 127). The player's sound effects slider works
+                // through the source's mixer group (AudioService.SoundEffectsGroup). One clip at a time.
+                _clipSound.clip = toPlay.Clip;
+                _clipSound.volume = _soundBaseVolume * toPlay.Volume;
+                _clipSound.maxDistance = toPlay.RangeMeters;
+                _clipSound.Play();
             }
 
             return sfxEvents.Count > 0;

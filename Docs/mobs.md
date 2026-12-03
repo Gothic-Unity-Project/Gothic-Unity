@@ -29,8 +29,10 @@ takes several).
 
 The usage ends in one place: `NpcService.ReleaseMob` clears mob, slot, state and body state, stops the mob's
 animation and, for the last user, sets the mob's state to -1. It runs after `AI_UseMob(-1)`'s last back transition,
-at `AI_StandUp(Quick)` (`StandUp`), at death (`NpcDeathDomain.Die`: a killed smith frees his anvil) and when the NPC
-starts over (`AiHandler`).
+at `AI_StandUp(Quick)` (`StandUp`), at death (`NpcDeathDomain.Die`: a killed smith frees his anvil), when knocked out
+(`NpcKnockoutDomain.KnockOutNpc`, like the engine's `onNoHealth`) and when the NPC starts over (`AiHandler`). A world
+change or load drops NPCs and mobs together - nothing is released there. `UseMob` dropping its walk reservation (no
+free slot) isn't a usage yet.
 
 The hero doesn't set `CurrentInteractable`. He uses a mob through `MobInteractionService` (the VR grab,
 `VRMobUseService`): its condition function, then either the item swap of crafting mobs, the mob's dialog
@@ -46,25 +48,30 @@ State -1 is called `STAND` in the names (`T_STAND_2_S0` - most mobs don't have i
 
 | Class | Owns |
 |---|---|
-| `MobAnimationService` (Services/Vobs) | which mobs animate (`IsAnimated`: an `.MDS` visual, no door, chest, bed or fireplace), the track names, users, the hero's dialog use, the safety net rule (`IsStillUsing`), baking the world's mob tracks at load |
+| `MobAnimationService` (Services/Vobs) | which mobs animate (`IsAnimated`: an `.MDS` visual, no door, chest, bed or fireplace), the track names, whether someone else still uses the mob (`HasOtherUser`: the NPCs' `IsUsingMob`, the hero's dialog use), baking the world's mob tracks at load |
 | `IMobAnimator` / `IMobAnimatorFactory` (Services/Vobs) | the port; `MobAnimatorFactory` (Adapters/Vob) adds a `MobAnimator` on first use, bound in `ReflexProjectInstaller` |
-| `MobAnimator` (Adapters/Vob) | plays: maps the model's nodes once, samples them on the CPU, transition -> loop -> way back, the users, the per-loop safety net |
+| `MobAnimator` (Adapters/Vob) | plays: maps the model's nodes once, samples them on the CPU, transition -> loop -> way back. It doesn't know who uses the mob |
 | `AnimationEffectPlayer` (Adapters/Animations) | the sound and particle events of a track instance - shared with `AnimationSystem` (NPCs) |
 | `AnimationSampling` (Models/Animations) | the frame interpolation of a baked track - shared with `AnimationPoseJob` (NPCs, Burst) |
 
 ### Data flow
 
-1. World load: `MobAnimationService` bakes `T_S0_2_S1`, `S_S1`, `T_S1_2_S0` of every animated mob model in
-   `GameStateService.VobsInteractable` and decodes their sounds (P3). The Editor log lists the tracks found per model.
+1. World load: right after the VOBs, while the loading screen is still shown, `WorldScene` awaits
+   `MobAnimationService.WarmWorldMobsAsync`. It bakes every state animation each animated mob model in
+   `GameStateService.VobsInteractable` has (`MobStateNames.IsOwnStateAnimation`: `T_S0_2_S1`, `S_S2`,
+   `T_STAND_2_S0`, ...) and decodes their sounds (P3), one track per step with `FrameSkipperService` yielding in
+   between. The log gives the time and model count, the Editor log the tracks found per model.
 2. An NPC's `UseMob` plays its own transition and calls `OnStateChanged(mob, npc, from, to)`. The mob's transition
    starts with it, then its loop runs while the NPC stays.
 3. A second NPC on the same mob (another slot) joins: the mob doesn't restart; a user leaving while others stay
-   doesn't stop it.
-4. The last user leaves (`to == -1`, or `ReleaseMob` -> `Stop`): a running transition ends, the transition back plays
-   (a lever swings back), the particles fade out, `MobAnimator` turns itself off.
-5. Safety net: once per loop round (never per frame) `MobAnimator` asks `IsStillUsing` for each user. A user that is
-   gone, culled, dead, knocked out or at another mob is stopped - a path that ends a usage without `ReleaseMob`
-   can't leave an anvil sparking forever.
+   doesn't stop it. "Others" are read from the existing state, not kept in a list of their own: other NPCs with the
+   mob as `CurrentInteractable` in one of its states (`VobService.GetOtherMobUsers` + `IsUsingMob`), and the hero
+   while his mob dialog is open. An NPC still walking there doesn't count.
+4. The last user leaves (`to == -1`, or `ReleaseMob` -> `Stop` while the NPC is still in a state): a running
+   transition ends, the transition back plays (a lever swings back), the particles fade out, `MobAnimator` turns
+   itself off. `Stop` runs before `ReleaseMob` clears the NPC's mob, so the leaving NPC is excluded by name, not by
+   its cleared state. A loop runs until then - there is no polling: every path that ends a usage goes through
+   `ReleaseMob`.
 
 The hero: a lever or wheel plays only its transition into the new state and rests there (no user). A mob with a
 dialog (anvil, grindstone, rune table) works like for a smith while its dialog is open: `StartHeroUse` before
@@ -107,7 +114,7 @@ doors, chests and beds (the VR hand moves them), `oCMobFire` (FireService).
 |---|---|
 | change which mobs play their own animations | `MobAnimationService.IsAnimated` |
 | change which tracks a state change plays, or how users join and leave | `MobAnimationService.OnStateChanged` / `Stop` |
-| change playback, node mapping or the safety net round | `MobAnimator` |
+| change playback or node mapping | `MobAnimator` |
 | change mob sounds or particles (also for NPCs) | `AnimationEffectPlayer` |
 | end an NPC's mob usage on a new path | call `NpcService.ReleaseMob` - never clear `CurrentInteractable` by hand |
 | change what the hero's grab of a mob does | `MobInteractionService.HandleMobGrab` |

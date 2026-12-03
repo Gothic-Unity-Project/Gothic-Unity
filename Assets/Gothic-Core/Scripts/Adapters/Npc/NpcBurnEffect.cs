@@ -173,7 +173,7 @@ namespace Gothic.Core.Adapters.Npc
             var clip = string.IsNullOrEmpty(sfxId) ? null : _audioService.GetRandomSoundClip(sfxId);
             if (clip == null)
                 return;
-            var source = lightGo.AddComponent<AudioSource>();
+            var source = _audioService.AddSfxSource(lightGo);
             source.clip = clip;
             source.loop = true;
             source.spatialBlend = 1f;

@@ -1,12 +1,10 @@
-using System.Collections.Generic;
 using Gothic.Core.Adapters.Animations;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Animations;
-using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Vobs;
-using Reflex.Attributes;
 using UnityEngine;
+using UnityEngine.Audio;
 using AnimationState = Gothic.Core.Models.Animations.AnimationState;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -22,22 +20,18 @@ namespace Gothic.Core.Adapters.Vob
     /// the mesh builder rests their root node at zero.
     ///
     /// Update runs only while a transition or loop plays, else the component is disabled. A mob culled with its VOB
-    /// pauses and goes on when it's visible again.
+    /// pauses and goes on when it's visible again. It doesn't know its users: a loop runs until MobAnimationService
+    /// stops it (the last user's NpcService.ReleaseMob, the hero's dialog closed).
     /// </summary>
     public class MobAnimator : MonoBehaviour, IMobAnimator
     {
-        [Inject] private readonly MobAnimationService _mobAnimationService;
-
-        private VobContainer _mob;
         // The mob's node transforms, index == mdh node index (AnimationTrack.BoneToNode). Null if not found.
         private Transform[] _nodes;
         private AnimationEffectPlayer _effectPlayer;
         private AudioSource _sound;
-        private readonly List<NpcContainer> _users = new();
 
         private AnimationTrackInstance _current;
         private bool _isCurrentLoop;
-        private float _previousTime;
         // Played once the current transition ended (null: the mob rests in its last pose).
         private AnimationTrack _nextLoop;
         // Stopping: after the current transition (and the transition back, if any) the mob rests.
@@ -46,24 +40,24 @@ namespace Gothic.Core.Adapters.Vob
 
         public int State { get; private set; }
 
-        public int UserCount => _users.Count;
-
 
         /// <summary>
         /// Called once by MobAnimatorFactory: maps the skeleton's nodes to the mob's node GameObjects and creates the
-        /// sound source for its *eventSFX (3D, linear fall-off to the event's range like an NPC's sound).
+        /// sound source for its *eventSFX (3D, linear fall-off to the event's range like an NPC's sound), played through
+        /// soundGroup (the sound effects slider).
         /// </summary>
-        public void Init(VobContainer mob, AnimationSkeleton skeleton)
+        public void Init(AnimationSkeleton skeleton, AudioMixerGroup soundGroup)
         {
-            _mob = mob;
             MapNodes(skeleton);
 
             _sound = gameObject.AddComponent<AudioSource>();
+            _sound.outputAudioMixerGroup = soundGroup;
             _sound.playOnAwake = false;
             _sound.spatialBlend = 1f;
             _sound.rolloffMode = AudioRolloffMode.Linear;
             _sound.minDistance = 0f;
-            _effectPlayer = new AnimationEffectPlayer(transform, transform, _sound, isReusingPfx: true).Inject();
+            _effectPlayer = new AnimationEffectPlayer(transform, transform, _sound, _sound,
+                isReusingPfx: true).Inject();
 
             Rest(isSoundStopped: true);
         }
@@ -76,7 +70,11 @@ namespace Gothic.Core.Adapters.Vob
         {
             _nodes = new Transform[skeleton.NodeCount];
             if (skeleton.RootNodeIndex < 0)
+            {
+                Logger.LogWarning($"[MobAnimation] {name}: its skeleton has no root node - the mob won't move.",
+                    LogCat.Vob);
                 return;
+            }
 
             var rootName = skeleton.Paths[skeleton.RootNodeIndex];
             var root = transform.FindChildRecursively(rootName);
@@ -98,22 +96,6 @@ namespace Gothic.Core.Adapters.Vob
             if (missingCount > 0)
                 Logger.LogWarning($"[MobAnimation] {name}: {missingCount} of {skeleton.NodeCount} nodes not found.",
                     LogCat.Vob);
-        }
-
-        public bool HasUser(NpcContainer user)
-        {
-            return _users.Contains(user);
-        }
-
-        public void AddUser(NpcContainer user)
-        {
-            if (user != null && !_users.Contains(user))
-                _users.Add(user);
-        }
-
-        public void RemoveUser(NpcContainer user)
-        {
-            _users.Remove(user);
         }
 
         public void Play(int state, AnimationTrack transition, AnimationTrack loop)
@@ -154,7 +136,6 @@ namespace Gothic.Core.Adapters.Vob
         {
             _current = new AnimationTrackInstance(track);
             _isCurrentLoop = isLoop;
-            _previousTime = 0f;
             enabled = true;
         }
 
@@ -194,22 +175,13 @@ namespace Gothic.Core.Adapters.Vob
             }
 
             // A track without a loop of its own reached its last frame (it starts blending out).
-            if (stateChange is AnimationState.BlendOut or AnimationState.Stop)
-            {
-                if (_isCurrentLoop)
-                    OnLoopWrapped(restartTrack: true);
-                else
-                    OnTransitionEnded();
+            if (stateChange is not (AnimationState.BlendOut or AnimationState.Stop))
                 return;
-            }
 
-            if (_isCurrentLoop && _current.CurrentTime < _previousTime)
-            {
-                OnLoopWrapped(restartTrack: false);
-                return;
-            }
-
-            _previousTime = _current.CurrentTime;
+            if (_isCurrentLoop)
+                StartTrack(_current.Track, isLoop: true);
+            else
+                OnTransitionEnded();
         }
 
         private void OnTransitionEnded()
@@ -229,32 +201,6 @@ namespace Gothic.Core.Adapters.Vob
             }
 
             StartTrack(_nextLoop, isLoop: true);
-        }
-
-        /// <summary>
-        /// The safety net, once per loop round (not per frame): a user who left without the mob being released (a
-        /// path that doesn't end the usage, a culled or killed NPC) stops the animation.
-        /// </summary>
-        private void OnLoopWrapped(bool restartTrack)
-        {
-            if (restartTrack)
-                StartTrack(_current.Track, isLoop: true);
-            else
-                _previousTime = _current.CurrentTime;
-
-            for (var i = _users.Count - 1; i >= 0; i--)
-            {
-                // Stop() removes exactly this user, the ones below stay at their index.
-                var user = _users[i];
-                if (_mobAnimationService.IsStillUsing(_mob, user))
-                    continue;
-
-                Logger.Log($"[MobAnimation] {name}: a user left without releasing it - stopping.", LogCat.Vob);
-                _mobAnimationService.Stop(_mob, user);
-            }
-
-            if (_users.Count == 0 && _isCurrentLoop)
-                Rest(isSoundStopped: true);
         }
 
         private void ApplyPose(AnimationTrackInstance instance)
