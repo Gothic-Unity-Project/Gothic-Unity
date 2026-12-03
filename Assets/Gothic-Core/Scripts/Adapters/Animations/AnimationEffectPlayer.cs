@@ -49,6 +49,8 @@ namespace Gothic.Core.Adapters.Animations
         private readonly AudioSource _clipSound;
         // The volume the clip source had: Gothic's volume of each sound is applied on top of it.
         private readonly float _soundBaseVolume;
+        // Daedalus instance index of the NPC, -1 for a mob: a game version module may change its sound ranges.
+        private readonly int _npcInstanceIndex;
         private readonly bool _isReusingPfx;
 
         // One-off mode: effects with an index, until their *eventPFXStop.
@@ -67,15 +69,18 @@ namespace Gothic.Core.Adapters.Animations
         /// <param name="clipSound">Plays the *eventSFX clips, one at a time like the engine's model sound. Needs an own
         /// source: a clip's volume (Gothic's of each sound) and range would turn down the one-shots of a shared source.
         /// Mobs pass their single source for both.</param>
+        /// <param name="npcInstanceIndex">Daedalus instance index of the NPC playing the animations, -1 for a mob.
+        /// </param>
         /// <param name="isReusingPfx">Build each effect once and replay it (mobs), see class summary.</param>
         public AnimationEffectPlayer(Transform boneRoot, Transform stepOrigin, AudioSource stepSound,
-            AudioSource clipSound, bool isReusingPfx)
+            AudioSource clipSound, int npcInstanceIndex, bool isReusingPfx)
         {
             _boneRoot = boneRoot;
             _stepOrigin = stepOrigin;
             _stepSound = stepSound;
             _clipSound = clipSound;
             _soundBaseVolume = clipSound != null ? clipSound.volume : 1f;
+            _npcInstanceIndex = npcInstanceIndex;
             _isReusingPfx = isReusingPfx;
         }
 
@@ -93,7 +98,8 @@ namespace Gothic.Core.Adapters.Animations
                 // What to play (footstep by the ground below, Gothic's volume and range) is AudioService's decision.
                 // No clip (footsteps off, missing or nosound): nothing changes, a clip still playing on the source
                 // (a fire loop) keeps playing.
-                var toPlay = _audioService.GetAnimationSfx(sfx.Name, sfx.Range.ToMeter(), _stepOrigin.position);
+                var toPlay = _audioService.GetAnimationSfx(_npcInstanceIndex, sfx.Name, sfx.Range.ToMeter(),
+                    _stepOrigin.position);
                 if (toPlay.Clip == null)
                     continue;
 

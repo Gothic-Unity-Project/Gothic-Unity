@@ -12,6 +12,7 @@ using Gothic.Core.Services.Audio;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Context;
 using Gothic.Core.Services.World;
 using Gothic.Core.Extensions;
 using JetBrains.Annotations;
@@ -32,6 +33,7 @@ namespace Gothic.Core.Manager
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly GroundSoundService _groundSoundService;
+        [Inject] private readonly ContextSoundRangeService _contextSoundRangeService;
 
         // #503: the last music situation, logged when it changes.
         private MusicDomain.MusicTagsMode _lastMusicMode;
@@ -280,9 +282,13 @@ namespace Gothic.Core.Manager
         /// Decides what an animation sound event plays with. A step (*eventSFXGrnd, name with
         /// GroundSoundDomain.GroundEventPrefix) takes its sound from the ground below stepOrigin (RUN_EARTH, RUN_STONE)
         /// and is silent if the player turned footsteps off (Gothic.ini footstepSounds). Any other sound brings
-        /// Gothic's volume and exactly Gothic's range (R:, in meters). Clip is null if there is nothing to play.
+        /// Gothic's volume and Gothic's range (R:, in meters) - unless the game version module changes the range
+        /// (ContextSoundRangeService). Clip is null if there is nothing to play.
         /// </summary>
-        public AnimationSfx GetAnimationSfx(string sfxName, float gothicRangeMeters, Vector3 stepOrigin)
+        /// <param name="npcInstanceIndex">Daedalus instance index of the NPC playing the sound, -1 if none (a mob).
+        /// </param>
+        public AnimationSfx GetAnimationSfx(int npcInstanceIndex, string sfxName, float gothicRangeMeters,
+            Vector3 stepOrigin)
         {
             if (sfxName.StartsWith(GroundSoundDomain.GroundEventPrefix, StringComparison.Ordinal))
             {
@@ -296,7 +302,8 @@ namespace Gothic.Core.Manager
             }
 
             var clip = GetRandomSoundClip(sfxName, out var volume);
-            return new AnimationSfx(clip, volume, gothicRangeMeters, false);
+            var rangeMeters = _contextSoundRangeService.GetRangeMeters(npcInstanceIndex, sfxName, gothicRangeMeters);
+            return new AnimationSfx(clip, volume, rangeMeters, false);
         }
 
         /// <summary>
