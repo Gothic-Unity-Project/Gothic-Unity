@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Text;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -29,6 +30,7 @@ namespace Gothic.Core.Services.Vobs
         [Inject] private readonly AudioService _audioService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly IMobAnimatorFactory _mobAnimatorFactory;
+        [Inject] private readonly VobService _vobService;
 
         private const string _mdsExtension = ".MDS";
         private const string _standStateName = "STAND";
@@ -77,6 +79,7 @@ namespace Gothic.Core.Services.Vobs
         /// the transition plays, then the state's loop while the user stays; -1 ends the user's usage (Stop). Without
         /// a user (the hero pulled a lever) only the transition plays and the mob rests in its last pose.
         /// A second user of a mob already in the state (or higher) just joins it - the mob goes on for the others.
+        /// Who uses the mob isn't kept here: it's the NPCs' CurrentInteractable and state (HasOtherUser).
         /// </summary>
         public void OnStateChanged([CanBeNull] VobContainer mob, [CanBeNull] NpcContainer user, int from, int to)
         {
@@ -85,16 +88,13 @@ namespace Gothic.Core.Services.Vobs
 
             if (to < 0)
             {
-                Stop(mob, user);
+                StopIfLastUser(mob, user);
                 return;
             }
 
             var animator = _mobAnimatorFactory.TryGet(mob);
-            if (user != null && animator != null && HasOtherUser(animator, user) && to <= animator.State)
-            {
-                animator.AddUser(user);
+            if (user != null && animator != null && to <= animator.State && HasOtherUser(mob, user))
                 return;
-            }
 
             var visualName = mob.Vob.Visual.Name;
             var skeleton = GetSkeleton(visualName);
@@ -110,7 +110,6 @@ namespace Gothic.Core.Services.Vobs
             if (animator == null)
                 return;
 
-            animator.AddUser(user);
             animator.Play(to, transition, loop);
             Logger.LogEditor($"[MobAnimation] {mob.Vob.Name} ({visualName}): {GetStateName(from)} -> " +
                              $"{GetStateName(to)} by {user?.Instance?.GetName(NpcNameSlot.Slot0) ?? "nobody"}",
@@ -118,20 +117,29 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
-        /// The user doesn't use the mob any more. The last one stops its animation: a running transition ends, the
-        /// transition back plays (T_S1_2_S0, a lever swings back), then the mob rests.
+        /// The NPC's usage of the mob ends (NpcService.ReleaseMob, before it clears the NPC's mob and state). The last
+        /// user stops the mob's animation. An NPC that only walked there (state -1) never started it - a lever the
+        /// hero switched stays. After AI_UseMob(-1) the state is -1 already: its S0 -> Stand stopped it before.
         /// </summary>
         public void Stop([CanBeNull] VobContainer mob, [CanBeNull] NpcContainer user)
+        {
+            if (user == null || !user.IsUsingMob())
+                return;
+
+            StopIfLastUser(mob, user);
+        }
+
+        /// <summary>
+        /// The user leaves the mob. Without another one the mob stops: a running transition ends, the transition back
+        /// plays (T_S1_2_S0, a lever swings back), then the mob rests.
+        /// </summary>
+        private void StopIfLastUser([CanBeNull] VobContainer mob, [CanBeNull] NpcContainer user)
         {
             if (mob == null || user == null)
                 return;
 
             var animator = _mobAnimatorFactory.TryGet(mob);
-            if (animator == null || !animator.HasUser(user))
-                return;
-
-            animator.RemoveUser(user);
-            if (animator.UserCount > 0)
+            if (animator == null || HasOtherUser(mob, user))
                 return;
 
             var state = animator.State;
@@ -165,7 +173,7 @@ namespace Gothic.Core.Services.Vobs
             var hero = _hero;
             _heroMob = null;
             _hero = null;
-            Stop(mob, hero);
+            StopIfLastUser(mob, hero);
         }
 
         /// <summary>
@@ -179,23 +187,15 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
-        /// The user still uses the mob: the hero while his mob dialog is open, an NPC while it's there (active, not
-        /// dead or knocked out, the mob is its CurrentInteractable). MobAnimator asks once per loop round.
+        /// Someone else uses the mob: the hero while his mob dialog is open, or another NPC in one of its states
+        /// (IsUsingMob, Docs/mobs.md "Who uses a mob"). An NPC still walking there doesn't keep it going.
         /// </summary>
-        public bool IsStillUsing([CanBeNull] VobContainer mob, [CanBeNull] NpcContainer user)
+        private bool HasOtherUser(VobContainer mob, NpcContainer user)
         {
-            if (mob == null || user?.Props == null || user.IsDown())
-                return false;
-
-            if (mob == _heroMob && user == _hero)
+            if (mob == _heroMob && user != _hero)
                 return true;
 
-            return user.Go != null && user.Go.activeInHierarchy && user.PrefabProps?.CurrentInteractable == mob;
-        }
-
-        private static bool HasOtherUser(IMobAnimator animator, NpcContainer user)
-        {
-            return animator.UserCount > (animator.HasUser(user) ? 1 : 0);
+            return _vobService.GetOtherMobUsers(mob, user).Any(i => i.IsUsingMob());
         }
 
         /// <summary>

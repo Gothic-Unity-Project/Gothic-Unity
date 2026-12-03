@@ -1,4 +1,3 @@
-using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Animations;
 using Gothic.Core.Models.Container;
@@ -25,8 +24,8 @@ namespace Gothic.Core.Adapters.Vob
                 return null;
             }
 
-            animator = mob.Go.AddComponent<MobAnimator>().Inject();
-            animator.Init(mob, skeleton);
+            animator = mob.Go.AddComponent<MobAnimator>();
+            animator.Init(skeleton);
             return animator;
         }
 
