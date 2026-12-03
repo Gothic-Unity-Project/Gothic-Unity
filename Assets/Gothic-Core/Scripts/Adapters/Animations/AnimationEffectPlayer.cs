@@ -110,6 +110,9 @@ namespace Gothic.Core.Adapters.Animations
                 // Gothic's volume of the sound (Forge_Sharpen 40 of 127). The player's sound effects slider works
                 // through the source's mixer group (AudioService.SoundEffectsGroup). One clip at a time.
                 var clip = _audioService.GetRandomSoundClip(sfx.Name, out var volume);
+                // No clip (missing or nosound): a clip still playing on the source (a fire loop) keeps playing.
+                if (clip == null)
+                    continue;
                 _clipSound.clip = clip;
                 _clipSound.volume = _soundBaseVolume * volume;
                 _clipSound.maxDistance = _audioService.GetSfxRangeMeters(sfx.Name, sfx.Range.ToMeter());

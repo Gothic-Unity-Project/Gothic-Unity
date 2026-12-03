@@ -52,6 +52,8 @@ namespace Gothic.Core.Manager
             };
 
         private AudioSource _scriptSoundSource;
+        // Sound names without a C_SFX_DEF, warned about once each (animations ask for them on every frame crossed).
+        private readonly HashSet<string> _missingSfxNames = new(StringComparer.OrdinalIgnoreCase);
 
         // Resources/AudioMixer.mixer: its SoundEffects group gets every sound effect source, the options' sound effects
         // slider (Gothic.ini soundVolume) sets the group's exposed volume.
@@ -386,14 +388,28 @@ namespace Gothic.Core.Manager
                 if (sfxContainer == null)
                     return null;
 
+                // A name without C_SFX_DEF has no sound at all.
+                if (sfxContainer.GetFirstSound() == null)
+                {
+                    WarnMissingSfxOnce(soundName);
+                    return null;
+                }
+
                 // Instead of decoding nosound.wav which might be decoded incorrectly, just return null.
-                if (sfxContainer.GetFirstSound() == null || sfxContainer.GetFirstSound()!.File.EqualsIgnoreCase(NoSoundName))
+                if (sfxContainer.GetFirstSound()!.File.EqualsIgnoreCase(NoSoundName))
                     return null;
 
                 clip = CreateAudioClip(sfxContainer.GetRandomSound(out volume));
             }
 
             return clip;
+        }
+
+        private void WarnMissingSfxOnce(string soundName)
+        {
+            if (_missingSfxNames.Add(soundName))
+                Logger.LogWarning($"[Sfx] No sound effect {soundName} (C_SFX_DEF missing) - it stays silent.",
+                    LogCat.Audio);
         }
     }
 }
