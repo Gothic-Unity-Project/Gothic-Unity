@@ -259,7 +259,7 @@ namespace Gothic.VR.Adapters.Player
             var itemCount = _inventoryTransferService.TakeAll(_owner);
             var clip = _audioService.CreateAudioClip(_audioService.InvOpen.File);
             if (clip != null)
-                AudioSource.PlayClipAtPoint(clip, transform.position);
+                _audioService.PlaySfxAtPoint(clip, transform.position);
             if (itemCount > 0 && !_vmService.PrintItemsTaken(itemCount))
                 Logger.LogWarning("[VRBackpack] No items taken text in the scripts - take all without message.",
                     LogCat.VR);

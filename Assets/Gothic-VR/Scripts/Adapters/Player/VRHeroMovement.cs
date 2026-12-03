@@ -287,7 +287,7 @@ namespace Gothic.VR.Adapters.Player
             _silentStepReason = null;
             if (_stepSource == null)
             {
-                _stepSource = gameObject.AddComponent<AudioSource>();
+                _stepSource = _audioService.AddSfxSource(gameObject);
                 _stepSource.playOnAwake = false;
                 // The player's own feet: right below him, no distance falloff.
                 _stepSource.spatialBlend = 0f;
