@@ -140,7 +140,7 @@ namespace Gothic.Core.Adapters.Animations
             _initialMeshBoneRot = _bones.Select(i => i.localRotation).ToArray();
 
             _effectPlayer = new AnimationEffectPlayer(Go.transform, transform, PrefabProps.NpcSound,
-                isSoundShared: true, isReusingPfx: false).Inject();
+                PrefabProps.AnimationSfxSound, isReusingPfx: false).Inject();
 
             CreateGraph();
             ResizeRootCollider();

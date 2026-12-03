@@ -56,7 +56,7 @@ namespace Gothic.Core.Adapters.Vob
             _sound.spatialBlend = 1f;
             _sound.rolloffMode = AudioRolloffMode.Linear;
             _sound.minDistance = 0f;
-            _effectPlayer = new AnimationEffectPlayer(transform, transform, _sound, isSoundShared: false,
+            _effectPlayer = new AnimationEffectPlayer(transform, transform, _sound, _sound,
                 isReusingPfx: true).Inject();
 
             Rest(isSoundStopped: true);

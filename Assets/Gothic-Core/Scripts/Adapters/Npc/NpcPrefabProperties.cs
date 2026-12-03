@@ -17,6 +17,9 @@ namespace Gothic.Core.Adapters.Npc
 
         // Values set via Inspector
         public AudioSource NpcSound;
+        [Tooltip("Plays the *eventSFX clips of animations. Own source with the settings of NpcSound: "
+                  + "their volume and range mustn't turn down its one-shots.")]
+        public AudioSource AnimationSfxSound;
         public Transform Bip01;
         public Transform ColliderRootMotion;
         public AiHandler AiHandler;
