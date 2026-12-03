@@ -105,7 +105,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             if (slot == null)
             {
-                // The reservation from Start goes - no free slot.
+                // The reservation from Start goes - no free slot. Not a usage yet (state -1), so no ReleaseMob.
                 if (Props.CurrentInteractableStateId == -1 && PrefabProps.CurrentInteractable == _mobContainer)
                     PrefabProps.CurrentInteractable = null;
                 IsFinishedFlag = true;
