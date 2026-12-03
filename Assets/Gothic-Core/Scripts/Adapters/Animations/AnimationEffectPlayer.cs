@@ -95,7 +95,7 @@ namespace Gothic.Core.Adapters.Animations
             {
                 // A step - its sound by the ground below (RUN_EARTH, RUN_STONE), on top of the other sounds (it mustn't
                 // cut a swing or a scream). Skipped if the player turned footsteps off (Gothic.ini footstepSounds).
-                if (sfx.Name.StartsWith(GroundSoundDomain.GroundEventPrefix))
+                if (sfx.Name.StartsWith(GroundSoundDomain.GroundEventPrefix, System.StringComparison.Ordinal))
                 {
                     if (!_groundSoundService.IsEnabled)
                         continue;
