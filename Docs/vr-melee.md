@@ -33,14 +33,17 @@ fitting changes).
    0.72 s (`VRConstants.Melee`, Gothic's time until its next side attack: DEF_WINDOW of `t_1hAttackL`/`t_2hAttackL`).
    A new swing during it is a weak attack and the recovery starts over - or nothing, with the Immersion option
    `recoverySwing` off.
-2. The weapon's trigger touches an NPC (`VRWeaponAttackAdapter`; a fist: `VRFistHitbox` -> `VrFistDomain`). The attack
-   hits each NPC once: the blade entering the hitbox, a blade already in it when the attack starts, or a touch up to
-   `Melee.ContactBeforeSwingSeconds` before the swing was recognized (a swing counts near its end). It raises
-   `FightHit(attacker, target, position, weapon)`, or `FightHitWeak` for a weak attack. The weapon is the held item's
-   `ItemInstance`, null for a fist.
+2. The weapon's trigger touches an NPC (`VRWeaponAttackAdapter`; a fist: `VRFistHitbox` -> `VrFistDomain`) and only
+   reports it (`VRWeaponService.OnBladeTouched`). The attack (`VrWeaponAttackDomain.ReportContact`) hits each NPC once:
+   the blade entering the hitbox, a blade already in it when the attack starts, or a touch up to
+   `Melee.ContactBeforeSwingSeconds` before the swing was recognized (a swing counts near its end; those hit right after
+   the prehit). A new swing needs `Melee.SwingReArmSeconds` without one before it, so a flickering swing stays one
+   attack. `VRWeaponService` raises `FightHit(attacker, target, position, MeleeStrike)`: the held item's
+   `ItemInstance` (null for a fist) and whether it is a weak attack.
 3. `FightService` takes the hit. It checks blocks (the NPC's parry/jump back, the hero's block via
    `VRContextHeroBlockService`), then the finishing-move rule, then `MeleeDamageDomain` with the weapon's damage:
-   Gothic's roll (weapon skill), Gothic's weak hit for `FightHitWeak`.
+   Gothic's roll (weapon skill), Gothic's weak hit for a weak attack (`MeleeStrike.IsForcedWeak`).
+   `HeroWeaponAttackStarted` / `HeroWeaponRecovered` carry the weapon: its trail and the swing haptic.
 4. `VrHapticsService` hears the fact events (`FistSwung`, `FistPunchLanded`, `HeroBlockStarted`, `HeroBlockedHit`,
    `StabStuck`, `StabHeld`, `StabFinished`) and vibrates the hand.
 

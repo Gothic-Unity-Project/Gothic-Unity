@@ -210,6 +210,10 @@ namespace Gothic.VR
             // recognized near its end (VrSwingSampler), the blade can pass through the body before.
             public const float ContactBeforeSwingSeconds = 0.3f;
 
+            // Seconds without a swing before the next one counts as new: a swing flickering in and out of the
+            // thresholds stays one attack.
+            public const float SwingReArmSeconds = 0.1f;
+
             // Block: an NPC weapon within this distance (m) of the held weapon touches it.
             public const float BlockContactDistance = 0.08f;
 
