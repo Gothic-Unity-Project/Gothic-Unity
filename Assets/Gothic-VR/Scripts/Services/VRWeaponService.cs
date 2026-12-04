@@ -18,6 +18,7 @@ using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
 using Gothic.VR.Models.Vob;
 using Gothic.Core.Extensions;
+using JetBrains.Annotations;
 using Reflex.Attributes;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
@@ -61,7 +62,6 @@ namespace Gothic.VR.Services
 
         public void Init()
         {
-            GlobalEventDispatcher.FightHit.AddListener(OnHit);
             GlobalEventDispatcher.FightWindowAttack.AddListener(OnAttackWindowStart);
             GlobalEventDispatcher.FightWindowInitial.AddListener(OnAttackWindowEnd);
             GlobalEventDispatcher.HeroKnockedOut.AddListener(OnHeroKnockedOut);
@@ -303,14 +303,33 @@ namespace Gothic.VR.Services
             }
         }
 
-        public bool IsWeaponInAttackWindow(VobContainer vobContainer)
+        /// <summary>
+        /// The weapon attacks right now: its last swing's attack, until it recovered (VrWeaponAttackDomain).
+        /// </summary>
+        public bool IsWeaponAttacking(VobContainer weapon)
         {
-            if (vobContainer == _firstAttackDomain.WeaponVobContainer)
-                return _firstAttackDomain.IsInAttackState();
-            else if (vobContainer == _secondAttackDomain.WeaponVobContainer)
-                return _secondAttackDomain.IsInAttackState();
-            else
-                return false;
+            return GetAttackDomain(weapon)?.IsAttacking ?? false;
+        }
+
+        /// <summary>
+        /// The weapon's attack hits this NPC now - each NPC once per attack. isWeak: the attack of a swing while the
+        /// weapon recovered (Gothic's weak hit).
+        /// </summary>
+        public bool TryRegisterHit(VobContainer weapon, NpcContainer target, out bool isWeak)
+        {
+            isWeak = false;
+            var domain = GetAttackDomain(weapon);
+            return domain != null && domain.TryRegisterHit(target, out isWeak);
+        }
+
+        [CanBeNull]
+        private VrWeaponAttackDomain GetAttackDomain(VobContainer weapon)
+        {
+            if (weapon == null)
+                return null;
+            if (weapon == _firstAttackDomain.WeaponVobContainer)
+                return _firstAttackDomain;
+            return weapon == _secondAttackDomain.WeaponVobContainer ? _secondAttackDomain : null;
         }
 
         /// <summary>
@@ -376,21 +395,6 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// A weapon hit: the swing that made it waits for the combo. Only the hero's own weapon counts - the hit
-        /// carries it (FightHit). A punch (no weapon) or an NPC hitting the hero doesn't end the sword's swing.
-        /// </summary>
-        private void OnHit(NpcContainer attacker, NpcContainer _, Vector3 __, ItemInstance weapon)
-        {
-            if (weapon == null)
-                return;
-
-            if (IsHitOfDomain(_firstAttackDomain, attacker, weapon))
-                _firstAttackDomain.AdvanceStateAfterAttack();
-            else if (IsHitOfDomain(_secondAttackDomain, attacker, weapon))
-                _secondAttackDomain.AdvanceStateAfterAttack();
-        }
-
-        /// <summary>
         /// The weapon is hitting: its FightHit is being dispatched (VRWeaponAttackAdapter), until EndWeaponHit.
         /// </summary>
         public void BeginWeaponHit(VobContainer weapon) => _hittingWeapon = weapon;
@@ -404,22 +408,7 @@ namespace Gothic.VR.Services
         /// </summary>
         public GlobalEventDispatcher.HandSide HittingWeaponHandSide
         {
-            get
-            {
-                if (_hittingWeapon == null)
-                    return GlobalEventDispatcher.HandSide.None;
-                if (_hittingWeapon == _firstAttackDomain.WeaponVobContainer)
-                    return _firstAttackDomain.GetHandSide();
-                if (_hittingWeapon == _secondAttackDomain.WeaponVobContainer)
-                    return _secondAttackDomain.GetHandSide();
-                return GlobalEventDispatcher.HandSide.None;
-            }
-        }
-
-        private static bool IsHitOfDomain(VrWeaponAttackDomain domain, NpcContainer attacker, ItemInstance weapon)
-        {
-            return domain.IsInAttackState() && domain.GetOwner() == attacker &&
-                   domain.WeaponVobContainer?.GetItemInstance()?.Index == weapon.Index;
+            get { return GetAttackDomain(_hittingWeapon)?.GetHandSide() ?? GlobalEventDispatcher.HandSide.None; }
         }
     }
 }

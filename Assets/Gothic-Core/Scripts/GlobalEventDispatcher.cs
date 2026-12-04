@@ -104,14 +104,11 @@ namespace Gothic.Core
         }
 
         /// <summary>
-        /// Attack window state transitions. Fired by AttackWindowStateMachine.
-        /// NpcContainer is the combatant whose attack window changed (player or NPC/Monster).
+        /// The hero's weapon attack (VR: a swing, VrWeaponAttackDomain) starts / ends because the weapon recovered.
+        /// NpcContainer is the attacker.
         /// </summary>
-        public static readonly UnityEvent<NpcContainer> FightWindowInitial = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowComboFailed = new();
         public static readonly UnityEvent<NpcContainer> FightWindowAttack = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowWaitingForCombo = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowCombo = new();
+        public static readonly UnityEvent<NpcContainer> FightWindowInitial = new();
 
         public static readonly UnityEvent<NpcContainer, NpcContainer> SetHeroAsTarget = new();
 
@@ -138,6 +135,12 @@ namespace Gothic.Core
         ///                NPC hits pass null - their damage comes from their equipped weapon.
         /// </summary>
         public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, ItemInstance> FightHit = new();
+
+        /// <summary>
+        /// Like FightHit, a hit of the hero's weapon from a swing while the weapon recovered from the last attack (VR,
+        /// Immersion option recoverySwing): Gothic's weak hit whatever the roll (MeleeDamageDomain).
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, ItemInstance> FightHitWeak = new();
 
         /// <summary>
         /// The hero starts a melee swing (VR: the held weapon got faster than its attack threshold) - the engine's
