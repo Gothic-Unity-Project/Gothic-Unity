@@ -82,9 +82,6 @@ namespace Gothic.VR.Adapters
             {
                 // GlobalEventDispatcher.FightWindowInitial.AddListener(_ => OnHoverEnter(1f));
                 // GlobalEventDispatcher.FightWindowAttack.AddListener(_ => OnHoverEnter(10f));
-                // GlobalEventDispatcher.FightWindowWaitingForCombo.AddListener(_ => OnHoverEnter(50f));
-                // GlobalEventDispatcher.FightWindowCombo.AddListener(_ => OnHoverEnter(100f));
-                // GlobalEventDispatcher.FightWindowComboFailed.AddListener(_ => OnHoverEnter(0.5f));
             }
         }
 

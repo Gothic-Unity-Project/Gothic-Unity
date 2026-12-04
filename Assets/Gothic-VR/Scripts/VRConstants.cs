@@ -38,6 +38,9 @@ namespace Gothic.VR
             public const string HeroBlock = "heroBlock";
             // 1 = an unconscious NPC is finished off by a stab kept in the body (default), 0 = by any hit.
             public const string StabFinish = "stabFinish";
+            // 1 = a swing while the weapon recovers from the last attack is a weak attack (Gothic's weak hit, default),
+            // 0 = it does nothing (VrWeaponAttackDomain).
+            public const string RecoverySwing = "recoverySwing";
             // 1 = a crossbow is reloaded by pulling its string (default), 0 = by itself.
             public const string CrossbowReload = "crossbowReload";
             // 1 = a scroll is used up by its cast like in Gothic (default), 0 = scrolls are cast forever.
@@ -117,6 +120,8 @@ namespace Gothic.VR
 
         public const int StabFinishDefaultValue = 1;
 
+        public const int RecoverySwingDefaultValue = 1;
+
         public const int CrossbowReloadDefaultValue = 1;
 
         public const int ThrowableSpellsDefaultValue = 1;
@@ -181,6 +186,16 @@ namespace Gothic.VR
 
             // Seconds between tries to find the fist hitbox while it is missing.
             public const float FistHitboxRetrySeconds = 2f;
+
+            // Seconds a weapon recovers after an attack: Gothic's time until its next side attack can start - the start
+            // of the combo window (DEF_WINDOW) of t_1hAttackL (frame 15) and t_2hAttackL (frame 18) in HUMANS.MDS at
+            // 25 fps. Read once, fixed: weapon skill doesn't change them.
+            public const float OneHandedRecoverySeconds = 0.6f;
+            public const float TwoHandedRecoverySeconds = 0.72f;
+
+            // A blade that touched an NPC this many seconds before its swing counted as one still hits it: a swing is
+            // recognized near its end (VrSwingSampler), the blade can pass through the body before.
+            public const float ContactBeforeSwingSeconds = 0.3f;
 
             // Block: an NPC weapon within this distance (m) of the held weapon touches it.
             public const float BlockContactDistance = 0.08f;

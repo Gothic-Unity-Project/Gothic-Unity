@@ -1,8 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core;
 using Gothic.Core.Const;
-using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -10,6 +10,7 @@ using Gothic.Core.Models.Audio;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
+using Gothic.Core.Services.Config;
 using Gothic.VR.Models.Vob;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
@@ -30,12 +31,11 @@ namespace Gothic.VR.Domain.Player
         [Inject] private readonly IVrSfxPlayer _vrSfxPlayer;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly IVrInput _vrInput;
+        [Inject] private readonly ConfigService _configService;
 
         private const int _twoHandedFlags = (int)VmGothicEnums.ItemFlags.Item2HdAxe | (int)VmGothicEnums.ItemFlags.Item2HdSwd;
 
-        private bool _soundPlayed;
         private SfxModel _swingSwordSound;
-        private float _soundPlayTime;
 
         public VobContainer WeaponVobContainer { get; private set; }
 
@@ -60,20 +60,19 @@ namespace Gothic.VR.Domain.Player
             }
         }
 
-        // The swing, measured in the rig's tracking space. Its tip speed drives the combo (drop and return).
+        // The swing, measured in the rig's tracking space.
         private readonly VrSwingSampler _swing = new();
-        private float _attackVelocityThreshold;
 
-        // Internal tracking variables
-        private bool _hasDroppedBelowThreshold;
-        private bool _hasReturnedToThreshold;
-        private float _velocityDropThreshold;
+        // The hero holding the weapon.
+        private NpcContainer _owner;
 
-        private AttackWindowStateMachine _stateMachine;
-
-        // Vanilla-like timings (seconds), used when a mod's Humans.mds provides no usable attack events.
-        private static readonly (float attackWindowTime, float comboWindowStart, float comboWindowTime)
-            _fallbackWindowTimes = (0.4f, 0.5f, 0.4f);
+        // The attack of the last swing: it hits each NPC once until the weapon recovered.
+        private bool _isAttacking;
+        private bool _isWeakAttack;
+        private float _attackElapsed;
+        private readonly HashSet<NpcContainer> _hitTargets = new();
+        // IsSwinging of the last physics step: a swing is one attack, not one per step it lasts.
+        private bool _wasSwinging;
 
         /// <summary>
         /// TRUE, when:
@@ -90,41 +89,24 @@ namespace Gothic.VR.Domain.Player
             // First time grabbing this weapon.
             if (WeaponVobContainer == null)
             {
-                // A mod's Humans.mds can lack the attack animation or its events. Default timings are used then,
-                // so the handler is always fully set up (a null state machine made swinging do nothing).
                 WeaponVobContainer = vobContainer;
-                var attackAnimation = GetAttackAnimation();
-                var windowTimes = _fallbackWindowTimes;
+                _owner = playerNpcContainer;
 
+                // The swing sound is the one of Gothic's side attack. Mods (or a broken Humans.mds parse) can lack the
+                // animation: the weapon still attacks, silently.
+                var attackAnimation = GetAttackAnimation();
                 if (attackAnimation == null)
                 {
-                    // Mods (or a broken Humans.mds parse) can lack the animation. Attacking must still work.
-                    Logger.LogError("Humans.mds attack animation not found. Using default attack window timings.",
-                        LogCat.VR);
+                    Logger.LogError("Humans.mds attack animation not found. Weapon swings will be silent.", LogCat.VR);
                     _swingSwordSound = null;
                 }
                 else
                 {
-                    var calculated = CalculateWindowTimes(attackAnimation);
-                    if (calculated.attackWindowTime > 0f)
-                        windowTimes = calculated;
-                    else
-                        Logger.LogError($"Attack animation >{attackAnimation.Name}< has unusable events. Using " +
-                                        "default attack window timings.",
-                            LogCat.VR);
-
                     CalculateAttackSound(attackAnimation);
                 }
 
                 _weaponRigidbody = vobContainer.Go.GetComponentInChildren<Rigidbody>();
-
-                var thresholds = GetSwingThresholds(weaponConfig);
-                _attackVelocityThreshold = thresholds.TipSpeed;
-                _velocityDropThreshold = _attackVelocityThreshold * (1f - weaponConfig.WeaponVelocityDropPercentage);
-                StartSwingSampling(handSide, thresholds);
-
-                _stateMachine = new AttackWindowStateMachine(playerNpcContainer, windowTimes.attackWindowTime,
-                    windowTimes.comboWindowStart, windowTimes.comboWindowTime);
+                StartSwingSampling(handSide, GetSwingThresholds(weaponConfig));
             }
 
             if (handSide == VrHandSide.Left)
@@ -224,13 +206,14 @@ namespace Gothic.VR.Domain.Player
         private void FullStopHandling()
         {
             // We need to execute it before we clear values.
-            _stateMachine?.Reset();
+            EndAttack();
 
             WeaponVobContainer = null;
             _weaponRigidbody = null;
             _handlesLeftHand = false;
             _handlesRightHand = false;
-            _stateMachine = null;
+            _owner = null;
+            _wasSwinging = false;
             // Samples of an earlier hold (a throw, the weapon flying into the hand) started the next swing at once.
             _swing.Stop();
         }
@@ -266,10 +249,8 @@ namespace Gothic.VR.Domain.Player
 
         private IAnimation GetAttackAnimation()
         {
-            // Left-Right attacks always have a useful combo setting. (The combo for 2H forward (s_2hAttack) is broken to use with combos.)
+            // Gothic's side attack, the one a VR swing is closest to.
             var attackAnimationName = $"t_{(Is2HD() ? "2" : "1")}hAttackL";
-
-            // FIXME - Combo settings for hero with more skills are in overlay mds (e.g., HUMANS_1HST2.mds) Use for improved weapon handling.
             var mds = _resourceCacheService.TryGetModelScript("Humans");
             return mds?.Animations.FirstOrDefault(i => i.Name.EqualsIgnoreCase(attackAnimationName));
         }
@@ -287,51 +268,6 @@ namespace Gothic.VR.Domain.Player
             return (WeaponVobContainer.GetItemInstance().Flags & _twoHandedFlags) != 0;
         }
 
-        /// <summary>
-        /// After checking G1 animations (e.g., Humans.mds), we leverage the following data:
-        /// 1. We assume our event calculations always start at frame 1.
-        /// 2. DEF_OPT_FRAME is always from 1...x frame
-        /// 3. DEF_WINDOW is for combo window and always goes between "x...y" frame.
-        /// </summary>
-        private (float attackWindowTime, float comboWindowStart, float comboWindowTime) CalculateWindowTimes(IAnimation attackAnim)
-        {
-            var eventLimb = attackAnim.EventTags.FirstOrDefault(i => i.Type == EventType.HitLimb);
-            var eventLastHitFrame = attackAnim.EventTags.FirstOrDefault(i => i.Type == EventType.OptimalFrame);
-            var eventHitWindow = attackAnim.EventTags.FirstOrDefault(i => i.Type == EventType.ComboWindow);
-
-            if (eventLimb == null || eventLastHitFrame == null || eventHitWindow == null)
-            {
-                Logger.LogError(
-                    $"Attack animation >{attackAnim.Name}< has missing at least one of the required events. Skipping fight for it.",
-                    LogCat.VR);
-                return (0f, 0f, 0f);
-            }
-
-            // Limb --> Check if collider is ZS_RIGHTHAND. If not --> Error log
-            if (!eventLimb.Slots.Item1.EqualsIgnoreCase("ZS_RIGHTHAND"))
-                Logger.LogError(
-                    $"Collider check for weapon attack is not ZS_RIGHTHAND. Others aren't handled so far. Current: {eventLimb.Slots.Item1}",
-                    LogCat.VR);
-
-            // LastHitFrame --> Define attackWindowTime
-            var attackWindowTime = eventLastHitFrame.Frames.First() / attackAnim.Fps;
-
-            // HitWindow --> Define comboWindowTime
-            var hitWindows = eventHitWindow.Frames;
-            if (hitWindows.Count < 2)
-            {
-                Logger.LogError(
-                    $"Animation >{attackAnim.Name}< need to provide at least two windows (start-end). Skipping...",
-                    LogCat.VR);
-                return (0f, 0f, 0f);
-            }
-
-            var comboWindowStart = hitWindows[0] / attackAnim.Fps;
-            var comboWindowTime = (hitWindows[1] - hitWindows[0]) / attackAnim.Fps;
-
-            return (attackWindowTime, comboWindowStart, comboWindowTime);
-        }
-
         private void CalculateAttackSound(IAnimation attackAnim)
         {
             var soundAttack = attackAnim.SoundEffects.FirstOrDefault();
@@ -346,7 +282,6 @@ namespace Gothic.VR.Domain.Player
             // The sound plays as the attack starts, not at the animation's sound frame: the swing is detected near
             // its end already (VrSwingSampler), the frame's delay let the woosh come after the arm had stopped.
             _swingSwordSound = _vmCacheService.TryGetSfxData(soundAttack.Name);
-            _soundPlayTime = 0f;
         }
 
         /// <summary>
@@ -396,153 +331,108 @@ namespace Gothic.VR.Domain.Player
         }
 
         /// <summary>
-        /// VR-specific layer on top of the shared state machine.
-        /// Handles velocity-driven transitions: initial->attack, combo detection via velocity drop/return, combo failure.
+        /// A swing (VrSwingSampler) is an attack in any direction, a thrust too. It hits each NPC once while the weapon
+        /// recovers (1H 0.6 s, 2H 0.72 s: Gothic's time until its next side attack, VRConstants.Melee). A swing while
+        /// it recovers is a weak attack - Gothic's weak hit whatever the roll, and the recovery starts over - or
+        /// nothing (Immersion option recoverySwing). Weapon skill only changes the roll (MeleeDamageDomain).
+        /// Docs/vr-melee.md.
         /// </summary>
         private void UpdateVrAttackLogic()
         {
-            if (_stateMachine == null)
+            if (_owner == null)
                 return;
 
-            switch (_stateMachine.CurrentState)
+            if (_isAttacking)
             {
-                case AttackWindowStateMachine.State.Initial:
-                    HandleInitialWindow();
-                    break;
-                case AttackWindowStateMachine.State.Attack:
-                    HandleSound();
-                    if (!CheckIfComboWindowFailed())
-                        _stateMachine.Tick(Time.fixedDeltaTime);
-                    break;
-                case AttackWindowStateMachine.State.ComboFailed:
-                    // Simply wait until the whole "animation" is over and then start again.
-                    _stateMachine.Tick(Time.fixedDeltaTime);
-                    break;
-                case AttackWindowStateMachine.State.WaitingForCombo:
-                    HandleSound();
-                    if (!CheckIfComboWindowFailed())
-                        _stateMachine.Tick(Time.fixedDeltaTime);
-                    break;
-                case AttackWindowStateMachine.State.Combo:
-                    HandleSound();
-                    HandleComboWindow();
-                    break;
+                _attackElapsed += Time.fixedDeltaTime;
+                if (_attackElapsed >= GetRecoverySeconds())
+                    EndAttack();
             }
-        }
 
-        private void HandleSound()
-        {
-            if (_soundPlayed || _stateMachine.ElapsedTime <= _soundPlayTime)
-                return;
+            var isSwinging = _swing.IsSwinging();
+            var isNewSwing = isSwinging && !_wasSwinging;
+            _wasSwinging = isSwinging;
 
-            _soundPlayed = true;
-
-            // A mod's Humans.mds can be missing the swing sound effect on this attack animation.
-            if (_swingSwordSound == null)
-                return;
-
-            _vrSfxPlayer.Play(_audioService.CreateAudioClip(_swingSwordSound.GetRandomSound()), _weaponRigidbody.position);
-        }
-
-        private void HandleInitialWindow()
-        {
             // An unconscious hero can still swing a weapon picked up again - but it's no attack.
-            if (GetOwner()?.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious)
+            if (!isNewSwing || _owner.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious)
                 return;
 
-            // Hand and tip fast enough for long enough, and the tip went far enough (or a thrust along the blade).
-            if (_swing.IsSwinging())
-                StartAttack();
+            if (!_isAttacking)
+                StartAttack(isWeak: false);
+            else if (IsRecoverySwingWeak())
+                StartAttack(isWeak: true);
+            else
+                Logger.LogEditor("[VrSwing] Swing while the weapon recovers - no attack (recoverySwing off).",
+                    LogCat.VR);
         }
 
-        private void StartAttack()
+        private float GetRecoverySeconds()
         {
-            _hasDroppedBelowThreshold = false;
-            _hasReturnedToThreshold = false;
+            return Is2HD() ? VRConstants.Melee.TwoHandedRecoverySeconds : VRConstants.Melee.OneHandedRecoverySeconds;
+        }
+
+        private bool IsRecoverySwingWeak()
+        {
+            return _configService.Gothic.GetInt(VRConstants.IniNames.RecoverySwing,
+                VRConstants.RecoverySwingDefaultValue) == 1;
+        }
+
+        private void StartAttack(bool isWeak)
+        {
+            _isAttacking = true;
+            _isWeakAttack = isWeak;
+            _attackElapsed = 0f;
+            _hitTargets.Clear();
 
             // Which values made this a swing (to tune the thresholds from). Built inside the call: LogEditor is
             // stripped in release, its arguments then cost nothing.
-            Logger.LogEditor($"[VrSwing] Attack: {_swing.Describe()}", LogCat.VR);
+            Logger.LogEditor($"[VrSwing] {(isWeak ? "Weak attack" : "Attack")}: {_swing.Describe()}", LogCat.VR);
 
-            // If no sound is set, ignore playing it and mark it as "played".
-            _soundPlayed = _swingSwordSound == null;
-
-            _stateMachine.StartAttack();
+            PlaySwingSound();
+            GlobalEventDispatcher.FightWindowAttack.Invoke(_owner);
 
             // The swing is the hero's "prehit" - NPCs can parry or jump back.
-            if (GetOwner()?.PrefabProps?.IsHero() == true)
+            if (_owner.PrefabProps?.IsHero() == true)
                 GlobalEventDispatcher.HeroMeleeSwing.Invoke();
         }
 
-        private bool CheckIfComboWindowFailed()
+        private void EndAttack()
         {
-            // Track velocity drops and returns
-            if (_swing.TipSpeed < _velocityDropThreshold && !_hasDroppedBelowThreshold)
-                _hasDroppedBelowThreshold = true;
-
-            if (_hasDroppedBelowThreshold && _swing.TipSpeed >= _attackVelocityThreshold && !_hasReturnedToThreshold)
-            {
-                _hasReturnedToThreshold = true;
-                // Combo failed - velocity dropped and returned during attack window
-                _stateMachine.FailCombo();
-                return true;
-            }
-
-            return false;
-        }
-
-        private void HandleComboWindow()
-        {
-            // Check for combo conditions
-
-            // Check #1 - When we enter the ComboWindow or we're inside already, we need to have the sword at least dropping below threshold once.
-            // Basically fighter changes velocity direction to do a left-right swing.
-            if (!_hasDroppedBelowThreshold && _swing.TipSpeed < _velocityDropThreshold)
-                _hasDroppedBelowThreshold = true;
-
-            if (_hasDroppedBelowThreshold && _swing.TipSpeed >= _attackVelocityThreshold)
-                _hasReturnedToThreshold = true;
-
-            // It means e.g., we changed directions and got up to speed within combo window time. Now let's start the combo immediately.
-            if (_hasReturnedToThreshold)
-            {
-                StartAttack();
+            if (!_isAttacking)
                 return;
-            }
 
-            // Let state machine check if combo window time is up
-            _stateMachine.Tick(Time.fixedDeltaTime);
+            _isAttacking = false;
+            _hitTargets.Clear();
+            GlobalEventDispatcher.FightWindowInitial.Invoke(_owner);
         }
 
-        // Public methods for external systems
-        public bool IsInAttackState()
+        private void PlaySwingSound()
         {
-            return _stateMachine?.IsInAttackWindow ?? false;
+            // A mod's Humans.mds can be missing the swing sound effect on this attack animation.
+            if (_swingSwordSound == null || _weaponRigidbody == null)
+                return;
+
+            var clip = _audioService.CreateAudioClip(_swingSwordSound.GetRandomSound());
+            _vrSfxPlayer.Play(clip, _weaponRigidbody.position);
         }
 
-        public bool IsInComboState()
-        {
-            return _stateMachine?.IsInComboWindow ?? false;
-        }
+        /// <summary>
+        /// The weapon attacks right now (the last swing's attack, until the weapon recovered).
+        /// </summary>
+        public bool IsAttacking => _isAttacking;
 
-        public bool IsFailedComboState()
+        /// <summary>
+        /// The attack hits this NPC now - once per attack. isWeak: the attack of a swing while the weapon recovered.
+        /// </summary>
+        public bool TryRegisterHit(NpcContainer target, out bool isWeak)
         {
-            return _stateMachine?.IsComboFailed ?? false;
-        }
-
-        public float GetRemainingStateTime()
-        {
-            return _stateMachine?.ElapsedTime ?? 0f;
-        }
-
-        public void AdvanceStateAfterAttack()
-        {
-            _stateMachine?.AdvanceToWaitingForCombo();
+            isWeak = _isWeakAttack;
+            return _isAttacking && target != null && _hitTargets.Add(target);
         }
 
         public NpcContainer GetOwner()
         {
-            return _stateMachine?.Owner;
+            return _owner;
         }
 
         public GlobalEventDispatcher.HandSide GetHandSide()

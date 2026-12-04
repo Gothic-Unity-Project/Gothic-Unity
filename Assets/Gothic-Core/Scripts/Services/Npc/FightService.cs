@@ -86,6 +86,7 @@ namespace Gothic.Core.Services.Npc
                 return;
 
             GlobalEventDispatcher.FightHit.AddListener(OnFightHit);
+            GlobalEventDispatcher.FightHitWeak.AddListener(OnFightHitWeak);
             GlobalEventDispatcher.SpellHit.AddListener(_spellHitDomain.OnSpellHit);
             GlobalEventDispatcher.SpellSpreadHit.AddListener((caster, pos, damage) =>
                 _spellHitDomain.ApplySpreadHit(caster, pos, damage, null));
@@ -282,6 +283,12 @@ namespace Gothic.Core.Services.Npc
             OnHit(attacker, target, position, damageOverride: null, heroWeapon: heroWeapon);
         }
 
+        private void OnFightHitWeak(NpcContainer attacker, NpcContainer target, Vector3 position,
+            ItemInstance heroWeapon)
+        {
+            OnHit(attacker, target, position, damageOverride: null, heroWeapon: heroWeapon, isForcedWeak: true);
+        }
+
         /// <summary>
         /// A spell or projectile hit (SpellHitDomain, RangedHitDomain): its damage and protection index.
         /// </summary>
@@ -292,7 +299,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         private void OnHit(NpcContainer attacker, NpcContainer target, Vector3 position, int? damageOverride,
-            int overrideProtectionIndex = (int)DamageType.Fire, ItemInstance heroWeapon = null)
+            int overrideProtectionIndex = (int)DamageType.Fire, ItemInstance heroWeapon = null,
+            bool isForcedWeak = false)
         {
             if (target.Props.IsDead)
                 return;
@@ -320,7 +328,7 @@ namespace Gothic.Core.Services.Npc
             Logger.Log($"[FightService.OnHit] *** {attacker.Instance.GetName(NpcNameSlot.Slot0)} HIT " +
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
             var hit = _meleeDamageDomain.ApplyHit(attacker, target, damageOverride, overrideProtectionIndex,
-                heroWeapon);
+                heroWeapon, isForcedWeak);
 
             // Blood only now - not for a parried or blocked hit. After the damage, which tells a full hit from
             // Gothic's weak one.

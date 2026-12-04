@@ -36,10 +36,11 @@ namespace Gothic.Core.Domain.Npc
         /// weak one); a spell's or projectile's hit counts as full. A spell or projectile passes its damage
         /// (damageOverride) - only the protection of its type (overrideProtectionIndex) is taken off. heroWeapon: the
         /// weapon of the hero's melee hit (FightHit), null for fists - NPCs hit with their equipped weapon.
+        /// isForcedWeak: Gothic's weak hit whatever the roll (VR: a swing while the weapon recovered, FightHitWeak).
         /// </summary>
         public (bool IsDown, bool IsFullHit) ApplyHit(NpcContainer attacker, NpcContainer target,
             int? damageOverride = null, int overrideProtectionIndex = (int)DamageType.Fire,
-            ItemInstance heroWeapon = null)
+            ItemInstance heroWeapon = null, bool isForcedWeak = false)
         {
             var hitPoints = target.Vob.GetAttribute((int)NpcAttribute.HitPoints);
             var maxHP = target.Vob.GetAttribute((int)NpcAttribute.HitPointsMax);
@@ -57,7 +58,7 @@ namespace Gothic.Core.Domain.Npc
             }
             else
             {
-                var melee = CalculateMeleeDamage(attacker, target, heroWeapon);
+                var melee = CalculateMeleeDamage(attacker, target, heroWeapon, isForcedWeak);
                 damage = melee.Damage;
                 isImmune = melee.IsImmune;
                 isRequirementCapped = melee.IsRequirementCapped;
@@ -155,7 +156,7 @@ namespace Gothic.Core.Domain.Npc
         /// he hit with his strength alone (an NPC in heavy armor took 30 instead of 80). Swung without its requirements
         /// (cond_atr/cond_value, e.g. 50 strength), every hit does only 1 damage.
         private (int Damage, bool IsImmune, bool IsRollSuccess, bool IsRequirementCapped) CalculateMeleeDamage(
-            NpcContainer attacker, NpcContainer target, ItemInstance heroWeapon)
+            NpcContainer attacker, NpcContainer target, ItemInstance heroWeapon, bool isForcedWeak)
         {
             var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
             // The hero: the hit's weapon decides, not his FightMode - in VR one hand can punch while the other holds a
@@ -175,7 +176,8 @@ namespace Gothic.Core.Domain.Npc
             var isTwoHanded = weapon != null && ((VmGothicEnums.ItemFlags)weapon.Flags &
                 (VmGothicEnums.ItemFlags.Item2HdSwd | VmGothicEnums.ItemFlags.Item2HdAxe)) != 0;
             var diceRoll = Random.Range(0, 100);
-            var isRollSuccess = _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
+            var isRollSuccess = !isForcedWeak &&
+                                _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
             var strength = attacker.Vob.GetAttribute((int)NpcAttribute.Strength);
 
             var damage = target.ApplyProtection(mask, (type, protection) =>

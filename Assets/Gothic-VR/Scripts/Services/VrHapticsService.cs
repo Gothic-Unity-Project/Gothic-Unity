@@ -45,7 +45,6 @@ namespace Gothic.VR.Services
         {
             // Fight
             GlobalEventDispatcher.FightWindowAttack.AddListener(OnFightWindowAttack);
-            GlobalEventDispatcher.FightWindowCombo.AddListener(OnFightWindowCombo);
             GlobalEventDispatcher.HeroBlockStarted.AddListener(OnHeroBlockStarted);
             GlobalEventDispatcher.HeroBlockedHit.AddListener(OnHeroBlockedHit);
             GlobalEventDispatcher.FistSwung.AddListener(OnFistSwung);
@@ -84,7 +83,6 @@ namespace Gothic.VR.Services
         public void Dispose()
         {
             GlobalEventDispatcher.FightWindowAttack.RemoveListener(OnFightWindowAttack);
-            GlobalEventDispatcher.FightWindowCombo.RemoveListener(OnFightWindowCombo);
             GlobalEventDispatcher.HeroBlockStarted.RemoveListener(OnHeroBlockStarted);
             GlobalEventDispatcher.HeroBlockedHit.RemoveListener(OnHeroBlockedHit);
             GlobalEventDispatcher.FistSwung.RemoveListener(OnFistSwung);
@@ -117,9 +115,6 @@ namespace Gothic.VR.Services
 
         // The swing is an attack now: a soft tick, so a hit (OnMeleeHitLanded) feels apart from a miss.
         private void OnFightWindowAttack(NpcContainer combatant) => AttackVibration(combatant, VrHapticPreset.Swing);
-
-        // Now you can start another attack
-        private void OnFightWindowCombo(NpcContainer combatant) => AttackVibration(combatant, VrHapticPreset.Info);
 
         /// <summary>
         /// The hero's weapon hit landed: strong for a full hit, weaker for Gothic's weak one (G2's near miss, a weapon

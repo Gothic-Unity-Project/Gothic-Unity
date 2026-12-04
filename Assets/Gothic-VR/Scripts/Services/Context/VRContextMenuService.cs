@@ -150,6 +150,10 @@ namespace Gothic.VR.Services.Context
             rows.Add((CreateToggleLabel(gameMenu, "STAB_FINISH", "stabFinish"),
                 CreateToggleChoice(gameMenu, "STAB_FINISH", VRConstants.IniNames.StabFinish,
                     VRConstants.StabFinishDefaultValue)));
+            // Off = a swing while the weapon recovers from the last attack does nothing.
+            rows.Add((CreateToggleLabel(gameMenu, "RECOVERY_SWING", "recoverySwing"),
+                CreateToggleChoice(gameMenu, "RECOVERY_SWING", VRConstants.IniNames.RecoverySwing,
+                    VRConstants.RecoverySwingDefaultValue)));
             // Off = a crossbow reloads by itself.
             rows.Add((CreateToggleLabel(gameMenu, "CROSSBOW_RELOAD", "crossbowReload"),
                 CreateToggleChoice(gameMenu, "CROSSBOW_RELOAD", VRConstants.IniNames.CrossbowReload,
