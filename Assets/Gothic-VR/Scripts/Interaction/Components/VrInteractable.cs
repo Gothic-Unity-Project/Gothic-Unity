@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using Gothic.Core.Logging;
 using Gothic.VR.Interaction.Backends.Xri;
 using Gothic.VR.Interaction.Models;
 using UnityEngine;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Interaction.Components
 {
@@ -52,6 +54,12 @@ namespace Gothic.VR.Interaction.Components
         /// that hand draws instead. Read by the XRI backend.
         /// </summary>
         public Func<Vector3, bool> CanSecondHandGrabAt { get; set; }
+
+        /// <summary>
+        /// May a hand take it now? null = yes. Asked by the XRI bridge while a hand tries to grab it (each frame
+        /// then): answer from a cached state, without allocations. VRWaterPipe: not while an NPC smokes the pipe.
+        /// </summary>
+        public Func<bool> CanGrab { get; set; }
 
         /// <summary>
         /// See XriInteractableBridge.IsGrabEnabled.
@@ -110,6 +118,34 @@ namespace Gothic.VR.Interaction.Components
             var interactable = component.GetComponent<VrInteractable>();
             if (interactable == null)
                 interactable = component.GetComponentInChildren<VrInteractable>(true);
+            return interactable;
+        }
+
+        /// <summary>
+        /// Makes a part of a Gothic model a handle that a hand grabs at runtime (a water pipe's mouthpiece). The grab
+        /// holds it without moving it - the game moves it itself, like VrHinge a door - and only a hand right at it
+        /// takes it, one hand at a time. The hands grab it by grabTrigger, a trigger collider on go, which a mob's own
+        /// interactable above doesn't count.
+        /// Adds VrInteractable, a GothicGrabInteractable set up as a handle (its Rigidbody comes with it) and the
+        /// bridge - in this order, as their Awake (on activation) looks for each other. The XR interactable stays
+        /// disabled until the bridge's Start has collected the grab trigger (like in the prefabs).
+        /// go must be inactive: inject and activate it afterwards. null (logged) if it can't.
+        /// </summary>
+        public static VrInteractable AddHandle(GameObject go, Collider grabTrigger)
+        {
+            if (go == null || grabTrigger == null || go.activeSelf)
+            {
+                var goName = go != null ? go.name : "none";
+                Logger.LogError($"[VrInteractable] AddHandle needs an inactive GameObject and a grab trigger " +
+                                $"({goName}).", LogCat.VR);
+                return null;
+            }
+
+            var interactable = go.AddComponent<VrInteractable>();
+            var grab = go.AddComponent<GothicGrabInteractable>();
+            grab.enabled = false;
+            grab.SetUpAsHandle();
+            go.AddComponent<XriInteractableBridge>().SetGrabTriggers(grabTrigger);
             return interactable;
         }
 
