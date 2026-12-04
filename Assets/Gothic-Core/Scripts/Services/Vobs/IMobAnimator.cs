@@ -1,11 +1,11 @@
 using Gothic.Core.Models.Animations;
-using Gothic.Core.Models.Container;
 
 namespace Gothic.Core.Services.Vobs
 {
     /// <summary>
     /// Plays a mob's own animations (the MobAnimator adapter on the mob). MobAnimationService decides what to play and
-    /// gets it from IMobAnimatorFactory. Docs/mobs.md.
+    /// gets it from IMobAnimatorFactory. It only plays: who uses the mob is the NPCs' state, the service asks that.
+    /// Docs/mobs.md.
     /// </summary>
     public interface IMobAnimator
     {
@@ -15,20 +15,9 @@ namespace Gothic.Core.Services.Vobs
         int State { get; }
 
         /// <summary>
-        /// NPCs (or the hero) using the mob right now - several on a mob with several slots.
-        /// </summary>
-        int UserCount { get; }
-
-        /// <summary>
         /// A transition plays (e.g. T_S0_2_S1, a pillar falling) - the mob can't be used meanwhile, like in the engine.
         /// </summary>
         bool IsInTransition { get; }
-
-        bool HasUser(NpcContainer user);
-
-        void AddUser(NpcContainer user);
-
-        void RemoveUser(NpcContainer user);
 
         /// <summary>
         /// Plays the transition into the state (e.g. T_S0_2_S1), then its loop (S_S1). Either may be null: without a

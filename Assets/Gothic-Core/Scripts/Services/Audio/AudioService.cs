@@ -4,19 +4,24 @@ using System.Threading.Tasks;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Audio;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Audio;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
+using Gothic.Core.Services.Audio;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Context;
 using Gothic.Core.Services.World;
 using Gothic.Core.Extensions;
 using JetBrains.Annotations;
 using Reflex.Attributes;
 using UnityEngine;
+using UnityEngine.Audio;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
+using Object = UnityEngine.Object;
 
 namespace Gothic.Core.Manager
 {
@@ -27,6 +32,8 @@ namespace Gothic.Core.Manager
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
         [Inject] private readonly GameTimeService _gameTimeService;
+        [Inject] private readonly GroundSoundService _groundSoundService;
+        [Inject] private readonly ContextSoundRangeService _contextSoundRangeService;
 
         // #503: the last music situation, logged when it changes.
         private MusicDomain.MusicTagsMode _lastMusicMode;
@@ -42,30 +49,28 @@ namespace Gothic.Core.Manager
 
         private readonly SoundDomain _soundDomain = new SoundDomain().Inject();
 
-        // Animation sounds that carry further than their *eventSFX range (R:). Finite list, all others keep theirs.
-        private static readonly Dictionary<string, float> _sfxRangeOverridesMeters =
-            new(StringComparer.OrdinalIgnoreCase)
-            {
-                { "HAMMER", 24f }
-            };
-
         private AudioSource _scriptSoundSource;
+        // Sound names without a C_SFX_DEF, warned about once each (animations ask for them on every frame crossed).
+        private readonly HashSet<string> _missingSfxNames = new(StringComparer.OrdinalIgnoreCase);
 
-        // Gothic.ini soundVolume, read on first use and again when the menu changes it. Stays unset while Gothic.ini
-        // isn't loaded (the player scene runs before a game was picked): the default would stick otherwise.
-        private float? _soundVolume;
-        // Sound effect sources that follow the slider (SetSfxVolume): their volume without it.
-        private readonly Dictionary<AudioSource, float> _sfxSources = new();
-        private readonly List<AudioSource> _destroyedSfxSources = new();
+        // Resources/AudioMixer.mixer: its SoundEffects group gets every sound effect source, the options' sound effects
+        // slider (Gothic.ini soundVolume) sets the group's exposed volume.
+        private const string _mixerResourcePath = "AudioMixer";
+        private const string _soundEffectsGroupName = "SoundEffects";
+        private const string _soundEffectsVolumeParameter = "SoundEffectsVolume";
+        // The slider at 0 is silent: -80 dB, the mixer's bottom (log10(0) has none).
+        private const float _minSoundVolume = 0.0001f;
+        private AudioMixer _mixer;
+        private AudioMixerGroup _soundEffectsGroup;
+        private bool _isMixerLoaded;
 
         public SoundEffectInstance InvOpen => _vmCacheService.TryGetSfxData("INV_OPEN").GetFirstSound();
         public SoundEffectInstance InvClose => _vmCacheService.TryGetSfxData("INV_CLOSE").GetFirstSound();
 
         public AudioService()
         {
+            GlobalEventDispatcher.GothicInisInitialized.AddListener(ApplySoundVolume);
             GlobalEventDispatcher.PlayerPrefUpdated.AddListener(OnSoundOptionUpdated);
-            // The old world's sources are gone by now.
-            GlobalEventDispatcher.WorldSceneLoaded.AddListener(RemoveDestroyedSfxSources);
         }
 
         //
@@ -192,85 +197,113 @@ namespace Gothic.Core.Manager
             _scriptSoundSource = audioSource;
         }
 
-        // The slider position that plays the sounds at Gothic's own volume: the slider's top end is louder (1/0.75).
-        private const float _ownVolumeSliderPosition = 0.75f;
-
         /// <summary>
-        /// The player's sound effects gain (options slider, Gothic.ini [SOUND] soundVolume 0..1): the slider at 0.75
-        /// plays Gothic's own volume, the top end a third louder. Voices and music have their own.
+        /// The mixer group every sound effect source plays through (prefab sources are routed in the prefab): the
+        /// options' sound effects slider turns it up and down. A source's own volume stays Gothic's of the sound
+        /// (C_SFX_DEF vol, a VOB's volume). Voices and music aren't in it. Null if the mixer is missing.
         /// </summary>
-        public float SoundVolume
+        [CanBeNull]
+        public AudioMixerGroup SoundEffectsGroup
         {
             get
             {
-                if (_soundVolume.HasValue)
-                    return _soundVolume.Value;
-
-                var slider = Mathf.Clamp01(_configService.GetGothicOption(Constants.IniNames.SoundVolume,
-                    Constants.IniNames.SoundVolumeDefaultValue));
-                var volume = slider / _ownVolumeSliderPosition;
-                if (_configService.Gothic == null)
-                    return volume;
-
-                _soundVolume = volume;
-                Logger.Log($"[SoundVolume] Sound effects slider {slider:0.##} (Gothic.ini soundVolume), gain " +
-                           $"{volume:0.##}.",
-                    LogCat.Audio);
-                return volume;
+                LoadMixer();
+                return _soundEffectsGroup;
             }
         }
 
         /// <summary>
-        /// Sets a sound effect source's volume: the sound's own (Gothic's, 0..1) times the player's SoundVolume. The
-        /// source follows the slider from now on - a loop that plays (a VOB's campfire, the forge fire) changes at
-        /// once. Call it again when the source plays another sound with another volume.
+        /// Adds an AudioSource for sound effects to the GameObject, routed to SoundEffectsGroup.
         /// </summary>
-        public void SetSfxVolume(AudioSource source, float soundVolume)
+        public AudioSource AddSfxSource(GameObject go)
         {
-            _sfxSources[source] = soundVolume;
-            source.volume = soundVolume * SoundVolume;
+            var source = go.AddComponent<AudioSource>();
+            source.outputAudioMixerGroup = SoundEffectsGroup;
+            return source;
+        }
+
+        /// <summary>
+        /// Like AudioSource.PlayClipAtPoint() (a 3D one-shot on a temporary GameObject), through SoundEffectsGroup.
+        /// </summary>
+        public void PlaySfxAtPoint(AudioClip clip, Vector3 position, float volume = 1f)
+        {
+            if (clip == null)
+                return;
+
+            var go = new GameObject("One shot audio");
+            go.transform.position = position;
+            var source = AddSfxSource(go);
+            source.clip = clip;
+            source.spatialBlend = 1f;
+            source.volume = volume;
+            source.Play();
+            Object.Destroy(go, clip.length * (Time.timeScale < 0.01f ? 0.01f : Time.timeScale));
+        }
+
+        private void LoadMixer()
+        {
+            if (_isMixerLoaded)
+                return;
+
+            _isMixerLoaded = true;
+            _mixer = Resources.Load<AudioMixer>(_mixerResourcePath);
+            var groups = _mixer != null ? _mixer.FindMatchingGroups(_soundEffectsGroupName) : null;
+            _soundEffectsGroup = groups is { Length: > 0 } ? groups[0] : null;
+            if (_soundEffectsGroup == null)
+                Logger.LogError($"[SoundVolume] Resources/{_mixerResourcePath} or its {_soundEffectsGroupName} group " +
+                                "is missing: sound effects play without the sound effects slider.", LogCat.Audio);
         }
 
         private void OnSoundOptionUpdated(string key, object value)
         {
-            if (key != Constants.IniNames.SoundVolume)
-                return;
-
-            _soundVolume = null;
-            var volume = SoundVolume;
-            foreach (var (source, soundVolume) in _sfxSources)
-            {
-                if (source != null)
-                    source.volume = soundVolume * volume;
-            }
-            RemoveDestroyedSfxSources();
-        }
-
-        private void RemoveDestroyedSfxSources()
-        {
-            foreach (var (source, _) in _sfxSources)
-            {
-                if (source == null)
-                    _destroyedSfxSources.Add(source);
-            }
-
-            foreach (var source in _destroyedSfxSources)
-                _sfxSources.Remove(source);
-            _destroyedSfxSources.Clear();
+            if (key == Constants.IniNames.SoundVolume)
+                ApplySoundVolume();
         }
 
         /// <summary>
-        /// Range (m) in which an animation sound (*eventSFX) is audible: the override of the few sounds that carry
-        /// further than Gothic's range, else Gothic's own.
-        /// Chosen in play: Fellan's hammering (R:1000 = 10 m) must reach Alwin's sheep pen ~18 m away (his quest asks
-        /// whether you hear it); 60 m was heard across the harbour, 24 m reaches the pen. Unity's linear rolloff is
-        /// quiet long before Gothic's range is felt; a general rolloff change is a follow-up.
+        /// Sets the SoundEffects group's volume from Gothic.ini [SOUND] soundVolume (0..1, the options' slider): 1 is
+        /// Gothic's own volume of each sound (0 dB) like the engine's default, 0 is silent.
         /// </summary>
-        public float GetSfxRangeMeters(string sfxName, float gothicRangeMeters)
+        private void ApplySoundVolume()
         {
-            return _sfxRangeOverridesMeters.TryGetValue(sfxName, out var overrideMeters)
-                ? overrideMeters
-                : gothicRangeMeters;
+            LoadMixer();
+            if (_mixer == null)
+                return;
+
+            var volume = Mathf.Clamp01(_configService.GetGothicOption(Constants.IniNames.SoundVolume,
+                Constants.IniNames.SoundVolumeDefaultValue));
+            var decibel = 20f * Mathf.Log10(Mathf.Max(volume, _minSoundVolume));
+            _mixer.SetFloat(_soundEffectsVolumeParameter, decibel);
+            Logger.Log($"[SoundVolume] Sound effects slider {volume:0.##} (Gothic.ini soundVolume): {decibel:0.#} dB.",
+                LogCat.Audio);
+        }
+
+        /// <summary>
+        /// Decides what an animation sound event plays with. A step (*eventSFXGrnd, name with
+        /// GroundSoundDomain.GroundEventPrefix) takes its sound from the ground below stepOrigin (RUN_EARTH, RUN_STONE)
+        /// and is silent if the player turned footsteps off (Gothic.ini footstepSounds). Any other sound brings
+        /// Gothic's volume and Gothic's range (R:, in meters) - unless the game version module changes the range
+        /// (ContextSoundRangeService). Clip is null if there is nothing to play.
+        /// </summary>
+        /// <param name="npcInstanceIndex">Daedalus instance index of the NPC playing the sound, -1 if none (a mob).
+        /// </param>
+        public AnimationSfx GetAnimationSfx(int npcInstanceIndex, string sfxName, float gothicRangeMeters,
+            Vector3 stepOrigin)
+        {
+            if (sfxName.StartsWith(GroundSoundDomain.GroundEventPrefix, StringComparison.Ordinal))
+            {
+                if (!_groundSoundService.IsEnabled)
+                    return default;
+
+                var stepName = _groundSoundService.GetSoundName(
+                    sfxName.Substring(GroundSoundDomain.GroundEventPrefix.Length), stepOrigin);
+                var stepClip = GetRandomSoundClip(stepName, out var stepVolume);
+                return new AnimationSfx(stepClip, stepVolume, gothicRangeMeters, true);
+            }
+
+            var clip = GetRandomSoundClip(sfxName, out var volume);
+            var rangeMeters = _contextSoundRangeService.GetRangeMeters(npcInstanceIndex, sfxName, gothicRangeMeters);
+            return new AnimationSfx(clip, volume, rangeMeters, false);
         }
 
         /// <summary>
@@ -283,7 +316,7 @@ namespace Gothic.Core.Manager
 
             var clip = GetRandomSoundClip(soundName);
             if (clip != null)
-                _scriptSoundSource.PlayOneShot(clip, SoundVolume);
+                _scriptSoundSource.PlayOneShot(clip);
         }
 
         [CanBeNull]
@@ -367,14 +400,28 @@ namespace Gothic.Core.Manager
                 if (sfxContainer == null)
                     return null;
 
+                // A name without C_SFX_DEF has no sound at all.
+                if (sfxContainer.GetFirstSound() == null)
+                {
+                    WarnMissingSfxOnce(soundName);
+                    return null;
+                }
+
                 // Instead of decoding nosound.wav which might be decoded incorrectly, just return null.
-                if (sfxContainer.GetFirstSound() == null || sfxContainer.GetFirstSound()!.File.EqualsIgnoreCase(NoSoundName))
+                if (sfxContainer.GetFirstSound()!.File.EqualsIgnoreCase(NoSoundName))
                     return null;
 
                 clip = CreateAudioClip(sfxContainer.GetRandomSound(out volume));
             }
 
             return clip;
+        }
+
+        private void WarnMissingSfxOnce(string soundName)
+        {
+            if (_missingSfxNames.Add(soundName))
+                Logger.LogWarning($"[Sfx] No sound effect {soundName} (C_SFX_DEF missing) - it stays silent.",
+                    LogCat.Audio);
         }
     }
 }

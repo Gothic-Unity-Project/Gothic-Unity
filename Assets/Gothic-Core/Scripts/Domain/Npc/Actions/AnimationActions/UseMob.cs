@@ -3,6 +3,7 @@ using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Extensions;
@@ -112,7 +113,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             if (slot == null)
             {
-                // The reservation from Start goes - no free slot.
+                // The reservation from Start goes - no free slot. Not a usage yet (state -1), so no ReleaseMob.
                 if (Props.CurrentInteractableStateId == -1 && PrefabProps.CurrentInteractable == _mobContainer)
                     PrefabProps.CurrentInteractable = null;
                 IsFinishedFlag = true;
@@ -210,8 +211,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             else
             {
                 // Loop animations carry the slot position as well (e.g. s_Bed_Front_S1 vs. s_Cauldron_S1).
-                var animName = GetMobAnimationName(tag =>
-                    MobAnimationNames.GetUserLoop(_mobsiScheme, tag, TargetState));
+                var animName = GetMobAnimationName(tag => MobStateNames.GetUserLoopName(_mobsiScheme, tag, TargetState));
                 PrefabProps.AnimationSystem.PlayAnimation(animName);
             }
 
@@ -288,13 +288,13 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// </summary>
         private string GetMobAnimationName(System.Func<string, string> format)
         {
-            var positionTag = MobAnimationNames.GetPosition(_slotGo.name);
+            var positionTag = MobStateNames.GetPositionTag(_slotGo.name);
             var animName = format(positionTag);
-            if (positionTag == MobAnimationNames.NoPosition ||
+            if (positionTag == MobStateNames.NoPositionTag ||
                 PrefabProps.AnimationSystem.HasAnimation(animName))
                 return animName;
 
-            var withoutPosition = format(MobAnimationNames.NoPosition);
+            var withoutPosition = format(MobStateNames.NoPositionTag);
             return PrefabProps.AnimationSystem.HasAnimation(withoutPosition) ? withoutPosition : animName;
         }
 
@@ -340,9 +340,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             var current = Props.CurrentInteractableStateId;
             var next = current + (TargetState > current ? +1 : -1);
 
+            // -1 is the not-in-use state and is named STAND inside the animations (MobStateNames, lookups ignore case).
             // Both directions exist as own animations (e.g. t_Cauldron_Stand_2_S0, t_Cauldron_S0_2_S1, t_Cauldron_S1_2_S0).
-            var animName = GetMobAnimationName(tag =>
-                MobAnimationNames.GetUserTransition(_mobsiScheme, tag, current, next));
+            var animName = GetMobAnimationName(tag => MobStateNames.GetUserTransitionName(_mobsiScheme, tag, current, next));
 
             _currentMobAnimation = animName;
             PrefabProps.AnimationSystem.PlayAnimation(animName);

@@ -7,6 +7,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Npc;
@@ -218,7 +219,7 @@ namespace Gothic.Core.Services.Vobs
         /// </summary>
         private bool HasHeroTransition(IInteractiveObject mob, int from, int to)
         {
-            var animationName = MobAnimationNames.GetUserTransition(mob.GetVisualScheme(), MobAnimationNames.NoPosition,
+            var animationName = MobStateNames.GetUserTransitionName(mob.GetVisualScheme(), MobStateNames.NoPositionTag,
                 from, to);
             return _animationService.HasAnimation(animationName, Constants.Animations.HumanModelScript);
         }

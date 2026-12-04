@@ -1,14 +1,17 @@
-using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Models.Animations;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Vobs;
+using Reflex.Attributes;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Adapters.Vob
 {
     public class MobAnimatorFactory : IMobAnimatorFactory
     {
+        [Inject] private readonly AudioService _audioService;
+
         public IMobAnimator GetOrCreate(VobContainer mob, AnimationSkeleton skeleton)
         {
             if (mob?.Go == null || skeleton == null)
@@ -25,8 +28,8 @@ namespace Gothic.Core.Adapters.Vob
                 return null;
             }
 
-            animator = mob.Go.AddComponent<MobAnimator>().Inject();
-            animator.Init(mob, skeleton);
+            animator = mob.Go.AddComponent<MobAnimator>();
+            animator.Init(skeleton, _audioService.SoundEffectsGroup);
             return animator;
         }
 

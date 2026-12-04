@@ -76,6 +76,7 @@ namespace Gothic.Core
             containerBuilder.AddSingleton(typeof(ContextGameVersionService));
             containerBuilder.AddSingleton(typeof(ContextMeleeDamageRuleService));
             containerBuilder.AddSingleton(typeof(ContextRangedCombatService));
+            containerBuilder.AddSingleton(typeof(ContextSoundRangeService));
             containerBuilder.AddSingleton(typeof(ContextHeroBlockService));
 
             containerBuilder.AddSingleton(typeof(NpcMeshCullingService));

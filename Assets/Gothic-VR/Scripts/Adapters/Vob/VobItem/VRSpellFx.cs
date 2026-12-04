@@ -128,8 +128,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             var clip = _audioService.GetRandomSoundClip(sfxId);
             if (clip == null)
                 return;
-            _investAudioSource.clip = clip;
-            _investAudioSource.Play();
+            PlayInvestClip(clip);
         }
 
         public void SpawnHandVfx(VrHandSide handSide, string pfxNameOverride = null)
@@ -414,7 +413,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             {
                 var clip = _audioService.GetRandomSoundClip(sfxName);
                 if (clip != null)
-                    AudioSource.PlayClipAtPoint(clip, position);
+                    _audioService.PlaySfxAtPoint(clip, position);
             }
 
             // emFXCreate_S of the collide effect (e.g. fire storm: SPREAD -> burning area).
@@ -452,6 +451,13 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (mfxName == null) return;
             var clip = _audioService.GetRandomSoundClip($"MFX_{mfxName}_Invest");
             if (clip == null) return;
+            PlayInvestClip(clip);
+        }
+
+        // Created in the constructor, before the injection: routed to the sound effects slider's group here.
+        private void PlayInvestClip(AudioClip clip)
+        {
+            _investAudioSource.outputAudioMixerGroup = _audioService.SoundEffectsGroup;
             _investAudioSource.clip = clip;
             _investAudioSource.Play();
         }
@@ -472,14 +478,14 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (clip == null)
                 clip = _audioService.GetRandomSoundClip("MFX_Thunderbolt_Cast");
             if (clip != null)
-                AudioSource.PlayClipAtPoint(clip, _owner.transform.position);
+                _audioService.PlaySfxAtPoint(clip, _owner.transform.position);
         }
 
         public void PlayOneShot(string sfxName)
         {
             var clip = _audioService.GetRandomSoundClip(sfxName);
             if (clip != null)
-                AudioSource.PlayClipAtPoint(clip, _owner.transform.position);
+                _audioService.PlaySfxAtPoint(clip, _owner.transform.position);
         }
 
         /// <summary>

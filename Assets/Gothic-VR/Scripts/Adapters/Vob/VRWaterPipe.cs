@@ -22,7 +22,7 @@ namespace Gothic.VR.Adapters.Vob
     /// A water pipe's mouthpiece in the hero's hand (Docs/mobs.md, ADR 2026-11-26-vr-water-pipe). Added by
     /// VRMobInteraction to a mob whose model ends a hose (BIP01 FLEX0..BIP01 FLEX4) in BIP01 FLEXEND - mods' pipes
     /// with these nodes work the same:
-    /// - A small grab trigger on the mouthpiece is a handle of its own (IVrBackend.AddHandle). The hand holds it, the
+    /// - A small grab trigger on the mouthpiece is a handle of its own (VrInteractable.AddHandle). The hand holds it, the
     ///   hose's links bend towards the hand (HoseIk) - the model's own nodes, no physics.
     /// - Pulled further than the hose is long (plus a little slack), the mouthpiece slips out of the hand.
     /// - Let go, the links swing back to their rest pose (or to the pose the pipe's own animation gives them).
@@ -63,7 +63,6 @@ namespace Gothic.VR.Adapters.Vob
         // The joint's smoking sound (SfxInst SMOKE_JOINT, smoke_joint.wav) - the snoring breath-out isn't in every game.
         private const string _exhaleSoundName = "SMOKE_JOINT";
 
-        [Inject] private readonly IVrBackend _vrBackend;
         [Inject] private readonly VRPlayerService _vrPlayerService;
         [Inject] private readonly VobService _vobService;
         [Inject] private readonly PlayerService _playerService;
@@ -184,10 +183,10 @@ namespace Gothic.VR.Adapters.Vob
             trigger.radius = _handleRadius / Mathf.Max(0.01f, _mouthpiece.lossyScale.x);
             _handleTrigger = trigger;
 
-            _handle = _vrBackend?.AddHandle(handleGo, trigger);
+            _handle = VrInteractable.AddHandle(handleGo, trigger);
             if (_handle == null)
             {
-                Logger.LogWarning($"[VRWaterPipe] {_logName}: the VR backend can't make the mouthpiece a handle - it " +
+                Logger.LogWarning($"[VRWaterPipe] {_logName}: the mouthpiece can't be made a handle - it " +
                                   "can't be grabbed.", LogCat.VR);
                 Destroy(handleGo);
                 return false;
