@@ -36,7 +36,7 @@ namespace Gothic.Core.Domain.Npc
         /// weak one); a spell's or projectile's hit counts as full. A spell or projectile passes its damage
         /// (damageOverride) - only the protection of its type (overrideProtectionIndex) is taken off. heroWeapon: the
         /// weapon of the hero's melee hit (FightHit), null for fists - NPCs hit with their equipped weapon.
-        /// isForcedWeak: Gothic's weak hit whatever the roll (VR: a swing while the weapon recovered, FightHitWeak).
+        /// isForcedWeak: Gothic's weak hit whatever the roll (VR: a swing while the weapon recovered, MeleeStrike).
         /// </summary>
         public (bool IsDown, bool IsFullHit) ApplyHit(NpcContainer attacker, NpcContainer target,
             int? damageOverride = null, int overrideProtectionIndex = (int)DamageType.Fire,

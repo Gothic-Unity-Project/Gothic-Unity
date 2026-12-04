@@ -77,12 +77,6 @@ namespace Gothic.VR.Adapters
 
             if (_isNpc)
                 GlobalEventDispatcher.HeroSpellTargetLocked.AddListener(OnHeroSpellTargetLocked);
-
-            // DEBUG - Use this to enable brightening up all rendered objects if you want to check the attack window.
-            {
-                // GlobalEventDispatcher.FightWindowInitial.AddListener(_ => OnHoverEnter(1f));
-                // GlobalEventDispatcher.FightWindowAttack.AddListener(_ => OnHoverEnter(10f));
-            }
         }
 
         private void Start()

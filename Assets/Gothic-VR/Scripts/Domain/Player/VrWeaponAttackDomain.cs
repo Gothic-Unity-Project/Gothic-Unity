@@ -70,9 +70,15 @@ namespace Gothic.VR.Domain.Player
         private bool _isAttacking;
         private bool _isWeakAttack;
         private float _attackElapsed;
+        private float _recoverySeconds;
         private readonly HashSet<NpcContainer> _hitTargets = new();
-        // IsSwinging of the last physics step: a swing is one attack, not one per step it lasts.
-        private bool _wasSwinging;
+        // Hits to dispatch (VRWeaponService.DispatchHits), in the order they happened.
+        private readonly List<(NpcContainer Target, Vector3 Position)> _pendingHits = new();
+        // NPCs the blade touched outside an attack: a swing is recognized near its end (ContactBeforeSwingSeconds).
+        private readonly List<(NpcContainer Target, Vector3 Position, float Time)> _recentContacts = new();
+        // Seconds the sampler hasn't seen a swing: a new swing needs a short pause (SwingReArmSeconds), so a swing
+        // flickering in and out of the thresholds stays one attack.
+        private float _notSwingingSeconds = float.MaxValue;
 
         /// <summary>
         /// TRUE, when:
@@ -213,7 +219,9 @@ namespace Gothic.VR.Domain.Player
             _handlesLeftHand = false;
             _handlesRightHand = false;
             _owner = null;
-            _wasSwinging = false;
+            _notSwingingSeconds = float.MaxValue;
+            _recentContacts.Clear();
+            _pendingHits.Clear();
             // Samples of an earlier hold (a throw, the weapon flying into the hand) started the next swing at once.
             _swing.Stop();
         }
@@ -345,17 +353,27 @@ namespace Gothic.VR.Domain.Player
             if (_isAttacking)
             {
                 _attackElapsed += Time.fixedDeltaTime;
-                if (_attackElapsed >= GetRecoverySeconds())
+                if (_attackElapsed >= _recoverySeconds)
                     EndAttack();
             }
 
-            var isSwinging = _swing.IsSwinging();
-            var isNewSwing = isSwinging && !_wasSwinging;
-            _wasSwinging = isSwinging;
+            if (!_swing.IsSwinging())
+            {
+                _notSwingingSeconds += Time.fixedDeltaTime;
+                return;
+            }
+
+            var isNewSwing = _notSwingingSeconds >= VRConstants.Melee.SwingReArmSeconds;
+            _notSwingingSeconds = 0f;
+            if (!isNewSwing)
+                return;
 
             // An unconscious hero can still swing a weapon picked up again - but it's no attack.
-            if (!isNewSwing || _owner.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious)
+            if (_owner.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious)
+            {
+                Logger.LogEditor("[VrSwing] Swing of an unconscious hero - no attack.", LogCat.VR);
                 return;
+            }
 
             if (!_isAttacking)
                 StartAttack(isWeak: false);
@@ -364,11 +382,6 @@ namespace Gothic.VR.Domain.Player
             else
                 Logger.LogEditor("[VrSwing] Swing while the weapon recovers - no attack (recoverySwing off).",
                     LogCat.VR);
-        }
-
-        private float GetRecoverySeconds()
-        {
-            return Is2HD() ? VRConstants.Melee.TwoHandedRecoverySeconds : VRConstants.Melee.OneHandedRecoverySeconds;
         }
 
         private bool IsRecoverySwingWeak()
@@ -382,6 +395,9 @@ namespace Gothic.VR.Domain.Player
             _isAttacking = true;
             _isWeakAttack = isWeak;
             _attackElapsed = 0f;
+            _recoverySeconds = Is2HD()
+                ? VRConstants.Melee.TwoHandedRecoverySeconds
+                : VRConstants.Melee.OneHandedRecoverySeconds;
             _hitTargets.Clear();
 
             // Which values made this a swing (to tune the thresholds from). Built inside the call: LogEditor is
@@ -389,11 +405,20 @@ namespace Gothic.VR.Domain.Player
             Logger.LogEditor($"[VrSwing] {(isWeak ? "Weak attack" : "Attack")}: {_swing.Describe()}", LogCat.VR);
 
             PlaySwingSound();
-            GlobalEventDispatcher.FightWindowAttack.Invoke(_owner);
+            GlobalEventDispatcher.HeroWeaponAttackStarted.Invoke(_owner, WeaponVobContainer);
 
             // The swing is the hero's "prehit" - NPCs can parry or jump back.
             if (_owner.PrefabProps?.IsHero() == true)
                 GlobalEventDispatcher.HeroMeleeSwing.Invoke();
+
+            // The blade touched them during the swing, before it was recognized: they are hit now, after the prehit.
+            var now = Time.time;
+            foreach (var contact in _recentContacts)
+            {
+                if (now - contact.Time <= VRConstants.Melee.ContactBeforeSwingSeconds)
+                    QueueHit(contact.Target, contact.Position);
+            }
+            _recentContacts.Clear();
         }
 
         private void EndAttack()
@@ -403,7 +428,7 @@ namespace Gothic.VR.Domain.Player
 
             _isAttacking = false;
             _hitTargets.Clear();
-            GlobalEventDispatcher.FightWindowInitial.Invoke(_owner);
+            GlobalEventDispatcher.HeroWeaponRecovered.Invoke(_owner, WeaponVobContainer);
         }
 
         private void PlaySwingSound()
@@ -422,12 +447,49 @@ namespace Gothic.VR.Domain.Player
         public bool IsAttacking => _isAttacking;
 
         /// <summary>
-        /// The attack hits this NPC now - once per attack. isWeak: the attack of a swing while the weapon recovered.
+        /// The blade touches an NPC (VRWeaponAttackAdapter). Attacking: it is hit, once per attack. Otherwise it is
+        /// remembered a short while - the swing that hits it may be recognized only after the touch.
         /// </summary>
-        public bool TryRegisterHit(NpcContainer target, out bool isWeak)
+        public void ReportContact(NpcContainer target, Vector3 position)
+        {
+            if (target == null)
+                return;
+
+            if (_isAttacking)
+            {
+                QueueHit(target, position);
+                return;
+            }
+
+            var now = Time.time;
+            _recentContacts.RemoveAll(contact => contact.Target == target ||
+                                                 now - contact.Time > VRConstants.Melee.ContactBeforeSwingSeconds);
+            _recentContacts.Add((target, position, now));
+        }
+
+        private void QueueHit(NpcContainer target, Vector3 position)
+        {
+            if (_hitTargets.Add(target))
+                _pendingHits.Add((target, position));
+        }
+
+        /// <summary>
+        /// The next hit to dispatch (VRWeaponService), with whether it is the weak attack of a swing while the weapon
+        /// recovered.
+        /// </summary>
+        public bool TryTakeHit(out NpcContainer target, out Vector3 position, out bool isWeak)
         {
             isWeak = _isWeakAttack;
-            return _isAttacking && target != null && _hitTargets.Add(target);
+            if (_pendingHits.Count == 0)
+            {
+                target = null;
+                position = default;
+                return false;
+            }
+
+            (target, position) = _pendingHits[0];
+            _pendingHits.RemoveAt(0);
+            return true;
         }
 
         public NpcContainer GetOwner()

@@ -1,11 +1,9 @@
-using Gothic.Core;
 using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
-using Gothic.Core.Services.Npc;
 using Gothic.VR.Services;
 using Gothic.VR.Interaction.Components;
 using Reflex.Attributes;
@@ -16,10 +14,9 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.VR.Adapters.Vob.VobItem
 {
     /// <summary>
-    /// The held weapon's blade against NPC hitboxes (layer VobHitbox). The weapon's attack (VRWeaponService, a swing
-    /// until the weapon recovered) hits each NPC once: the blade entering its hitbox, a blade already in it when the
-    /// attack starts (a hit from up close), or a blade that touched it shortly before the swing was recognized - a
-    /// swing counts near its end, the blade can pass through the body before (VRConstants.Melee). Docs/vr-melee.md.
+    /// The held weapon's blade against NPC hitboxes (layer VobHitbox): reports the NPCs it touches to VRWeaponService,
+    /// whose attack decides what hits (VrWeaponAttackDomain), and finishes off an unconscious NPC with a stab kept in
+    /// the body (Immersion option stabFinish). Docs/vr-melee.md.
     /// </summary>
     public class VRWeaponAttackAdapter : MonoBehaviour
     {
@@ -28,9 +25,10 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private VobContainer _weaponVobContainer;
         private VrInteractable _interactable;
 
-        // The NPC the blade touched last outside an attack, and when (ContactBeforeSwingSeconds).
-        private NpcContainer _lastContact;
-        private float _lastContactTime = float.MinValue;
+        // The hitbox the blade was in last and its NPC: OnTriggerStay runs every physics step for every hitbox it is
+        // in.
+        private Collider _lastHitbox;
+        private NpcContainer _lastHitboxNpc;
 
         private void Start()
         {
@@ -42,48 +40,22 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             }
         }
 
-        private void OnEnable()
-        {
-            GlobalEventDispatcher.FightWindowAttack.AddListener(OnAttackStarted);
-        }
-
-        private void OnDisable()
-        {
-            GlobalEventDispatcher.FightWindowAttack.RemoveListener(OnAttackStarted);
-        }
-
         private void OnTriggerEnter(Collider other)
         {
-            // Only the weapon in the hero's hand attacks.
-            if (!IsWielded())
-                return;
-
-            // Hands, grabbables, the world - touching them is normal. A warning per touch flooded the log (lag).
-            if (other.gameObject.layer != Constants.VobHitbox)
+            // Only the weapon in the hero's hand attacks. Hands, grabbables, the world - touching them is normal.
+            if (!IsWielded() || other.gameObject.layer != Constants.VobHitbox)
                 return;
 
             var target = GetTarget(other);
             if (target == null)
+            {
+                Logger.LogWarning($"[WeaponAttackAdapter] No NPC behind the hitbox '{other.name}'", LogCat.Fight);
                 return;
+            }
 
             Logger.LogEditor($"[WeaponAttackAdapter] Blade touched {target.Instance.GetName(NpcNameSlot.Slot0)}",
                 LogCat.Fight);
-
-            // The "stabFinish" option: an unconscious NPC is finished off by a stab kept in the body only.
-            if (IsStabFinishOn() && target.IsKnockedOut())
-            {
-                TryStabFinish(target);
-                return;
-            }
-
-            if (_vrWeaponService.IsWeaponAttacking(_weaponVobContainer))
-            {
-                TryHit(target);
-                return;
-            }
-
-            _lastContact = target;
-            _lastContactTime = Time.time;
+            OnTouched(target, isAttackOnly: false);
         }
 
         /// <summary>
@@ -97,38 +69,43 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 return;
 
             var isAttacking = _vrWeaponService.IsWeaponAttacking(_weaponVobContainer);
-            var isStabFinishOn = IsStabFinishOn() && !_vrWeaponService.IsStabFinishStuck();
-            if (!isAttacking && !isStabFinishOn)
+            if (!isAttacking && !IsStabFinishWaiting())
                 return;
 
-            var target = other.GetComponentInParent<NpcLoader>()?.Container;
-            if (target == null)
-                return;
+            var target = GetTarget(other);
+            if (target != null)
+                OnTouched(target, isAttackOnly: true);
+        }
 
-            if (target.IsKnockedOut())
+        /// <summary>
+        /// The "stabFinish" option: an unconscious NPC is finished off by a stab kept in the body. Otherwise (and with
+        /// the option off, any hit finishes) the weapon's attack takes the touch. isAttackOnly: a blade resting in the
+        /// body only counts for an attack running now.
+        /// </summary>
+        private void OnTouched(NpcContainer target, bool isAttackOnly)
+        {
+            if (target.IsKnockedOut() && IsStabFinishOn())
             {
-                if (isStabFinishOn)
+                if (!_vrWeaponService.IsStabFinishStuck())
                     TryStabFinish(target);
                 return;
             }
 
-            if (isAttacking)
-                TryHit(target);
-        }
-
-        /// <summary>
-        /// The swing was recognized after the blade had touched an NPC: that touch hits.
-        /// </summary>
-        private void OnAttackStarted(NpcContainer attacker)
-        {
-            if (_lastContact == null || !_vrWeaponService.IsWeaponAttacking(_weaponVobContainer))
+            if (isAttackOnly && !_vrWeaponService.IsWeaponAttacking(_weaponVobContainer))
                 return;
 
-            var target = _lastContact;
-            var isRecent = Time.time - _lastContactTime <= VRConstants.Melee.ContactBeforeSwingSeconds;
-            _lastContact = null;
-            if (isRecent && !target.IsKnockedOut())
-                TryHit(target);
+            _vrWeaponService.OnBladeTouched(_weaponVobContainer, target, transform.position);
+        }
+
+        private NpcContainer GetTarget(Collider hitbox)
+        {
+            if (hitbox != _lastHitbox)
+            {
+                _lastHitbox = hitbox;
+                _lastHitboxNpc = hitbox.GetComponentInParent<NpcLoader>()?.Container;
+            }
+
+            return _lastHitboxNpc;
         }
 
         private bool IsWielded()
@@ -141,56 +118,15 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             return _vrWeaponService != null && _vrWeaponService.IsStabFinishOn();
         }
 
+        private bool IsStabFinishWaiting()
+        {
+            return IsStabFinishOn() && !_vrWeaponService.IsStabFinishStuck();
+        }
+
         private void TryStabFinish(NpcContainer target)
         {
             _interactable ??= GetComponent<VrInteractable>();
             _vrWeaponService.TryStabFinish(_weaponVobContainer, target, _interactable);
-        }
-
-        private static NpcContainer GetTarget(Collider other)
-        {
-            var targetNpcContainer = other.GetComponentInParent<NpcLoader>()?.Container;
-            if (targetNpcContainer == null)
-                Logger.LogWarning($"[WeaponAttackAdapter] No NPC behind the hitbox '{other.name}'", LogCat.Fight);
-            return targetNpcContainer;
-        }
-
-        /// <summary>
-        /// The weapon's attack hits the NPC if it didn't in this attack yet: FightHit, or FightHitWeak for the attack
-        /// of a swing while the weapon recovered.
-        /// </summary>
-        private void TryHit(NpcContainer target)
-        {
-            if (!_vrWeaponService.TryRegisterHit(_weaponVobContainer, target, out var isWeak))
-                return;
-
-            var attacker = _vrWeaponService.GetWeaponOwner(_weaponVobContainer);
-            if (attacker == null)
-            {
-                Logger.LogWarning("[WeaponAttackAdapter] No attacker found for weapon", LogCat.Fight);
-                return;
-            }
-
-            Logger.LogEditor($"[WeaponAttackAdapter] {(isWeak ? "Weak hit" : "Hit")}: " +
-                             $"{attacker.Instance.GetName(NpcNameSlot.Slot0)} → " +
-                             $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Fight);
-
-            // The weapon in the hand isn't equipped in VR - the hit carries it, FightService takes its damage from it.
-            // By its symbol: a world item's vob name isn't always it (the hero hit with his strength alone).
-            var weapon = _weaponVobContainer?.GetItemInstance();
-            // The haptics feel the hit in the hand holding this weapon (MeleeHitLanded during the dispatch).
-            _vrWeaponService.BeginWeaponHit(_weaponVobContainer);
-            try
-            {
-                if (isWeak)
-                    GlobalEventDispatcher.FightHitWeak.Invoke(attacker, target, transform.position, weapon);
-                else
-                    GlobalEventDispatcher.FightHit.Invoke(attacker, target, transform.position, weapon);
-            }
-            finally
-            {
-                _vrWeaponService.EndWeaponHit();
-            }
         }
     }
 }

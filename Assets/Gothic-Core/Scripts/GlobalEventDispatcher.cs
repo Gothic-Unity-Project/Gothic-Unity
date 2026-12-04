@@ -98,10 +98,10 @@ namespace Gothic.Core
 
         /// <summary>
         /// The hero's weapon attack (VR: a swing, VrWeaponAttackDomain) starts / ends because the weapon recovered.
-        /// NpcContainer is the attacker.
+        /// NpcContainer - the attacker, VobContainer - the weapon (one per hand in VR).
         /// </summary>
-        public static readonly UnityEvent<NpcContainer> FightWindowAttack = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowInitial = new();
+        public static readonly UnityEvent<NpcContainer, VobContainer> HeroWeaponAttackStarted = new();
+        public static readonly UnityEvent<NpcContainer, VobContainer> HeroWeaponRecovered = new();
 
         public static readonly UnityEvent<NpcContainer, NpcContainer> SetHeroAsTarget = new();
 
@@ -124,16 +124,10 @@ namespace Gothic.Core
         /// NpcContainer - who attacks
         /// NpcContainer - who got hit
         /// Vector3      - at which position
-        /// ItemInstance - the weapon the hero hit with (VR: the one in his hand - it isn't equipped), null for fists.
-        ///                NPC hits pass null - their damage comes from their equipped weapon.
+        /// MeleeStrike  - what it hits with: the hero's weapon (null: fists, and NPCs' own weapon) and whether it is
+        ///                Gothic's weak hit whatever the roll (VR: a swing while the weapon recovered)
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, ItemInstance> FightHit = new();
-
-        /// <summary>
-        /// Like FightHit, a hit of the hero's weapon from a swing while the weapon recovered from the last attack (VR,
-        /// Immersion option recoverySwing): Gothic's weak hit whatever the roll (MeleeDamageDomain).
-        /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, ItemInstance> FightHitWeak = new();
+        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, MeleeStrike> FightHit = new();
 
         /// <summary>
         /// The hero starts a melee swing (VR: the held weapon got faster than its attack threshold) - the engine's

@@ -6,6 +6,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Culling;
@@ -86,7 +87,6 @@ namespace Gothic.Core.Services.Npc
                 return;
 
             GlobalEventDispatcher.FightHit.AddListener(OnFightHit);
-            GlobalEventDispatcher.FightHitWeak.AddListener(OnFightHitWeak);
             GlobalEventDispatcher.SpellHit.AddListener(_spellHitDomain.OnSpellHit);
             GlobalEventDispatcher.SpellSpreadHit.AddListener((caster, pos, damage) =>
                 _spellHitDomain.ApplySpreadHit(caster, pos, damage, null));
@@ -278,15 +278,10 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// A melee hit. heroWeapon: the weapon the hero hit with (VR hand), null for fists and NPC hits.
         /// </summary>
-        private void OnFightHit(NpcContainer attacker, NpcContainer target, Vector3 position, ItemInstance heroWeapon)
+        private void OnFightHit(NpcContainer attacker, NpcContainer target, Vector3 position, MeleeStrike strike)
         {
-            OnHit(attacker, target, position, damageOverride: null, heroWeapon: heroWeapon);
-        }
-
-        private void OnFightHitWeak(NpcContainer attacker, NpcContainer target, Vector3 position,
-            ItemInstance heroWeapon)
-        {
-            OnHit(attacker, target, position, damageOverride: null, heroWeapon: heroWeapon, isForcedWeak: true);
+            OnHit(attacker, target, position, damageOverride: null, heroWeapon: strike.HeroWeapon,
+                isForcedWeak: strike.IsForcedWeak);
         }
 
         /// <summary>

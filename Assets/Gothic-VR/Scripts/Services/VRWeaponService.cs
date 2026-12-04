@@ -7,6 +7,7 @@ using Gothic.Core.Adapters.Vob.Item;
 using Gothic.Core.Const;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Logging;
 using Gothic.Core.Services.Config;
@@ -62,8 +63,8 @@ namespace Gothic.VR.Services
 
         public void Init()
         {
-            GlobalEventDispatcher.FightWindowAttack.AddListener(OnAttackWindowStart);
-            GlobalEventDispatcher.FightWindowInitial.AddListener(OnAttackWindowEnd);
+            GlobalEventDispatcher.HeroWeaponAttackStarted.AddListener(OnWeaponAttackStarted);
+            GlobalEventDispatcher.HeroWeaponRecovered.AddListener(OnWeaponRecovered);
             GlobalEventDispatcher.HeroKnockedOut.AddListener(OnHeroKnockedOut);
             GlobalEventDispatcher.PlayerPrefUpdated.AddListener(OnPlayerPrefUpdated);
         }
@@ -106,7 +107,9 @@ namespace Gothic.VR.Services
         public void FixedUpdate()
         {
             _firstAttackDomain.FixedUpdate();
+            DispatchHits(_firstAttackDomain);
             _secondAttackDomain.FixedUpdate();
+            DispatchHits(_secondAttackDomain);
             _fistDomain ??= new VrFistDomain().Inject();
             if (_fistDomain.Tick())
                 UpdateHeroWeaponState();
@@ -312,14 +315,56 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// The weapon's attack hits this NPC now - each NPC once per attack. isWeak: the attack of a swing while the
-        /// weapon recovered (Gothic's weak hit).
+        /// The held weapon's blade touches an NPC (VRWeaponAttackAdapter): its attack hits it once, or, outside an
+        /// attack, the touch counts for a swing recognized right after it (VrWeaponAttackDomain.ReportContact).
         /// </summary>
-        public bool TryRegisterHit(VobContainer weapon, NpcContainer target, out bool isWeak)
+        public void OnBladeTouched(VobContainer weapon, NpcContainer target, Vector3 position)
         {
-            isWeak = false;
             var domain = GetAttackDomain(weapon);
-            return domain != null && domain.TryRegisterHit(target, out isWeak);
+            if (domain == null)
+                return;
+
+            domain.ReportContact(target, position);
+            DispatchHits(domain);
+        }
+
+        /// <summary>
+        /// The hand(s) holding the weapon, None if no hand does.
+        /// </summary>
+        public GlobalEventDispatcher.HandSide GetHandSideOfWeapon(VobContainer weapon)
+        {
+            return GetAttackDomain(weapon)?.GetHandSide() ?? GlobalEventDispatcher.HandSide.None;
+        }
+
+        /// <summary>
+        /// The weapon's hits: FightHit with the held weapon (it isn't equipped in VR - the hit carries it, by its
+        /// symbol: a world item's vob name isn't always it) and whether it is Gothic's weak hit.
+        /// </summary>
+        private void DispatchHits(VrWeaponAttackDomain domain)
+        {
+            while (domain.TryTakeHit(out var target, out var position, out var isWeak))
+            {
+                var attacker = domain.GetOwner();
+                var weapon = domain.WeaponVobContainer;
+                if (attacker == null || weapon == null)
+                    return;
+
+                Logger.LogEditor($"[VRWeaponService] {(isWeak ? "Weak hit" : "Hit")}: " +
+                                 $"{attacker.Instance.GetName(NpcNameSlot.Slot0)} -> " +
+                                 $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Fight);
+
+                // The haptics feel the hit in the hand holding this weapon (MeleeHitLanded during the dispatch).
+                BeginWeaponHit(weapon);
+                try
+                {
+                    GlobalEventDispatcher.FightHit.Invoke(attacker, target, position,
+                        new MeleeStrike(weapon.GetItemInstance(), isWeak));
+                }
+                finally
+                {
+                    EndWeaponHit();
+                }
+            }
         }
 
         [CanBeNull]
@@ -348,38 +393,18 @@ namespace Gothic.VR.Services
                 return null;
         }
 
-        /// <summary>
-        /// Returns the HandSide for a combatant's weapon, for haptics feedback.
-        /// Returns None if the combatant is not the owner of any active weapon domain.
-        /// </summary>
-        public GlobalEventDispatcher.HandSide GetHandSideForCombatant(NpcContainer combatant)
+        private void OnWeaponAttackStarted(NpcContainer attacker, VobContainer weapon)
         {
-            if (_firstAttackDomain.GetOwner() == combatant)
-                return _firstAttackDomain.GetHandSide();
-            else if (_secondAttackDomain.GetOwner() == combatant)
-                return _secondAttackDomain.GetHandSide();
-            else
-                return GlobalEventDispatcher.HandSide.None;
+            ChangeWeaponTrail(weapon, true);
         }
 
-        private void OnAttackWindowStart(NpcContainer combatant)
+        private void OnWeaponRecovered(NpcContainer attacker, VobContainer weapon)
         {
-            ChangeWeaponTrail(combatant, true);
+            ChangeWeaponTrail(weapon, false);
         }
 
-        private void OnAttackWindowEnd(NpcContainer combatant)
+        private void ChangeWeaponTrail(VobContainer weapon, bool enable)
         {
-            ChangeWeaponTrail(combatant, false);
-        }
-
-        private void ChangeWeaponTrail(NpcContainer combatant, bool enable)
-        {
-            VobContainer weapon = null;
-            if (_firstAttackDomain.GetOwner() == combatant)
-                weapon = _firstAttackDomain.WeaponVobContainer;
-            else if (_secondAttackDomain.GetOwner() == combatant)
-                weapon = _secondAttackDomain.WeaponVobContainer;
-
             // Go can already be destroyed (Unity null). Throwing here would abort HVR's release chain.
             if (weapon?.Go == null)
                 return;
@@ -395,11 +420,11 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// The weapon is hitting: its FightHit is being dispatched (VRWeaponAttackAdapter), until EndWeaponHit.
+        /// The weapon is hitting: its FightHit is being dispatched (DispatchHits), until EndWeaponHit.
         /// </summary>
-        public void BeginWeaponHit(VobContainer weapon) => _hittingWeapon = weapon;
+        private void BeginWeaponHit(VobContainer weapon) => _hittingWeapon = weapon;
 
-        public void EndWeaponHit() => _hittingWeapon = null;
+        private void EndWeaponHit() => _hittingWeapon = null;
 
         /// <summary>
         /// The hand(s) of the weapon whose hit is being dispatched (FightHit -> MeleeHitLanded), None outside of one -
