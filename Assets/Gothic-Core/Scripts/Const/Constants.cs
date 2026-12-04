@@ -31,6 +31,11 @@ namespace Gothic.Core.Const
             public const string IniSectionSound = "SOUND";
             public const int FootstepSoundsDefaultValue = 1;
 
+            // Gothic's own [SOUND] 0..1, the options' sound effects slider: the SoundEffects mixer group's volume
+            // (AudioService). 1 = Gothic's own volume of each sound, the engine's default.
+            public const string SoundVolume = "soundVolume";
+            public const float SoundVolumeDefaultValue = 1f;
+
             // [VIDEO] 0..1, vanilla 0.5 = neutral (the menu's Brightness slider).
             public const string VideoBrightness = "zVidBrightness";
             public const float VideoBrightnessDefaultValue = 0.5f;
@@ -69,6 +74,22 @@ namespace Gothic.Core.Const
 
             // Morph animation of a crossbow mesh (ITRWCROSSBOW*.MMB): the engine's reload, the string at the prod.
             public const string CrossbowReloadMorphAnimName = "S_RELAX";
+        }
+
+        /// <summary>
+        /// Folder and file names of local achievements (Docs/achievements.md).
+        /// </summary>
+        public static class Achievements
+        {
+            // One folder name in two places: definition files (StreamingAssets), profiles (persistentDataPath).
+            public const string FolderName = "Achievements";
+
+            public const string G1FileName = "g1.json";
+            public const string G2FileName = "g2.json";
+
+            // A mod's own list: in its folder, or next to its ini as <ini name> + ModIniFileSuffix.
+            public const string ModFileName = "Achievements.json";
+            public const string ModIniFileSuffix = ".achievements.json";
         }
 
         /// <summary>
