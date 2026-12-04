@@ -1,3 +1,5 @@
+using Gothic.Core.Models.Localization;
+
 namespace Gothic.Core.Models.Achievements
 {
     /// <summary>
@@ -6,8 +8,8 @@ namespace Gothic.Core.Models.Achievements
     public class AchievementDefinition
     {
         public string Id;
-        public readonly AchievementText Title = new();
-        public readonly AchievementText Description = new();
+        public readonly LocalizedText Title = new();
+        public readonly LocalizedText Description = new();
         public readonly AchievementIcon Icon = new();
         public AchievementCondition Condition;
 

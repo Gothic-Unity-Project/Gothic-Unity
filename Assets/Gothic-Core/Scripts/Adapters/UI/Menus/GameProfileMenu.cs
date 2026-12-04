@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Gothic.Core.Adapters.UI.Chronicle;
 using Gothic.Core.Models.Config;
 using TMPro;
 using UnityEngine;
@@ -11,7 +12,8 @@ namespace Gothic.Core.Adapters.UI.Menus
     /// <summary>
     /// World-space menu of the found game profiles (game + game ini) shown at start when there is more than one.
     /// One column per game (Gothic 1 left, Gothic 2 right) with its title and its profiles below. The layout lives in
-    /// the prefab; one entry prefab per profile is created at runtime, the VR laser / flat mouse clicks it.
+    /// the prefab; one entry prefab per profile is created at runtime, the VR laser / flat mouse clicks it. The
+    /// "What's new" button shows the Chronicle beside the columns.
     /// </summary>
     public class GameProfileMenu : MonoBehaviour
     {
@@ -29,6 +31,12 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         [Tooltip("Parent of the Gothic 2 entries; its layout group stacks them.")]
         [SerializeField] private RectTransform _gothic2Entries;
+
+        [Tooltip("\"What's new\" (chronicle.whatsnew): shows or hides the Chronicle page.")]
+        [SerializeField] private Button _whatsNewButton;
+
+        [Tooltip("Nested, inactive Chronicle page beside the columns, toggled by the \"What's new\" button.")]
+        [SerializeField] private ChroniclePage _chroniclePage;
 
         [Tooltip("Distance in meters the menu is placed in front of the camera.")]
         [SerializeField] private float _distanceToCamera = 1.2f;
@@ -63,6 +71,9 @@ namespace Gothic.Core.Adapters.UI.Menus
             _gothic1Column.SetActive(hasGothic1);
             _gothic2Column.SetActive(hasGothic2);
 
+            _chroniclePage.gameObject.SetActive(false);
+            _whatsNewButton.onClick.AddListener(ToggleChronicle);
+
             PlaceInFrontOfCamera();
             _followCameraUntil = Time.unscaledTime + _followCameraSeconds;
         }
@@ -71,6 +82,14 @@ namespace Gothic.Core.Adapters.UI.Menus
         {
             if (Time.unscaledTime < _followCameraUntil)
                 PlaceInFrontOfCamera();
+        }
+
+        /// <summary>
+        /// No game is chosen yet: the Chronicle is in English and without pictures here (Docs/chronicle.md).
+        /// </summary>
+        private void ToggleChronicle()
+        {
+            _chroniclePage.gameObject.SetActive(!_chroniclePage.gameObject.activeSelf);
         }
 
         private void Select(GameProfile profile)

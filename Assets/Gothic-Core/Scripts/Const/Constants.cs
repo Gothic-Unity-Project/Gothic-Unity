@@ -93,6 +93,19 @@ namespace Gothic.Core.Const
         }
 
         /// <summary>
+        /// Folder and file names of the Chronicle, the in-game changelog (Docs/chronicle.md).
+        /// </summary>
+        public static class Chronicle
+        {
+            // StreamingAssets/<FolderName>/<FileName>: the releases.
+            public const string FolderName = "Chronicle";
+            public const string FileName = "chronicle.json";
+
+            // <persistentDataPath>/<SeenFileName>: the newest release the player opened.
+            public const string SeenFileName = "Chronicle.json";
+        }
+
+        /// <summary>
         /// Resources paths of the TMP fonts for texts built at runtime (ResourceCacheService.TryGetFontAsset).
         /// </summary>
         public static class Fonts

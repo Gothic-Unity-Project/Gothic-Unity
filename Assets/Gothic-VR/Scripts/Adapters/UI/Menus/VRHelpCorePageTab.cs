@@ -8,13 +8,17 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.VR.Adapters.UI.Menus
 {
     /// <summary>
-    /// The "Achievements" page of the help panel: loads the Core achievements page (PrefabType.UiAchievementsPage)
-    /// into this page the first time it's shown. The page refreshes itself whenever it's shown.
+    /// A help panel page that shows a Core page (achievements: PrefabType.UiAchievementsPage, Chronicle:
+    /// PrefabType.UiChroniclePage): loads it into this page the first time it's shown. The page refreshes itself
+    /// whenever it's shown.
     /// The in-game menu is drawn on top of the world (VRUiOnTop), but its pass runs before this page exists: the page's
-    /// pictures (icons, line backgrounds, scrollbar) are lifted on every show, else the on-top background covers them.
+    /// pictures (icons, line backgrounds, page arrows) are lifted on every show, else the on-top background covers
+    /// them.
     /// </summary>
-    public class VRAchievementsTab : MonoBehaviour
+    public class VRHelpCorePageTab : MonoBehaviour
     {
+        [Tooltip("The Core page to show (UiAchievementsPage, UiChroniclePage).")]
+        [SerializeField] private PrefabType _prefabType = PrefabType.UiAchievementsPage;
         [Tooltip("Scale of the Core page (Canvas units) inside this help page.")]
         [SerializeField] private float _pageScale = 0.01f;
 
@@ -36,10 +40,10 @@ namespace Gothic.VR.Adapters.UI.Menus
                 return;
             _isCreated = true;
 
-            var page = _resourceCacheService.TryGetPrefabObject(PrefabType.UiAchievementsPage, parent: gameObject);
+            var page = _resourceCacheService.TryGetPrefabObject(_prefabType, parent: gameObject);
             if (page == null)
             {
-                Logger.LogWarning("[VRAchievementsTab] No achievements page prefab.", LogCat.VR);
+                Logger.LogWarning($"[VRHelpCorePageTab] No page prefab for {_prefabType}.", LogCat.VR);
                 return;
             }
 

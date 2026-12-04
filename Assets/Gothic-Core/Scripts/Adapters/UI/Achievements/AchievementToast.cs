@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.Core.Adapters.UI.Icons;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Achievements;
 using Gothic.Core.Services;
@@ -118,7 +119,7 @@ namespace Gothic.Core.Adapters.UI.Achievements
             if (!string.IsNullOrEmpty(icon.Item) && _itemIconService.TryGetIcon(icon.Item) == null)
                 _itemIconService.Request(icon.Item);
 
-            if (!AchievementIconView.Show(_icon, _iconPlaceholder, icon.Item, icon.Texture, _itemIconService,
+            if (!GameIconView.Show(_icon, _iconPlaceholder, icon.Item, icon.Texture, _itemIconService,
                     _textureCacheService))
                 Logger.LogWarning($"[AchievementToast] Icon texture >{icon.Texture}< not found.", LogCat.Achievements);
         }
