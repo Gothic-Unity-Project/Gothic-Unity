@@ -540,6 +540,15 @@ MonoBehaviour:
     m_Localized: 'Agarrar bordes al caer. No: como en Gothic, sin agarre.'
     m_Metadata:
       m_Items: []
+  - m_Id: 200963698445656064
+    m_Localized: Golpe apresurado
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698475016192
+    m_Localized: "Un golpe antes de que el arma est\xE9 lista da d\xE9bil (desact.:
+      nada)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

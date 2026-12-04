@@ -545,6 +545,15 @@ MonoBehaviour:
     m_Localized: "\u0141apanie kraw\u0119dzi podczas spadania. Nie: jak w Gothicu."
     m_Metadata:
       m_Items: []
+  - m_Id: 200963698445656064
+    m_Localized: Pospieszny cios
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698475016192
+    m_Localized: "Cios, zanim bro\u0144 odpocznie, trafia s\u0142abo (wy\u0142.:
+      nic)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

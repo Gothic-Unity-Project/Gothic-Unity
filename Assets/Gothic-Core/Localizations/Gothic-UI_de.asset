@@ -677,6 +677,14 @@ MonoBehaviour:
     m_Localized: 'Kanten im Fallen greifen. Aus: wie in Gothic, kein Griff.'
     m_Metadata:
       m_Items: []
+  - m_Id: 200963698445656064
+    m_Localized: Hastiger Schlag
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698475016192
+    m_Localized: 'Ein Schlag, bevor die Waffe bereit ist, trifft schwach (aus: nichts)'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

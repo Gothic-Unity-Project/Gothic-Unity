@@ -689,6 +689,14 @@ MonoBehaviour:
     m_Localized: 'Catch ledges while falling. Off: like Gothic, no grab.'
     m_Metadata:
       m_Items: []
+  - m_Id: 200963698445656064
+    m_Localized: Hasty swing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698475016192
+    m_Localized: 'A swing before the weapon recovered hits weakly (off: nothing)'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

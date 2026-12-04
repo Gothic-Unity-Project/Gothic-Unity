@@ -643,6 +643,14 @@ MonoBehaviour:
     m_Key: menuitem.ledgeGrabFalling.description
     m_Metadata:
       m_Items: []
+  - m_Id: 200963698445656064
+    m_Key: menuitem.recoverySwing.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698475016192
+    m_Key: menuitem.recoverySwing.description
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

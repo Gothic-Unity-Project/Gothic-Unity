@@ -544,6 +544,15 @@ MonoBehaviour:
     m_Localized: 'Saisir les rebords en tombant. Non : comme dans Gothic.'
     m_Metadata:
       m_Items: []
+  - m_Id: 200963698445656064
+    m_Localized: "Coup pr\xE9cipit\xE9"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698475016192
+    m_Localized: "Un coup avant que l'arme soit pr\xEAte frappe faiblement (d\xE9sact.
+      : rien)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
