@@ -498,6 +498,15 @@ MonoBehaviour:
       kod\xF3w (tryb Marvina)"
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: Pospieszny cios
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: "Cios, zanim bro\u0144 odpocznie, trafia s\u0142abo (wy\u0142.:
+      nic)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

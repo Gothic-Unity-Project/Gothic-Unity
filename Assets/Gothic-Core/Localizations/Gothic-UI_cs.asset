@@ -502,6 +502,15 @@ MonoBehaviour:
       dle libosti\n{1}: pou\u017Eity cheaty (re\u017Eim Marvin)"
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: "Ukvapen\xFD \xFAder"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: "\xDAder d\u0159\xEDv, ne\u017E je zbra\u0148 p\u0159ipraven\xE1,
+      zas\xE1hne slab\u011B (vyp.: nic)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

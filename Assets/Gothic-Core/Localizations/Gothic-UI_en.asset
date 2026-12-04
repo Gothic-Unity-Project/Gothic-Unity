@@ -642,6 +642,14 @@ MonoBehaviour:
       (Marvin mode) were used'
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: Hasty swing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: 'A swing before the weapon recovered hits weakly (off: nothing)'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -492,6 +492,15 @@ MonoBehaviour:
       Marvin) usati"
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: Colpo affrettato
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: 'Un colpo prima che l''arma sia pronta colpisce debole (disatt.:
+      niente)'
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

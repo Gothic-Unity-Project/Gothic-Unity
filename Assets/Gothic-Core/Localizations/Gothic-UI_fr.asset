@@ -496,6 +496,15 @@ MonoBehaviour:
       (mode Marvin) utilis\xE9es"
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: "Coup pr\xE9cipit\xE9"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: "Un coup avant que l'arme soit pr\xEAte frappe faiblement (d\xE9sact.
+      : rien)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

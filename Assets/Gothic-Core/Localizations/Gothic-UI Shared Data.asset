@@ -599,6 +599,14 @@ MonoBehaviour:
     m_Key: achievements.tiers
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Key: menuitem.recoverySwing.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Key: menuitem.recoverySwing.description
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

@@ -493,6 +493,15 @@ MonoBehaviour:
       trucos (modo Marvin)'
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: Golpe apresurado
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: "Un golpe antes de que el arma est\xE9 lista da d\xE9bil (desact.:
+      nada)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
