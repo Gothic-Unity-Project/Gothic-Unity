@@ -41,7 +41,7 @@ Classic) for reference: wiki page "Achievements". We don't use their titles, tex
    `Gothic1.json`, `Gothic2_mod_DM_E.json`, plain readable JSON. Same key as `StaticCacheService`
    (`ContextGameVersionService.Version` + `ConfigService.ModCacheSuffix`, the suffix is empty for vanilla), so G1 and
    G2 never share a file and a mod's "own profile" is this key too. One profile writer (`Domain/Achievements/`) writes
-   it to a temp file and renames it, a frame after the change (not in the hit or death frame), like save games. An
+   it to a temp file and renames it (`Domain/Files/PlayerFileWriter`), a frame after the change (not in the hit or death frame), like save games. An
    unreadable file is kept as `<name>.unreadable` and a new profile starts.
 5. **Run data** (tier, counters) goes into the save game's `UNITYSAVE.json` as section `core.achievements`
    (`AchievementRunSaveSection`). The section only captures and restores; `AchievementService` owns the run state and
@@ -313,8 +313,9 @@ loaded at runtime.
 | `AchievementService` | `Gothic-Core/Scripts/Services/Achievements/`, ProjectScope |
 | read model for the UI | `AchievementService.GetEntries()` (`AchievementEntry` list), `GetCompletion()`, `CurrentTier`; built by `AchievementReadModelDomain` |
 | toast | `Prefabs/UI/Achievements/AchievementToast` (`PrefabType.UiAchievementToast`), adapter `Adapters/UI/Achievements/AchievementToast`; created once by `PlayerScene` after `ZenKitBootstrapped`. Core prefab: screen overlay, top right (Flat). VR Prefab Variant `Resources/VR/Prefabs/UI/Achievements/AchievementToast`: world space, `VRFollowCamera` + `VRUiOnTop` like `PrintScreen` |
-| menu page | `Prefabs/UI/Achievements/AchievementsPage` (`PrefabType.UiAchievementsPage`), adapters `AchievementsPage` + `AchievementsPageEntry`; calls `RecheckNow()` before `GetEntries()` on every open; 4 lines per page with Gothic's page arrows, icons requested for the shown page only. VR: help panel tab "Achievements" (`VRAchievementsTab` loads the page, `Docs/vr-help-panels.md`). Flat: no entry point yet - Flat has no in-game menu |
+| menu page | `Prefabs/UI/Achievements/AchievementsPage` (`PrefabType.UiAchievementsPage`), adapters `AchievementsPage` + `AchievementsPageEntry`; calls `RecheckNow()` before `GetEntries()` on every open; 4 lines per page with Gothic's page arrows, icons requested for the shown page only. VR: help panel tab "Achievements" (`VRHelpCorePageTab` loads the page, `Docs/vr-help-panels.md`). Flat: no entry point yet - Flat has no in-game menu |
 | tier look (name + colour: Adanos blue, Beliar red) | `Adapters/UI/Achievements/AchievementTierStyle` |
+| shared with the Chronicle (`Docs/chronicle.md`) | texts `Models/Localization/LocalizedText` (parsed by `Domain/Localization/LocalizedTextParser`), icons `Adapters/UI/Icons/GameIconView`, file reading/writing `Domain/Files/` (`StreamingAssetReader`, `PlayerFileWriter`), page arrows `Adapters/UI/UiPageArrow` |
 | UI texts | string table `Gothic-UI`, keys `achievements.*` (all locales; titles and descriptions come from the definition files) |
 | `LogCat.Achievements` | `Gothic-Core/Scripts/Logging/LogCat.cs` |
 | definition files | `Assets/StreamingAssets/Achievements/` |

@@ -429,6 +429,12 @@ namespace Gothic.Core
         public static readonly UnityEvent<AchievementDefinition, AchievementTier> AchievementUnlocked = new();
 
         /// <summary>
+        /// The player opened the newest Chronicle release, or the Chronicle was loaded (ChronicleService). The seals
+        /// read ChronicleService.HasUnseen then.
+        /// </summary>
+        public static readonly UnityEvent ChronicleSeenChanged = new();
+
+        /// <summary>
         /// An item's picture was drawn (ItemIconService, one per frame on request). string = item instance name;
         /// ItemIconService.TryGetIcon() has it now (or null if the item has nothing to draw).
         /// </summary>

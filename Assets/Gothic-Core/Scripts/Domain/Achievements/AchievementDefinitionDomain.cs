@@ -1,13 +1,13 @@
 using System.Collections.Generic;
 using System.IO;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Files;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Achievements;
 using Gothic.Core.Services.Config;
 using Reflex.Attributes;
 using UnityEngine;
-using UnityEngine.Networking;
 using ZenKit;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
@@ -90,7 +90,7 @@ namespace Gothic.Core.Domain.Achievements
                     ? Constants.Achievements.G1FileName
                     : Constants.Achievements.G2FileName;
                 var path = Path.Combine(Application.streamingAssetsPath, Constants.Achievements.FolderName, fileName);
-                var text = ReadStreamingAsset(path);
+                var text = StreamingAssetReader.ReadText(path);
                 if (text == null)
                     Logger.LogWarning($"[Achievements] {path} is missing or can't be read: no achievements.",
                         LogCat.Achievements);
@@ -115,22 +115,6 @@ namespace Gothic.Core.Domain.Achievements
             Logger.Log($"[Achievements] The mod has no own list ({Constants.Achievements.ModFileName} or " +
                        $"<ini>{Constants.Achievements.ModIniFileSuffix}): no achievements.", LogCat.Achievements);
             return null;
-        }
-
-        /// <summary>
-        /// Android keeps StreamingAssets inside the APK - only UnityWebRequest reads them there.
-        /// </summary>
-        private static string ReadStreamingAsset(string path)
-        {
-            if (Application.platform != RuntimePlatform.Android)
-                return File.Exists(path) ? File.ReadAllText(path) : null;
-
-            using var request = UnityWebRequest.Get(path);
-            request.SendWebRequest();
-            while (!request.isDone)
-            { }
-
-            return request.result == UnityWebRequest.Result.Success ? request.downloadHandler.text : null;
         }
 
         /// <summary>

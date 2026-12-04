@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "new",
+      "title": { "en": "Newly forged", "de": "Frisch geschmiedet" },
+      "subtitle": { "en": "New in the game", "de": "Neu im Spiel" },
+      "icon": { "items": ["ItMiSwordrawhot"] }
+    },
+    {
+      "id": "improved",
+      "title": { "en": "Sharpened", "de": "Geschärft" },
+      "subtitle": { "en": "Made better", "de": "Verbessert" },
+      "icon": { "items": ["ItMiHammer", "ItMi_Hammer"] }
+    },
+    {
+      "id": "fixed",
+      "title": { "en": "Meatbugs squashed", "de": "Fleischwanzen zertreten" },
+      "subtitle": { "en": "Bugs fixed", "de": "Fehler behoben" },
+      "icon": { "items": ["ItFo_Potion_Health_01", "ItPo_Health_01"] }
+    },
+    {
+      "id": "faster",
+      "title": { "en": "Swifter", "de": "Flinker" },
+      "subtitle": { "en": "Runs faster", "de": "Läuft schneller" },
+      "icon": { "items": ["ItFo_Potion_Haste_01", "ItPo_Speed"] }
+    },
+    {
+      "id": "known",
+      "title": { "en": "Still lurking in the dark", "de": "Lauert noch im Dunkeln" },
+      "subtitle": { "en": "Known problems", "de": "Bekannte Probleme" },
+      "icon": { "items": ["ItLsTorchburning"] }
+    }
+  ],
+  "releases": [
+    {
+      "id": "0.4.0",
+      "date": "2026-12",
+      "title": { "en": "The Smith's Hammer", "de": "Der Schmiedehammer" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Swing, block and punch with your own arms. Your blade stops theirs.",
+              "de": "Schlag, block und prügel dich mit deinen eigenen Armen. Deine Klinge hält ihre auf."
+            },
+            {
+              "en": "Draw the bow yourself. Crossbows are reloaded by hand.",
+              "de": "Spann den Bogen selbst. Armbrüste lädst du von Hand nach."
+            },
+            {
+              "en": "Cast runes from either hand and hurl the spell where you look.",
+              "de": "Wirk Runen aus jeder Hand und schleuder den Zauber dorthin, wo du hinsiehst."
+            },
+            {
+              "en": "Hold both triggers: your weapons, spells and favourites gather in a ring around you.",
+              "de": "Halt beide Trigger: Deine Waffen, Zauber und Favoriten sammeln sich in einem Ring um dich."
+            },
+            {
+              "en": "Climb ledges, as a nameless hero should.",
+              "de": "Zieh dich an Kanten hoch, wie es sich für einen namenlosen Helden gehört."
+            },
+            {
+              "en": "Light a torch with the trigger. The light goes where you go.",
+              "de": "Entzünde eine Fackel mit dem Trigger. Das Licht geht, wohin du gehst."
+            },
+            {
+              "en": "Earn the favour of Adanos or Beliar: achievements are here.",
+              "de": "Verdien dir die Gunst von Adanos oder Beliar: Die Errungenschaften sind da."
+            },
+            {
+              "en": "Pick Gothic 1, Gothic 2 or a mod at the start. Saving and loading work again.",
+              "de": "Wähl zu Beginn Gothic 1, Gothic 2 oder eine Mod. Speichern und Laden klappen wieder."
+            },
+            {
+              "en": "Watch the original videos in a cinema in your headset.",
+              "de": "Sieh dir die Original-Videos in einem Kino in deinem Headset an."
+            },
+            {
+              "en": "New: this Chronicle. Look here after each update.",
+              "de": "Neu: diese Chronik. Schau nach jedem Update hier rein."
+            }
+          ]
+        },
+        {
+          "category": "improved",
+          "entries": [
+            {
+              "en": "The world is drawn far faster: more frames for your sword arm.",
+              "de": "Die Welt wird viel schneller gezeichnet: mehr Bilder für deinen Schwertarm."
+            },
+            {
+              "en": "No more stutter when the whole camp gathers round the fire.",
+              "de": "Kein Ruckeln mehr, wenn sich das ganze Lager ums Feuer versammelt."
+            },
+            {
+              "en": "Caves, mines and temples echo now.",
+              "de": "Höhlen, Minen und Tempel hallen jetzt wider."
+            },
+            {
+              "en": "The ground shakes in your hands when the earth does.",
+              "de": "Der Boden bebt in deinen Händen, wenn die Erde bebt."
+            },
+            {
+              "en": "Tune your height in the VR settings, for the tall and the short.",
+              "de": "Stell deine Größe in den VR-Einstellungen ein, für Große und Kleine."
+            }
+          ]
+        },
+        {
+          "category": "fixed",
+          "entries": [
+            {
+              "en": "Fellan hammers again, and Alwin hears every blow from his sheep pen. (Gothic 2)",
+              "de": "Fellan hämmert wieder, und Alwin hört jeden Schlag bis in seinen Schafspferch. (Gothic 2)"
+            },
+            {
+              "en": "Garond's men in the old castle sleep in their own beds. (Gothic 2)",
+              "de": "Garonds Männer in der alten Burg schlafen in ihren eigenen Betten. (Gothic 2)"
+            },
+            {
+              "en": "Greg finally puts on those farmer's clothes. (Gothic 2)",
+              "de": "Greg zieht endlich die Bauernklamotten an. (Gothic 2)"
+            },
+            {
+              "en": "Locked doors open with their key, and lock picks work. (Gothic 2)",
+              "de": "Verschlossene Türen gehen mit ihrem Schlüssel auf, und Dietriche funktionieren. (Gothic 2)"
+            },
+            {
+              "en": "Sneak up behind someone? They'll hear you now.",
+              "de": "Du schleichst dich von hinten an? Jetzt hört man dich."
+            },
+            {
+              "en": "Lightning strikes in both eyes.",
+              "de": "Blitze schlagen jetzt in beiden Augen ein."
+            },
+            {
+              "en": "Run from a fight and the battle music lets you go.",
+              "de": "Lauf vor einem Kampf weg, und die Kampfmusik lässt dich ziehen."
+            },
+            {
+              "en": "Runs on Linux through Proton.",
+              "de": "Läuft unter Linux mit Proton."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

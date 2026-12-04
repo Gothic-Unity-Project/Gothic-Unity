@@ -62,6 +62,9 @@ namespace Gothic.Core.Models.Caches
         VobItemLockPick,
         VobItemWeapon,
 
-        StoryIntroduceChapter
+        StoryIntroduceChapter,
+
+        // Serialized as numbers in prefabs (VRHelpCorePageTab): append new entries at the end, never insert above.
+        UiChroniclePage
     }
 }

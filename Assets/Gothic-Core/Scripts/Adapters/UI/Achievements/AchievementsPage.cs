@@ -10,7 +10,6 @@ using Gothic.Services.UI;
 using Reflex.Attributes;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -67,16 +66,17 @@ namespace Gothic.Core.Adapters.UI.Achievements
         private GameObject _pageDownArrow;
         private int _currentPage;
 
-        // Created from its prefab at runtime (VRAchievementsTab, Flat), outside a scene scope's injection pass.
+        // Created from its prefab at runtime (VRHelpCorePageTab, Flat), outside a scene scope's injection pass.
         private void Awake()
         {
             this.Inject();
             _entryTemplate.gameObject.SetActive(false);
-            // Before the first show: VRAchievementsTab puts all pictures of the page on top after it (in-game menu).
-            _pageUpArrow = CreatePageArrow("ARROW_UP", _textureService.ArrowUpMaterial, true,
-                () => ShowPage(_currentPage - 1));
-            _pageDownArrow = CreatePageArrow("ARROW_DOWN", _textureService.ArrowDownMaterial, false,
-                () => ShowPage(_currentPage + 1));
+            // Before the first show: VRHelpCorePageTab puts all pictures of the page on top after it (in-game menu).
+            var listRect = (RectTransform)_listRoot.transform;
+            _pageUpArrow = UiPageArrow.Create(listRect, "ARROW_UP", _textureService.ArrowUpMaterial.mainTexture, true,
+                true, _arrowSize, _arrowMargin, () => ShowPage(_currentPage - 1), LogCat.Achievements);
+            _pageDownArrow = UiPageArrow.Create(listRect, "ARROW_DOWN", _textureService.ArrowDownMaterial.mainTexture,
+                true, false, _arrowSize, _arrowMargin, () => ShowPage(_currentPage + 1), LogCat.Achievements);
         }
 
         private void OnEnable()
@@ -195,39 +195,6 @@ namespace Gothic.Core.Adapters.UI.Achievements
             var line = Instantiate(_entryTemplate, _content, false);
             _entries.Add(line);
             return line;
-        }
-
-        /// <summary>
-        /// One of Gothic's page arrows (O.TGA, U.TGA, as in the game menus: AbstractMenu.CreatePageArrow) in the
-        /// top/bottom right corner of the list. A UI picture, not the menus' MeshRenderer button (UiButtonTextured):
-        /// the VR help panel's background is a UI picture too, and the on-top pass (VRUiOnTop) draws meshes before it.
-        /// </summary>
-        private GameObject CreatePageArrow(string arrowName, Material material, bool isTop, UnityAction onClick)
-        {
-            var go = new GameObject(arrowName, typeof(RectTransform), typeof(RawImage), typeof(Button))
-            {
-                layer = _listRoot.layer
-            };
-            var rect = (RectTransform)go.transform;
-            rect.SetParent(_listRoot.transform, false);
-            var corner = new Vector2(1f, isTop ? 1f : 0f);
-            rect.anchorMin = corner;
-            rect.anchorMax = corner;
-            rect.pivot = corner;
-            rect.sizeDelta = new Vector2(_arrowSize, _arrowSize);
-            rect.anchoredPosition = new Vector2(-_arrowMargin, isTop ? -_arrowMargin : _arrowMargin);
-
-            var image = go.GetComponent<RawImage>();
-            image.texture = material.mainTexture;
-            image.SetUpright(true);
-            if (image.texture == null)
-                Logger.LogWarning($"[AchievementsPage] No picture for {arrowName}.", LogCat.Achievements);
-
-            var button = go.GetComponent<Button>();
-            button.targetGraphic = image;
-            button.onClick.AddListener(onClick);
-
-            return go;
         }
 
         private void ShowEntry(AchievementsPageEntry line, AchievementEntry entry)

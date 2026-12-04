@@ -21,6 +21,7 @@ namespace Gothic.Core.Extensions
                 PrefabType.HitNumber => "Prefabs/UI/HitNumber",
                 PrefabType.UiAchievementToast => "Prefabs/UI/Achievements/AchievementToast",
                 PrefabType.UiAchievementsPage => "Prefabs/UI/Achievements/AchievementsPage",
+                PrefabType.UiChroniclePage => "Prefabs/UI/Chronicle/ChroniclePage",
 
                 PrefabType.UiDebugText => "Prefabs/UI/Debug/Text",
                 PrefabType.UiDebugLogLine => "Prefabs/UI/Debug/LogLine",
