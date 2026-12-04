@@ -331,6 +331,8 @@ namespace Gothic.Tests.PlayMode
             public float MaxFallSpeed { get; set; }
             public float MoveSpeed { get; set; }
             public float RunSpeed { get; set; }
+            public float DefaultMoveSpeed => 0f;
+            public float DefaultRunSpeed => 0f;
             public float StepOffset { get; set; }
             public float FadeAlpha => 0f;
             public IReadOnlyList<IVrGrabber> HandGrabbers => Array.Empty<IVrGrabber>();

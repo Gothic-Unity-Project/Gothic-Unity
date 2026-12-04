@@ -20,6 +20,8 @@ using Gothic.Core.Services.Player;
 using Gothic.Core.Services.Vm;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
+using Gothic.VR.Models;
+using Gothic.VR.Services;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Daedalus;
@@ -45,8 +47,6 @@ namespace Gothic.VR.Adapters.Player
         // private string _diveBubbleParticleName;
         
         private float _initialGravity;
-        private float _initialMoveSpeed;
-        private float _initialRunSpeed;
         private float _initialFallSpeed;
 
         private VmGothicEnums.WalkMode _mode = VmGothicEnums.WalkMode.Walk;
@@ -92,6 +92,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly MeshService _meshService;
         [Inject] private readonly PlayerService _playerService;
+        [Inject] private readonly VRHeroSpeedService _heroSpeedService;
         [Inject] private readonly IVrInput _vrInput;
         [Inject] private readonly IVrSfxPlayer _vrSfxPlayer;
         [Inject] private readonly ConfigService _configService;
@@ -157,23 +158,33 @@ namespace Gothic.VR.Adapters.Player
                 // }
             });
 
-            GlobalEventDispatcher.WorldSceneLoaded.AddListener(() =>
-            {
-                _heroContainer = ((NpcInstance)_gameStateService.GothicVm.GlobalHero).GetUserData()!;
-                _playerVob = _heroContainer.Vob;
-                _playerAi = (IAiHuman)_playerVob.Ai;
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldSceneLoaded);
 
-                // A loaded save (or new world) starts on land - leftovers of swimming/diving would keep the slow
-                // water movement. The next FixedUpdate detects water again if we spawned in it.
-                if ((_playerAi.WaterLevel != (int)ZenGineConst.WaterLevel.Normal ||
-                                                          _mode != VmGothicEnums.WalkMode.Walk))
-                    LeaveWater();
-            });
-            
             _initialGravity = _rig.Gravity;
-            _initialMoveSpeed = _rig.MoveSpeed;
-            _initialRunSpeed = _rig.RunSpeed;
             _initialFallSpeed = _rig.MaxFallSpeed;
+        }
+
+        private void OnDestroy()
+        {
+            GlobalEventDispatcher.WorldSceneLoaded.RemoveListener(OnWorldSceneLoaded);
+            // The water speeds live in a service that outlives this rig - a new rig would walk at them on land.
+            ClearWaterSpeeds();
+        }
+
+        private void OnWorldSceneLoaded()
+        {
+            _heroContainer = ((NpcInstance)_gameStateService.GothicVm.GlobalHero).GetUserData()!;
+            _playerVob = _heroContainer.Vob;
+            _playerAi = (IAiHuman)_playerVob.Ai;
+
+            // A loaded save (or new world) starts on land - leftovers of swimming/diving would keep the slow
+            // water movement. The next FixedUpdate detects water again if we spawned in it. Always the land speeds
+            // and sprint again: a wading hero is in walk mode and the new hero vob on land, so LeaveWater isn't
+            // called for him.
+            ClearWaterSpeeds();
+            if ((_playerAi.WaterLevel != (int)ZenGineConst.WaterLevel.Normal ||
+                                                      _mode != VmGothicEnums.WalkMode.Walk))
+                LeaveWater();
         }
 
         private void Update()
@@ -289,9 +300,7 @@ namespace Gothic.VR.Adapters.Player
                     Shader.SetGlobalInt(Constants.ShaderPropertyWaterEffectToggle, 0);
 
                     _rig.Gravity = _initialGravity;
-                    _rig.MoveSpeed = _initialMoveSpeed;
-                    _rig.RunSpeed = _initialRunSpeed;
-                    _rig.CanSprint = true;
+                    ClearWaterSpeeds();
                     _rig.MaxFallSpeed = _initialFallSpeed;
                     
                     _contextInteractionService.SetWalkingControls();
@@ -314,8 +323,8 @@ namespace Gothic.VR.Adapters.Player
                     Shader.SetGlobalInt(Constants.ShaderPropertyWaterEffectToggle, 0);
 
                     _rig.Gravity = _initialGravity;
-                    _rig.MoveSpeed = _initialMoveSpeed / 2;
-                    _rig.RunSpeed = _initialMoveSpeed / 2; // No running, but it might be, that we run into deep water, then we need to slow it down like walking.
+                    // Wading: no running, also when running into the water - half the land walk speed.
+                    SetWaterSpeeds();
                     _rig.CanSprint = false;
                     _rig.MaxFallSpeed = _initialFallSpeed;
                     
@@ -338,6 +347,8 @@ namespace Gothic.VR.Adapters.Player
                     _mode = VmGothicEnums.WalkMode.Swim;
                     _rig.Gravity = 0f;
                     _rig.MaxFallSpeed = 0f;
+                    // Also straight into deep water (a teleport, a jump) - not the land speeds.
+                    SetWaterSpeeds();
 
                     _contextInteractionService.SetSwimmingControls();
                     
@@ -349,6 +360,26 @@ namespace Gothic.VR.Adapters.Player
             }
 
             UpdateHeroBodyState();
+        }
+
+        /// <summary>
+        /// Wading, swimming and diving move at a share of the land walk speed without the speed potion
+        /// (VrHeroSpeedOverride follows the VR hero body's speeds) - VRHeroMovement sets the rig's speeds of it.
+        /// </summary>
+        private void SetWaterSpeeds()
+        {
+            _heroSpeedService.SetHeroSpeedOverride(VrHeroSpeedOverride.ShareOfWalk(VrHeroSpeedSource.Water,
+                VRConstants.Swim.WaterWalkSpeedShare));
+        }
+
+        /// <summary>
+        /// The land speeds again (VRHeroMovement) and sprint back.
+        /// </summary>
+        private void ClearWaterSpeeds()
+        {
+            _heroSpeedService?.ClearHeroSpeedOverride(VrHeroSpeedSource.Water);
+            if (_rig != null)
+                _rig.CanSprint = true;
         }
 
         /// <summary>
