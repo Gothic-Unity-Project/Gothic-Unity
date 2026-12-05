@@ -200,6 +200,11 @@ namespace Gothic.Core.Domain.Npc
                 if (candidate.Props?.TargetNpc?.Index != hero.Instance.Index)
                     continue;
 
+                // An NPC the hero knocked out still has him as its target - clearing its queue took the lying
+                // animations (ZS_Unconscious's T_STAND_2_WOUNDED, S_WOUNDED): it stood while still unconscious.
+                if (candidate.IsDown())
+                    continue;
+
                 candidate.Vob.AttitudeTemp = candidate.Vob.Attitude;
 
                 // Like the engine, the fight ends the moment the hero is down. The NPC's running chase/attack kept
