@@ -47,7 +47,8 @@ namespace Gothic.Core.Services.Npc
         private readonly NpcDeathDomain _deathDomain = new NpcDeathDomain().Inject();
         private readonly NpcKnockoutDomain _knockoutDomain = new NpcKnockoutDomain().Inject();
         private readonly MeleeDamageDomain _meleeDamageDomain = new MeleeDamageDomain().Inject();
-        private readonly HeroBlockDomain _heroBlockDomain = new HeroBlockDomain().Inject();
+        private readonly HitEffectDomain _hitEffectDomain;
+        private readonly HeroBlockDomain _heroBlockDomain;
         private readonly DamagePerceptionDomain _damagePerceptionDomain = new DamagePerceptionDomain().Inject();
         private readonly FightRangeDomain _fightRangeDomain = new FightRangeDomain().Inject();
         private readonly SpellHitDomain _spellHitDomain;
@@ -59,6 +60,9 @@ namespace Gothic.Core.Services.Npc
             // Spells and projectiles hit through OnHit with their own damage and protection.
             _spellHitDomain = new SpellHitDomain(ApplyHit).Inject();
             _rangedHitDomain = new RangedHitDomain(ApplyHit).Inject();
+            // Hits and the hero's block play their clash the same way.
+            _hitEffectDomain = new HitEffectDomain().Inject();
+            _heroBlockDomain = new HeroBlockDomain(_hitEffectDomain).Inject();
         }
 
         /// <summary>
@@ -161,15 +165,6 @@ namespace Gothic.Core.Services.Npc
                 wait.Interrupt();
                 return true;
             }
-        }
-
-        /// <summary>
-        /// VR reports that an NPC's weapon (or fist) touched the hero's held
-        /// weapon while he blocks (HeroBlockDomain).
-        /// </summary>
-        public void ReportBlockContact(NpcContainer attacker)
-        {
-            _heroBlockDomain.ReportBlockContact(attacker);
         }
 
         /// <summary>
@@ -330,7 +325,7 @@ namespace Gothic.Core.Services.Npc
 
             var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
 
-            if (IsHitBlocked(attacker, target, position, isHero, isHeroAttacker, damageOverride, heroWeapon))
+            if (IsHitBlocked(attacker, target, isHero, isHeroAttacker, damageOverride, heroWeapon))
                 return;
 
             Logger.Log($"[FightService.OnHit] *** {attacker.Instance.GetName(NpcNameSlot.Slot0)} HIT " +
@@ -341,7 +336,12 @@ namespace Gothic.Core.Services.Npc
             // Blood only now - not for a parried or blocked hit. After the damage, which tells a full hit from
             // Gothic's weak one.
             if (damageOverride == null)
+            {
+                // The hero's held weapon touched the body there (VR); other hits meet between both.
+                _hitEffectDomain.PlayWeaponHit(attacker, target, heroWeapon,
+                    heroWeapon != null ? position : null);
                 GlobalEventDispatcher.MeleeHitLanded.Invoke(attacker, target, position, hit.IsFullHit);
+            }
 
             if (hit.IsDown)
                 GoDown(attacker, target, isHero, damageOverride);
@@ -418,8 +418,8 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// A parry or block takes the hit (HeroBlockDomain).
         /// </summary>
-        private bool IsHitBlocked(NpcContainer attacker, NpcContainer target, Vector3 position, bool isHero,
-            bool isHeroAttacker, int? damageOverride, ItemInstance heroWeapon)
+        private bool IsHitBlocked(NpcContainer attacker, NpcContainer target, bool isHero, bool isHeroAttacker,
+            int? damageOverride, ItemInstance heroWeapon)
         {
             // The hero's hit on a parrying / jumping back NPC.
             if (!isHero && isHeroAttacker && _heroBlockDomain.TryBlockNpcHit(attacker, target, heroWeapon))
@@ -434,9 +434,7 @@ namespace Gothic.Core.Services.Npc
             }
 
             // The hero's parry: an NPC's melee hit (no damage override: not a spell or projectile).
-            // A hit that missed the block lands a moment later.
-            return isHero && damageOverride == null &&
-                   _heroBlockDomain.TryBlockHeroHit(attacker, target, () => OnHit(attacker, target, position, null));
+            return isHero && damageOverride == null && _heroBlockDomain.TryBlockHeroHit(attacker, target);
         }
 
         /// <summary>

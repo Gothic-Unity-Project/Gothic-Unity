@@ -12,6 +12,7 @@ using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
 using Gothic.VR.Models.Vob;
+using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
 using Gothic.VR.Services;
@@ -44,6 +45,8 @@ namespace Gothic.VR.Domain.Player
         /// </summary>
         public VrSwingSampler Swing => _swing;
         private Rigidbody _weaponRigidbody;
+        // Lags behind the hand by the hero's strength (SetFollowLag), shown where it lags.
+        private VrInteractable _weaponInteractable;
 
         private bool _handlesLeftHand;
         private bool _handlesRightHand;
@@ -112,6 +115,7 @@ namespace Gothic.VR.Domain.Player
                 }
 
                 _weaponRigidbody = vobContainer.Go.GetComponentInChildren<Rigidbody>();
+                _weaponInteractable = vobContainer.Go.GetComponentInChildren<VrInteractable>();
                 StartSwingSampling(handSide, GetSwingThresholds(weaponConfig));
             }
 
@@ -216,6 +220,7 @@ namespace Gothic.VR.Domain.Player
 
             WeaponVobContainer = null;
             _weaponRigidbody = null;
+            _weaponInteractable = null;
             _handlesLeftHand = false;
             _handlesRightHand = false;
             _owner = null;
@@ -253,6 +258,58 @@ namespace Gothic.VR.Domain.Player
                 _weaponRigidbody.linearDamping = weaponConfig.LinearDamping1HAnyHand2HTwoHanded;
                 _weaponRigidbody.angularDamping = weaponConfig.AngularDamping1HAnyHand2HTwoHanded;
             }
+
+            if (_weaponInteractable != null)
+                _weaponInteractable.SetFollowLag(_handlesLeftHand || _handlesRightHand ? GetFollowLagSeconds() : 0f);
+        }
+
+        /// <summary>
+        /// The blade stops where it hit (hit-stop: a full hit longer than a weak one), then follows the hand again.
+        /// </summary>
+        public void HoldStillAfterHit(bool isFullHit)
+        {
+            if (_weaponInteractable == null)
+                return;
+            _weaponInteractable.HoldStill(
+                isFullHit ? VRConstants.Melee.HitStopSeconds : VRConstants.Melee.WeakHitStopSeconds,
+                VRConstants.Melee.HitStopBlendSeconds);
+        }
+
+        /// <summary>
+        /// The weapon's weight in the hand: it lags behind the hand, the less the more strength the hero has above
+        /// what it needs (VRConstants.Melee, weapon lag). A two-handed weapon in one hand lags twice as much.
+        /// </summary>
+        private float GetFollowLagSeconds()
+        {
+            var weapon = WeaponVobContainer?.GetItemInstance();
+            if (weapon == null || _owner == null)
+                return 0f;
+
+            var is2HD = Is2HD();
+            var maxLag = is2HD ? VRConstants.Melee.TwoHandedLagSeconds : VRConstants.Melee.OneHandedLagSeconds;
+            if (is2HD && !(_handlesLeftHand && _handlesRightHand))
+                maxLag *= 2f;
+            var span = is2HD ? VRConstants.Melee.TwoHandedLagStrengthSpan : VRConstants.Melee.OneHandedLagStrengthSpan;
+
+            var strength = _owner.Vob.GetAttribute((int)ZenKit.Daedalus.NpcAttribute.Strength);
+            var required = GetStrengthRequirement(weapon);
+            var lag = maxLag * Mathf.Clamp01(1f - (float)(strength - required) / span);
+            Logger.Log($"[VrWeaponWeight] {weapon.Name}: lags {lag:0.000} s (strength {strength}, needs {required})",
+                LogCat.VR);
+            return lag;
+        }
+
+        /// <summary>
+        /// C_ITEM.cond_atr[]/cond_value[]: the strength the weapon needs, 0 without.
+        /// </summary>
+        private static int GetStrengthRequirement(ZenKit.Daedalus.ItemInstance weapon)
+        {
+            foreach (ZenKit.Daedalus.ItemConditionSlot slot in Enum.GetValues(typeof(ZenKit.Daedalus.ItemConditionSlot)))
+            {
+                if (weapon.GetCondAtr(slot) == (int)ZenKit.Daedalus.NpcAttribute.Strength)
+                    return weapon.GetCondValue(slot);
+            }
+            return 0;
         }
 
         private IAnimation GetAttackAnimation()

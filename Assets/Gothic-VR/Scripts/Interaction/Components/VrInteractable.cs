@@ -167,6 +167,31 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
+        /// Seconds the held item lags behind the hand (SetFollowLag), 0: none.
+        /// </summary>
+        public float FollowLagSeconds { get; private set; }
+
+        /// <summary>
+        /// The held item follows the hand about seconds behind (a heavy weapon), shown where it is. 0: with the hand.
+        /// </summary>
+        public void SetFollowLag(float seconds)
+        {
+            FollowLagSeconds = Mathf.Max(0f, seconds);
+            Backend?.SetFollowLag(FollowLagSeconds);
+        }
+
+        /// <summary>
+        /// The held item stays where it is for the seconds and is shown there (a hit-stop), then blends back into the
+        /// hand over blendSeconds.
+        /// </summary>
+        public void HoldStill(float seconds, float blendSeconds)
+        {
+            Backend?.HoldStill(seconds);
+            if (TryGetComponent<VrHeldItemVisual>(out var visual))
+                visual.HoldStill(seconds, blendSeconds);
+        }
+
+        /// <summary>
         /// Re-collects the colliders (call after meshes/colliders were added at runtime).
         /// </summary>
         public void SetupColliders(bool isChildLinked = false)

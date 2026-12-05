@@ -214,11 +214,23 @@ namespace Gothic.VR
             // thresholds stays one attack.
             public const float SwingReArmSeconds = 0.1f;
 
-            // Block: an NPC weapon within this distance (m) of the held weapon touches it.
-            public const float BlockContactDistance = 0.08f;
+            // Block: an NPC's hit is blocked while he is within this angle (degrees, to either side) of where the hero
+            // looks. From the sides and behind it hits.
+            public const float BlockConeHalfAngle = 60f;
 
-            // Block: NPCs further away than this (m) from the hero are not checked.
-            public const float BlockContactRange = 4f;
+            // Hit-stop: seconds the weapon stays where it hit an NPC (full / weak hit), then the seconds it blends back
+            // into the hand.
+            public const float HitStopSeconds = 0.07f;
+            public const float WeakHitStopSeconds = 0.04f;
+            public const float HitStopBlendSeconds = 0.06f;
+
+            // Weapon weight: seconds the weapon lags behind the hand when the hero has just the strength it needs
+            // (one-handed / two-handed; a two-handed one in one hand twice that). Each point of strength above the
+            // requirement takes a share off - none is left this many points above it.
+            public const float OneHandedLagSeconds = 0.06f;
+            public const float TwoHandedLagSeconds = 0.12f;
+            public const int OneHandedLagStrengthSpan = 30;
+            public const int TwoHandedLagStrengthSpan = 60;
 
             // Stab finish: hand speed (m/s) along the blade for a stab, and the share of the whole speed along it.
             public const float StabThrustSpeed = 1.2f;

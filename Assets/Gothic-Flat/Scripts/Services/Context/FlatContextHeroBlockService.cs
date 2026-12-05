@@ -1,4 +1,3 @@
-using System;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Context;
 
@@ -19,11 +18,7 @@ namespace Gothic.Flat.Services.Context
             return -1;
         }
 
-        public void ReportBlockContact(NpcContainer attacker)
-        {
-        }
-
-        public bool TryBlock(NpcContainer attacker, NpcContainer hero, Action onBlocked, Action onMissed)
+        public bool TryBlock(NpcContainer attacker, NpcContainer hero)
         {
             return false;
         }
