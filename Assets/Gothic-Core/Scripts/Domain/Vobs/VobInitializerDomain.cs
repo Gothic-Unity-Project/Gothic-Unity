@@ -39,6 +39,12 @@ namespace Gothic.Core.Domain.Vobs
     /// </summary>
     public class VobInitializerDomain
     {
+        // VobService owns this domain and MobAnimationService injects VobService (who else uses a mob) - injected
+        // here, Reflex would build them forever. Resolved on first use (a mob built in a used state).
+        private MobAnimationService _mobAnimationService;
+        private MobAnimationService MobAnimationService =>
+            _mobAnimationService ??= ReflexProjectInstaller.DIContainer.Resolve<MobAnimationService>();
+
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly VobSoundCullingService _vobSoundCullingService;
         [Inject] private readonly MeshService _meshService;
@@ -51,7 +57,6 @@ namespace Gothic.Core.Domain.Vobs
         [Inject] private readonly SaveGameService _saveGameService;
         [Inject] private readonly WindService _windService;
         [Inject] private readonly FireService _fireService;
-        [Inject] private readonly MobAnimationService _mobAnimationService;
 
         // Ids of logic VOBs below lazily loaded VOBs that were created with the world (MarkCreatedEarly).
         private readonly HashSet<int> _createdEarlyVobIds = new();
@@ -321,7 +326,7 @@ namespace Gothic.Core.Domain.Vobs
             {
                 ownContainer ??= go.GetComponentInParent<VobLoader>()?.Container;
                 if (ownContainer?.Vob == vob)
-                    _mobAnimationService.ShowStatePose(ownContainer);
+                    MobAnimationService.ShowStatePose(ownContainer);
             }
 
             // Static VOBs in caves/houses take the light of the floor below (StationaryLightsService).
