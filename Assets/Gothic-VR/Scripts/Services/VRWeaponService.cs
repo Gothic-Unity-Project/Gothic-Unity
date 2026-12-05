@@ -353,9 +353,6 @@ namespace Gothic.VR.Services
                 if (attacker == null || weapon == null)
                     return;
 
-                // TEMP playtest log (builds) - remove after the melee playtest.
-                Logger.Log($"[TEMP-VrSwing] {(isWeak ? "Weak hit" : "Hit")} on " +
-                           $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Fight);
                 Logger.LogEditor($"[VRWeaponService] {(isWeak ? "Weak hit" : "Hit")}: " +
                                  $"{attacker.Instance.GetName(NpcNameSlot.Slot0)} -> " +
                                  $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Fight);

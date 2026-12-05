@@ -380,7 +380,7 @@ namespace Gothic.VR.Domain.Player
             else if (IsRecoverySwingWeak())
                 StartAttack(isWeak: true);
             else
-                Logger.Log("[TEMP-VrSwing] Swing while the weapon recovers - no attack (recoverySwing off).",
+                Logger.LogEditor("[VrSwing] Swing while the weapon recovers - no attack (recoverySwing off).",
                     LogCat.Fight);
         }
 
@@ -403,9 +403,6 @@ namespace Gothic.VR.Domain.Player
             // Which values made this a swing (to tune the thresholds from). Built inside the call: LogEditor is
             // stripped in release, its arguments then cost nothing.
             Logger.LogEditor($"[VrSwing] {(isWeak ? "Weak attack" : "Attack")}: {_swing.Describe()}", LogCat.VR);
-            // TEMP playtest log (builds) - remove after the melee playtest.
-            Logger.Log($"[TEMP-VrSwing] {(isWeak ? "Weak attack" : "Attack")} starts: {_swing.Describe()}",
-                LogCat.Fight);
 
             PlaySwingSound();
             GlobalEventDispatcher.HeroWeaponAttackStarted.Invoke(_owner, WeaponVobContainer);
@@ -464,9 +461,6 @@ namespace Gothic.VR.Domain.Player
                 return;
             }
 
-            // TEMP playtest log (builds) - remove after the melee playtest.
-            Logger.Log($"[TEMP-VrSwing] Blade touched {target.Instance.GetName(ZenKit.Daedalus.NpcNameSlot.Slot0)} " +
-                       "outside an attack - counts if a swing is recognized within 0.3 s", LogCat.Fight);
             var now = Time.time;
             _recentContacts.RemoveAll(contact => contact.Target == target ||
                                                  now - contact.Time > VRConstants.Melee.ContactBeforeSwingSeconds);
