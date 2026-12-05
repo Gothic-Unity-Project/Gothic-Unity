@@ -78,7 +78,7 @@ namespace Gothic.VR.Services
         /// <summary>
         /// MVP: vanilla drops the hero's readied weapon when knocked out.
         /// In VR we let the hands drop every melee weapon they hold. Release events handle the rest (attack domain,
-        /// flags).
+        /// flags). Dropped, not let go: a swing cut short threw the weapon far away with the hand's speed.
         /// </summary>
         private void OnHeroKnockedOut(NpcContainer hero)
         {
@@ -89,9 +89,13 @@ namespace Gothic.VR.Services
                     continue;
                 var item = container.GetItemInstance()!;
 
-                Logger.Log($"[VRWeaponService] Hero knocked out - dropping '{item.Name}' from {hand.HandSide} hand.",
-                    LogCat.VR);
-                hand.ForceRelease();
+                var held = hand.Held;
+                Logger.Log($"[VRWeaponService] Hero knocked out - dropping '{item.Name}' from {hand.HandSide} hand " +
+                           $"at {held?.transform.position}.", LogCat.VR);
+                if (held != null)
+                    held.Drop();
+                else
+                    hand.ForceRelease();
             }
         }
 

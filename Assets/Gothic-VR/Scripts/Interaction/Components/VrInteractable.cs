@@ -158,6 +158,15 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
+        /// Releases the interactable from all grabbers without a throw: it falls from where it is (ForceRelease throws
+        /// it with the hand's last movement, like letting go does).
+        /// </summary>
+        public void Drop()
+        {
+            Backend?.Drop();
+        }
+
+        /// <summary>
         /// Re-collects the colliders (call after meshes/colliders were added at runtime).
         /// </summary>
         public void SetupColliders(bool isChildLinked = false)
