@@ -43,7 +43,6 @@ namespace Gothic.Core.Services.Chronicle
         /// </summary>
         public bool CanDrawIcons => _gameStateService.GothicVm != null;
 
-
         public void Init()
         {
             try

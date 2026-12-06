@@ -76,8 +76,7 @@ namespace Gothic.Core.Domain.Achievements
                 throw new FormatException("the id is missing");
 
             LocalizedTextParser.Parse(entry["title"], definition.Title, "title");
-            LocalizedTextParser.Parse(entry["description"], definition.Description,
-                "description");
+            LocalizedTextParser.Parse(entry["description"], definition.Description, "description");
             GameIconParser.Parse(entry["icon"], definition.Icon);
 
             var killedCount = 0;
