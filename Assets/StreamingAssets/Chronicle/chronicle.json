@@ -172,6 +172,15 @@
               "de": "Die Schmiede ist nicht mehr ohrenbetäubend laut."
             }
           ]
+        },
+        {
+          "category": "known",
+          "entries": [
+            {
+              "en": "Sword fighting is still very cumbersome. Time to become a mage or an archer as soon as you can.",
+              "de": "Der Schwertkampf ist noch sehr umständlich. Zeit, so schnell wie möglich Magier oder Bogenschütze zu werden."
+            }
+          ]
         }
       ]
     },
