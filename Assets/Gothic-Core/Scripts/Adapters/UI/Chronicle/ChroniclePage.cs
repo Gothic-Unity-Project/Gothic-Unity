@@ -87,9 +87,9 @@ namespace Gothic.Core.Adapters.UI.Chronicle
             _newerButton.onClick.AddListener(() => ShowRelease(_releaseIndex - 1));
 
             // Before the first show: VRHelpCorePageTab puts all pictures of the page on top after it (in-game menu).
-            _pageUpArrow = CreatePageArrow("ARROW_UP", _textureService.ArrowUpMaterial, _fallbackArrowUp, true,
+            _pageUpArrow = CreatePageArrow("ARROW_UP", _textureService?.ArrowUpMaterial, _fallbackArrowUp, true,
                 () => ShowPage(_currentPage - 1));
-            _pageDownArrow = CreatePageArrow("ARROW_DOWN", _textureService.ArrowDownMaterial, _fallbackArrowDown,
+            _pageDownArrow = CreatePageArrow("ARROW_DOWN", _textureService?.ArrowDownMaterial, _fallbackArrowDown,
                 false, () => ShowPage(_currentPage + 1));
         }
 
