@@ -112,16 +112,16 @@
           "category": "fixed",
           "entries": [
             {
-              "en": "Fellan hammers again, and Alwin hears every blow from his sheep pen. (Gothic 2)",
-              "de": "Fellan hämmert wieder, und Alwin hört jeden Schlag bis in seinen Schafspferch. (Gothic 2)"
+              "en": "Fellan hammers again, and Alwin hears every blow at the sheep pen. (Gothic 2)",
+              "de": "Fellan hämmert wieder, und Alwin hört jeden Schlag bis zu den Schafen. (Gothic 2)"
             },
             {
               "en": "Garond's men in the old castle sleep in their own beds. (Gothic 2)",
               "de": "Garonds Männer in der alten Burg schlafen in ihren eigenen Betten. (Gothic 2)"
             },
             {
-              "en": "Greg finally puts on those farmer's clothes. (Gothic 2)",
-              "de": "Greg zieht endlich die Bauernklamotten an. (Gothic 2)"
+              "en": "Greg finally wears the farmer's clothes you give him. (Gothic 2)",
+              "de": "Greg trägt endlich die Bauernklamotten, die du ihm gibst. (Gothic 2)"
             },
             {
               "en": "Locked doors open with their key, and lock picks work. (Gothic 2)",
@@ -132,8 +132,8 @@
               "de": "Du schleichst dich von hinten an? Jetzt hört man dich."
             },
             {
-              "en": "Lightning strikes in both eyes.",
-              "de": "Blitze schlagen jetzt in beiden Augen ein."
+              "en": "Lightning is now drawn in both eyes.",
+              "de": "Blitze werden jetzt in beiden Augen gezeichnet."
             },
             {
               "en": "Run from a fight and the battle music lets you go.",
