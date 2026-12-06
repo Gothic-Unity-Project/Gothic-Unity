@@ -20,7 +20,7 @@ What's new in the game, shown in the game, written for players. Decision record:
    missing or no game is chosen yet), with the icons resolved for the running game. Built anew on every call - only
    when the page opens or flips.
 3. The page (`ChroniclePage`) opens on the newest release and calls `MarkNewestSeen()`.
-4. **Seen rule** (one place: `ChronicleSeenData.IsUnseen` / `MarkSeen`, called only by the service): the player file
+4. **Seen rule** (one place: `ChronicleSeenDomain.IsUnseen` / `MarkSeen`, called only by the service): the player file
    stores the id of the newest release the player opened. `HasUnseen` = the newest id in the file isn't the stored
    one. Paging back to an older release changes nothing. A change raises `GlobalEventDispatcher.ChronicleSeenChanged`;
    the seals read `HasUnseen` then.

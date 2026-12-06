@@ -36,7 +36,7 @@ namespace Gothic.Core.Services.Chronicle
         /// <summary>
         /// The newest release wasn't opened yet.
         /// </summary>
-        public bool HasUnseen => _seen.IsUnseen(_data.NewestReleaseId);
+        public bool HasUnseen => _seenDomain.IsUnseen(_seen, _data.NewestReleaseId);
 
         /// <summary>
         /// Pictures come from the running game's installation: none before a game is chosen (game profile menu).
@@ -110,7 +110,7 @@ namespace Gothic.Core.Services.Chronicle
         /// </summary>
         public void MarkNewestSeen()
         {
-            if (!_seen.MarkSeen(_data.NewestReleaseId))
+            if (!_seenDomain.MarkSeen(_seen, _data.NewestReleaseId))
                 return;
 
             _seenDomain.Save(_seen);

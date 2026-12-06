@@ -96,17 +96,18 @@ namespace Gothic.Tests.EditMode.Chronicle
         [Test]
         public void SeenRuleMarksOnlyTheNewest()
         {
+            var domain = new ChronicleSeenDomain();
             var seen = new ChronicleSeenData();
 
-            Assert.IsTrue(seen.IsUnseen("0.4.0"), "Nothing opened yet.");
-            Assert.IsFalse(seen.IsUnseen(null), "An empty Chronicle has nothing unseen.");
+            Assert.IsTrue(domain.IsUnseen(seen, "0.4.0"), "Nothing opened yet.");
+            Assert.IsFalse(domain.IsUnseen(seen, null), "An empty Chronicle has nothing unseen.");
 
-            Assert.IsTrue(seen.MarkSeen("0.4.0"));
-            Assert.IsFalse(seen.IsUnseen("0.4.0"));
-            Assert.IsFalse(seen.MarkSeen("0.4.0"), "Opening it again changes nothing (no write).");
+            Assert.IsTrue(domain.MarkSeen(seen, "0.4.0"));
+            Assert.IsFalse(domain.IsUnseen(seen, "0.4.0"));
+            Assert.IsFalse(domain.MarkSeen(seen, "0.4.0"), "Opening it again changes nothing (no write).");
 
-            Assert.IsTrue(seen.IsUnseen("0.5.0"), "A newer release in the file is unseen again.");
-            Assert.IsTrue(seen.MarkSeen("0.5.0"));
+            Assert.IsTrue(domain.IsUnseen(seen, "0.5.0"), "A newer release in the file is unseen again.");
+            Assert.IsTrue(domain.MarkSeen(seen, "0.5.0"));
             Assert.AreEqual("0.5.0", seen.LastSeenReleaseId);
         }
 
