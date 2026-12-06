@@ -36,38 +36,58 @@
     {
       "id": "0.4.0",
       "date": "2026-12",
-      "title": { "en": "The Smith's Hammer", "de": "Der Schmiedehammer" },
+      "title": { "en": "From the Colony to Irdorath", "de": "Von der Kolonie bis nach Irdorath" },
       "sections": [
         {
           "category": "new",
           "entries": [
             {
-              "en": "Swing, block and punch with your own arms. Your blade stops theirs.",
-              "de": "Schlag, block und prügel dich mit deinen eigenen Armen. Deine Klinge hält ihre auf."
+              "en": "Play Gothic 1 and Gothic 2 from the first step to the last: quests can be done, chapters move on, the ending awaits.",
+              "de": "Spiel Gothic 1 und Gothic 2 vom ersten bis zum letzten Schritt: Aufträge lassen sich erledigen, Kapitel gehen weiter, das Ende wartet."
+            },
+            {
+              "en": "Fights are real now: monsters bite back, people knock you out, and every victory brings experience.",
+              "de": "Kämpfe sind jetzt echt: Monster beißen zurück, Leute schlagen dich k.o. und jeder Sieg bringt Erfahrung."
+            },
+            {
+              "en": "Swing, block and punch with your own arms. Your blade stops theirs, and a fistfight in the Old Camp is just a fistfight.",
+              "de": "Schlag, block und prügel dich mit deinen eigenen Armen. Deine Klinge hält ihre auf, und eine Prügelei im Alten Lager bleibt eine Prügelei."
             },
             {
               "en": "Draw the bow yourself. Crossbows are reloaded by hand.",
               "de": "Spann den Bogen selbst. Armbrüste lädst du von Hand nach."
             },
             {
-              "en": "Cast runes from either hand and hurl the spell where you look.",
-              "de": "Wirk Runen aus jeder Hand und schleuder den Zauber dorthin, wo du hinsiehst."
+              "en": "Cast runes and scrolls from either hand and hurl the spell where you look. Even transformations work.",
+              "de": "Wirk Runen und Spruchrollen aus jeder Hand und schleuder den Zauber dorthin, wo du hinsiehst. Sogar Verwandlungen klappen."
+            },
+            {
+              "en": "Reach into other people's pockets (literally). Get caught and they won't be pleased.",
+              "de": "Greif anderen Leuten in die Tasche (wortwörtlich). Lass dich erwischen, und sie werden nicht begeistert sein."
+            },
+            {
+              "en": "Trade at the counter: lay down your goods and take what you bought.",
+              "de": "Handel an der Theke: Leg deine Waren hin und nimm, was du gekauft hast."
             },
             {
               "en": "Hold both triggers: your weapons, spells and favourites gather in a ring around you.",
               "de": "Halt beide Trigger: Deine Waffen, Zauber und Favoriten sammeln sich in einem Ring um dich."
             },
             {
-              "en": "Climb ledges, as a nameless hero should.",
-              "de": "Zieh dich an Kanten hoch, wie es sich für einen namenlosen Helden gehört."
+              "en": "Climb ledges and ladders, as a nameless hero should.",
+              "de": "Zieh dich an Kanten hoch und kletter Leitern, wie es sich für einen namenlosen Helden gehört."
+            },
+            {
+              "en": "Switches, gates, levers and bookstands work. Shoot a switch, and the gate opens.",
+              "de": "Schalter, Tore, Hebel und Lesepulte funktionieren. Schieß auf einen Schalter, und das Tor geht auf."
             },
             {
               "en": "Light a torch with the trigger.",
               "de": "Entzünde eine Fackel mit dem Trigger."
             },
             {
-              "en": "Earn the favour of Adanos or Beliar: Achievements approaching!",
-              "de": "Verdien dir die Gunst von Adanos oder Beliar: Errungenschaften sind da!"
+              "en": "Earn the favour of Innos, Adanos or Beliar: achievements are here!",
+              "de": "Verdien dir die Gunst von Innos, Adanos oder Beliar: Errungenschaften sind da!"
             },
             {
               "en": "Pick Gothic 1, Gothic 2 or a mod at the start. Saving and loading work again.",
@@ -95,12 +115,20 @@
               "de": "Kein Ruckeln mehr, wenn sich das ganze Lager ums Feuer versammelt."
             },
             {
+              "en": "Caves and houses are lit by their torches, night falls on the world, and torches and spells cast shadows.",
+              "de": "Höhlen und Häuser leuchten im Schein ihrer Fackeln, die Nacht legt sich über die Welt, und Fackeln und Zauber werfen Schatten."
+            },
+            {
               "en": "Caves, mines and temples echo now.",
               "de": "Höhlen, Minen und Tempel hallen jetzt wider."
             },
             {
+              "en": "Nothing pops up in front of you after loading.",
+              "de": "Nach dem Laden ploppt nichts mehr direkt vor dir auf."
+            },
+            {
               "en": "Additional VR convenience features like a walking vignette.",
-              "de": "Weitere VR Einstellungen zur verbesserten Spielbarkeit wie eine Vignette."
+              "de": "Weitere VR-Einstellungen für mehr Komfort, etwa eine Vignette beim Laufen."
             }
           ]
         },
@@ -124,12 +152,24 @@
               "de": "Du schleichst dich von hinten an? Jetzt hört man dich."
             },
             {
+              "en": "Important news is told, not left as an empty answer.",
+              "de": "Wichtiges wird erzählt, statt als leere Antwort stehen zu bleiben."
+            },
+            {
+              "en": "Umlauts are no longer scrambled on Quest and Pico.",
+              "de": "Umlaute sind auf Quest und Pico nicht mehr verstümmelt."
+            },
+            {
               "en": "Lightning is now drawn in both eyes.",
               "de": "Blitze werden jetzt in beiden Augen gezeichnet."
             },
             {
               "en": "Run from a fight and the battle music lets you go.",
               "de": "Lauf vor einem Kampf weg, und die Kampfmusik lässt dich ziehen."
+            },
+            {
+              "en": "The smithy is no longer deafening.",
+              "de": "Die Schmiede ist nicht mehr ohrenbetäubend laut."
             }
           ]
         }
