@@ -86,6 +86,7 @@ GameObject:
   - component: {fileID: 5604778400711577802}
   - component: {fileID: 1949468816389965935}
   - component: {fileID: 2647692996289178850}
+  - component: {fileID: 8363207732617124760}
   m_Layer: 6
   m_Name: oCItem
   m_TagString: GothicVob
@@ -334,6 +335,7 @@ MonoBehaviour:
   m_MaxAngularVelocityDelta: 20
   _heldInterpolation: 1
   _isOneHandOnly: 0
+  _rightHandAttachTransform: {fileID: 0}
 --- !u!114 &1949468816389965935
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -359,6 +361,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 69b05f042c74f9741baa68dc163f7e56, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Gothic.VR::Gothic.VR.Interaction.Backends.Xri.GothicTwoHandGrabTransformer
+--- !u!114 &8363207732617124760
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6503575194566409312}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 418b9d0237d93994b99f1c8b5c128f2c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Gothic.Core::Gothic.Core.Adapters.Vob.Item.VobItemImpactAdapter
 --- !u!1001 &2283517946604736509
 PrefabInstance:
   m_ObjectHideFlags: 0

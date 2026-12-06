@@ -16,7 +16,8 @@ namespace Gothic.Core.Domain.Npc
     /// <summary>
     /// The sound and particles where two things meet in a fight, like the engine (OpenGothic World::addHitEffect):
     /// CS_[scheme]_[from]_[to] and CPFX_[scheme]_[from]_[to] (or CPFX_[scheme]_METAL/_WOOD/_STONE by the receiver).
-    /// IAM: a weapon hits a body, MAM: a fist or jaws hit a body, IAI: weapons clash (a parry). Owned by FightService.
+    /// IAM: a weapon hits a body, MAM: a fist or jaws hit a body, IAI: weapons clash (a parry), IHL: an item hits the
+    /// world. Stateless, owned by FightService (fights) and ItemImpactService (items hitting the world).
     /// </summary>
     public class HitEffectDomain
     {
@@ -68,15 +69,36 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
+        /// An item hits the world (OpenGothic World::addLandHitEffect, IHL): a dropped sword on stone, a potion on
+        /// wood, a held blade against a wall. surface: GroundSoundService's sound material there. Without a sound for
+        /// the pair (or an unknown surface) the generic CS_IHL.
+        /// </summary>
+        public void PlayItemHitsLevel(int itemMaterial, string surface, Vector3 position, float volume)
+        {
+            var to = surface switch
+            {
+                "METAL" => "ME",
+                "STONE" => "ST",
+                "WOOD" => "WO",
+                "WATER" => "WA",
+                "EARTH" => "EA",
+                "SAND" => "SA",
+                _ => "UD"
+            };
+            Play("IHL", GetMaterialTag(itemMaterial), to, position, "CS_IHL", volume);
+        }
+
+        /// <summary>
         /// CS_[scheme]_[from]_[to] at the position (fallbackSound if the game has none) and its particle effect.
         /// </summary>
-        private void Play(string scheme, string from, string to, Vector3 position, string fallbackSound = null)
+        private void Play(string scheme, string from, string to, Vector3 position, string fallbackSound = null,
+            float volume = 1f)
         {
             var soundName = $"CS_{scheme}_{from}_{to}";
             var clip = _audioService.GetRandomSoundClip(soundName) ??
                        (fallbackSound != null ? _audioService.GetRandomSoundClip(fallbackSound) : null);
             if (clip != null)
-                _audioService.PlaySfxAtPoint(clip, position);
+                _audioService.PlaySfxAtPoint(clip, position, volume);
             else
                 Logger.LogEditor($"[HitEffect] No sound {soundName}", LogCat.Fight);
 

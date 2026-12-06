@@ -34,6 +34,7 @@ namespace Gothic.Core.Services.Audio
         private const float _groundRayStart = 0.3f;
         private const float _groundRayLength = 1.5f;
         private const float _wadingDepth = 0.15f;
+        private const float _surfaceRayStart = 0.05f;
         private const string _transparentChunkPrefix = "Transparent";
 
         // Per world: texture array index -> material group; per chunk mesh: its triangles and texture indices.
@@ -100,6 +101,23 @@ namespace Gothic.Core.Services.Audio
             }
 
             return Domain.Audio.GroundSoundDomain.IsUnderWorldCeiling(feet, VobService.IsVobCollider) ? "STONE" : "EARTH";
+        }
+
+        /// <summary>
+        /// The sound material (METAL, STONE, WOOD, WATER, EARTH, SAND, UNDEF) where something touched the world:
+        /// the triangle behind the contact point. A VOB is wood like for footsteps.
+        /// </summary>
+        public string GetSurfaceMaterial(Collider surface, Vector3 point, Vector3 normal)
+        {
+            var ray = new Ray(point + normal * _surfaceRayStart, -normal);
+            if (surface.Raycast(ray, out var hit, _surfaceRayStart * 2f))
+            {
+                var suffix = GetTextureSoundSuffix(hit);
+                if (suffix != null)
+                    return suffix;
+            }
+
+            return VobService.IsVobCollider(surface) ? "WOOD" : "UNDEF";
         }
 
         /// <summary>
