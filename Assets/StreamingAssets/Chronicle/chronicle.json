@@ -10,7 +10,7 @@
     {
       "id": "improved",
       "title": { "en": "Sharpened", "de": "Geschärft" },
-      "subtitle": { "en": "Made better", "de": "Verbessert" },
+      "subtitle": { "en": "Improved", "de": "Verbessert" },
       "icon": { "items": ["ItMiHammer", "ItMi_Hammer"] }
     },
     {
@@ -22,7 +22,7 @@
     {
       "id": "faster",
       "title": { "en": "Swifter", "de": "Flinker" },
-      "subtitle": { "en": "Runs faster", "de": "Läuft schneller" },
+      "subtitle": { "en": "Performance improved", "de": "Performance verbessert" },
       "icon": { "items": ["ItFo_Potion_Haste_01", "ItPo_Speed"] }
     },
     {
@@ -62,12 +62,12 @@
               "de": "Zieh dich an Kanten hoch, wie es sich für einen namenlosen Helden gehört."
             },
             {
-              "en": "Light a torch with the trigger. The light goes where you go.",
-              "de": "Entzünde eine Fackel mit dem Trigger. Das Licht geht, wohin du gehst."
+              "en": "Light a torch with the trigger.",
+              "de": "Entzünde eine Fackel mit dem Trigger."
             },
             {
-              "en": "Earn the favour of Adanos or Beliar: achievements are here.",
-              "de": "Verdien dir die Gunst von Adanos oder Beliar: Die Errungenschaften sind da."
+              "en": "Earn the favour of Adanos or Beliar: Achievements approaching!",
+              "de": "Verdien dir die Gunst von Adanos oder Beliar: Errungenschaften sind da!"
             },
             {
               "en": "Pick Gothic 1, Gothic 2 or a mod at the start. Saving and loading work again.",
@@ -87,8 +87,8 @@
           "category": "improved",
           "entries": [
             {
-              "en": "The world is drawn far faster: more frames for your sword arm.",
-              "de": "Die Welt wird viel schneller gezeichnet: mehr Bilder für deinen Schwertarm."
+              "en": "The world is drawn far faster.",
+              "de": "Die Welt wird viel schneller gezeichnet."
             },
             {
               "en": "No more stutter when the whole camp gathers round the fire.",
@@ -99,22 +99,14 @@
               "de": "Höhlen, Minen und Tempel hallen jetzt wider."
             },
             {
-              "en": "The ground shakes in your hands when the earth does.",
-              "de": "Der Boden bebt in deinen Händen, wenn die Erde bebt."
-            },
-            {
-              "en": "Tune your height in the VR settings, for the tall and the short.",
-              "de": "Stell deine Größe in den VR-Einstellungen ein, für Große und Kleine."
+              "en": "Additional VR convenience features like a walking vignette.",
+              "de": "Weitere VR Einstellungen zur verbesserten Spielbarkeit wie eine Vignette."
             }
           ]
         },
         {
           "category": "fixed",
           "entries": [
-            {
-              "en": "Fellan hammers again, and Alwin hears every blow at the sheep pen. (Gothic 2)",
-              "de": "Fellan hämmert wieder, und Alwin hört jeden Schlag bis zu den Schafen. (Gothic 2)"
-            },
             {
               "en": "Garond's men in the old castle sleep in their own beds. (Gothic 2)",
               "de": "Garonds Männer in der alten Burg schlafen in ihren eigenen Betten. (Gothic 2)"
@@ -138,10 +130,6 @@
             {
               "en": "Run from a fight and the battle music lets you go.",
               "de": "Lauf vor einem Kampf weg, und die Kampfmusik lässt dich ziehen."
-            },
-            {
-              "en": "Runs on Linux through Proton.",
-              "de": "Läuft unter Linux mit Proton."
             }
           ]
         }
@@ -161,14 +149,10 @@
             },
             {
               "en": "Your first sword fights: Gothic's left-right combo. Monsters can't hurt you yet - enjoy it while it lasts.",
-              "de": "Deine ersten Schwertkämpfe: Gothics Links-rechts-Kombo. Monster können dir noch nichts tun - genieß es, solange es währt."
+              "de": "Deine ersten Schwertkämpfe: Gothics Links-rechts-Kombo. Monster können dir noch nichts tun - genieß es, solange es noch so ist."
             },
             {
-              "en": "Swing for real: your blade whooshes and leaves a trail.",
-              "de": "Schwing richtig zu: Deine Klinge saust und zieht eine Spur hinter sich her."
-            },
-            {
-              "en": "Pick the locks of chests and doors. A broken lock pick is gone from your pocket.",
+              "en": "Pick locks of chests and doors. A broken lock pick is gone from your pocket.",
               "de": "Knack die Schlösser von Truhen und Türen. Ein abgebrochener Dietrich ist aus deiner Tasche verschwunden."
             },
             {
@@ -176,20 +160,12 @@
               "de": "Dein Rucksack funktioniert wie in Gothic: Wähl eine Kategorie und blätter durch die Seiten."
             },
             {
-              "en": "Grab a dead body to search its pockets.",
-              "de": "Pack dir einen Toten und durchsuch seine Taschen."
-            },
-            {
               "en": "The status menu shows your hero's stats and guild.",
               "de": "Das Statusmenü zeigt die Werte und die Gilde deines Helden."
             },
             {
-              "en": "Say your dialog choice out loud: optional speech recognition. (Gothic 1)",
-              "de": "Sprich deine Antwort im Dialog laut aus: optionale Spracherkennung. (Gothic 1)"
-            },
-            {
-              "en": "Valve Index: all five fingers move with yours.",
-              "de": "Valve Index: Alle fünf Finger bewegen sich mit deinen."
+              "en": "Valve Index: all five fingers move separately.",
+              "de": "Valve Index: Alle fünf Finger bewegen sich separat."
             }
           ]
         },
@@ -266,12 +242,8 @@
           "category": "new",
           "entries": [
             {
-              "en": "Say your answer out loud: hold both grips in a dialog. Optional speech recognition that stays on your device.",
-              "de": "Sag deine Antwort laut: Halt im Dialog beide Grifftasten. Optionale Spracherkennung, die auf deinem Gerät bleibt."
-            },
-            {
-              "en": "Choose your microphone in the VR settings.",
-              "de": "Wähl dein Mikrofon in den VR-Einstellungen."
+              "en": "Say your answer out loud: hold both grips in a dialog. Optional local speech recognition.",
+              "de": "Sag deine Antwort laut: Halt im Dialog beide Grifftasten. Optionale lokale Spracherkennung."
             },
             {
               "en": "Lost with the buttons? Touch the pulsing logo in the menu and learn the VR controls.",
@@ -294,32 +266,28 @@
           "category": "new",
           "entries": [
             {
-              "en": "Talk to people and pick your answers. Their words float above their heads.",
-              "de": "Red mit den Leuten und wähl deine Antworten. Ihre Worte schweben über ihren Köpfen."
+              "en": "Talk to people and pick your answers. Subtitles float above their heads.",
+              "de": "Red mit den Leuten und wähl deine Antworten. Untertitel schweben über ihren Köpfen."
             },
             {
               "en": "Sit down on a bench, and eat and drink what you find.",
-              "de": "Setz dich auf eine Bank und iss und trink, was du findest."
+              "de": "Setz dich auf eine Bank und iss und trink dich voll."
             },
             {
               "en": "Beasts roam the world now.",
-              "de": "Jetzt streifen Viecher durch die Welt."
-            },
-            {
-              "en": "Save your game and load it again, right from Gothic's own menu.",
-              "de": "Speicher dein Spiel und lad es wieder, direkt aus Gothics eigenem Menü."
+              "de": "Jetzt streifen Monster durch die Welt."
             },
             {
               "en": "Your quest log keeps track of your tasks.",
               "de": "Dein Tagebuch hält deine Aufträge fest."
             },
             {
-              "en": "VR settings for comfort, like snap turn and seated mode. They're kept in Gothic.ini.",
+              "en": "VR settings for comfort, like snap turn and seated mode. They're kept in Gothic.ini for future sessions.",
               "de": "VR-Einstellungen für mehr Komfort, etwa Snap Turn und Sitzmodus. Sie landen in der Gothic.ini."
             },
             {
-              "en": "Recording on PC VR? A smooth spectator camera keeps the jitter off screen.",
-              "de": "Du nimmst am PC in VR auf? Eine ruhige Zuschauerkamera hält das Wackeln vom Bildschirm fern."
+              "en": "Recording on PC VR? A smooth spectator camera keeps the jitter off screen (Attention: Needs additional render time, disable when not in use).",
+              "de": "Du nimmst am PC in VR auf? Eine ruhige 'Spectator'-Kamera hält das Wackeln vom Bildschirm fern (Achtung kostet Performance, deaktivieren wenn nicht benötigt)."
             }
           ]
         },
@@ -373,15 +341,15 @@
           "entries": [
             {
               "en": "Walk the colony in VR: walk, run, jump and crouch. (Gothic 1)",
-              "de": "Erkunde die Kolonie in VR: geh, renn, spring und duck dich. (Gothic 1)"
+              "de": "Erkunde die Kolonie in VR: lauf, renn, spring und duck dich. (Gothic 1)"
             },
             {
               "en": "Grab items and open chests and doors with your own hands.",
               "de": "Pack Gegenstände und öffne Truhen und Türen mit deinen eigenen Händen."
             },
             {
-              "en": "Point at people and things to see their names, like in Gothic.",
-              "de": "Zeig auf Leute und Dinge, um ihre Namen zu sehen, wie in Gothic."
+              "en": "Point at people and objects to see their names, like in Gothic.",
+              "de": "Zeig auf Leute und Gegenstände, um ihre Namen zu sehen, wie in Gothic."
             },
             {
               "en": "The music follows you and changes from place to place.",
@@ -390,10 +358,6 @@
             {
               "en": "A main menu to start the game and tweak a few settings.",
               "de": "Ein Hauptmenü, um das Spiel zu starten und ein paar Einstellungen zu ändern."
-            },
-            {
-              "en": "Load your Gothic 1 save games: items and where you stood. (Gothic 1)",
-              "de": "Lad deine Gothic-1-Spielstände: Gegenstände und wo du standest. (Gothic 1)"
             }
           ]
         },
