@@ -73,9 +73,9 @@ namespace Gothic.Core.Adapters.UI.Achievements
             _entryTemplate.gameObject.SetActive(false);
             // Before the first show: VRHelpCorePageTab puts all pictures of the page on top after it (in-game menu).
             var listRect = (RectTransform)_listRoot.transform;
-            _pageUpArrow = UiPageArrow.Create(listRect, "ARROW_UP", _textureService.ArrowUpMaterial.mainTexture, true,
+            _pageUpArrow = UiPageArrow.Create(listRect, "ARROW_UP", _textureService.ArrowUpMaterial?.mainTexture, true,
                 true, _arrowSize, _arrowMargin, () => ShowPage(_currentPage - 1), LogCat.Achievements);
-            _pageDownArrow = UiPageArrow.Create(listRect, "ARROW_DOWN", _textureService.ArrowDownMaterial.mainTexture,
+            _pageDownArrow = UiPageArrow.Create(listRect, "ARROW_DOWN", _textureService.ArrowDownMaterial?.mainTexture,
                 true, false, _arrowSize, _arrowMargin, () => ShowPage(_currentPage + 1), LogCat.Achievements);
         }
 
