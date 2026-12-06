@@ -143,13 +143,22 @@ namespace Gothic.Core.Domain.Meshes.Builder
             return base.GetTexture(finalTextureName);
         }
 
+        /// <summary>
+        /// An NPC's attachments are part of its body (a stone guardian's or skeleton's limbs, Greg's hat): hits go
+        /// through its hitbox, and it collides by its root collider. Their mesh colliders (Default layer) stood on the
+        /// ground below the NPC - it was snapped onto itself and sank through the world.
+        /// </summary>
+        protected override bool HasAttachmentColliders => false;
+
         protected override Dictionary<string, IMultiResolutionMesh> GetFilteredAttachments(
             Dictionary<string, IMultiResolutionMesh> attachments)
         {
             Dictionary<string, IMultiResolutionMesh> newAttachments = new(attachments);
 
-            // Remove head as it will be loaded later.
-            if (newAttachments.Remove("BIP01 HEAD"))
+            // A head mesh of its own (Mdl_SetVisualBody's head, humans) replaces the head attachment, it is loaded
+            // later (NpcHeadMeshBuilder). Monsters built of attachments (stone guardian, skeletons) have none - their
+            // head is the attachment.
+            if (!string.IsNullOrEmpty(BodyData.Head) && newAttachments.Remove("BIP01 HEAD"))
             {
                 Logger.Log("Removed default >BIP01 HEAD< attachment mesh from NPC.", LogCat.Mesh);
             }
