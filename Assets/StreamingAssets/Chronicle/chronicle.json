@@ -256,6 +256,157 @@
           ]
         }
       ]
+    },
+    {
+      "id": "0.2.0",
+      "date": "2025-06",
+      "title": { "en": "Speak, Stranger!", "de": "Sprich, Fremder!" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Say your answer out loud: hold both grips in a dialog. Optional speech recognition that stays on your device.",
+              "de": "Sag deine Antwort laut: Halt im Dialog beide Grifftasten. Optionale Spracherkennung, die auf deinem Gerät bleibt."
+            },
+            {
+              "en": "Choose your microphone in the VR settings.",
+              "de": "Wähl dein Mikrofon in den VR-Einstellungen."
+            },
+            {
+              "en": "Lost with the buttons? Touch the pulsing logo in the menu and learn the VR controls.",
+              "de": "Keine Ahnung, welcher Knopf was macht? Berühr das pulsierende Logo im Menü und lern die VR-Steuerung."
+            },
+            {
+              "en": "The VR menus can speak other languages now - Polish is the first.",
+              "de": "Die VR-Menüs können jetzt andere Sprachen - Polnisch ist die erste."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0.1.0",
+      "date": "2025-05",
+      "title": { "en": "Take a Seat, Stranger", "de": "Setz dich, Fremder" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Talk to people and pick your answers. Their words float above their heads.",
+              "de": "Red mit den Leuten und wähl deine Antworten. Ihre Worte schweben über ihren Köpfen."
+            },
+            {
+              "en": "Sit down on a bench, and eat and drink what you find.",
+              "de": "Setz dich auf eine Bank und iss und trink, was du findest."
+            },
+            {
+              "en": "Beasts roam the world now.",
+              "de": "Jetzt streifen Viecher durch die Welt."
+            },
+            {
+              "en": "Save your game and load it again, right from Gothic's own menu.",
+              "de": "Speicher dein Spiel und lad es wieder, direkt aus Gothics eigenem Menü."
+            },
+            {
+              "en": "Your quest log keeps track of your tasks.",
+              "de": "Dein Tagebuch hält deine Aufträge fest."
+            },
+            {
+              "en": "VR settings for comfort, like snap turn and seated mode. They're kept in Gothic.ini.",
+              "de": "VR-Einstellungen für mehr Komfort, etwa Snap Turn und Sitzmodus. Sie landen in der Gothic.ini."
+            },
+            {
+              "en": "Recording on PC VR? A smooth spectator camera keeps the jitter off screen.",
+              "de": "Du nimmst am PC in VR auf? Eine ruhige Zuschauerkamera hält das Wackeln vom Bildschirm fern."
+            }
+          ]
+        },
+        {
+          "category": "improved",
+          "entries": [
+            {
+              "en": "People move far more smoothly: a new animation system.",
+              "de": "Die Leute bewegen sich viel geschmeidiger: ein neues Animationssystem."
+            },
+            {
+              "en": "Worlds load about 30 seconds faster after a one-time preparation, and the loading screen no longer stutters.",
+              "de": "Welten laden etwa 30 Sekunden schneller nach einer einmaligen Vorbereitung, und der Ladebildschirm ruckelt nicht mehr."
+            },
+            {
+              "en": "Your backpack is a jute sack now.",
+              "de": "Dein Rucksack ist jetzt ein Jutesack."
+            }
+          ]
+        },
+        {
+          "category": "fixed",
+          "entries": [
+            {
+              "en": "Letters beyond English show up in the texts.",
+              "de": "Buchstaben jenseits des Englischen erscheinen in den Texten."
+            },
+            {
+              "en": "Heads stay on their shoulders when people wear armour.",
+              "de": "Köpfe bleiben auf den Schultern, wenn die Leute Rüstung tragen."
+            },
+            {
+              "en": "Sitting and sleeping folk no longer hover in the air.",
+              "de": "Wer sitzt oder schläft, schwebt nicht mehr in der Luft."
+            },
+            {
+              "en": "Orcs sitting down to eat no longer freeze the game.",
+              "de": "Orks, die sich zum Essen hinsetzen, frieren das Spiel nicht mehr ein."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0.0.1",
+      "date": "2024-09",
+      "title": { "en": "Thrown into the Colony", "de": "Rein in die Kolonie" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Walk the colony in VR: walk, run, jump and crouch. (Gothic 1)",
+              "de": "Erkunde die Kolonie in VR: geh, renn, spring und duck dich. (Gothic 1)"
+            },
+            {
+              "en": "Grab items and open chests and doors with your own hands.",
+              "de": "Pack Gegenstände und öffne Truhen und Türen mit deinen eigenen Händen."
+            },
+            {
+              "en": "Point at people and things to see their names, like in Gothic.",
+              "de": "Zeig auf Leute und Dinge, um ihre Namen zu sehen, wie in Gothic."
+            },
+            {
+              "en": "The music follows you and changes from place to place.",
+              "de": "Die Musik folgt dir und wechselt von Ort zu Ort."
+            },
+            {
+              "en": "A main menu to start the game and tweak a few settings.",
+              "de": "Ein Hauptmenü, um das Spiel zu starten und ein paar Einstellungen zu ändern."
+            },
+            {
+              "en": "Load your Gothic 1 save games: items and where you stood. (Gothic 1)",
+              "de": "Lad deine Gothic-1-Spielstände: Gegenstände und wo du standest. (Gothic 1)"
+            }
+          ]
+        },
+        {
+          "category": "known",
+          "entries": [
+            {
+              "en": "Here be dragons: the very first test release. Expect anything and nothing.",
+              "de": "Hier gibt's Drachen: die allererste Testversion. Rechne mit allem und nichts."
+            }
+          ]
+        }
+      ]
     }
   ]
 }
