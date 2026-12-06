@@ -1,0 +1,416 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "new",
+      "title": { "en": "Newly forged", "de": "Frisch geschmiedet" },
+      "subtitle": { "en": "New in the game", "de": "Neu im Spiel" },
+      "icon": { "items": ["ItMiSwordrawhot"] }
+    },
+    {
+      "id": "improved",
+      "title": { "en": "Sharpened", "de": "Geschärft" },
+      "subtitle": { "en": "Improved", "de": "Verbessert" },
+      "icon": { "items": ["ItMiHammer", "ItMi_Hammer"] }
+    },
+    {
+      "id": "fixed",
+      "title": { "en": "Meatbugs squashed", "de": "Fleischwanzen zertreten" },
+      "subtitle": { "en": "Bugs fixed", "de": "Fehler behoben" },
+      "icon": { "items": ["ItAt_Meatbug_01", "ItAt_Meatbugflesh", "ItFo_Potion_Health_01", "ItPo_Health_01"] }
+    },
+    {
+      "id": "faster",
+      "title": { "en": "Swifter", "de": "Flinker" },
+      "subtitle": { "en": "Performance improved", "de": "Performance verbessert" },
+      "icon": { "items": ["ItFo_Potion_Haste_01", "ItPo_Speed"] }
+    },
+    {
+      "id": "known",
+      "title": { "en": "Still lurking in the dark", "de": "Lauert noch im Dunkeln" },
+      "subtitle": { "en": "Known problems", "de": "Bekannte Probleme" },
+      "icon": { "items": ["ItLsTorchburning"] }
+    }
+  ],
+  "releases": [
+    {
+      "id": "0.4.0",
+      "date": "2026-12",
+      "title": { "en": "From the Colony to Irdorath", "de": "Von der Kolonie bis nach Irdorath" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Play Gothic 1 and Gothic 2 from the first step to the last: quests can be done, chapters move on, the ending awaits.",
+              "de": "Spiel Gothic 1 und Gothic 2 vom ersten bis zum letzten Schritt: Aufträge lassen sich erledigen, Kapitel gehen weiter, das Ende wartet."
+            },
+            {
+              "en": "Fights are real now: monsters bite back, people knock you out, and every victory brings experience.",
+              "de": "Kämpfe sind jetzt echt: Monster beißen zurück, Leute schlagen dich k.o. und jeder Sieg bringt Erfahrung."
+            },
+            {
+              "en": "Swing, block and punch with your own arms. Your blade stops theirs, and a fistfight in the Old Camp is just a fistfight.",
+              "de": "Schlag, block und prügel dich mit deinen eigenen Armen. Deine Klinge hält ihre auf, und eine Prügelei im Alten Lager bleibt eine Prügelei."
+            },
+            {
+              "en": "Draw the bow yourself. Crossbows are reloaded by hand.",
+              "de": "Spann den Bogen selbst. Armbrüste lädst du von Hand nach."
+            },
+            {
+              "en": "Cast runes and scrolls from either hand and hurl the spell where you look. Even transformations work.",
+              "de": "Wirk Runen und Spruchrollen aus jeder Hand und schleuder den Zauber dorthin, wo du hinsiehst. Sogar Verwandlungen klappen."
+            },
+            {
+              "en": "Reach into other people's pockets (literally). Get caught and they won't be pleased.",
+              "de": "Greif anderen Leuten in die Tasche (wortwörtlich). Lass dich erwischen, und sie werden nicht begeistert sein."
+            },
+            {
+              "en": "Trade at the counter: lay down your goods and take what you bought.",
+              "de": "Handel an der Theke: Leg deine Waren hin und nimm, was du gekauft hast."
+            },
+            {
+              "en": "Hold both triggers: your weapons, spells and favourites gather in a ring around you.",
+              "de": "Halt beide Trigger: Deine Waffen, Zauber und Favoriten sammeln sich in einem Ring um dich."
+            },
+            {
+              "en": "Climb ledges and ladders, as a nameless hero should.",
+              "de": "Zieh dich an Kanten hoch und kletter Leitern, wie es sich für einen namenlosen Helden gehört."
+            },
+            {
+              "en": "Switches, gates, levers and bookstands work. Shoot a switch, and the gate opens.",
+              "de": "Schalter, Tore, Hebel und Lesepulte funktionieren. Schieß auf einen Schalter, und das Tor geht auf."
+            },
+            {
+              "en": "Light a torch with the trigger.",
+              "de": "Entzünde eine Fackel mit dem Trigger."
+            },
+            {
+              "en": "Earn the favour of Innos, Adanos or Beliar: achievements are here!",
+              "de": "Verdien dir die Gunst von Innos, Adanos oder Beliar: Errungenschaften sind da!"
+            },
+            {
+              "en": "Pick Gothic 1, Gothic 2 or a mod at the start. Saving and loading work again.",
+              "de": "Wähl zu Beginn Gothic 1, Gothic 2 oder eine Mod. Speichern und Laden klappen wieder."
+            },
+            {
+              "en": "Watch the original videos in a cinema in your headset.",
+              "de": "Sieh dir die Original-Videos in einem Kino in deinem Headset an."
+            },
+            {
+              "en": "New: this Chronicle. Look here after each update.",
+              "de": "Neu: diese Chronik. Schau nach jedem Update hier rein."
+            }
+          ]
+        },
+        {
+          "category": "improved",
+          "entries": [
+            {
+              "en": "The world is drawn far faster.",
+              "de": "Die Welt wird viel schneller gezeichnet."
+            },
+            {
+              "en": "No more stutter when the whole camp gathers round the fire.",
+              "de": "Kein Ruckeln mehr, wenn sich das ganze Lager ums Feuer versammelt."
+            },
+            {
+              "en": "Caves and houses are lit by their torches, night falls on the world, and torches and spells cast shadows.",
+              "de": "Höhlen und Häuser leuchten im Schein ihrer Fackeln, die Nacht legt sich über die Welt, und Fackeln und Zauber werfen Schatten."
+            },
+            {
+              "en": "Caves, mines and temples echo now.",
+              "de": "Höhlen, Minen und Tempel hallen jetzt wider."
+            },
+            {
+              "en": "Nothing pops up in front of you after loading.",
+              "de": "Nach dem Laden ploppt nichts mehr direkt vor dir auf."
+            },
+            {
+              "en": "Additional VR convenience features like a walking vignette.",
+              "de": "Weitere VR-Einstellungen für mehr Komfort, etwa eine Vignette beim Laufen."
+            }
+          ]
+        },
+        {
+          "category": "fixed",
+          "entries": [
+            {
+              "en": "Garond's men in the old castle sleep in their own beds. (Gothic 2)",
+              "de": "Garonds Männer in der alten Burg schlafen in ihren eigenen Betten. (Gothic 2)"
+            },
+            {
+              "en": "Greg finally wears the farmer's clothes you give him. (Gothic 2)",
+              "de": "Greg trägt endlich die Bauernklamotten, die du ihm gibst. (Gothic 2)"
+            },
+            {
+              "en": "Locked doors open with their key, and lock picks work. (Gothic 2)",
+              "de": "Verschlossene Türen gehen mit ihrem Schlüssel auf, und Dietriche funktionieren. (Gothic 2)"
+            },
+            {
+              "en": "Sneak up behind someone? They'll hear you now.",
+              "de": "Du schleichst dich von hinten an? Jetzt hört man dich."
+            },
+            {
+              "en": "Important news is told, not left as an empty answer.",
+              "de": "Wichtiges wird erzählt, statt als leere Antwort stehen zu bleiben."
+            },
+            {
+              "en": "Umlauts are no longer scrambled on Quest and Pico.",
+              "de": "Umlaute sind auf Quest und Pico nicht mehr verstümmelt."
+            },
+            {
+              "en": "Lightning is now drawn in both eyes.",
+              "de": "Blitze werden jetzt in beiden Augen gezeichnet."
+            },
+            {
+              "en": "Run from a fight and the battle music lets you go.",
+              "de": "Lauf vor einem Kampf weg, und die Kampfmusik lässt dich ziehen."
+            },
+            {
+              "en": "The smithy is no longer deafening.",
+              "de": "Die Schmiede ist nicht mehr ohrenbetäubend laut."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0.3.0",
+      "date": "2026-06",
+      "title": { "en": "Into Deep Water", "de": "Ab ins tiefe Wasser" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Swim and dive: press both grips to go under, then pull yourself through the water with your hands.",
+              "de": "Schwimm und tauch: Drück beide Grifftasten zum Abtauchen und zieh dich mit den Händen durchs Wasser."
+            },
+            {
+              "en": "Your first sword fights: Gothic's left-right combo. Monsters can't hurt you yet - enjoy it while it lasts.",
+              "de": "Deine ersten Schwertkämpfe: Gothics Links-rechts-Kombo. Monster können dir noch nichts tun - genieß es, solange es noch so ist."
+            },
+            {
+              "en": "Pick locks of chests and doors. A broken lock pick is gone from your pocket.",
+              "de": "Knack die Schlösser von Truhen und Türen. Ein abgebrochener Dietrich ist aus deiner Tasche verschwunden."
+            },
+            {
+              "en": "Your backpack works like in Gothic: pick a category and flip through its pages.",
+              "de": "Dein Rucksack funktioniert wie in Gothic: Wähl eine Kategorie und blätter durch die Seiten."
+            },
+            {
+              "en": "The status menu shows your hero's stats and guild.",
+              "de": "Das Statusmenü zeigt die Werte und die Gilde deines Helden."
+            },
+            {
+              "en": "Valve Index: all five fingers move separately.",
+              "de": "Valve Index: Alle fünf Finger bewegen sich separat."
+            }
+          ]
+        },
+        {
+          "category": "improved",
+          "entries": [
+            {
+              "en": "Worlds load in about ten seconds instead of minutes.",
+              "de": "Welten laden in etwa zehn Sekunden statt in Minuten."
+            },
+            {
+              "en": "A smoother picture in your headset: lighter shaders and foveated rendering.",
+              "de": "Ein flüssigeres Bild im Headset: leichtere Shader und Foveated Rendering."
+            },
+            {
+              "en": "People and beasts far away rest until you come closer: more frames for you.",
+              "de": "Leute und Viecher in der Ferne ruhen, bis du näher kommst: mehr Bilder für dich."
+            },
+            {
+              "en": "Your backpack sounds like Gothic's when you grab it.",
+              "de": "Dein Rucksack klingt wie in Gothic, wenn du ihn packst."
+            },
+            {
+              "en": "Saving and loading follow Gothic 1's save games more closely.",
+              "de": "Speichern und Laden halten sich enger an die Spielstände von Gothic 1."
+            }
+          ]
+        },
+        {
+          "category": "fixed",
+          "entries": [
+            {
+              "en": "The Barrier no longer vanishes at the edge of your sight. (Gothic 1)",
+              "de": "Die Barriere verschwindet nicht mehr am Rand deines Blickfelds. (Gothic 1)"
+            },
+            {
+              "en": "The orc temple finally shows its walls. (Gothic 1)",
+              "de": "Der Orktempel zeigt endlich seine Mauern. (Gothic 1)"
+            },
+            {
+              "en": "Zombies come close enough to really bite now.",
+              "de": "Zombies kommen jetzt nah genug heran, um wirklich zuzubeißen."
+            },
+            {
+              "en": "The day sky stays out of the night.",
+              "de": "Der Taghimmel bleibt nachts, wo er hingehört."
+            },
+            {
+              "en": "Nobody spins on the spot forever when turning to face you.",
+              "de": "Niemand dreht sich mehr endlos im Kreis, wenn er sich zu dir umdreht."
+            },
+            {
+              "en": "A talk no longer freezes when someone has nothing to say.",
+              "de": "Ein Gespräch friert nicht mehr ein, wenn jemand nichts zu sagen hat."
+            },
+            {
+              "en": "The menu opens in Russian without errors.",
+              "de": "Das Menü öffnet sich auf Russisch ohne Fehler."
+            },
+            {
+              "en": "See-through menu pictures are see-through again on Quest.",
+              "de": "Durchsichtige Menübilder sind auf der Quest wieder durchsichtig."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0.2.0",
+      "date": "2025-06",
+      "title": { "en": "Speak, Stranger!", "de": "Sprich, Fremder!" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Say your answer out loud: hold both grips in a dialog. Optional local speech recognition.",
+              "de": "Sag deine Antwort laut: Halt im Dialog beide Grifftasten. Optionale lokale Spracherkennung."
+            },
+            {
+              "en": "Lost with the buttons? Touch the pulsing logo in the menu and learn the VR controls.",
+              "de": "Keine Ahnung, welcher Knopf was macht? Berühr das pulsierende Logo im Menü und lern die VR-Steuerung."
+            },
+            {
+              "en": "The VR menus can speak other languages now - Polish is the first.",
+              "de": "Die VR-Menüs können jetzt andere Sprachen - Polnisch ist die erste."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0.1.0",
+      "date": "2025-05",
+      "title": { "en": "Take a Seat, Stranger", "de": "Setz dich, Fremder" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Talk to people and pick your answers. Subtitles float above their heads.",
+              "de": "Red mit den Leuten und wähl deine Antworten. Untertitel schweben über ihren Köpfen."
+            },
+            {
+              "en": "Sit down on a bench, and eat and drink what you find.",
+              "de": "Setz dich auf eine Bank und iss und trink dich voll."
+            },
+            {
+              "en": "Beasts roam the world now.",
+              "de": "Jetzt streifen Monster durch die Welt."
+            },
+            {
+              "en": "Your quest log keeps track of your tasks.",
+              "de": "Dein Tagebuch hält deine Aufträge fest."
+            },
+            {
+              "en": "VR settings for comfort, like snap turn and seated mode. They're kept in Gothic.ini for future sessions.",
+              "de": "VR-Einstellungen für mehr Komfort, etwa Snap Turn und Sitzmodus. Sie landen in der Gothic.ini."
+            },
+            {
+              "en": "Recording on PC VR? A smooth spectator camera keeps the jitter off screen (Attention: Needs additional render time, disable when not in use).",
+              "de": "Du nimmst am PC in VR auf? Eine ruhige 'Spectator'-Kamera hält das Wackeln vom Bildschirm fern (Achtung kostet Performance, deaktivieren wenn nicht benötigt)."
+            }
+          ]
+        },
+        {
+          "category": "improved",
+          "entries": [
+            {
+              "en": "People move far more smoothly: a new animation system.",
+              "de": "Die Leute bewegen sich viel geschmeidiger: ein neues Animationssystem."
+            },
+            {
+              "en": "Worlds load about 30 seconds faster after a one-time preparation, and the loading screen no longer stutters.",
+              "de": "Welten laden etwa 30 Sekunden schneller nach einer einmaligen Vorbereitung, und der Ladebildschirm ruckelt nicht mehr."
+            },
+            {
+              "en": "Your backpack is a jute sack now.",
+              "de": "Dein Rucksack ist jetzt ein Jutesack."
+            }
+          ]
+        },
+        {
+          "category": "fixed",
+          "entries": [
+            {
+              "en": "Letters beyond English show up in the texts.",
+              "de": "Buchstaben jenseits des Englischen erscheinen in den Texten."
+            },
+            {
+              "en": "Heads stay on their shoulders when people wear armour.",
+              "de": "Köpfe bleiben auf den Schultern, wenn die Leute Rüstung tragen."
+            },
+            {
+              "en": "Sitting and sleeping folk no longer hover in the air.",
+              "de": "Wer sitzt oder schläft, schwebt nicht mehr in der Luft."
+            },
+            {
+              "en": "Orcs sitting down to eat no longer freeze the game.",
+              "de": "Orks, die sich zum Essen hinsetzen, frieren das Spiel nicht mehr ein."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0.0.1",
+      "date": "2024-09",
+      "title": { "en": "Thrown into the Colony", "de": "Rein in die Kolonie" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Walk the colony in VR: walk, run, jump and crouch. (Gothic 1)",
+              "de": "Erkunde die Kolonie in VR: lauf, renn, spring und duck dich. (Gothic 1)"
+            },
+            {
+              "en": "Grab items and open chests and doors with your own hands.",
+              "de": "Pack Gegenstände und öffne Truhen und Türen mit deinen eigenen Händen."
+            },
+            {
+              "en": "Point at people and objects to see their names, like in Gothic.",
+              "de": "Zeig auf Leute und Gegenstände, um ihre Namen zu sehen, wie in Gothic."
+            },
+            {
+              "en": "The music follows you and changes from place to place.",
+              "de": "Die Musik folgt dir und wechselt von Ort zu Ort."
+            },
+            {
+              "en": "A main menu to start the game and tweak a few settings.",
+              "de": "Ein Hauptmenü, um das Spiel zu starten und ein paar Einstellungen zu ändern."
+            }
+          ]
+        },
+        {
+          "category": "known",
+          "entries": [
+            {
+              "en": "Here be dragons: the very first test release. Expect anything and nothing.",
+              "de": "Hier gibt's Drachen: die allererste Testversion. Rechne mit allem und nichts."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

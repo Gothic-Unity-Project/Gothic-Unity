@@ -3,7 +3,9 @@ using System.IO;
 using System.Linq;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Achievements;
+using Gothic.Core.Domain.Icons;
 using Gothic.Core.Models.Achievements;
+using Gothic.Core.Models.Icons;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -89,10 +91,25 @@ namespace Gothic.Tests.EditMode.Achievements
             var definitions = AchievementDefinitionParser.Parse(json, errors);
 
             Assert.IsEmpty(errors, string.Join("\n", errors));
-            Assert.AreEqual("ItMi_InnosEye_MIS", definitions[0].Icon.Item);
+            CollectionAssert.AreEqual(new[] { "ItMi_InnosEye_MIS" }, definitions[0].Icon.Items);
             Assert.AreEqual("Map_OldCamp.tga", definitions[0].Icon.Texture);
-            Assert.AreEqual("ItKe_Lockpick", definitions[1].Icon.Item);
+            CollectionAssert.AreEqual(new[] { "ItKe_Lockpick" }, definitions[1].Icon.Items);
             Assert.IsNull(definitions[1].Icon.Texture);
+        }
+
+        [Test]
+        public void IconTakesOneItemOrAList()
+        {
+            var icon = new GameIcon();
+            GameIconParser.Parse(JObject.Parse(@"{ ""item"": ""ItMiHammer"", ""items"": [ ""ItMi_Hammer"", """" ] }"),
+                icon);
+            CollectionAssert.AreEqual(new[] { "ItMiHammer", "ItMi_Hammer" }, icon.Items);
+            Assert.IsNull(icon.Texture);
+
+            var single = new GameIcon();
+            GameIconParser.Parse(JObject.Parse(@"{ ""items"": ""ItKe_Lockpick"", ""texture"": ""X.TGA"" }"), single);
+            CollectionAssert.AreEqual(new[] { "ItKe_Lockpick" }, single.Items);
+            Assert.AreEqual("X.TGA", single.Texture);
         }
 
         [Test]
@@ -103,7 +120,7 @@ namespace Gothic.Tests.EditMode.Achievements
                 foreach (var definition in AchievementDefinitionParser.Parse(ReadDefinitionFile(file),
                              new List<string>()))
                 {
-                    Assert.IsFalse(string.IsNullOrEmpty(definition.Icon.Item) &&
+                    Assert.IsFalse(definition.Icon.Items.Count == 0 &&
                                    string.IsNullOrEmpty(definition.Icon.Texture), $"{definition.Id} has no icon.");
                 }
             }

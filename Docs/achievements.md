@@ -41,7 +41,7 @@ Classic) for reference: wiki page "Achievements". We don't use their titles, tex
    `Gothic1.json`, `Gothic2_mod_DM_E.json`, plain readable JSON. Same key as `StaticCacheService`
    (`ContextGameVersionService.Version` + `ConfigService.ModCacheSuffix`, the suffix is empty for vanilla), so G1 and
    G2 never share a file and a mod's "own profile" is this key too. One profile writer (`Domain/Achievements/`) writes
-   it to a temp file and renames it, a frame after the change (not in the hit or death frame), like save games. An
+   it to a temp file and renames it (`Domain/Files/PlayerFileWriter`), a frame after the change (not in the hit or death frame), like save games. An
    unreadable file is kept as `<name>.unreadable` and a new profile starts.
 5. **Run data** (tier, counters) goes into the save game's `UNITYSAVE.json` as section `core.achievements`
    (`AchievementRunSaveSection`). The section only captures and restores; `AchievementService` owns the run state and
@@ -86,16 +86,19 @@ Condition kinds (one per definition, `all`/`any` combine):
 | NPC aivar | `{ "npcAivar": "GRD_251_Kirgo", "aivar": "AIV_WASDEFEATEDBYSC", "value": 1 }` | never alone: read at the moment of the other fact in its `all` |
 
 Texts are in the file (not in the Unity string table), so a mod can bring its own. Missing language: English.
-Icons name an item instance (`"item": "ItMi_InnosEye_MIS"`) or a texture from the installation
-(`"texture": "Map_OldCamp.tga"`), or both (the texture is the fallback). Items are drawn once per session, on
+Icons name an item instance (`"item": "ItMi_InnosEye_MIS"`), or several for G1 and G2 (`"items": ["ItMiHammer",
+"ItMi_Hammer"]`, the first the scripts have wins), or a texture from the installation (`"texture":
+"Map_OldCamp.tga"`), or both (the texture is the fallback). Same format as the Chronicle (`Models/Icons/GameIcon`,
+`Domain/Icons/GameIconParser`). Items are drawn once per session, on
 request, never at world load: the achievements page asks for the items of the shown page, a toast for its own item
 (`ItemIconService.Request` -> `ItemIconRenderDomain`: the item's own mesh via `VobService.CreateItemMesh`, its own
 light, a hidden orthographic URP camera without shadows and post-processing, a cached 128 px `RenderTexture`). At
 most one icon per frame, and the picture stays on the GPU (no `ReadPixels`, so the CPU never waits for the GPU).
 Until an icon is there, its line shows the texture or the placeholder; `GlobalEventDispatcher.ItemIconReady` swaps
 it into that one line. One summary log per batch, e.g. `[ItemIcon] Drew 32 item icon(s), one per frame: 94.0 ms in
-total, 2.9 ms average, slowest ITAR_MIL_L 10.2 ms` (G2, Editor; CPU time). An item the scripts don't
-have is dropped from the icon at load (`AchievementDefinitionDomain.Resolve`, one warning) and the texture or the
+total, 2.9 ms average, slowest ITAR_MIL_L 10.2 ms` (G2, Editor; CPU time). If none of the items is in
+the scripts, the icon has no item (`AchievementDefinitionDomain.Resolve` sets `AchievementDefinition.IconItem` via
+`ZenKitVmExtension.FirstExistingInstance`, one warning) and the texture or the
 "!" placeholder shows instead; the achievement stays available. An item without a drawable mesh (e.g.
 `ITAR_Raven_Addon`, `ItWrBookOfTales`) logs `[ItemIcon] ... has no mesh to draw` once and falls back the same way. Prefer items for things the hero holds (armor, food,
 keys, runes, gold) and textures for places and creatures (maps, loading screens, bodies). Nothing of the original
@@ -313,8 +316,9 @@ loaded at runtime.
 | `AchievementService` | `Gothic-Core/Scripts/Services/Achievements/`, ProjectScope |
 | read model for the UI | `AchievementService.GetEntries()` (`AchievementEntry` list), `GetCompletion()`, `CurrentTier`; built by `AchievementReadModelDomain` |
 | toast | `Prefabs/UI/Achievements/AchievementToast` (`PrefabType.UiAchievementToast`), adapter `Adapters/UI/Achievements/AchievementToast`; created once by `PlayerScene` after `ZenKitBootstrapped`. Core prefab: screen overlay, top right (Flat). VR Prefab Variant `Resources/VR/Prefabs/UI/Achievements/AchievementToast`: world space, `VRFollowCamera` + `VRUiOnTop` like `PrintScreen` |
-| menu page | `Prefabs/UI/Achievements/AchievementsPage` (`PrefabType.UiAchievementsPage`), adapters `AchievementsPage` + `AchievementsPageEntry`; calls `RecheckNow()` before `GetEntries()` on every open; 4 lines per page with Gothic's page arrows, icons requested for the shown page only. VR: help panel tab "Achievements" (`VRAchievementsTab` loads the page, `Docs/vr-help-panels.md`). Flat: no entry point yet - Flat has no in-game menu |
+| menu page | `Prefabs/UI/Achievements/AchievementsPage` (VR: referenced by `VRHelpCorePageTab`), adapters `AchievementsPage` + `AchievementsPageEntry`; calls `RecheckNow()` before `GetEntries()` on every open; 4 lines per page with Gothic's page arrows, icons requested for the shown page only. VR: help panel tab "Achievements" (`VRHelpCorePageTab` loads the page, `Docs/vr-help-panels.md`). Flat: no entry point yet - Flat has no in-game menu |
 | tier look (name + colour: Adanos blue, Beliar red) | `Adapters/UI/Achievements/AchievementTierStyle` |
+| shared with the Chronicle (`Docs/chronicle.md`) | texts `Models/Localization/LocalizedText` (parsed by `Domain/Localization/LocalizedTextParser`), icons `Models/Icons/GameIcon` (parsed by `Domain/Icons/GameIconParser`, item resolved by `ZenKitVmExtension.FirstExistingInstance`, drawn by `Adapters/UI/Icons/GameIconView`), file reading/writing `Domain/Files/` (`StreamingAssetReader`, `PlayerFileWriter`), page arrows `Adapters/UI/UiPageArrow` |
 | UI texts | string table `Gothic-UI`, keys `achievements.*` (all locales; titles and descriptions come from the definition files) |
 | `LogCat.Achievements` | `Gothic-Core/Scripts/Logging/LogCat.cs` |
 | definition files | `Assets/StreamingAssets/Achievements/` |

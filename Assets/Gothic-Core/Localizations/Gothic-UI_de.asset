@@ -630,6 +630,22 @@ MonoBehaviour:
       Cheats (Marvin-Modus) benutzt'
     m_Metadata:
       m_Items: []
+  - m_Id: 200716578993856512
+    m_Localized: Chronik
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200716579010633728
+    m_Localized: Neuigkeiten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200716579010633729
+    m_Localized: "\xC4lter"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200716579010633730
+    m_Localized: Neuer
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -599,6 +599,22 @@ MonoBehaviour:
     m_Key: achievements.tiers
     m_Metadata:
       m_Items: []
+  - m_Id: 200716578993856512
+    m_Key: chronicle.tab
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200716579010633728
+    m_Key: chronicle.whatsnew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200716579010633729
+    m_Key: chronicle.older
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200716579010633730
+    m_Key: chronicle.newer
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

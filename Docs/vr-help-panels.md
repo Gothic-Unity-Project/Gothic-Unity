@@ -9,7 +9,7 @@ switches). Decision records: [2026-11-13-vr-help-panels](adr/2026-11-13-vr-help-
 |---|---|---|
 | `Quest2` (controls) | in place of the status menu | controller drawing, labels follow the control layout |
 | `Hero Slots` | in place of the open Gothic menu | hero outline, the 4 body slots (both hips, backpack left shoulder, holster right shoulder) |
-| `Help` | in place of the quest log | tabs left (`VRHelpTabs`), one page per topic right: controller drawing + text; the last tab is the achievements list |
+| `Help` | in place of the quest log | tabs left (`VRHelpTabs`), one page per topic right: controller drawing + text; the last tabs are the achievements list and the Chronicle |
 
 ## Files
 
@@ -57,22 +57,36 @@ Changing a button while the panels are open shows on the next open.
 2. In `Tutorials.prefab` under `Help`: duplicate a `Tabs/Tab <topic>` button and a `Pages/Page <topic>`, point
    their `LocalizeStringEvent`s and the page's `ControllerHelpPage` texts at the new keys.
 3. Append the button to `VRHelpTabs._tabs` and the page to `_pages` (same order). The buttons are 1.1 units apart
-   from y 3.0 down (6 tabs: swim, trade, magic, ranged, ring, achievements end at y -2.5); the headline starts at
-   y -4.4, so up to 7 tabs fit before they need to move closer.
+   from y 3.0 down (7 tabs: swim, trade, magic, ranged, ring, achievements, chronicle end at y -3.6); the headline
+   starts at y -4.4, so an 8th tab needs them to move closer.
 
-## Achievements tab
+## Core page tabs: achievements, Chronicle
 
-`Tab achievements` (key `achievements.tab`) and `Pages/Page achievements` with `VRAchievementsTab`: the first time
-the page is shown it loads the Core page (`PrefabType.UiAchievementsPage`, 640 x 900 Canvas units at scale 0.01 =
-the 6.4 x 9 page). The page itself (`AchievementsPage`) rebuilds on every open (first page), on a page flip and on an
-unlock while open. It shows 4 lines per page (`_linesPerPage`), no scrolling: Gothic's up/down arrows (`O.TGA`,
-`U.TGA`, as in the game menus) sit in the top/bottom right corner of the list, only when there is a page before/after.
+`Tab achievements` (key `achievements.tab`) with `Pages/Page achievements`, and `Tab chronicle` (key `chronicle.tab`)
+with `Pages/Page chronicle`, each with `VRHelpCorePageTab`: the first time the page is shown it instantiates the Core
+page prefab in its `_pagePrefab` (`Gothic-Core/Resources/Prefabs/UI/Achievements/AchievementsPage` /
+`Chronicle/ChroniclePage`, 640 x 900 Canvas units at scale 0.01 = the 6.4 x 9 page). A direct prefab reference, not a
+`PrefabType`: an enum serialized as a number would point at another prefab once an entry is inserted above it. The
+page injects itself (`Awake`).
+The achievements page (`AchievementsPage`) rebuilds on every open (first page), on a page flip and on an unlock while
+open. It shows 4 lines per page (`_linesPerPage`), no scrolling: Gothic's up/down arrows (`O.TGA`, `U.TGA`, as in the
+game menus, `UiPageArrow`) sit in the top/bottom right corner of the list, only when there is a page before/after.
 They are UI pictures (RawImage + Button), not the menus' MeshRenderer arrows (`UiButtonTextured`): `VRUiOnTop` draws
 meshes before UI pictures, so the panel background would cover them. The list ends above the "VR Hilfe" footer.
-In the in-game menu (`MenuHandler`, drawn on top of the world by `VRUiOnTop`), `VRAchievementsTab` calls
+The Chronicle page (`ChroniclePage`, `Docs/chronicle.md`) uses the same arrows, but fills its pages by measured text
+heights instead of a fixed line count.
+In the in-game menu (`MenuHandler`, drawn on top of the world by `VRUiOnTop`), `VRHelpCorePageTab` calls
 `VRUiOnTop.Apply()` on every show, after the page's own build: the page is loaded after the menu's on-top pass, and
 pictures left at the default UI material (icons, line backgrounds, progress bars, page arrows) would be covered by the
-on-top panel background. Texts are wrapped by `VRUiOnTop` itself when they change. The main menu's help panel has no
-`VRUiOnTop`.
+on-top panel background. Lines cloned later (page flip) are copies of templates that pass already covered. Texts are
+wrapped by `VRUiOnTop` itself when they change. The main menu's help panel has no `VRUiOnTop`.
+
+The Chronicle's red seals (`ChronicleSeal`: on the Gothic-Unity logo, on `Tab chronicle`) are prefab children that
+toggle their `Graphic.enabled`, never their GameObject: `VRUiOnTop.Apply` includes inactive children, so a seal shown
+later already has the on-top material.
+Seal prefab: `Gothic-Core/Resources/Prefabs/UI/Chronicle/ChronicleSeal.prefab`. Instances: `Tab chronicle` (right
+edge), and the logo's top right corner on the logo instances in `VR - Player XRI.prefab` (`MenuHandler/Gothic-logo`)
+and `MainMenu.unity` - not in the shared `Gothic-Unity-logo.prefab`, which the loading screen uses too.
+
 `VRHelpPanelAchievementRecheck` on `Help` re-checks the story variables each time the panel opens (a fallback
 moment), so the tabs stay a plain switcher. See `Docs/achievements.md`.

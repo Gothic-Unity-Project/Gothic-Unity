@@ -48,6 +48,9 @@ Gothic.Core               with engine, services, domain logic
 
 `Gothic.Lab` is a playground for experiments and mocks used in tests.
 
+`Gothic.Flat` exists as a module but is not implemented yet. It only keeps the Core / VR / Flat split clean: don't
+add Flat code for new features, and a feature being unreachable in Flat is not a finding.
+
 **Assembly topology**: Every module depends on `Gothic.Core` and has **no interaction with other Gothic modules** (star topology — no lateral dependencies).
 
 Within Core, responsibility is further split into layers: **Model** (data) ← **Domain** (business logic) ⇄ **Service** (orchestration) ← **Adapter** (Unity integration). Arrows point to what a layer may use:
