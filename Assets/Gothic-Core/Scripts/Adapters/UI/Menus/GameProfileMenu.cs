@@ -54,6 +54,11 @@ namespace Gothic.Core.Adapters.UI.Menus
         private Action<GameProfile> _onSelected;
         private bool _isSelected;
 
+        // Placement in front of the camera without the Chronicle shift. The shift is always applied on top of it,
+        // so toggling repeatedly never accumulates an offset.
+        private Vector3 _basePosition;
+        private Quaternion _baseRotation = Quaternion.identity;
+
         public void Build(IReadOnlyList<GameProfile> profiles, Action<GameProfile> onSelected)
         {
             _onSelected = onSelected;
@@ -96,7 +101,7 @@ namespace Gothic.Core.Adapters.UI.Menus
         {
             var isOpen = !_chroniclePage.gameObject.activeSelf;
             _chroniclePage.gameObject.SetActive(isOpen);
-            transform.position += transform.right * (isOpen ? -_chronicleShift : _chronicleShift);
+            ApplyPlacement();
         }
 
         private void Select(GameProfile profile)
@@ -115,7 +120,9 @@ namespace Gothic.Core.Adapters.UI.Menus
             var cam = Camera.main;
             if (cam == null)
             {
-                transform.SetPositionAndRotation(new Vector3(0f, 1.5f, _distanceToCamera), Quaternion.identity);
+                _basePosition = new Vector3(0f, 1.5f, _distanceToCamera);
+                _baseRotation = Quaternion.identity;
+                ApplyPlacement();
                 return;
             }
 
@@ -124,10 +131,15 @@ namespace Gothic.Core.Adapters.UI.Menus
             forward = forward.sqrMagnitude < 0.001f ? Vector3.forward : forward.normalized;
 
             // A world-space canvas is read along its +Z axis, so it looks away from the camera.
-            var rotation = Quaternion.LookRotation(forward);
+            _baseRotation = Quaternion.LookRotation(forward);
+            _basePosition = cam.transform.position + forward * _distanceToCamera;
+            ApplyPlacement();
+        }
+
+        private void ApplyPlacement()
+        {
             var shift = _chroniclePage.gameObject.activeSelf ? _chronicleShift : 0f;
-            transform.SetPositionAndRotation(
-                cam.transform.position + forward * _distanceToCamera - rotation * Vector3.right * shift, rotation);
+            transform.SetPositionAndRotation(_basePosition - _baseRotation * Vector3.right * shift, _baseRotation);
         }
     }
 }
