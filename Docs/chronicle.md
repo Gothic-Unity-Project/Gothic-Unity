@@ -60,7 +60,9 @@ What's new in the game, shown in the game, written for players. Decision record:
   the fallback, so `en` is required in practice; EN and DE are written with each release, the community adds the rest.
 - `releases` newest first: the first one is "the newest" for the seen rule. `id` is the version, unique.
 - `subtitle` and `icon` are optional. Icon: the first of `items` that exists in the running game's scripts (G1 and G2
-  name items differently), else `texture`, else no picture. Nothing before a game is chosen.
+  name items differently), else `texture`, else no picture. Nothing before a game is chosen. Same icon format as
+  the achievements (`Models/Icons/GameIcon`, parsed by `Domain/Icons/GameIconParser`, resolved by
+  `ZenKitVmExtension.FirstExistingInstance`): `item` (one name) works too.
 - What doesn't parse (a category, a release, a section with an unknown category) is skipped with a warning
   (`LogCat.Chronicle`); the rest shows.
 - Categories: `new` Newly forged, `improved` Sharpened, `fixed` Meatbugs squashed (icon: the meatbug, G1
@@ -77,7 +79,7 @@ Every player sees the seal again once the new release is in the file.
 
 ## The page
 
-`Prefabs/UI/Chronicle/ChroniclePage` (`PrefabType.UiChroniclePage`), adapters `Adapters/UI/Chronicle/`:
+`Prefabs/UI/Chronicle/ChroniclePage` (VR: referenced by `VRHelpCorePageTab`), adapters `Adapters/UI/Chronicle/`:
 `ChroniclePage` (header: headline, release title in gold, version + date dimmed, older/newer buttons; the list) and
 `ChronicleSectionView` (category icon, bold title, smaller dimmed subtitle, entry lines). Each entry is a bullet with
 a hanging indent (`_bullet`, `_bulletIndentEm`: TMP `<indent>`, wrapped lines align with the text). One release at a

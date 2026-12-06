@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Gothic.Core.Domain.Icons;
 using Gothic.Core.Domain.Localization;
 using Gothic.Core.Models.Chronicle;
 using Newtonsoft.Json.Linq;
@@ -81,19 +82,7 @@ namespace Gothic.Core.Domain.Chronicle
             if (json["subtitle"] != null)
                 LocalizedTextParser.Parse(json["subtitle"], category.Subtitle, "subtitle");
 
-            if (json["icon"] is JObject icon)
-            {
-                category.Icon.Texture = icon.Value<string>("texture");
-                if (icon["items"] is JArray items)
-                {
-                    foreach (var item in items)
-                    {
-                        var name = item.Value<string>();
-                        if (!string.IsNullOrEmpty(name))
-                            category.Icon.Items.Add(name);
-                    }
-                }
-            }
+            GameIconParser.Parse(json["icon"], category.Icon);
 
             return category;
         }

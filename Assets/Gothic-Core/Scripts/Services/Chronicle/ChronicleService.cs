@@ -134,16 +134,7 @@ namespace Gothic.Core.Services.Chronicle
             if (_iconItems.TryGetValue(category.Id, out var resolved))
                 return resolved;
 
-            resolved = null;
-            foreach (var item in category.Icon.Items)
-            {
-                if (!vm.GetSymbolByName(item).IsInstanceWithClass())
-                    continue;
-
-                resolved = item;
-                break;
-            }
-
+            resolved = vm.FirstExistingInstance(category.Icon.Items);
             if (resolved == null && category.Icon.Items.Count > 0)
                 Logger.LogWarning($"[Chronicle] Category {category.Id}: none of its icon items " +
                                   $"({string.Join(", ", category.Icon.Items)}) is in the scripts - showing its " +

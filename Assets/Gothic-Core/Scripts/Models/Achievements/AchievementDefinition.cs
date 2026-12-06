@@ -1,3 +1,4 @@
+using Gothic.Core.Models.Icons;
 using Gothic.Core.Models.Localization;
 
 namespace Gothic.Core.Models.Achievements
@@ -10,7 +11,13 @@ namespace Gothic.Core.Models.Achievements
         public string Id;
         public readonly LocalizedText Title = new();
         public readonly LocalizedText Description = new();
-        public readonly AchievementIcon Icon = new();
+        public readonly GameIcon Icon = new();
+
+        /// <summary>
+        /// The first of Icon.Items the running scripts have (set by AchievementDefinitionDomain.Resolve), else null:
+        /// Icon.Texture or the placeholder is shown.
+        /// </summary>
+        public string IconItem;
         public AchievementCondition Condition;
 
         /// <summary>

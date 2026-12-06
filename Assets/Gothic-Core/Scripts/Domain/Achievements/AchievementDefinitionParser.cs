@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Gothic.Core.Domain.Icons;
 using Gothic.Core.Domain.Localization;
 using Gothic.Core.Models.Achievements;
 using Newtonsoft.Json.Linq;
@@ -77,11 +78,7 @@ namespace Gothic.Core.Domain.Achievements
             LocalizedTextParser.Parse(entry["title"], definition.Title, "title");
             LocalizedTextParser.Parse(entry["description"], definition.Description,
                 "description");
-            if (entry["icon"] is JObject icon)
-            {
-                definition.Icon.Texture = icon.Value<string>("texture");
-                definition.Icon.Item = icon.Value<string>("item");
-            }
+            GameIconParser.Parse(entry["icon"], definition.Icon);
 
             var killedCount = 0;
             AssignKillCounters(definition.Condition, definition.Id, ref killedCount);

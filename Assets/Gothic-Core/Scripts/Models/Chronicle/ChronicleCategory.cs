@@ -1,3 +1,4 @@
+using Gothic.Core.Models.Icons;
 using Gothic.Core.Models.Localization;
 
 namespace Gothic.Core.Models.Chronicle
@@ -10,6 +11,6 @@ namespace Gothic.Core.Models.Chronicle
         public string Id;
         public readonly LocalizedText Title = new();
         public readonly LocalizedText Subtitle = new();
-        public readonly ChronicleIcon Icon = new();
+        public readonly GameIcon Icon = new();
     }
 }

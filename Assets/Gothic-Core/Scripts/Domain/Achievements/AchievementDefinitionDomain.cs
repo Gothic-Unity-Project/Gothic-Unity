@@ -138,16 +138,12 @@ namespace Gothic.Core.Domain.Achievements
 
         private static void ResolveIconItem(AchievementDefinition definition, DaedalusVm vm)
         {
-            var item = definition.Icon.Item;
-            if (string.IsNullOrEmpty(item))
-                return;
-
-            if (vm.GetSymbolByName(item).IsInstanceWithClass())
-                return;
-
-            definition.Icon.Item = null;
-            Logger.LogWarning($"[Achievements] {definition.Id}: icon item {item} isn't in the scripts - showing " +
-                              "its texture or the placeholder.", LogCat.Achievements);
+            var items = definition.Icon.Items;
+            definition.IconItem = vm.FirstExistingInstance(items);
+            if (definition.IconItem == null && items.Count > 0)
+                Logger.LogWarning($"[Achievements] {definition.Id}: none of its icon items " +
+                                  $"({string.Join(", ", items)}) is in the scripts - showing its texture or the " +
+                                  "placeholder.", LogCat.Achievements);
         }
 
         private static bool TryResolve(AchievementCondition condition, DaedalusVm vm, out string missing)
