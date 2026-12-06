@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using Gothic.Core.Extensions;
@@ -120,7 +121,7 @@ namespace Gothic.Core.Adapters.UI.Chronicle
             foreach (var view in _sectionViews)
             {
                 if (view.gameObject.activeSelf &&
-                    string.Equals(view.Section?.IconItem, itemInstance, System.StringComparison.OrdinalIgnoreCase))
+                    string.Equals(view.Section?.IconItem, itemInstance, StringComparison.OrdinalIgnoreCase))
                     ShowIcon(view);
             }
         }
