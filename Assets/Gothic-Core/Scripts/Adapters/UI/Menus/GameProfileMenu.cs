@@ -13,7 +13,8 @@ namespace Gothic.Core.Adapters.UI.Menus
     /// World-space menu of the found game profiles (game + game ini) shown at start when there is more than one.
     /// One column per game (Gothic 1 left, Gothic 2 right) with its title and its profiles below. The layout lives in
     /// the prefab; one entry prefab per profile is created at runtime, the VR laser / flat mouse clicks it. The
-    /// "What's new" button shows the Chronicle beside the columns.
+    /// "What's new" button shows the Chronicle beside the columns: a side wing turned towards the player (the
+    /// prefab's ChronicleAnchor rotation), the menu moves left while it's open so both stay in view.
     /// </summary>
     public class GameProfileMenu : MonoBehaviour
     {
@@ -40,6 +41,10 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         [Tooltip("Distance in meters the menu is placed in front of the camera.")]
         [SerializeField] private float _distanceToCamera = 1.2f;
+
+        [Tooltip("Meters the menu moves to the left while the Chronicle is open, so columns and Chronicle are " +
+                 "centered in front of the player.")]
+        [SerializeField] private float _chronicleShift = 0.3f;
 
         // The scene's teleport lands a frame or more later (XRI) - the
         // menu was placed in front of the falling camera, below the floor. It follows the camera this long.
@@ -89,7 +94,9 @@ namespace Gothic.Core.Adapters.UI.Menus
         /// </summary>
         private void ToggleChronicle()
         {
-            _chroniclePage.gameObject.SetActive(!_chroniclePage.gameObject.activeSelf);
+            var isOpen = !_chroniclePage.gameObject.activeSelf;
+            _chroniclePage.gameObject.SetActive(isOpen);
+            transform.position += transform.right * (isOpen ? -_chronicleShift : _chronicleShift);
         }
 
         private void Select(GameProfile profile)
@@ -117,8 +124,10 @@ namespace Gothic.Core.Adapters.UI.Menus
             forward = forward.sqrMagnitude < 0.001f ? Vector3.forward : forward.normalized;
 
             // A world-space canvas is read along its +Z axis, so it looks away from the camera.
-            transform.SetPositionAndRotation(cam.transform.position + forward * _distanceToCamera,
-                Quaternion.LookRotation(forward));
+            var rotation = Quaternion.LookRotation(forward);
+            var shift = _chroniclePage.gameObject.activeSelf ? _chronicleShift : 0f;
+            transform.SetPositionAndRotation(
+                cam.transform.position + forward * _distanceToCamera - rotation * Vector3.right * shift, rotation);
         }
     }
 }

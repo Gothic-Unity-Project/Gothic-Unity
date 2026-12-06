@@ -63,8 +63,8 @@ What's new in the game, shown in the game, written for players. Decision record:
   name items differently), else `texture`, else no picture. Nothing before a game is chosen.
 - What doesn't parse (a category, a release, a section with an unknown category) is skipped with a warning
   (`LogCat.Chronicle`); the rest shows.
-- Categories: `new` Newly forged, `improved` Sharpened, `fixed` Meatbugs squashed, optional `faster` Swifter and
-  `known` Still lurking in the dark.
+- Categories: `new` Newly forged, `improved` Sharpened, `fixed` Meatbugs squashed (icon: the meatbug, G1
+  `ItAt_Meatbug_01`, G2 `ItAt_Meatbugflesh`), optional `faster` Swifter and `known` Still lurking in the dark.
 
 ## Adding a release
 
@@ -78,18 +78,29 @@ Every player sees the seal again once the new release is in the file.
 ## The page
 
 `Prefabs/UI/Chronicle/ChroniclePage` (`PrefabType.UiChroniclePage`), adapters `Adapters/UI/Chronicle/`:
-`ChroniclePage` (header: release title, version + date, older/newer buttons; the list) and `ChronicleSectionView`
-(category icon, title, subtitle, entry lines). One release at a time. The entries are paged like the achievements:
-`_linesPerPage` lines per page, a section header counts `_headerLines`, a section that doesn't fit continues on the
-next page under its header again; Gothic's up/down arrows (`UiPageArrow`) right of the list. Before a game is
-chosen Gothic's arrows aren't loaded: the page uses `_fallbackArrowUp/Down`. No Update; built on open and on a flip.
-Item icons are requested for the shown sections only (`ItemIconService`) and swapped in on `ItemIconReady`.
+`ChroniclePage` (header: headline, release title in gold, version + date dimmed, older/newer buttons; the list) and
+`ChronicleSectionView` (category icon, bold title, smaller dimmed subtitle, entry lines). Each entry is a bullet with
+a hanging indent (`_bullet`, `_bulletIndentEm`: TMP `<indent>`, wrapped lines align with the text). One release at a
+time.
+
+**Paging** by measured heights, not line counts: when a release is shown, `ChroniclePage` walks its sections and
+fills each page up to the list's height - the header's height (`Header` LayoutElement), each entry's TMP preferred
+height at the list's width (`ChronicleSectionView.MeasureEntry`, the entry template, no layout pass) and the layout
+groups' spacing. A section that doesn't fit continues on the next page under its header again; a page holds at least
+one entry. The page starts are kept and measured again one frame later (Gothic's font sprites measure right only
+then). Bigger fonts or spacing in the prefab need no code change. Gothic's up/down arrows (`UiPageArrow`) sit right of
+the list. Before a game is chosen Gothic's arrows aren't loaded: the page uses `_fallbackArrowUp/Down` if set, else
+`UiPageArrow` draws a gold triangle. No Update; measured on open and on a release change, filled on a flip. Item
+icons are requested for the shown sections only (`ItemIconService`) and swapped in on `ItemIconReady`.
 
 Game profile menu (`GameProfileMenu.prefab`): a `WhatsNewButton` below the columns (seal at its right edge) and
-a nested, inactive `ChroniclePage` instance right of the columns (`Columns/ChronicleAnchor`, ignored by the layout).
+a nested, inactive `ChroniclePage` instance right of the columns (`Columns/ChronicleAnchor`, ignored by the layout,
+turned 30° around Y towards the player like a triptych wing). While it's open the menu moves
+`GameProfileMenu._chronicleShift` (0.3 m) to the left, so columns and Chronicle are centered in front of the player.
 There the instance overrides every text's font with `LiberationSans SDF` (the page's own font is filled with
 Gothic's glyphs, not loaded yet) and adds a dark background; the menu canvas' `GraphicRaycaster` takes its clicks.
-`_fallbackArrowUp/Down` are still empty (no free arrow picture in the repo): the arrows there are plain squares.
+`_fallbackArrowUp/Down` are empty (no free arrow picture in the repo): the arrows there are `UiPageArrow`'s drawn
+triangles.
 
 Texts the page sets itself (string table `Gothic-UI`): `chronicle.tab` (headline), `chronicle.older`,
 `chronicle.newer`. The profile menu button uses `chronicle.whatsnew`.

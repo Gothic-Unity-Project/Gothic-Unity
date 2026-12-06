@@ -20,10 +20,12 @@ namespace Gothic.Core.Adapters.UI.Chronicle
     /// The Chronicle, what's new in the game (Docs/chronicle.md). VR: help panel tab (VRHelpCorePageTab loads it via
     /// PrefabType.UiChroniclePage); game profile menu: a nested instance. Shows one release: its title, version and
     /// date, the older/newer buttons, and its sections (category icon, title, subtitle, entries). The entries are
-    /// paged with Gothic's up/down arrows right of the list, like AchievementsPage: a page holds _linesPerPage lines, a
-    /// section header counts _headerLines, a section that doesn't fit continues on the next page under its header.
-    /// Opens on the newest release and marks it seen. Built on open and on a flip - no per-frame work. Item icons not
-    /// drawn yet are requested for the shown sections only and swapped in when ready.
+    /// paged with Gothic's up/down arrows right of the list, like AchievementsPage. A page is filled by measured
+    /// heights (TMP preferred heights of the entries at the list's width, the header's layout height, the layout
+    /// groups' spacing) up to the list's height; a section that doesn't fit continues on the next page under its
+    /// header. The page starts are measured when a release is shown, again one frame later (Gothic's font sprites
+    /// measure right only then), never per frame. Opens on the newest release and marks it seen. Item icons not drawn
+    /// yet are requested for the shown sections only and swapped in when ready.
     /// </summary>
     public class ChroniclePage : MonoBehaviour
     {
@@ -47,15 +49,10 @@ namespace Gothic.Core.Adapters.UI.Chronicle
         [SerializeField] private TMP_Text _newerText;
         [Tooltip("The list area. The page arrows sit at its right edge.")]
         [SerializeField] private RectTransform _listRoot;
-        [Tooltip("Parent of the sections (layout group, top aligned).")]
+        [Tooltip("Parent of the sections (layout group, top aligned). Its parent's height is the page's height.")]
         [SerializeField] private RectTransform _content;
-        [Tooltip("Inactive section, cloned per section of a page.")]
+        [Tooltip("Inactive section, cloned per section of a page. Also measures the entries for the paging.")]
         [SerializeField] private ChronicleSectionView _sectionTemplate;
-        [Tooltip("Lines per page: entries plus section headers. The list area has to fit them, also when an entry " +
-                 "wraps.")]
-        [SerializeField] private int _linesPerPage = 10;
-        [Tooltip("Lines a section header (icon, title, subtitle) takes of a page.")]
-        [SerializeField] private int _headerLines = 2;
         [Tooltip("Width and height of a page arrow (Canvas units).")]
         [SerializeField] private float _arrowSize = 40f;
         [Tooltip("Distance of a page arrow from the list's right and top/bottom edge (Canvas units), off the frame.")]
@@ -72,6 +69,8 @@ namespace Gothic.Core.Adapters.UI.Chronicle
         [Inject] private readonly TextureService _textureService;
 
         private readonly List<ChronicleSectionView> _sectionViews = new();
+        // Where each page of the shown release starts: x = section, y = entry.
+        private readonly List<Vector2Int> _pageStarts = new();
         private List<ChroniclePageRelease> _releases = new();
         private GameObject _pageUpArrow;
         private GameObject _pageDownArrow;
@@ -130,12 +129,16 @@ namespace Gothic.Core.Adapters.UI.Chronicle
         {
             _releaseIndex = Mathf.Clamp(index, 0, Mathf.Max(0, _releases.Count - 1));
             _currentPage = 0;
+            MeasurePages();
             Refresh();
+            // Gothic's font sprites only measure right from the next frame on (a fresh page measured too wide).
+            if (isActiveAndEnabled)
+                StartCoroutine(MeasureAgainNextFrame());
         }
 
         private void ShowPage(int page)
         {
-            _currentPage = page;
+            _currentPage = Mathf.Clamp(page, 0, Mathf.Max(0, _pageStarts.Count - 1));
             Refresh();
         }
 
@@ -156,59 +159,83 @@ namespace Gothic.Core.Adapters.UI.Chronicle
             _releaseTitleText.text = release.Title;
             _releaseInfoText.text = string.IsNullOrEmpty(release.Date) ? release.Id : $"{release.Id}    {release.Date}";
 
-            // Walk the pages up to the shown one: a page's start depends on what fit on the ones before.
-            var pageCount = 0;
-            var section = 0;
-            var entry = 0;
             var shownCount = 0;
-            while (section < release.Sections.Count)
+            if (_currentPage < _pageStarts.Count)
             {
-                var isShown = pageCount == _currentPage;
-                var count = FillPage(release, ref section, ref entry, isShown);
-                if (isShown)
-                    shownCount = count;
-                pageCount++;
-            }
-
-            // A flip past the end (release changed under it): the last page.
-            if (_currentPage >= pageCount && pageCount > 0)
-            {
-                _currentPage = pageCount - 1;
-                Refresh();
-                return;
+                var start = _pageStarts[_currentPage];
+                var section = start.x;
+                var entry = start.y;
+                shownCount = FillPage(release, ref section, ref entry, true);
             }
 
             for (var i = shownCount; i < _sectionViews.Count; i++)
                 _sectionViews[i].gameObject.SetActive(false);
 
             _pageUpArrow.SetActive(_currentPage > 0);
-            _pageDownArrow.SetActive(_currentPage < pageCount - 1);
+            _pageDownArrow.SetActive(_currentPage < _pageStarts.Count - 1);
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
-            // Gothic's font sprites only measure right from the next frame on (a fresh page measured too wide).
-            if (isActiveAndEnabled)
-                StartCoroutine(RebuildLayoutNextFrame());
+        }
+
+        /// <summary>
+        /// The start of every page of the shown release.
+        /// </summary>
+        private void MeasurePages()
+        {
+            _pageStarts.Clear();
+            if (_releases.Count == 0)
+                return;
+
+            var release = _releases[_releaseIndex];
+            var section = 0;
+            var entry = 0;
+            while (section < release.Sections.Count)
+            {
+                _pageStarts.Add(new Vector2Int(section, entry));
+                FillPage(release, ref section, ref entry, false);
+            }
         }
 
         /// <summary>
         /// One page from (section, entry) on: whole sections while they fit, the section that doesn't fit is cut
-        /// after the entries that do (at least one per page). Advances (section, entry) to the next page's start.
+        /// after the entries that do. At least one entry per page, even when it's taller than the page. Advances
+        /// (section, entry) to the next page's start.
         /// </summary>
-        /// <param name="isShown">Fill the section views; otherwise only count.</param>
+        /// <param name="isShown">Fill the section views; otherwise only measure.</param>
         /// <returns>Sections on this page.</returns>
         private int FillPage(ChroniclePageRelease release, ref int section, ref int entry, bool isShown)
         {
-            var linesLeft = Mathf.Max(_headerLines + 1, _linesPerPage);
+            var contentLayout = _content.GetComponent<VerticalLayoutGroup>();
+            var viewport = (RectTransform)_content.parent;
+            var width = _content.rect.width - contentLayout.padding.horizontal;
+            var heightLeft = viewport.rect.height - contentLayout.padding.vertical;
+            var headerHeight = _sectionTemplate.HeaderHeight;
+            var entrySpacing = _sectionTemplate.EntrySpacing;
+
             var sectionCount = 0;
             while (section < release.Sections.Count)
             {
                 var pageSection = release.Sections[section];
-                var entriesLeft = pageSection.Entries.Count - entry;
-                var linesNeeded = _headerLines + Mathf.Min(1, entriesLeft);
-                if (sectionCount > 0 && linesLeft < linesNeeded)
+                var height = headerHeight + (sectionCount > 0 ? contentLayout.spacing : 0f);
+
+                var entryCount = 0;
+                while (entry + entryCount < pageSection.Entries.Count)
+                {
+                    var entryHeight = _sectionTemplate.MeasureEntry(pageSection.Entries[entry + entryCount], width) +
+                                      (entryCount > 0 ? entrySpacing : 0f);
+                    var isFirstOnPage = sectionCount == 0 && entryCount == 0;
+                    if (height + entryHeight > heightLeft && !isFirstOnPage)
+                        break;
+
+                    height += entryHeight;
+                    entryCount++;
+                }
+
+                // Not even the header and one entry fit: the section starts on the next page.
+                var isCut = entryCount == 0 && (pageSection.Entries.Count > 0 || height > heightLeft);
+                if (isCut && sectionCount > 0)
                     break;
 
-                var entryCount = Mathf.Min(entriesLeft, linesLeft - _headerLines);
                 if (isShown)
                 {
                     var view = GetSectionView(sectionCount);
@@ -217,7 +244,7 @@ namespace Gothic.Core.Adapters.UI.Chronicle
                 }
 
                 sectionCount++;
-                linesLeft -= _headerLines + entryCount;
+                heightLeft -= height;
                 entry += entryCount;
                 if (entry < pageSection.Entries.Count)
                     break;
@@ -229,10 +256,12 @@ namespace Gothic.Core.Adapters.UI.Chronicle
             return sectionCount;
         }
 
-        private IEnumerator RebuildLayoutNextFrame()
+        private IEnumerator MeasureAgainNextFrame()
         {
             yield return null;
-            LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
+            MeasurePages();
+            _currentPage = Mathf.Clamp(_currentPage, 0, Mathf.Max(0, _pageStarts.Count - 1));
+            Refresh();
         }
 
         private ChronicleSectionView GetSectionView(int index)

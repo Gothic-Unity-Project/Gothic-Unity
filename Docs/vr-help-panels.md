@@ -56,7 +56,8 @@ open. It shows 4 lines per page (`_linesPerPage`), no scrolling: Gothic's up/dow
 game menus, `UiPageArrow`) sit in the top/bottom right corner of the list, only when there is a page before/after.
 They are UI pictures (RawImage + Button), not the menus' MeshRenderer arrows (`UiButtonTextured`): `VRUiOnTop` draws
 meshes before UI pictures, so the panel background would cover them. The list ends above the "VR Hilfe" footer.
-The Chronicle page (`ChroniclePage`, `Docs/chronicle.md`) pages the same way.
+The Chronicle page (`ChroniclePage`, `Docs/chronicle.md`) uses the same arrows, but fills its pages by measured text
+heights instead of a fixed line count.
 In the in-game menu (`MenuHandler`, drawn on top of the world by `VRUiOnTop`), `VRHelpCorePageTab` calls
 `VRUiOnTop.Apply()` on every show, after the page's own build: the page is loaded after the menu's on-top pass, and
 pictures left at the default UI material (icons, line backgrounds, progress bars, page arrows) would be covered by the

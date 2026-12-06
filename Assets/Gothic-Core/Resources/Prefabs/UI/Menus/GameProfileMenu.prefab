@@ -325,7 +325,7 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2528767199196081597}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0, y: 0.25881907, z: 0, w: 0.9659259}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -335,7 +335,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 0.5}
   m_AnchorMax: {x: 1, y: 0.5}
-  m_AnchoredPosition: {x: 20, y: 0}
+  m_AnchoredPosition: {x: 12, y: 0}
   m_SizeDelta: {x: 640, y: 900}
   m_Pivot: {x: 0, y: 0.5}
 --- !u!114 &2088149943169994600
@@ -883,6 +883,7 @@ MonoBehaviour:
   _whatsNewButton: {fileID: 8187461281302777823}
   _chroniclePage: {fileID: 8055999182836675988}
   _distanceToCamera: 1.2
+  _chronicleShift: 0.3
 --- !u!1 &6954610858923324246
 GameObject:
   m_ObjectHideFlags: 0

@@ -17,7 +17,7 @@
       "id": "fixed",
       "title": { "en": "Meatbugs squashed", "de": "Fleischwanzen zertreten" },
       "subtitle": { "en": "Bugs fixed", "de": "Fehler behoben" },
-      "icon": { "items": ["ItFo_Potion_Health_01", "ItPo_Health_01"] }
+      "icon": { "items": ["ItAt_Meatbug_01", "ItAt_Meatbugflesh", "ItFo_Potion_Health_01", "ItPo_Health_01"] }
     },
     {
       "id": "faster",
@@ -142,6 +142,116 @@
             {
               "en": "Runs on Linux through Proton.",
               "de": "Läuft unter Linux mit Proton."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0.3.0",
+      "date": "2026-06",
+      "title": { "en": "Into Deep Water", "de": "Ab ins tiefe Wasser" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Swim and dive: press both grips to go under, then pull yourself through the water with your hands.",
+              "de": "Schwimm und tauch: Drück beide Grifftasten zum Abtauchen und zieh dich mit den Händen durchs Wasser."
+            },
+            {
+              "en": "Your first sword fights: Gothic's left-right combo. Monsters can't hurt you yet - enjoy it while it lasts.",
+              "de": "Deine ersten Schwertkämpfe: Gothics Links-rechts-Kombo. Monster können dir noch nichts tun - genieß es, solange es währt."
+            },
+            {
+              "en": "Swing for real: your blade whooshes and leaves a trail.",
+              "de": "Schwing richtig zu: Deine Klinge saust und zieht eine Spur hinter sich her."
+            },
+            {
+              "en": "Pick the locks of chests and doors. A broken lock pick is gone from your pocket.",
+              "de": "Knack die Schlösser von Truhen und Türen. Ein abgebrochener Dietrich ist aus deiner Tasche verschwunden."
+            },
+            {
+              "en": "Your backpack works like in Gothic: pick a category and flip through its pages.",
+              "de": "Dein Rucksack funktioniert wie in Gothic: Wähl eine Kategorie und blätter durch die Seiten."
+            },
+            {
+              "en": "Grab a dead body to search its pockets.",
+              "de": "Pack dir einen Toten und durchsuch seine Taschen."
+            },
+            {
+              "en": "The status menu shows your hero's stats and guild.",
+              "de": "Das Statusmenü zeigt die Werte und die Gilde deines Helden."
+            },
+            {
+              "en": "Say your dialog choice out loud: optional speech recognition. (Gothic 1)",
+              "de": "Sprich deine Antwort im Dialog laut aus: optionale Spracherkennung. (Gothic 1)"
+            },
+            {
+              "en": "Valve Index: all five fingers move with yours.",
+              "de": "Valve Index: Alle fünf Finger bewegen sich mit deinen."
+            }
+          ]
+        },
+        {
+          "category": "improved",
+          "entries": [
+            {
+              "en": "Worlds load in about ten seconds instead of minutes.",
+              "de": "Welten laden in etwa zehn Sekunden statt in Minuten."
+            },
+            {
+              "en": "A smoother picture in your headset: lighter shaders and foveated rendering.",
+              "de": "Ein flüssigeres Bild im Headset: leichtere Shader und Foveated Rendering."
+            },
+            {
+              "en": "People and beasts far away rest until you come closer: more frames for you.",
+              "de": "Leute und Viecher in der Ferne ruhen, bis du näher kommst: mehr Bilder für dich."
+            },
+            {
+              "en": "Your backpack sounds like Gothic's when you grab it.",
+              "de": "Dein Rucksack klingt wie in Gothic, wenn du ihn packst."
+            },
+            {
+              "en": "Saving and loading follow Gothic 1's save games more closely.",
+              "de": "Speichern und Laden halten sich enger an die Spielstände von Gothic 1."
+            }
+          ]
+        },
+        {
+          "category": "fixed",
+          "entries": [
+            {
+              "en": "The Barrier no longer vanishes at the edge of your sight. (Gothic 1)",
+              "de": "Die Barriere verschwindet nicht mehr am Rand deines Blickfelds. (Gothic 1)"
+            },
+            {
+              "en": "The orc temple finally shows its walls. (Gothic 1)",
+              "de": "Der Orktempel zeigt endlich seine Mauern. (Gothic 1)"
+            },
+            {
+              "en": "Zombies come close enough to really bite now.",
+              "de": "Zombies kommen jetzt nah genug heran, um wirklich zuzubeißen."
+            },
+            {
+              "en": "The day sky stays out of the night.",
+              "de": "Der Taghimmel bleibt nachts, wo er hingehört."
+            },
+            {
+              "en": "Nobody spins on the spot forever when turning to face you.",
+              "de": "Niemand dreht sich mehr endlos im Kreis, wenn er sich zu dir umdreht."
+            },
+            {
+              "en": "A talk no longer freezes when someone has nothing to say.",
+              "de": "Ein Gespräch friert nicht mehr ein, wenn jemand nichts zu sagen hat."
+            },
+            {
+              "en": "The menu opens in Russian without errors.",
+              "de": "Das Menü öffnet sich auf Russisch ohne Fehler."
+            },
+            {
+              "en": "See-through menu pictures are see-through again on Quest.",
+              "de": "Durchsichtige Menübilder sind auf der Quest wieder durchsichtig."
             }
           ]
         }
