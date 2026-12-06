@@ -33,14 +33,17 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         private const float _facingDestinationAngle = 10f;
         // Cornered, the NPC waits this long before ZS_Flee_Loop asks again (each ask probes every direction).
         private const float _corneredWaitSeconds = 0.5f;
-        private const float _corneredLogInterval = 5f;
+        private const float _logInterval = 5f;
         // Straight away first, then the free direction closest to it - never back towards the enemy.
         private static readonly float[] _escapeAngles = { 0f, 45f, -45f, 90f, -90f, 135f, -135f };
-        // Walls as the NPC's line of sight sees them: the world and static vobs.
+        // Walls: the world mesh and static vobs (the Default layer).
         private static readonly int _wallLayers = 1 << Constants.DefaultLayer;
 
-        // ZS_Flee_Loop asks again right away when the NPC is cornered - logged every few seconds only.
+        // ZS_Flee_Loop asks again every half second when the NPC is cornered, and an NPC can stop at a ragged edge
+        // more than once per step - both are logged every few seconds only (real time: Time.time restarts with every
+        // play session in the editor, a static doesn't).
         private static float _nextCorneredLogTime;
+        private static float _nextEdgeLogTime;
 
         private Vector3 _destination;
         private float _startTime;
@@ -50,8 +53,6 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         public Flee(AnimationAction action, NpcContainer npcContainer) : base(action, npcContainer)
         {
         }
-
-        private float RestHeight => PrefabProps.AnimationSystem.RestRootHeight;
 
         public override void Start()
         {
@@ -65,9 +66,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             if (!TryGetEscapeDestination(position, away.normalized, out _destination))
             {
-                if (Time.time >= _nextCorneredLogTime)
+                if (Time.realtimeSinceStartup >= _nextCorneredLogTime)
                 {
-                    _nextCorneredLogTime = Time.time + _corneredLogInterval;
+                    _nextCorneredLogTime = Time.realtimeSinceStartup + _logInterval;
                     Logger.Log($"[Flee] {NpcInstance.GetName(NpcNameSlot.Slot0)} is cornered (walls or deep drops " +
                                "all around) - stays where it is.", LogCat.Ai);
                 }
@@ -174,8 +175,12 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             {
                 _isHeldAtEdge = true;
                 StopWalk();
-                Logger.Log($"[Flee] {NpcInstance.GetName(NpcNameSlot.Slot0)} stops at an edge and turns away.",
-                    LogCat.Ai);
+                if (Time.realtimeSinceStartup >= _nextEdgeLogTime)
+                {
+                    _nextEdgeLogTime = Time.realtimeSinceStartup + _logInterval;
+                    Logger.Log($"[Flee] {NpcInstance.GetName(NpcNameSlot.Slot0)} stops at an edge and turns away.",
+                        LogCat.Ai);
+                }
             }
 
             var toDestination = _destination - npcTransform.position;
@@ -188,8 +193,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return true;
             }
 
-            npcTransform.rotation = Quaternion.RotateTowards(npcTransform.rotation,
-                Quaternion.LookRotation(toDestination), Time.deltaTime * Constants.NpcRotationSpeed);
+            HandleRotation();
             return true;
         }
     }

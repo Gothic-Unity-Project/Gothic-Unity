@@ -59,6 +59,9 @@ namespace Gothic.Core.Domain.Npc
         /// Ground below the next meter in that direction, not deeper than FALLDOWN_HEIGHT: a chasing NPC may jump down
         /// to a target below instead of stopping at the edge. position is the NPC's root, restHeight its height above
         /// the feet.
+        /// Stricter than GetSafeRunDistance on purpose: jumping down is an extra move a chaser chooses, so it only
+        /// takes drops known to be harmless - a guild without FALLDOWN_HEIGHT never jumps. A fleeing NPC only avoids
+        /// drops that hurt.
         /// </summary>
         public static bool IsSafeDropAhead(GuildValuesInstance values, NpcContainer npc, Vector3 position,
             float restHeight, Vector3 direction)
@@ -82,6 +85,7 @@ namespace Gothic.Core.Domain.Npc
         /// <summary>
         /// How far the NPC can run in that direction (up to maxDistance) without a drop deeper than FALLDOWN_HEIGHT.
         /// NPCs that can't fall (flyers, swimmers) and guilds without FALLDOWN_HEIGHT (no fall damage) aren't limited.
+        /// Fleeing NPCs use it; unlike IsSafeDropAhead (chasers jumping down) only drops that hurt count.
         /// </summary>
         public static float GetSafeRunDistance(GuildValuesInstance values, NpcContainer npc, Vector3 position,
             float restHeight, Vector3 direction, float maxDistance)

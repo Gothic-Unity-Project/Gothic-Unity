@@ -38,6 +38,7 @@ unless a module is named. Decisions: `Docs/adr/2026-10-31-npc-ai-port.md`.
 | `Actions/AnimationActions/AttackPlayAni` | one fight move: hit frame, engine combo, run attack, strafe, ranged follow-up, swimming |
 | `Domain/Npc/NpcChaseMovement` (one per AttackPlayAni) | running after the target: NavMesh steering, climb, ladder, drop, give-up timer |
 | `Actions/AnimationActions/AbstractWalkAnimationAction2` | walking to WP/FP/NPC/item/mob, incl. ladders on the way |
+| `Actions/AnimationActions/Flee` | `AI_Flee`: escape direction free of walls and deadly drops (probes via `NpcFallDomain`), stop and turn at an edge |
 | `Adapters/Npc/NpcJumpFall` (via `INpcJumpFallFactory`) | falling, climbing, ladders, throws - only the tick; rules in `Domain/Npc/NpcFallDomain` and `Services/Movement/LedgeService` |
 | `Services/Npc/NpcNavMeshService` | NavMesh steer points and ladder links |
 
@@ -68,6 +69,7 @@ features of the port on or off - check them before you assume a behaviour comes 
 | change which fight move an NPC chooses | `Attack` |
 | change how a swing, combo or hit frame plays | `AttackPlayAni` |
 | change how an NPC runs after its target (stuck, ladders, give up) | `NpcChaseMovement` |
+| change where a fleeing NPC runs (walls, cliffs, cornered) | `Flee`, the drop rule in `NpcFallDomain` |
 | change melee damage | `MeleeDamageDomain`, G1/G2 formula in the module's `*MeleeDamageRule` |
 | change spell effects or an NPC's spell cast | `SpellHitDomain` |
 | change arrows and bolts | `ProjectileService` (flight), `RangedHitDomain` + `*RangedCombatService` (damage) |

@@ -42,6 +42,11 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// </summary>
         protected bool IsJumpingOrFalling => _npcJumpFallFactory.Get(NpcContainer)?.IsBusy == true;
 
+        /// <summary>
+        /// Height of the NPC's root above its feet while standing.
+        /// </summary>
+        protected float RestHeight => PrefabProps.AnimationSystem.RestRootHeight;
+
         protected virtual void OnDestinationReached()
         {
             StopWalk();
@@ -169,7 +174,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             {
                 _nextLadderCheckTime = Time.time + _ladderCheckInterval;
                 var destination = GetWalkDestination();
-                var feet = NpcTransform.position - Vector3.up * PrefabProps.AnimationSystem.RestRootHeight;
+                var feet = NpcTransform.position - Vector3.up * RestHeight;
                 if (Mathf.Abs(destination.y - feet.y) > _ladderMinHeightDifference &&
                     _npcNavMeshService.TryFindLadderRoute(feet, destination, out var start, out var end))
                 {
@@ -216,7 +221,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             return IsDestReached;
         }
 
-        private void HandleRotation()
+        protected void HandleRotation()
         {
             var destination = _ladderStart ?? GetWalkDestination();
             var npcPos = NpcTransform.position;
