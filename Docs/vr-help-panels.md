@@ -63,9 +63,11 @@ Changing a button while the panels are open shows on the next open.
 ## Core page tabs: achievements, Chronicle
 
 `Tab achievements` (key `achievements.tab`) with `Pages/Page achievements`, and `Tab chronicle` (key `chronicle.tab`)
-with `Pages/Page chronicle`, each with `VRHelpCorePageTab`: the first time the page is shown it loads the Core page
-named by its `_prefabType` (`PrefabType.UiAchievementsPage` / `UiChroniclePage`, 640 x 900 Canvas units at scale 0.01
-= the 6.4 x 9 page). `PrefabType` is serialized as a number there: new entries go at the end of the enum.
+with `Pages/Page chronicle`, each with `VRHelpCorePageTab`: the first time the page is shown it instantiates the Core
+page prefab in its `_pagePrefab` (`Gothic-Core/Resources/Prefabs/UI/Achievements/AchievementsPage` /
+`Chronicle/ChroniclePage`, 640 x 900 Canvas units at scale 0.01 = the 6.4 x 9 page). A direct prefab reference, not a
+`PrefabType`: an enum serialized as a number would point at another prefab once an entry is inserted above it. The
+page injects itself (`Awake`).
 The achievements page (`AchievementsPage`) rebuilds on every open (first page), on a page flip and on an unlock while
 open. It shows 4 lines per page (`_linesPerPage`), no scrolling: Gothic's up/down arrows (`O.TGA`, `U.TGA`, as in the
 game menus, `UiPageArrow`) sit in the top/bottom right corner of the list, only when there is a page before/after.

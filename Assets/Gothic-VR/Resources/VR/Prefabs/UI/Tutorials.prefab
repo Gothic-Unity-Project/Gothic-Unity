@@ -675,7 +675,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 90b29dcdec4c00e53b40cff2ff5cc793, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Gothic.VR::Gothic.VR.Adapters.UI.Menus.VRAchievementsTab
-  _prefabType: 11
+  _pagePrefab: {fileID: 2802077386250811614, guid: fe26e65a9d7faf25690de99ae5eecfd1, type: 3}
   _pageScale: 0.01
 --- !u!1 &1596742288801681424
 GameObject:
@@ -3648,7 +3648,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 90b29dcdec4c00e53b40cff2ff5cc793, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Gothic.VR::Gothic.VR.Adapters.UI.Menus.VRAchievementsTab
-  _prefabType: 54
+  _pagePrefab: {fileID: 159489468681067197, guid: 9a7e39695ea0b29e8822be04b9dc9228, type: 3}
   _pageScale: 0.01
 --- !u!1 &5964057028278931040
 GameObject:

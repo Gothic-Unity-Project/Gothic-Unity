@@ -16,7 +16,7 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.Core.Adapters.UI.Achievements
 {
     /// <summary>
-    /// The achievements list (VR: help panel tab, Flat: loaded the same way via PrefabType.UiAchievementsPage).
+    /// The achievements list (VR: help panel tab, VRHelpCorePageTab references this prefab; Flat: no entry point yet).
     /// Shows completion, the running game's tier, what the tiers mean and the achievements, a few per page. Pages are
     /// flipped with Gothic's up/down arrows right of the lines, like the game menus (AbstractMenu). Rebuilt when it
     /// opens (first page), on a flip and on an unlock while it's open - no per-frame work. Lines are pooled copies of

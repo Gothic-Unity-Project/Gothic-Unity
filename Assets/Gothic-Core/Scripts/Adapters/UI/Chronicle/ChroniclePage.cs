@@ -17,8 +17,8 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.Core.Adapters.UI.Chronicle
 {
     /// <summary>
-    /// The Chronicle, what's new in the game (Docs/chronicle.md). VR: help panel tab (VRHelpCorePageTab loads it via
-    /// PrefabType.UiChroniclePage); game profile menu: a nested instance. Shows one release: its title, version and
+    /// The Chronicle, what's new in the game (Docs/chronicle.md). VR: help panel tab (VRHelpCorePageTab references this
+    /// prefab); game profile menu: a nested instance. Shows one release: its title, version and
     /// date, the older/newer buttons, and its sections (category icon, title, subtitle, entries). The entries are
     /// paged with Gothic's up/down arrows right of the list, like AchievementsPage. A page is filled by measured
     /// heights (TMP preferred heights of the entries at the list's width, the header's layout height, the layout

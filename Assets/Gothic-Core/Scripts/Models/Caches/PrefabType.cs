@@ -16,7 +16,6 @@ namespace Gothic.Core.Models.Caches
         UiHitNumber,
         HitNumber,
         UiAchievementToast,
-        UiAchievementsPage,
 
         UiDebugText,
         UiDebugLogLine,
@@ -62,9 +61,6 @@ namespace Gothic.Core.Models.Caches
         VobItemLockPick,
         VobItemWeapon,
 
-        StoryIntroduceChapter,
-
-        // Serialized as numbers in prefabs (VRHelpCorePageTab): append new entries at the end, never insert above.
-        UiChroniclePage
+        StoryIntroduceChapter
     }
 }
