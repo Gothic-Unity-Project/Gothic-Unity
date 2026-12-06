@@ -37,6 +37,11 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         {
         }
 
+        /// <summary>
+        /// Falling, landing or climbing - the walk waits meanwhile.
+        /// </summary>
+        protected bool IsJumpingOrFalling => _npcJumpFallFactory.Get(NpcContainer)?.IsBusy == true;
+
         protected virtual void OnDestinationReached()
         {
             StopWalk();
