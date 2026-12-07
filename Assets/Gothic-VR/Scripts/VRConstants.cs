@@ -300,7 +300,7 @@ namespace Gothic.VR
         /// <summary>
         /// VR swim values. Deliberately not the guild's water depths (GetWaterDepthKnee/Chest from Daedalus): those
         /// decide whether the hero walks, wades or swims (VRSwimDive). The values here only decide how the VR hero body
-        /// looks in the water (VrHeroSwimPose) and how far VRSwimDive looks for the surface.
+        /// looks in the water (VrHeroSwimPose), how far VRSwimDive looks for the surface and how fast he moves in it.
         /// </summary>
         public static class Swim
         {
@@ -314,6 +314,24 @@ namespace Gothic.VR
             // VRSwimDive: the ray for the water surface goes this far (m) past the guild's chest depth, so the surface
             // is still found when the player is a bit deeper than chest deep.
             public const float WaterSurfaceRayBuffer = 2f;
+
+            // VRSwimDive: wading, swimming and diving move (stick and sprint alike) at this share of the hero's land
+            // walk speed without the speed potion (VRHeroSpeedService.GetOverrideSpeeds).
+            public const float WaterWalkSpeedShare = 0.5f;
+        }
+
+        /// <summary>
+        /// The VR hero's speeds on land (VrHeroSpeeds, read from his walk, run and sneak loops by VrHeroLocomotion).
+        /// </summary>
+        public static class Movement
+        {
+            // Walk and run go this much faster than Gothic's own loops (author's choice after a playtest: at 1x the
+            // hero felt slow in VR). The loops play faster by as much, so the feet still match the ground. Sneaking
+            // stays.
+            public const float WalkRunFactor = 1.4f;
+
+            // Gothic's speed potion (HUMANS_SPRINT.MDS) without a run loop of its own: half again as fast.
+            public const float SpeedPotionFactor = 1.5f;
         }
 
         /// <summary>

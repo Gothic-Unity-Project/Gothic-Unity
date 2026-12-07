@@ -143,6 +143,16 @@ namespace Gothic.VR.Adapters.Player
             return track != null && track.IsMoving ? track.MovementSpeed.magnitude : 0f;
         }
 
+        /// <summary>
+        /// The animation comes from the timed overlay (OverlayOverride, e.g. the speed potion's s_RunL), not from the
+        /// hero's own MDS.
+        /// </summary>
+        public bool IsFromOverlayOverride(string animationName)
+        {
+            return OverlayOverride != null && animationName != null &&
+                   _animationService.GetTrack(animationName, null, OverlayOverride) != null;
+        }
+
         public void Update(float deltaTime)
         {
             if (!IsValid || _layers.Count == 0)
