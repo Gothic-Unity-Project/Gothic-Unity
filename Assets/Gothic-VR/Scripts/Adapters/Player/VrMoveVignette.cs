@@ -55,8 +55,6 @@ namespace Gothic.VR.Adapters.Player
         private const float _maxCrouchStepPerFrame = 0.1f;
         // Below this per frame, the crouch offset counts as standing still.
         private const float _minCrouchStepPerFrame = 0.0001f;
-        // After a kneel change, the camera starts moving once the pose's eye height is known: wait this long for it.
-        private const float _crouchStartWait = 1f;
         private const int _discSegments = 48;
         private const int _discRings = 12;
 
@@ -70,10 +68,10 @@ namespace Gothic.VR.Adapters.Player
         private Vector3 _lastRootPosition;
         private float _lastRootYaw;
         private bool _hasLastRoot;
-        // After VrHeroKneelChanged until the crouch offset stops moving: its speed counts like body movement.
+        // After VrHeroKneelChanged (the camera's target changed) until the crouch offset stops moving: its speed
+        // counts like body movement. The rig moves the offset from the next frame on.
         private bool _isKneelCrouchCounted;
-        private bool _hasKneelCrouchMoved;
-        private float _kneelChangeTime;
+        private int _kneelChangeFrame;
         private float _lastCrouchOffset;
 
         private void Awake()
@@ -113,8 +111,7 @@ namespace Gothic.VR.Adapters.Player
                 return;
 
             _isKneelCrouchCounted = true;
-            _hasKneelCrouchMoved = false;
-            _kneelChangeTime = Time.time;
+            _kneelChangeFrame = Time.frameCount;
             _lastCrouchOffset = _rig.CrouchOffset;
         }
 
@@ -173,8 +170,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// The camera going down/up after a kneel change (the rig's crouch offset), until it stops - not the plain
-        /// crouch button. 0 otherwise.
+        /// The camera going down/up after its target changed to or from a kneel pose's height (the rig's crouch
+        /// offset), until it stops - not the plain crouch button. 0 otherwise.
         /// </summary>
         private float GetKneelCrouchStrength()
         {
@@ -184,14 +181,15 @@ namespace Gothic.VR.Adapters.Player
             var offset = _rig.CrouchOffset;
             var crouchStep = Mathf.Abs(offset - _lastCrouchOffset);
             _lastCrouchOffset = offset;
+            // Raised in this frame: the rig may not have moved the offset toward the new target yet.
+            if (Time.frameCount == _kneelChangeFrame)
+                return 0f;
             if (crouchStep < _minCrouchStepPerFrame)
             {
-                if (_hasKneelCrouchMoved || Time.time - _kneelChangeTime > _crouchStartWait)
-                    _isKneelCrouchCounted = false;
+                _isKneelCrouchCounted = false;
                 return 0f;
             }
 
-            _hasKneelCrouchMoved = true;
             return crouchStep > _maxCrouchStepPerFrame
                 ? 0f
                 : crouchStep / Mathf.Max(Time.deltaTime, 1e-4f) / _fullCrouchSpeed;

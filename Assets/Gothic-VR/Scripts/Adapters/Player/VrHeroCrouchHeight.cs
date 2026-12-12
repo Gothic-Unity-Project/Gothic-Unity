@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.Core;
 using Gothic.Core.Const;
 using Gothic.Core.Logging;
 using Gothic.VR.Interaction.Ports;
@@ -12,7 +13,8 @@ namespace Gothic.VR.Adapters.Player
     /// sneak pose (S_SNEAK), or kneeling at a chest its kneel pose (S_CHESTSMALL_S0, ...) - lower, the neck under the
     /// goggles pushed the body's feet into the floor. Each measured from the body's own root once the pose is fully
     /// blended in - whatever the camera does meanwhile. The first crouch of a body starts at the rig's own height, the
-    /// first kneel in a pose at the sneak pose's.
+    /// first kneel in a pose at the sneak pose's. Raises VrHeroKneelChanged when the camera's target changes to or
+    /// from a kneel pose's height (the comfort vignette counts the camera's movement from then on).
     /// Worker of VRHeroBody (Bind per built body, Clear before a rebuild).
     /// </summary>
     public class VrHeroCrouchHeight
@@ -28,6 +30,8 @@ namespace Gothic.VR.Adapters.Player
         private Transform _body;
         private Transform _headBone;
         private VRHeroBodyAnimator _animator;
+        // The kneel pose whose height the rig's crouch camera aims at, null = the sneak pose's (or the rig's own).
+        private string _appliedKneelPose;
 
         /// <summary>
         /// neckBelowEyes: the neck sits this far below the eyes (scale 1), like VRHeroBody places it.
@@ -79,15 +83,27 @@ namespace Gothic.VR.Adapters.Player
             {
                 eyeHeight = MeasureEyeHeight(pose);
                 if (eyeHeight > 0f)
+                {
                     _poseEyeHeights[pose] = eyeHeight;
-                else if (!_poseEyeHeights.TryGetValue(Constants.Animations.SneakAnimName, out eyeHeight))
-                    return;
+                }
+                else
+                {
+                    // Not measured yet (the pose blends in): the sneak pose's height meanwhile.
+                    kneelPose = null;
+                    if (!_poseEyeHeights.TryGetValue(Constants.Animations.SneakAnimName, out eyeHeight))
+                        return;
+                }
             }
 
             var height = eyeHeight * scale;
             if (!rig.CrouchHeightOverride.HasValue ||
                 Mathf.Abs(rig.CrouchHeightOverride.Value - height) > _minHeightChange)
                 rig.CrouchHeightOverride = height;
+
+            if (kneelPose == _appliedKneelPose)
+                return;
+            _appliedKneelPose = kneelPose;
+            GlobalEventDispatcher.VrHeroKneelChanged.Invoke(kneelPose != null);
         }
 
         /// <summary>

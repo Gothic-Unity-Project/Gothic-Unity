@@ -1,4 +1,3 @@
-using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.VR.Services;
 using Reflex.Attributes;
@@ -123,7 +122,6 @@ namespace Gothic.VR.Adapters.Player
             Logger.Log(pose != null
                 ? $"[VrHeroKneel] Crouched and still at a chest - the hero kneels ({pose})."
                 : "[VrHeroKneel] Crouch ended, moving or away from the chest - the hero sneaks/stands.", LogCat.VR);
-            GlobalEventDispatcher.VrHeroKneelChanged.Invoke(pose != null);
         }
     }
 }
