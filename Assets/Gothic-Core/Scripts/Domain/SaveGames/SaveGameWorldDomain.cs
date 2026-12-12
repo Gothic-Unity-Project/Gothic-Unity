@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -25,11 +26,6 @@ namespace Gothic.Core.Domain.SaveGames
     {
         // HUMANS.MDH root translation (G1 and G2), in case the hero's model isn't known.
         private const float _defaultHeroRootHeight = 1f;
-
-        // Gothic's spawn manager removes NPCs further away from the hero than this (oCSpawnManager remove range,
-        // 5000 cm; inserted again below 4500 cm). Saves have the NPCs inside the range in the VOB tree, the others in
-        // the NPC list. SaveCompare dumps (G1 and G2): tree NPCs up to 50.1 m away, removed ones from 48.4 m.
-        private const float _spawnRemoveRange = 50f;
 
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
@@ -181,7 +177,8 @@ namespace Gothic.Core.Domain.SaveGames
                 storedNpcs.Add(npc);
 
                 var isNear = heroCentre.HasValue
-                    ? Vector3.Distance(npc.Vob.Position.ToUnityVector(), heroCentre.Value) < _spawnRemoveRange
+                    ? Vector3.Distance(npc.Vob.Position.ToUnityVector(), heroCentre.Value) <
+                      ZenGineConst.SpawnRemoveRange
                     : visibleNpcs!.Contains(npc);
                 if (isNear)
                 {
