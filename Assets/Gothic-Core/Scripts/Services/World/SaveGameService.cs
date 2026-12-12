@@ -11,7 +11,6 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Proxy;
 using Gothic.Core.Models.SaveGames;
 using Gothic.Core.Services.Caches;
-using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Player;
 using Gothic.Core.Extensions;
@@ -67,8 +66,6 @@ namespace Gothic.Core.Services.World
         /// </summary>
         public bool IsRunningInitScriptsOfRestoredWorld { get; private set; }
 
-        private const string _savesFolderName = "Saves_GothicUnity";
-
         private readonly Dictionary<string, ISaveStateSection> _sections = new();
         private bool _isInitialized;
 
@@ -91,7 +88,6 @@ namespace Gothic.Core.Services.World
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
-        [Inject] private readonly ConfigService _configService;
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly UnityMonoService _unityMonoService;
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
@@ -101,6 +97,7 @@ namespace Gothic.Core.Services.World
         private readonly SaveGameDaedalusDomain _daedalusDomain = new SaveGameDaedalusDomain().Inject();
         private readonly SaveGameThumbnailDomain _thumbnailDomain = new SaveGameThumbnailDomain().Inject();
         private readonly UnitySaveDomain _unitySaveDomain = new UnitySaveDomain().Inject();
+        private readonly SaveSlotFolderDomain _slotFolderDomain = new SaveSlotFolderDomain().Inject();
 
 
         public enum SlotId
@@ -179,7 +176,7 @@ namespace Gothic.Core.Services.World
             _gameStateService.HeroEntersGame();
 
             SaveGameId = 0;
-            Save = new SaveGame(_contextGameVersionService.Version);
+            SetSave(new SaveGame(_contextGameVersionService.Version));
             _loadedUnitySave = null;
             ResetSections();
             StartPlayTime(0);
@@ -223,7 +220,7 @@ namespace Gothic.Core.Services.World
             _gameStateService.HeroEntersGame();
 
             SaveGameId = saveGameId;
-            Save = save;
+            SetSave(save);
             IsFirstWorldLoadingFromSaveGame = true;
             _worlds.ClearAndReleaseMemory();
             EnterWorld(worldName, world, isWorldInSave);
@@ -236,6 +233,29 @@ namespace Gothic.Core.Services.World
             ResetSections();
             _unitySaveDomain.Restore(_loadedUnitySave, _sections);
             return true;
+        }
+
+        /// <summary>
+        /// The runtime SaveGame holds told infos and log topics while playing. Its info list holds every C_INFO.
+        /// </summary>
+        private void SetSave(SaveGame save)
+        {
+            Save = save;
+            _daedalusDomain.PrepareInfoStates(save);
+        }
+
+        /// <summary>
+        /// Npc_KnowsInfo: the info (C_INFO instance name) was told.
+        /// </summary>
+        public bool IsInfoKnown(string infoName)
+        {
+            return Save != null && _daedalusDomain.IsInfoKnown(Save, infoName);
+        }
+
+        public void SetInfoTold(string infoName)
+        {
+            if (Save != null)
+                _daedalusDomain.SetInfoTold(Save, infoName);
         }
 
         private void ResetSections()
@@ -332,6 +352,9 @@ namespace Gothic.Core.Services.World
                     Vobs = WrapVobs(FlattenLevelCompos(worldToUse.RootObjects)),
                     WayNet = (CachedWayNet)worldToUse.WayNet.Cache()
                 };
+
+                if (isWorldInSave)
+                    _worldDomain.ToRuntimeLayout(world);
                 return true;
             }
             catch (Exception e)
@@ -398,7 +421,7 @@ namespace Gothic.Core.Services.World
                 return false;
             }
 
-            var slotPath = GetSaveGamePath(saveGameId);
+            var slotPath = _slotFolderDomain.GetSlotPath((int)saveGameId);
             var tmpPath = slotPath + ".tmp";
             var isSaved = false;
             try
@@ -434,7 +457,7 @@ namespace Gothic.Core.Services.World
                 if (areWorldsSaved)
                 {
                     _unitySaveDomain.Write(tmpPath, _loadedUnitySave, _sections);
-                    ReplaceSlotFolder(tmpPath, slotPath);
+                    _slotFolderDomain.ReplaceSlotFolder(tmpPath, slotPath);
                     isSaved = true;
                 }
             }
@@ -454,7 +477,7 @@ namespace Gothic.Core.Services.World
             var savedGame = GetSaveGame(saveGameId);
             if (savedGame != null)
             {
-                Save = savedGame;
+                SetSave(savedGame);
                 SaveGameId = saveGameId;
                 _loadedUnitySave = _unitySaveDomain.Read(slotPath);
             }
@@ -593,14 +616,20 @@ namespace Gothic.Core.Services.World
 
         /// <summary>
         /// Our saves never share the folder with original Gothic (Saves/) or a mod's GothicStarter saves.
-        /// Each mod gets its own folder: e.g. Saves_GothicUnity_mod_DM_E/
         /// </summary>
-        public string SavesFolderPath => Path.GetFullPath(Path.Join(_contextGameVersionService.RootPath,
-            $"{_savesFolderName}{_configService.ModCacheSuffix}"));
+        public string SavesFolderPath => _slotFolderDomain.SavesFolderPath;
 
+        /// <summary>
+        /// Slots to show in the load/save menu: ours and (read only) Gothic's own ones.
+        /// </summary>
+        public SortedSet<int> GetExistingSlots() => _slotFolderDomain.GetExistingSlots();
+
+        /// <summary>
+        /// The slot to read: ours, otherwise Gothic's own one. Writing always goes into ours (GetSlotPath()).
+        /// </summary>
         private string GetSaveGamePath(SlotId folderSaveId)
         {
-            return Path.GetFullPath(Path.Join(SavesFolderPath, $"savegame{(int)folderSaveId}"));
+            return _slotFolderDomain.GetReadableSlotPath((int)folderSaveId);
         }
 
         private bool IsCurrentWorld(string worldName)
@@ -608,64 +637,9 @@ namespace Gothic.Core.Services.World
             return string.Equals(worldName, CurrentWorldName, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>
-        /// A save interrupted between the two moves of ReplaceSlotFolder() (crash, power loss) left savegameN.bak
-        /// without savegameN: the old slot comes back. Leftover .tmp folders (half-written saves) are removed.
-        /// </summary>
         public void RecoverInterruptedSaves()
         {
-            if (!Directory.Exists(SavesFolderPath))
-                return;
-
-            try
-            {
-                foreach (var backupPath in Directory.GetDirectories(SavesFolderPath, "savegame*.bak"))
-                {
-                    var slotPath = backupPath[..^".bak".Length];
-                    if (Directory.Exists(slotPath))
-                        Directory.Delete(backupPath, true);
-                    else
-                    {
-                        Directory.Move(backupPath, slotPath);
-                        Logger.LogWarning($"[SaveGame] Restored {slotPath} from an interrupted save.", LogCat.Loading);
-                    }
-                }
-
-                foreach (var tmpPath in Directory.GetDirectories(SavesFolderPath, "savegame*.tmp"))
-                    Directory.Delete(tmpPath, true);
-            }
-            catch (Exception e)
-            {
-                Logger.LogError($"[SaveGame] Recovering interrupted saves failed: {e}", LogCat.Loading);
-            }
-        }
-
-        /// <summary>
-        /// The old slot is removed only once the new one is in place. If moving fails, the old slot comes back.
-        /// A crash in between is recovered by RecoverInterruptedSaves().
-        /// </summary>
-        private static void ReplaceSlotFolder(string newSlotPath, string slotPath)
-        {
-            var backupPath = slotPath + ".bak";
-            if (Directory.Exists(backupPath))
-                Directory.Delete(backupPath, true);
-
-            if (Directory.Exists(slotPath))
-                Directory.Move(slotPath, backupPath);
-
-            try
-            {
-                Directory.Move(newSlotPath, slotPath);
-            }
-            catch
-            {
-                if (Directory.Exists(backupPath) && !Directory.Exists(slotPath))
-                    Directory.Move(backupPath, slotPath);
-                throw;
-            }
-
-            if (Directory.Exists(backupPath))
-                Directory.Delete(backupPath, true);
+            _slotFolderDomain.RecoverInterruptedSaves();
         }
 
         /// <summary>
@@ -681,7 +655,7 @@ namespace Gothic.Core.Services.World
 
             reopened.State.InfoStates = runtimeState.InfoStates;
             reopened.State.LogTopics = runtimeState.LogTopics;
-            Save = reopened;
+            SetSave(reopened);
         }
 
         /// <summary>

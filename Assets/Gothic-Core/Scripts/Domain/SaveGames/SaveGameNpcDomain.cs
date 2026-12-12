@@ -5,7 +5,6 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
-using Gothic.Core.Models.Vob;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
@@ -33,6 +32,8 @@ namespace Gothic.Core.Domain.SaveGames
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly VmCacheService _vmCacheService;
 
+        private readonly SaveGameInventoryDomain _inventoryDomain = new SaveGameInventoryDomain().Inject();
+
         private int AiVarCount => _contextGameVersionService.IsGothic1() ? _aiVarCountG1 : _aiVarCountG2;
 
 
@@ -57,7 +58,7 @@ namespace Gothic.Core.Domain.SaveGames
         public void InitInstanceFromSave(NpcContainer npc, Action initInstance)
         {
             var vob = npc.Vob;
-            SplitPackedInventoryAfterLoad(vob);
+            _inventoryDomain.ToRuntimeLayout(vob);
 
             var packed = vob.Packed.ToArray();
             var talents = vob.Talents
@@ -178,8 +179,8 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
-        /// Our inventory lives inside the packed strings. The oCNpc item list isn't used otherwise. Like original
-        /// Gothic, it contains the equipped items with flag ITEM_ACTIVE.
+        /// Our inventory lives inside the packed strings. The oCNpc item list marks the equipped items (runtime layout,
+        /// see SaveGameInventoryDomain).
         /// </summary>
         private void FlushEquipment(NpcContainer npc)
         {
@@ -187,32 +188,20 @@ namespace Gothic.Core.Domain.SaveGames
             foreach (var equippedItem in npc.Props.EquippedItems)
             {
                 var itemName = _gameStateService.GothicVm.GetSymbolByIndex(equippedItem.Index)?.Name;
-                if (itemName == null)
-                    continue;
-
-                npc.Vob.AddItem(new Item
-                {
-                    Name = itemName,
-                    Instance = itemName,
-                    Amount = 1,
-                    Flags = (int)VmGothicEnums.ItemFlags.ItemActive,
-                    PhysicsEnabled = false
-                });
+                if (itemName != null)
+                    npc.Vob.AddItem(SaveGameInventoryDomain.CreateEquipMarker(itemName));
             }
         }
 
         private void RestoreEquipment(NpcContainer npc)
         {
             npc.Props.EquippedItems.Clear();
-            foreach (var item in npc.Vob.Items)
+            foreach (var itemName in _inventoryDomain.GetEquippedItemNames(npc.Vob))
             {
-                if ((item.Flags & (int)VmGothicEnums.ItemFlags.ItemActive) == 0)
-                    continue;
-
-                var itemData = _vmCacheService.TryGetItemData(item.Instance);
+                var itemData = _vmCacheService.TryGetItemData(itemName);
                 if (itemData == null)
                 {
-                    Logger.LogWarning($"[SaveGame] Equipped item {item.Instance} of {npc.Vob.Name} doesn't exist in " +
+                    Logger.LogWarning($"[SaveGame] Equipped item {itemName} of {npc.Vob.Name} doesn't exist in " +
                                       "scripts. Skipping.", LogCat.Loading);
                     continue;
                 }
@@ -237,67 +226,6 @@ namespace Gothic.Core.Domain.SaveGames
                 vob.PhysicsEnabled = false;
                 ClearPhysicsFlag(vob.Children);
             }
-        }
-
-        /// <summary>
-        /// G2's packed inventory reader only keeps the first item of the first category (it doesn't skip the ';'
-        /// between categories). Comma separated items in category 0 survive. Returns the original values to restore
-        /// the runtime layout after saving.
-        /// </summary>
-        public string[] FlattenPackedInventoryForSave(INpc vob)
-        {
-            if (!_contextGameVersionService.IsGothic2())
-                return null;
-
-            var original = vob.Packed.ToArray();
-            vob.SetPacked(0, original.SelectMany(i => i.UnpackItems()).PackItems(','));
-            for (var i = 1; i < original.Length; i++)
-                vob.SetPacked(i, string.Empty);
-
-            return original;
-        }
-
-        public void RestorePackedInventory(INpc vob, string[] original)
-        {
-            if (original == null)
-                return;
-
-            for (var i = 0; i < original.Length; i++)
-                vob.SetPacked(i, original[i]);
-        }
-
-        /// <summary>
-        /// Counterpart of FlattenPackedInventoryForSave(): Sort every item of a loaded G2 NPC back into its category.
-        /// </summary>
-        private void SplitPackedInventoryAfterLoad(INpc vob)
-        {
-            if (!_contextGameVersionService.IsGothic2())
-                return;
-
-            // Our runtime layout never uses category 0 (VmGothicEnums.InvCats starts with 1).
-            var packed = vob.Packed;
-            if (packed.Count == 0 || packed.Skip(1).Any(i => !string.IsNullOrEmpty(i)))
-                return;
-
-            var categories = new Dictionary<int, List<ContentItem>>();
-            foreach (var item in packed[0].UnpackItems())
-            {
-                var itemData = _vmCacheService.TryGetItemData(item.Name);
-                if (itemData == null)
-                {
-                    Logger.LogWarning($"[SaveGame] Item {item.Name} of {vob.Name} doesn't exist in scripts. Skipping.",
-                        LogCat.Loading);
-                    continue;
-                }
-
-                var category = (int)((VmGothicEnums.ItemFlags)itemData.MainFlag).ToInventoryCategory();
-                if (!categories.TryGetValue(category, out var items))
-                    categories[category] = items = new List<ContentItem>();
-                items.Add(item);
-            }
-
-            for (var i = 0; i < packed.Count; i++)
-                vob.SetPacked(i, categories.TryGetValue(i, out var items) ? items.PackItems() : string.Empty);
         }
     }
 }

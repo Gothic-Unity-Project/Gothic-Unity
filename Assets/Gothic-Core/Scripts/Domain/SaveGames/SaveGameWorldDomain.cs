@@ -27,7 +27,19 @@ namespace Gothic.Core.Domain.SaveGames
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
 
         private readonly SaveGameNpcDomain _npcDomain = new SaveGameNpcDomain().Inject();
+        private readonly SaveGameInventoryDomain _inventoryDomain = new SaveGameInventoryDomain().Inject();
+        private readonly SaveGameVobDomain _vobDomain = new SaveGameVobDomain().Inject();
 
+
+        /// <summary>
+        /// A world read from a save file (an original Gothic save or ours) gets our runtime layout before its VOBs are
+        /// created. NPC inventories are converted per NPC when it's created (SaveGameNpcDomain.InitInstanceFromSave),
+        /// as their item categories need the VM of the loaded game.
+        /// </summary>
+        public void ToRuntimeLayout(WorldContainer container)
+        {
+            _vobDomain.ToRuntimeLayout(container.Vobs);
+        }
 
         /// <summary>
         /// Needs to be called before we leave a world (the caches are cleared afterward) and before saving.
@@ -66,7 +78,7 @@ namespace Gothic.Core.Domain.SaveGames
 
             // G2: Inventories are stored flat and restored afterward, as the running game still uses them.
             var allNpcs = rootVobs.OfType<INpc>().Concat(npcs).ToList();
-            var originalInventories = allNpcs.Select(i => _npcDomain.FlattenPackedInventoryForSave(i)).ToList();
+            var originalInventories = allNpcs.Select(i => _inventoryDomain.FlattenPackedInventoryForSave(i)).ToList();
             try
             {
                 world.RootObjects = rootVobs;
@@ -87,7 +99,7 @@ namespace Gothic.Core.Domain.SaveGames
             finally
             {
                 for (var i = 0; i < allNpcs.Count; i++)
-                    _npcDomain.RestorePackedInventory(allNpcs[i], originalInventories[i]);
+                    _inventoryDomain.RestorePackedInventory(allNpcs[i], originalInventories[i]);
             }
         }
 
