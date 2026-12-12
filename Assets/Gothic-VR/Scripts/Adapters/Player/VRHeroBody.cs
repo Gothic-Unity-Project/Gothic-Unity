@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Gothic.Core;
+using Gothic.Core.Const;
 using Gothic.Core.Domain.Audio;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -32,8 +33,8 @@ namespace Gothic.VR.Adapters.Player
     /// Workers: VrHeroHands (the hero's fists as the VR hands, held items, arms on top), VrHeroDownPose (knocked out /
     /// dead / asleep body and camera, Accessibility option heroFallMode), VrHeroLocomotion (legs/torso animation, with
     /// VrHeroSwimPose for the water), VrHeroSleeves (rolled-up sleeves, arm meshes), VrHeroBodyMeshCutter (mesh
-    /// cuts), VrHeroArmIk (arms). VRHeroBody places the body and orchestrates them. The crouch button lowers the
-    /// camera to the eyes of its sneak pose (IVrRig.CrouchHeightOverride).
+    /// cuts), VrHeroArmIk (arms), VrHeroKneel (kneeling at a chest), VrHeroCrouchHeight (the crouch button's camera
+    /// height: the eyes of the sneak or kneel pose). VRHeroBody places the body and orchestrates them.
     /// </summary>
     public class VRHeroBody : MonoBehaviour
     {
@@ -56,7 +57,6 @@ namespace Gothic.VR.Adapters.Player
 
         private const float _torsoBackOffset = 0.15f;
         private const float _hiddenBoneScale = 0.001f;
-        private const string _headBoneName = "BIP01 HEAD";
         private const float _minScale = 0.5f;
         private const float _maxScale = 1.3f;
 
@@ -102,11 +102,10 @@ namespace Gothic.VR.Adapters.Player
         // Knocked out / dead / asleep body and camera (Accessibility option heroFallMode).
         private VrHeroDownPose _downPose;
 
-        // The eye height of the sneak pose at scale 1 (S_SNEAK, measured once per built body), -1 = not yet.
-        private float _sneakEyeHeight = -1f;
-        // Feet and toes - the floor under the sneak pose (the arms can reach lower).
-        private readonly List<Transform> _footBones = new();
-        private const string _sneakAnimation = "S_SNEAK";
+        // Crouched at a chest: the hero kneels in its pose (VrHeroKneel).
+        private VrHeroKneel _kneel;
+        // The crouch button's camera height: the eyes of the sneak or kneel pose (VrHeroCrouchHeight).
+        private VrHeroCrouchHeight _crouchHeight;
 
         private SkinnedMeshRenderer _bodyRenderer;
 
@@ -125,6 +124,8 @@ namespace Gothic.VR.Adapters.Player
             _downPose = new VrHeroDownPose(_neckBelowEyes, SolveArms).Inject();
             _downPose.Initialize();
             _locomotion = new VrHeroLocomotion().Inject();
+            _kneel = new VrHeroKneel().Inject();
+            _crouchHeight = new VrHeroCrouchHeight(_neckBelowEyes);
             _sleeves = new VrHeroSleeves(_meshCutter, _handMeshes).Inject();
             GlobalEventDispatcher.NpcVisualBodyChanged.AddListener(OnNpcVisualBodyChanged);
             GlobalEventDispatcher.BackpackInHandChanged.AddListener(OnBackpackInHandChanged);
@@ -219,6 +220,7 @@ namespace Gothic.VR.Adapters.Player
                                 _uiOnTopService.AreHandsOnTop, _armRenderers);
             if (!isVisible)
             {
+                _kneel.Reset();
                 _hands.UpdateHeldItemAttachPoints(false);
                 return;
             }
@@ -230,7 +232,10 @@ namespace Gothic.VR.Adapters.Player
 
             var feetY = rig.Root.position.y;
             if (_downPose.UpdateDown(head, feetY, _standingScale, rig))
+            {
+                _kneel.Reset();
                 return;
+            }
             // Crouching (sneaking) lowers the head, not the body size - keep the standing scale then. The crouch
             // button's camera offset doesn't count: standing up the camera rises slowly, the body shrank and grew
             // with it.
@@ -246,8 +251,10 @@ namespace Gothic.VR.Adapters.Player
                 new Vector3(head.position.x, feetY, head.position.z) - forward * (_torsoBackOffset * scale),
                 Quaternion.LookRotation(forward));
 
-            _locomotion.Update(hero, _body.transform, rig, scale, isCrouching);
-            UpdateCrouchHeight(rig, scale);
+            // The body's movement of the last frame: the kneel pose holds through a short push of the capsule.
+            _kneel.Update(isCrouching, _locomotion.IsMoving, head.position, forward, _animator);
+            _locomotion.Update(hero, _body.transform, rig, scale, isCrouching, _kneel.KneelPose);
+            _crouchHeight.UpdateCrouchHeight(rig, scale, _kneel.KneelPose);
 
             // The neck right under the goggles (and a bit behind them), whatever the model's root/bone layout or
             // animation pose is - sneaking leans the torso forward, it must not come into the view.
@@ -258,37 +265,6 @@ namespace Gothic.VR.Adapters.Player
             }
 
             SolveArms();
-        }
-
-        /// <summary>
-        /// The crouch button takes the camera to the eyes of the sneak pose (S_SNEAK): lower, the neck under the
-        /// goggles pushed the body's feet into the floor. Measured from the body's own root once the pose is fully
-        /// blended in - whatever the camera does meanwhile. The first crouch of a body starts at the rig's own height.
-        /// </summary>
-        private void UpdateCrouchHeight(IVrRig rig, float scale)
-        {
-            if (_headBone == null || _animator == null || !_animator.IsValid)
-                return;
-
-            if (_sneakEyeHeight < 0f && _animator.IsPlaying(_sneakAnimation) && _footBones.Count > 0)
-            {
-                // Like _modelHeadHeight: the head above the lowest foot bone, in the body's own units (scale 1) - the
-                // body's origin isn't at its feet.
-                var bodyTransform = _body.transform;
-                var lowestFoot = float.MaxValue;
-                foreach (var foot in _footBones)
-                    lowestFoot = Mathf.Min(lowestFoot, bodyTransform.InverseTransformPoint(foot.position).y);
-                var headHeight = bodyTransform.InverseTransformPoint(_headBone.position).y - lowestFoot;
-                _sneakEyeHeight = headHeight + _neckBelowEyes;
-                Logger.Log($"[VRHeroBody] Sneak pose: eyes {_sneakEyeHeight:F2} m above the feet (scale 1) - the " +
-                           "crouch button's camera height.", LogCat.VR);
-            }
-            if (_sneakEyeHeight < 0f)
-                return;
-
-            var height = _sneakEyeHeight * scale;
-            if (!rig.CrouchHeightOverride.HasValue || Mathf.Abs(rig.CrouchHeightOverride.Value - height) > 0.01f)
-                rig.CrouchHeightOverride = height;
         }
 
         private void SolveArms()
@@ -382,8 +358,8 @@ namespace Gothic.VR.Adapters.Player
             _armRenderers.Clear();
             _renderers.Clear();
             _bodyRenderer = null;
-            _sneakEyeHeight = -1f;
-            _footBones.Clear();
+            _crouchHeight.Clear();
+            _kneel.Reset();
             _sleeves.Clear();
 
             var mdhName = string.IsNullOrEmpty(props.MdhNameOverlay) ? props.MdhNameBase : props.MdhNameOverlay;
@@ -434,14 +410,8 @@ namespace Gothic.VR.Adapters.Player
                     _handMeshes.Add((skinned, withHands, withoutHands));
             }
 
-            foreach (var (boneName, bone) in bones)
-            {
-                if (boneName.Contains(" FOOT") || boneName.Contains(" TOE"))
-                    _footBones.Add(bone);
-            }
-
             // Height of the model in its rest pose: head bone above its lowest foot bone.
-            if (bones.TryGetValue(_headBoneName, out _headBone))
+            if (bones.TryGetValue(Constants.Animations.HeadBoneName, out _headBone))
             {
                 var lowestY = _headBone.position.y;
                 foreach (var bone in bones.Values)
@@ -465,6 +435,7 @@ namespace Gothic.VR.Adapters.Player
                 _animator.SoundEvent += OnBodySoundEvent;
             _locomotion.Bind(_animator);
             _downPose.Bind(_body, _animator, _headBone, _leftArm, _rightArm);
+            _crouchHeight.Bind(_body.transform, _headBone, _animator, bones);
             _sleeves.SetRolledUp(_isBackpackInHand, _hands.AreShown);
             Logger.Log($"[VRHeroBody] Built {props.MdmName} (head height {_modelHeadHeight:F2} m, " +
                        $"animated: {_animator.IsValid}, bare forearms: {_sleeves.BareForearms.Count}).", LogCat.VR);

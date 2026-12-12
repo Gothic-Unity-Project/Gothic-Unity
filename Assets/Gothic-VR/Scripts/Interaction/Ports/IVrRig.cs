@@ -181,6 +181,12 @@ namespace Gothic.VR.Interaction.Ports
         }
 
         /// <summary>
+        /// How far in m the crouch button has moved the camera down right now - it moves there and back up smoothly.
+        /// Default: 0, for backends without crouching.
+        /// </summary>
+        float CrouchOffset => 0f;
+
+        /// <summary>
         /// Holds the camera at this height in m above the floor (the hero lying on the ground without the VR hero
         /// body), null ends it. The camera jumps there in the next frame, so it's set behind a fade. Head tracking keeps
         /// working on top. Default: not supported, the camera stays.

@@ -10,8 +10,9 @@ namespace Gothic.VR.Adapters.Player
 {
     /// <summary>
     /// Comfort vignette: the edges of the view darken while the player's body is moved without walking - smooth
-    /// movement, smooth turning, climbing. Head movement, teleports and snap turns don't count. The Gothic.ini option
-    /// moveVignette picks the strength (0 = off).
+    /// movement, smooth turning, climbing, the camera going down/up when the hero kneels at a chest or gets up again
+    /// (VrHeroKneelChanged). Head movement, teleports, snap turns and the plain crouch button don't count. The
+    /// Gothic.ini option moveVignette picks the strength (0 = off).
     /// Sits on the camera like ScreenFade and draws a disc (child in the prefab) in front of the eyes with an on-top
     /// material.
     /// </summary>
@@ -36,6 +37,9 @@ namespace Gothic.VR.Adapters.Player
         [SerializeField] private float _fullMoveSpeed = 3f;
         [Tooltip("Turn speed in degrees per second at which the vignette is closed completely.")]
         [SerializeField] private float _fullTurnSpeed = 90f;
+        [Tooltip("Speed in m/s of the camera going down/up when the hero kneels or gets up, at which the vignette is " +
+                 "closed completely. The rig's crouch speed gives full strength.")]
+        [SerializeField] private float _fullCrouchSpeed = 1.5f;
         [Tooltip("How fast the vignette closes and opens again, in strength (0..1) per second.")]
         [SerializeField] private float _fadeSpeed = 4f;
         [Tooltip("Degrees from the view's center that stay clear when closed completely: option light, option strong. " +
@@ -47,6 +51,10 @@ namespace Gothic.VR.Adapters.Player
         // A bigger step within one frame is a teleport, a bigger turn a snap turn: both are no smooth movement.
         private const float _maxStepPerFrame = 1f;
         private const float _maxTurnPerFrame = 15f;
+        // A bigger height step within one frame is a jump of the camera (behind a fade), no smooth movement either.
+        private const float _maxCrouchStepPerFrame = 0.1f;
+        // Below this per frame, the crouch offset counts as standing still.
+        private const float _minCrouchStepPerFrame = 0.0001f;
         private const int _discSegments = 48;
         private const int _discRings = 12;
 
@@ -60,6 +68,11 @@ namespace Gothic.VR.Adapters.Player
         private Vector3 _lastRootPosition;
         private float _lastRootYaw;
         private bool _hasLastRoot;
+        // After VrHeroKneelChanged (the camera's target changed) until the crouch offset stops moving: its speed
+        // counts like body movement. The rig moves the offset from the next frame on.
+        private bool _isKneelCrouchCounted;
+        private int _kneelChangeFrame;
+        private float _lastCrouchOffset;
 
         private void Awake()
         {
@@ -73,11 +86,13 @@ namespace Gothic.VR.Adapters.Player
                 Logger.LogWarning($"[VrMoveVignette] No IVrRig above {name} - no vignette.", LogCat.VR);
 
             GlobalEventDispatcher.PlayerPrefUpdated.AddListener(OnPlayerPrefUpdated);
+            GlobalEventDispatcher.VrHeroKneelChanged.AddListener(OnVrHeroKneelChanged);
         }
 
         private void OnDestroy()
         {
             GlobalEventDispatcher.PlayerPrefUpdated.RemoveListener(OnPlayerPrefUpdated);
+            GlobalEventDispatcher.VrHeroKneelChanged.RemoveListener(OnVrHeroKneelChanged);
             if (_materialInstance != null)
                 Destroy(_materialInstance);
             if (_discFilter != null && _discFilter.sharedMesh != null)
@@ -88,6 +103,16 @@ namespace Gothic.VR.Adapters.Player
         {
             if (key == VRConstants.IniNames.MoveVignette)
                 TryReadSetting();
+        }
+
+        private void OnVrHeroKneelChanged(bool isKneeling)
+        {
+            if (_rig == null)
+                return;
+
+            _isKneelCrouchCounted = true;
+            _kneelChangeFrame = Time.frameCount;
+            _lastCrouchOffset = _rig.CrouchOffset;
         }
 
         /// <summary>
@@ -125,7 +150,7 @@ namespace Gothic.VR.Adapters.Player
                     ? 0f
                     : step.magnitude / Time.deltaTime / _fullMoveSpeed;
                 var turnStrength = turn > _maxTurnPerFrame ? 0f : turn / Time.deltaTime / _fullTurnSpeed;
-                target = Mathf.Clamp01(Mathf.Max(moveStrength, turnStrength));
+                target = Mathf.Clamp01(Mathf.Max(Mathf.Max(moveStrength, turnStrength), GetKneelCrouchStrength()));
             }
 
             _lastRootPosition = position;
@@ -142,6 +167,32 @@ namespace Gothic.VR.Adapters.Player
 
             var closedAperture = _closedClearAngles[Mathf.Max(_setting, 1) - 1] / _coverAngle;
             _materialInstance.SetFloat(_apertureId, Mathf.Lerp(1f, closedAperture, _strength));
+        }
+
+        /// <summary>
+        /// The camera going down/up after its target changed to or from a kneel pose's height (the rig's crouch
+        /// offset), until it stops - not the plain crouch button. 0 otherwise.
+        /// </summary>
+        private float GetKneelCrouchStrength()
+        {
+            if (!_isKneelCrouchCounted)
+                return 0f;
+
+            var offset = _rig.CrouchOffset;
+            var crouchStep = Mathf.Abs(offset - _lastCrouchOffset);
+            _lastCrouchOffset = offset;
+            // Raised in this frame: the rig may not have moved the offset toward the new target yet.
+            if (Time.frameCount == _kneelChangeFrame)
+                return 0f;
+            if (crouchStep < _minCrouchStepPerFrame)
+            {
+                _isKneelCrouchCounted = false;
+                return 0f;
+            }
+
+            return crouchStep > _maxCrouchStepPerFrame
+                ? 0f
+                : crouchStep / Mathf.Max(Time.deltaTime, 1e-4f) / _fullCrouchSpeed;
         }
 
         private void SetupDisc()
