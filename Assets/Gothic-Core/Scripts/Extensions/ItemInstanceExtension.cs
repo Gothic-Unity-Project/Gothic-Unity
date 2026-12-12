@@ -106,6 +106,17 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// Whether the script external EquipItem equips this item. Gothic's doesn't equip rings/amulets/belts
+        /// (ITEM_KAT_MAGIC) and misc items (ITEM_KAT_NONE, e.g. the novices' ItMiLute): in its G1 saves they stay in
+        /// the inventory without ITEM_ACTIVE and their on_equip bonus is missing in the NPC's attributes (Rice Lord
+        /// 170 HP with Ring_des_Lebens, Saturas, Gomez, ...). Weapons, armor and runes are equipped.
+        /// </summary>
+        public static bool IsEquippedByScript(this ItemInstance item)
+        {
+            return ((ItemFlags)item.MainFlag & (ItemFlags.ItemKatMagic | ItemFlags.ItemKatNone)) == 0;
+        }
+
+        /// <summary>
         /// Weapons (ITEM_KAT_NF, ITEM_KAT_FF) stay equipped outside the backpack, like Gothic: they come off when
         /// dropped, not when taken into a hand or holster. Everything else comes off with the last one leaving the
         /// inventory.
