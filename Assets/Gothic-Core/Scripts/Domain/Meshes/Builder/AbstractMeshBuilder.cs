@@ -941,12 +941,18 @@ namespace Gothic.Core.Domain.Meshes.Builder
 
                 PrepareMeshFilter(meshFilter, subMesh.Value, meshRenderer, meshCounter);
                 PrepareMeshRenderer(meshRenderer, subMesh.Value);
-                PrepareMeshCollider(meshObj, meshFilter.sharedMesh, subMesh.Value);
+                if (HasAttachmentColliders)
+                    PrepareMeshCollider(meshObj, meshFilter.sharedMesh, subMesh.Value);
 
                 // As Attachments are also just meshes, we need to increase the mesh counter for Filter's meshCache index.
                 meshCounter++;
             }
         }
+
+        /// <summary>
+        /// Attachments get a mesh collider (mobs: chests, doors are grabbed and collide by them).
+        /// </summary>
+        protected virtual bool HasAttachmentColliders => true;
 
         /// <summary>
         /// The GameObject which holds an attachment's mesh. Default: the bone itself.

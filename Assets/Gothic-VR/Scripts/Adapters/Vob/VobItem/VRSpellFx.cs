@@ -128,8 +128,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             var clip = _audioService.GetRandomSoundClip(sfxId);
             if (clip == null)
                 return;
-            _investAudioSource.clip = clip;
-            _investAudioSource.Play();
+            PlayInvestClip(clip);
         }
 
         public void SpawnHandVfx(VrHandSide handSide, string pfxNameOverride = null)
@@ -144,7 +143,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 return;
             }
             var pfxName = pfxNameOverride ?? $"MFX_{mfxName.ToUpper()}_INIT";
-            var pfxLeaf = _meshService.CreateVobPfx(pfxName, parent: handGo);
+            // The charge stays in the hand (follows the emitter, PrepareHeldEffect below).
+            var pfxLeaf = _meshService.CreateVobPfx(pfxName, parent: handGo, isFollowingEmitter: true);
             // The spell's own VISUALFX visual before the generic fallbacks: MFX_ICEWAVE_INIT doesn't exist,
             // spellFX_Icewave uses MFX_IceCUBE_INIT (a fireball was shown in the hand).
             if (pfxLeaf == null && pfxNameOverride == null)
@@ -162,7 +162,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                     if (string.IsNullOrEmpty(visName))
                         continue;
                     pfxName = visName;
-                    pfxLeaf = _meshService.CreateVobPfx(pfxName, parent: handGo);
+                    pfxLeaf = _meshService.CreateVobPfx(pfxName, parent: handGo, isFollowingEmitter: true);
                     if (pfxLeaf != null)
                         break;
                 }
@@ -170,12 +170,12 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (pfxLeaf == null)
             {
                 pfxName = "MFX_FIREBALL_INIT";
-                pfxLeaf = _meshService.CreateVobPfx(pfxName, parent: handGo);
+                pfxLeaf = _meshService.CreateVobPfx(pfxName, parent: handGo, isFollowingEmitter: true);
             }
             if (pfxLeaf == null)
             {
                 pfxName = "MFX_FIREBOLT_INIT";
-                pfxLeaf = _meshService.CreateVobPfx(pfxName, parent: handGo);
+                pfxLeaf = _meshService.CreateVobPfx(pfxName, parent: handGo, isFollowingEmitter: true);
             }
 
             if (pfxLeaf != null)
@@ -413,7 +413,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             {
                 var clip = _audioService.GetRandomSoundClip(sfxName);
                 if (clip != null)
-                    AudioSource.PlayClipAtPoint(clip, position);
+                    _audioService.PlaySfxAtPoint(clip, position);
             }
 
             // emFXCreate_S of the collide effect (e.g. fire storm: SPREAD -> burning area).
@@ -451,6 +451,13 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (mfxName == null) return;
             var clip = _audioService.GetRandomSoundClip($"MFX_{mfxName}_Invest");
             if (clip == null) return;
+            PlayInvestClip(clip);
+        }
+
+        // Created in the constructor, before the injection: routed to the sound effects slider's group here.
+        private void PlayInvestClip(AudioClip clip)
+        {
+            _investAudioSource.outputAudioMixerGroup = _audioService.SoundEffectsGroup;
             _investAudioSource.clip = clip;
             _investAudioSource.Play();
         }
@@ -471,14 +478,14 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (clip == null)
                 clip = _audioService.GetRandomSoundClip("MFX_Thunderbolt_Cast");
             if (clip != null)
-                AudioSource.PlayClipAtPoint(clip, _owner.transform.position);
+                _audioService.PlaySfxAtPoint(clip, _owner.transform.position);
         }
 
         public void PlayOneShot(string sfxName)
         {
             var clip = _audioService.GetRandomSoundClip(sfxName);
             if (clip != null)
-                AudioSource.PlayClipAtPoint(clip, _owner.transform.position);
+                _audioService.PlaySfxAtPoint(clip, _owner.transform.position);
         }
 
         /// <summary>
@@ -522,7 +529,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _stationaryLightsService.ClaimHeroLight(lightGo);
             stationaryLight.Init();
 
-            _meshService.CreateVobPfx("MFX_LIGHT_INIT", parent: lightGo);
+            // The light's glow moves with the hero - in the world it trailed behind him.
+            _meshService.CreateVobPfx("MFX_LIGHT_INIT", parent: lightGo, isFollowingEmitter: true);
 
             hero.ActiveLightGo = lightGo;
             Logger.Log("[VRSpellFx] Light spell ON", LogCat.VR);

@@ -48,6 +48,9 @@ Gothic.Core               with engine, services, domain logic
 
 `Gothic.Lab` is a playground for experiments and mocks used in tests.
 
+`Gothic.Flat` exists as a module but is not implemented yet. It only keeps the Core / VR / Flat split clean: don't
+add Flat code for new features, and a feature being unreachable in Flat is not a finding.
+
 **Assembly topology**: Every module depends on `Gothic.Core` and has **no interaction with other Gothic modules** (star topology — no lateral dependencies).
 
 Within Core, responsibility is further split into layers: **Model** (data) ← **Domain** (business logic) ⇄ **Service** (orchestration) ← **Adapter** (Unity integration). Arrows point to what a layer may use:
@@ -87,7 +90,7 @@ Gothic 1 vs Gothic 2 differences are isolated to `Gothic-Gothic1/` and `Gothic-G
 
 ### VR Framework
 
-VR interaction is our own `Gothic.VR.Interaction` layer (`Gothic-VR/Scripts/Interaction/`): backend-neutral ports (`Ports/`) and components (`Components/`), implemented by the XR Interaction Toolkit backend (`Backends/Xri/`). Game code talks to the ports, never to XRI types. VR-specific services live in `Gothic-VR/Scripts/Services/` and adapters in `Gothic-VR/Scripts/Adapters/`. History of the move away from HurricaneVR: `Docs/HVR-replacement/`.
+VR interaction is built on the XR Interaction Toolkit (`Gothic-VR/Scripts/Interaction/`, XRI code in `Backends/Xri/`). Game code talks to the ports in `Ports/`, never to XRI types. VR-specific services live in `Gothic-VR/Scripts/Services/` and adapters in `Gothic-VR/Scripts/Adapters/`.
 
 ### Asset Loading Pipeline
 
