@@ -4,6 +4,7 @@ using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Models.Vob.WayNet;
+using UnityEngine;
 using ZenKit.Daedalus;
 
 namespace Gothic.Core.Adapters.Properties
@@ -29,7 +30,14 @@ namespace Gothic.Core.Adapters.Properties
 
         // NPC items/talents/...
         public List<ItemInstance> EquippedItems = new();
-        public string UsedItemSlot;
+        // The mesh of the used item in its slot (DEF_INSERT_ITEM: the food, the mob's item). Only this object goes when
+        // the item is put away - never the rest of the slot, a drawn weapon in the same hand stays.
+        public GameObject UsedItemGo;
+        // Items a model script created (DEF_CREATE_ITEM/DEF_EXCHANGE_ITEM, e.g. the smith's hammer at the anvil, both
+        // drumsticks of T_PAUKE): the mesh and the item added to the NPC's inventory for it (-1: none was added).
+        // DEF_DESTROY_ITEM or putting them away removes both, DEF_REMOVE_ITEM only the mesh. Not saved: an item added
+        // mid-animation stays in the saved inventory and the hand is empty after loading, like the original.
+        public List<(GameObject Go, int ItemIndex)> CreatedItems = new();
         public bool HasItemEquipped;
         public int CurrentItem = -1;
         // We need to start with an "invalid" value as >0< is an allowed state value like in >t_Potion_Stand_2_S0<
@@ -124,7 +132,9 @@ namespace Gothic.Core.Adapters.Properties
 
         // HINT: This information isn't set within Daedalus. We need to define it manually.
         // HINT: i.e. every animation might have a BS. E.g. when AI_TakeItem() is called, we set BS.BS_TAKEITEM
-        public VmGothicEnums.BodyState BodyState;
+        // Starts as BS_STAND, not 0: BS_STAND carries flags (interruptable, free hands), so 0 is no body state and
+        // C_BodyStateContains(npc, BS_STAND) was false for every NPC (and the hero) until a walk action ran.
+        public VmGothicEnums.BodyState BodyState = VmGothicEnums.BodyState.BsStand;
 
         /// <summary>
         /// Npc_IsDead(). Like Gothic, it's the death transition (FightService, loading a dead NPC), not HP <= 0:
