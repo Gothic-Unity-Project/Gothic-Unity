@@ -26,6 +26,11 @@ namespace Gothic.Core.Domain.SaveGames
         // HUMANS.MDH root translation (G1 and G2), in case the hero's model isn't known.
         private const float _defaultHeroRootHeight = 1f;
 
+        // Gothic's spawn manager removes NPCs further away from the hero than this (oCSpawnManager remove range,
+        // 5000 cm; inserted again below 4500 cm). Saves have the NPCs inside the range in the VOB tree, the others in
+        // the NPC list. SaveCompare dumps (G1 and G2): tree NPCs up to 50.1 m away, removed ones from 48.4 m.
+        private const float _spawnRemoveRange = 50f;
+
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
@@ -114,6 +119,15 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
+        /// Gothic measures NPC positions at the model's centre, our NPCs' VOBs too (UpdateVobPositionOfAllNpcs).
+        /// </summary>
+        private Vector3? GetHeroCentre()
+        {
+            var hero = _gameStateService.GothicVm?.GetHeroContainer();
+            return hero?.Go == null ? null : GetHeroModelCentre(hero);
+        }
+
+        /// <summary>
         /// Items are moved by physics/hands. Their VOB position is only the spawn position.
         /// </summary>
         private void SyncItemPositions()
@@ -134,9 +148,11 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
-        /// The NPCs of the current world live inside NpcCache only. We store them into the world data:
-        /// - NPCs close to the hero (visible) -> into the VOB tree (like a G1 save)
-        /// - all other NPCs -> into the world's NPC list
+        /// The NPCs of the current world live inside NpcCache only. We store them into the world data like Gothic's
+        /// spawn manager would have them:
+        /// - NPCs within its range around the hero -> into the VOB tree
+        /// - all other NPCs -> into the world's NPC list. Those whose body was never built are written like Gothic's
+        ///   never inserted NPCs (no position, placed at their routine's waypoint when loaded).
         ///
         /// The hero isn't stored, as it moves with us into the next world.
         /// </summary>
@@ -144,7 +160,11 @@ namespace Gothic.Core.Domain.SaveGames
         {
             var isSaving = saveScope != null;
             _npcMeshCullingService.UpdateVobPositionOfAllNpcs();
-            var visibleNpcs = _npcMeshCullingService.GetVisibleNpcs().ToHashSet();
+            var heroCentre = GetHeroCentre();
+            var visibleNpcs = heroCentre.HasValue ? null : _npcMeshCullingService.GetVisibleNpcs().ToHashSet();
+            if (!heroCentre.HasValue)
+                Logger.LogWarning("[SaveGame] No hero to measure the spawn range from: visible NPCs are the near ones.",
+                    LogCat.Loading);
 
             // GlobalHero returns a new wrapper on every call: we compare the instance.
             var heroIndex = _gameStateService.GothicVm.GlobalHero?.Index;
@@ -160,10 +180,21 @@ namespace Gothic.Core.Domain.SaveGames
                 npc.Vob.MarkAsRestored();
                 storedNpcs.Add(npc);
 
-                if (visibleNpcs.Contains(npc))
+                var isNear = heroCentre.HasValue
+                    ? Vector3.Distance(npc.Vob.Position.ToUnityVector(), heroCentre.Value) < _spawnRemoveRange
+                    : visibleNpcs!.Contains(npc);
+                if (isNear)
+                {
                     nearNpcs.Add(npc.Vob);
+                    continue;
+                }
+
+                farNpcs.Add(npc.Vob);
+                // A world we leave isn't running anymore: nothing to undo.
+                if (isSaving)
+                    saveScope.ConvertFarNpc(npc);
                 else
-                    farNpcs.Add(npc.Vob);
+                    _npcDomain.ToNeverInsertedLayout(npc);
             }
 
             StoreTargets(storedNpcs, isSaving, heroIndex);

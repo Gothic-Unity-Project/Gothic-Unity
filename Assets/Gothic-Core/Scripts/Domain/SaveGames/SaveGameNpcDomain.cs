@@ -6,6 +6,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
+using Gothic.Core.Creator;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
@@ -52,6 +53,7 @@ namespace Gothic.Core.Domain.SaveGames
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly VmService _vmService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
+        [Inject] private readonly WayNetService _wayNetService;
 
         private readonly SaveGameInventoryDomain _inventoryDomain = new SaveGameInventoryDomain().Inject();
 
@@ -89,6 +91,7 @@ namespace Gothic.Core.Domain.SaveGames
         /// <summary>
         /// Gothic keeps the waypoint of the routine in every NPC (far ones too, they're placed there when loading).
         /// AiHandler sets it when a routine starts: NPCs which never ran their AI get the current routine's one.
+        /// A monster without routine keeps its spot from Wld_InsertNpc, like in Gothic's saves (SPAWN_MOLERAT02_SPAWN01).
         /// </summary>
         private static void FlushScriptWaypoint(NpcContainer npc)
         {
@@ -98,6 +101,8 @@ namespace Gothic.Core.Domain.SaveGames
             var waypoint = npc.Props?.RoutineCurrent?.Waypoint;
             if (string.IsNullOrEmpty(waypoint))
                 waypoint = npc.Instance.Wp;
+            if (string.IsNullOrEmpty(waypoint))
+                waypoint = npc.Props?.CurrentWayPoint?.Name ?? npc.Props?.CurrentFreePoint?.Name;
             if (!string.IsNullOrEmpty(waypoint))
                 npc.Vob.ScriptWaypoint = waypoint;
         }
@@ -157,8 +162,29 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
+        /// A far NPC which was never inserted into the world around the hero (Gothic's spawn manager) is written
+        /// without a position: loading places it at its routine's waypoint (ScriptWaypoint), like Gothic does. For us,
+        /// that's an NPC whose body was never built. One without a known waypoint (or a corpse) keeps its position,
+        /// it would be lost otherwise. Returns the undo step, null if nothing changed.
+        /// </summary>
+        [CanBeNull]
+        public Action ToNeverInsertedLayout(NpcContainer npc)
+        {
+            var vob = npc.Vob;
+            if (npc.Go != null || npc.Props == null || npc.Props.IsDead || string.IsNullOrEmpty(vob.ScriptWaypoint) ||
+                _wayNetService.GetWayNetPoint(vob.ScriptWaypoint) == null)
+                return null;
+
+            var position = vob.Position;
+            vob.Position = System.Numerics.Vector3.Zero;
+            return () => vob.Position = position;
+        }
+
+        /// <summary>
         /// Like Gothic's save: attitudes as the value towards the hero (none set = the guild table), NPCs around the
         /// hero (near) or in the NPC list (far) with Gothic's visual/sleep/routine flags. Returns the undo step.
+        /// Far NPCs come in two kinds (SaveCompare dumps, G1 and G2): never inserted (position 0, see
+        /// ToNeverInsertedLayout) and removed again by the spawn manager (their last position).
         /// </summary>
         public Action ToGothicLayout(INpc vob, bool isNear, [CanBeNull] INpc hero)
         {
@@ -172,10 +198,13 @@ namespace Gothic.Core.Domain.SaveGames
             vob.Attitude = effectiveAttitude;
             vob.AttitudeTemp = attitudeTemp != (int)VmGothicEnums.Attitude.Null ? attitudeTemp : effectiveAttitude;
 
-            // Values of Gothic's saves (SaveCompare dumps, G1 and G2).
-            vob.ShowVisual = !isNear;
+            // Values of Gothic's saves (SaveCompare dumps, G1 and G2):
+            // near: visual false, sleep 1, new routine false; far never inserted: true, 0, true; far removed: false, 0,
+            // false.
+            var isNeverInserted = !isNear && vob.Position == System.Numerics.Vector3.Zero;
+            vob.ShowVisual = isNeverInserted;
             vob.SleepMode = (byte)(isNear ? 1 : 0);
-            vob.StartNewRoutine = !isNear;
+            vob.StartNewRoutine = isNeverInserted;
 
             return () =>
             {
@@ -329,17 +358,19 @@ namespace Gothic.Core.Domain.SaveGames
         /// </summary>
         public void RestoreTargets(IReadOnlyCollection<NpcContainer> npcs)
         {
+            // Never inserted NPCs (far, position 0) aren't in any fight and would share their key.
             var npcByVob = new Dictionary<(string, System.Numerics.Vector3), NpcContainer>();
             foreach (var npc in npcs)
             {
-                if (npc.Vob != null)
+                if (npc.Vob != null && npc.Vob.Position != System.Numerics.Vector3.Zero)
                     npcByVob[(npc.Vob.Name, npc.Vob.Position)] = npc;
             }
 
             foreach (var npc in npcs)
             {
                 var enemy = npc.Vob is { IsRestored: true } ? npc.Vob.Enemy : null;
-                if (enemy == null || !npcByVob.TryGetValue((enemy.Name, enemy.Position), out var target))
+                if (enemy == null || enemy.Position == System.Numerics.Vector3.Zero ||
+                    !npcByVob.TryGetValue((enemy.Name, enemy.Position), out var target))
                     continue;
 
                 npc.Props.TargetNpc = target.Instance;

@@ -36,6 +36,16 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
+        /// A far NPC of the current world: without position if it was never inserted, like in Gothic's saves.
+        /// </summary>
+        public void ConvertFarNpc(NpcContainer npc)
+        {
+            var undo = _npcDomain.ToNeverInsertedLayout(npc);
+            if (undo != null)
+                _undoSteps.Push(undo);
+        }
+
+        /// <summary>
         /// Every VOB of a world right before it's written. Its NPCs are converted already (ConvertNpc(), or when we
         /// left their world).
         /// </summary>
