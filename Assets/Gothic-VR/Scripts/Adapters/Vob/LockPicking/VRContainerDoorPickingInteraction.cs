@@ -61,8 +61,8 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
         {
             var vobLoader = GetComponentInParent<VobLoader>();
             _lockable = vobLoader.Container;
-            // Every door and chest has one hinge (the door wing or the chest lid) per backend which supports it.
-            _hinge = VrHinges.FindActive(vobLoader);
+            // Every door and chest has one hinge: the door wing or the chest lid.
+            _hinge = VrHinges.Find(vobLoader);
             if (!_lockable.Vob.TryGetLock(out _isLocked, out _keyInstance, out _combination))
                 Logger.LogError($"VRDoorLockInteraction: No door or container found for >{_lockable.Vob.Name}<.",
                     LogCat.VR);
@@ -151,6 +151,16 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
             }
             else
             {
+                return;
+            }
+
+            // A lock without combination (key only, or never opens) can't be picked: like an empty hand, the key in
+            // the inventory opens it, else the hero says why ($KEYMISSING). Picking threw on every turn of the hand.
+            if (string.IsNullOrEmpty(_combination))
+            {
+                Logger.Log($"[Lock] Lock pick at '{_lockable.Vob.Name}', which has no combination (key: " +
+                           $"'{_keyInstance}') - can't be picked.", LogCat.VR);
+                OnEmptyHandTouched(_handSide);
                 return;
             }
 

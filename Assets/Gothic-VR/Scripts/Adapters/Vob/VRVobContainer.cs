@@ -6,6 +6,7 @@ using Gothic.Core;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Caches;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Services;
@@ -48,11 +49,11 @@ namespace Gothic.VR.Adapters.Vob
             }
 
             PrepareSounds(container);
-            VRMobHinge.Follow(VrHinges.FindActive(this), vobContainer);
+            VRMobHinge.Follow(VrHinges.Find(this), vobContainer);
 
             var scheme = vobContainer.Vob.GetVisualScheme();
             _chestRoot = vobContainer.Go != null ? vobContainer.Go.transform : null;
-            _kneelPose = string.IsNullOrEmpty(scheme) ? null : scheme.GetMobStateAnimationName(0);
+            _kneelPose = string.IsNullOrEmpty(scheme) ? null : MobStateNames.GetUserLoopName(scheme, "_", 0);
             _isInitialized = true;
             RegisterKneel();
         }
@@ -111,7 +112,7 @@ namespace Gothic.VR.Adapters.Vob
             }
 
             // We leverage the same "door" script for containers (As it's also just an object to be rotated.
-            var hinge = VrHinges.FindActive(this);
+            var hinge = VrHinges.Find(this);
             hinge?.SetSounds(_containerOpenedClips[mdsName.ToLower()], _containerClosedClips[mdsName.ToLower()]);
         }
     }

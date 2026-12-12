@@ -45,17 +45,6 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
-        /// The engine's animation of a mob's state for the one using it: scheme "CHESTSMALL", state 0 ->
-        /// "S_CHESTSMALL_S0" (the hero kneeling at a small chest). Also an item's state (scheme of the item).
-        /// slotTag: the user's slot position between scheme and state - "_FRONT_"/"_BACK_" (S_BED_BACK_S1), "_" for
-        /// none.
-        /// </summary>
-        public static string GetMobStateAnimationName(this string scheme, int state, string slotTag = "_")
-        {
-            return $"S_{scheme}{slotTag}S{state}";
-        }
-
-        /// <summary>
         /// The NPC is the hero (GlobalHero) - never by Id == 0, monsters have it too.
         /// </summary>
         public static bool IsHero([CanBeNull] this NpcInstance npc, DaedalusVm vm)
@@ -124,9 +113,17 @@ namespace Gothic.Core.Extensions
         /// </summary>
         public static bool IsLidlessContainer([CanBeNull] this IVirtualObject vob)
         {
+            return vob is IContainer && !string.IsNullOrEmpty(vob.Visual?.Name) && !vob.HasModelScriptVisual();
+        }
+
+        /// <summary>
+        /// The visual is a model script (.MDS) - the mob has animations of its own. Plain meshes (.MDL, .ASC) don't.
+        /// </summary>
+        public static bool HasModelScriptVisual([CanBeNull] this IVirtualObject vob)
+        {
             var visualName = vob?.Visual?.Name;
-            return vob is IContainer && !string.IsNullOrEmpty(visualName) &&
-                   !visualName.EndsWith(".MDS", StringComparison.OrdinalIgnoreCase);
+            return !string.IsNullOrEmpty(visualName) &&
+                   visualName.EndsWith(".MDS", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -137,6 +134,15 @@ namespace Gothic.Core.Extensions
             var visualName = vob?.Visual?.Name;
             return !string.IsNullOrEmpty(visualName) &&
                    visualName.StartsWith("BED", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// A door or a chest: in VR it swings on a physical hinge when grabbed (VRMobHinge), it isn't used like other
+        /// mobs (AI_UseMob, the mob grab, its own state animations). Beds are oCMobDoors too, but no hinge (IsBed).
+        /// </summary>
+        public static bool IsHingeMob([CanBeNull] this IVirtualObject vob)
+        {
+            return (vob is IDoor && !vob.IsBed()) || vob is IContainer;
         }
 
         /// <summary>

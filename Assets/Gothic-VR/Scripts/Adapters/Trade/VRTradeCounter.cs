@@ -740,7 +740,7 @@ namespace Gothic.VR.Adapters.Trade
         {
             var clip = sound != null ? _audioService.CreateAudioClip(sound) : null;
             if (clip != null)
-                AudioSource.PlayClipAtPoint(clip, transform.position);
+                _audioService.PlaySfxAtPoint(clip, transform.position);
         }
     }
 }

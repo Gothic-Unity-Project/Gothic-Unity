@@ -15,6 +15,7 @@ using WayPoint = Gothic.Core.Models.Vob.WayNet.WayPoint;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
+using Gothic.Core.Services.Player;
 using Gothic.Core.Services.Vm;
 using Gothic.Core.Services.World;
 using MyBox;
@@ -42,6 +43,7 @@ namespace Gothic.Core.Adapters.Npc
         [Inject] private readonly VmService _vmService;
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly PhysicsService _physicsService;
+        [Inject] private readonly VideoService _videoService;
 
         private DaedalusVm Vm => _gameStateService.GothicVm;
         private readonly HashSet<Type> _failedActionTypes = new();
@@ -132,6 +134,12 @@ namespace Gothic.Core.Adapters.Npc
         /// </summary>
         private void Update()
         {
+            // A video blocks the game like in the engine (the cinema pauses the world). The AI waits too: the line after
+            // PlayVideo (G2 Xardas, DIA_Addon_Xardas_AddonIntro) started during the video and its subtitle covered the
+            // screen the whole video, as the paused world never ended the line.
+            if (_videoService.IsPlaying)
+                return;
+
             // If NPC/Monster is dead, only play out the already queued animations (e.g. the dying animation
             // enqueued by FightService), then stop any further process logic.
             if (Properties.IsDead)
@@ -222,8 +230,11 @@ namespace Gothic.Core.Adapters.Npc
                         if (Vob.CurrentStateIndex == 0)
                             return;
 
-                        CallAiFunction(Vob.CurrentStateIndex);
-                        Properties.CurrentLoopState = LoopState.Loop;
+                        CallStateFunction(Vob.CurrentStateIndex);
+                        // The start function can end its own state at once (Npc_ExchangeRoutine(self, ...) inside a
+                        // ZS_*: NpcRoutineService sets None) - looping would drop that change.
+                        if (Properties.CurrentLoopState == LoopState.Start)
+                            Properties.CurrentLoopState = LoopState.Loop;
                         _nextLoopTime = 0f;
                         break;
                     case LoopState.Loop:
@@ -250,7 +261,7 @@ namespace Gothic.Core.Adapters.Npc
                             break;
                         _nextLoopTime = Time.time + Properties.PerceptionTime;
 
-                        var loopResponse = CallAiFunction(Properties.StateLoop);
+                        var loopResponse = CallStateFunction(Properties.StateLoop);
                         
                         // Some ZS_*_Loop return !=0 when they want to quit.
                         if (loopResponse != _daedalusLoopContinue)
@@ -333,6 +344,23 @@ namespace Gothic.Core.Adapters.Npc
                 {
                     Logger.LogError($"[AiHandler] State end {endFunction} failed: {e.Message}", LogCat.Ai);
                 }
+            }
+        }
+
+        /// <summary>
+        /// The current state's start or loop function. While a routine state's runs, a state it starts with
+        /// AI_StartState belongs to the routine as well (NpcAiService.ExtAiStartState).
+        /// </summary>
+        private int CallStateFunction(int symbolIndex)
+        {
+            Properties.IsInRoutineStateFunction = Vob.CurrentStateIsRoutine;
+            try
+            {
+                return CallAiFunction(symbolIndex);
+            }
+            finally
+            {
+                Properties.IsInRoutineStateFunction = false;
             }
         }
 
@@ -482,16 +510,24 @@ namespace Gothic.Core.Adapters.Npc
             // reset and the next AI_UseItemToState put a second mesh into the hand.
             _npcService.RemoveUsedItemFromHand(NpcData);
 
+            // The routine state queued it for itself under an entry that has ended meanwhile (G2: the routine changed
+            // while ZS_GotoBed walked to bed - he lay down in ZS_Sleep for hours): the new entry starts instead.
+            if (Vob.NextStateValid && IsNextStateOfEndedRoutine())
+            {
+                var current = Properties.RoutineCurrent;
+                Logger.Log($"[Routine] {NpcInstance.GetName(NpcNameSlot.Slot0)}: {Vob.NextStateName} belongs to an " +
+                           $"ended routine entry - next {Vm.GetSymbolByIndex(current.Action)?.Name} " +
+                           $"at {current.Waypoint}", LogCat.Ai);
+                ClearNextState();
+            }
+
             // We have set some "next" state. Use it instead of going back to daily routine first.
             if (Vob.NextStateValid)
             {
                 StartRoutine(Vob.NextStateIndex, Vob.NextStateIsRoutine);
 
                 // As we use NextStateIndex as new "current" one, we clear it now safely.
-                Vob.NextStateIndex = -1;
-                Vob.NextStateValid = false;
-                Vob.NextStateIsRoutine = false;
-                Vob.NextStateName = string.Empty;
+                ClearNextState();
             }
             // If we have nothing prepared, start daily Routine.
             else
@@ -521,6 +557,26 @@ namespace Gothic.Core.Adapters.Npc
                     // If we don't have a routine, we're a monster.
                     StartRoutine(NpcInstance.StartAiState);
             }
+        }
+
+        /// <summary>
+        /// A routine next state (queued by the routine state itself) whose routine entry has ended before it started.
+        /// The routine change left the NPC alone meanwhile (NpcRoutineService: a state change was on its way).
+        /// </summary>
+        private bool IsNextStateOfEndedRoutine()
+        {
+            var entry = Properties.NextStateRoutine;
+            var current = Properties.RoutineCurrent;
+            return Vob.NextStateIsRoutine && entry != null && current != null && !entry.IsSameActivity(current);
+        }
+
+        private void ClearNextState()
+        {
+            Vob.NextStateIndex = -1;
+            Vob.NextStateValid = false;
+            Vob.NextStateIsRoutine = false;
+            Vob.NextStateName = string.Empty;
+            Properties.NextStateRoutine = null;
         }
 
         public void StartRoutine(int action, string wayPointName)
@@ -790,19 +846,7 @@ namespace Gothic.Core.Adapters.Npc
             Properties.CurrentAction = new None(new AnimationAction(), NpcData);
             Properties.StateTime = 0.0f;
 
-            // Mob usage (sitting on a bench, ...) ends with the respawn at the routine waypoint - the routine walks
-            // there and sits down again. Before, the NPC kept its sitting state and sat in the air at the respawn
-            // point.
-            if (Properties.CurrentInteractableStateId >= 0)
-            {
-                if (PrefabProps.CurrentInteractable != null)
-                    PrefabProps.CurrentInteractable.MobState = -1;
-
-                PrefabProps.CurrentInteractable = null;
-                PrefabProps.CurrentInteractableSlot = null;
-                Properties.CurrentInteractableStateId = -1;
-                Properties.BodyState = VmGothicEnums.BodyState.BsStand;
-            }
+            LeaveMobToStartOver();
 
             // WayNet handling
             // Nothing to do -> Even a despawned NPC (based on culling) needs to stick with its WPs/FPs.
@@ -885,10 +929,26 @@ namespace Gothic.Core.Adapters.Npc
                        $"{(isWeaponDrawn ? ", weapon away" : "")})", LogCat.Ai);
         }
 
+        /// <summary>
+        /// Mob usage (sitting on a bench, ...) ends when the NPC starts over at its routine waypoint (culled out, then
+        /// re-enabled) - the routine walks there and sits down again. Before, the NPC kept its sitting state and sat in
+        /// the air at the respawn point. The mob's own animation (an anvil's sparks) stops with it.
+        /// </summary>
+        private void LeaveMobToStartOver()
+        {
+            if (Properties.CurrentInteractableStateId < 0)
+                return;
+
+            _npcService.ReleaseMob(NpcData);
+        }
+
         public void DisableNpc()
         {
             // Stop all animations and reset to T-Pose
             PrefabProps.AnimationSystem.DisableObject();
+
+            // Culled out, it's moved to its routine waypoint (NpcMeshCullingDomain): it doesn't use its mob any more.
+            LeaveMobToStartOver();
 
             // We need to free the FP. When the NPC is re-enabled, it can walk to it again.
             if (Properties.CurrentFreePoint != null)

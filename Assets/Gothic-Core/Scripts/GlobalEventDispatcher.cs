@@ -1,5 +1,6 @@
 ﻿using System;
 using Gothic.Core.Adapters.Npc;
+using Gothic.Core.Models.Achievements;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Doc;
@@ -40,6 +41,12 @@ namespace Gothic.Core
         public static readonly UnityEvent<DateTime> GameTimeMinuteChangeCallback = new();
         public static readonly UnityEvent<DateTime> GameTimeHourChangeCallback = new();
 
+        /// <summary>
+        /// The game time jumped while a world runs (Wld_SetTime: the hero slept, a night with Nadja; Marvin's
+        /// "set time"). Not raised while a world loads (its STARTUP_* scripts set the time).
+        /// </summary>
+        public static readonly UnityEvent GameTimeSkipped = new();
+
         public static readonly UnityEvent<GameObject> MusicZoneEntered = new();
         public static readonly UnityEvent<GameObject> MusicZoneExited = new();
         public static readonly UnityEvent<string, string> LevelChangeTriggered = new();
@@ -74,6 +81,11 @@ namespace Gothic.Core
         /// string = video file name or path.
         /// </summary>
         public static readonly UnityEvent<string> PlayVideo = new();
+
+        /// <summary>
+        /// The cinema opened for the first of the queued videos - the world is paused until VideoPlaybackFinished.
+        /// </summary>
+        public static readonly UnityEvent VideoPlaybackStarted = new();
 
         /// <summary>
         /// All queued videos are played (or skipped) and the cinema is closed again.
@@ -345,6 +357,10 @@ namespace Gothic.Core
         // opened submenu.
         public static readonly UnityEvent<GameObject> MenuOpened = new();
 
+        // The hero's mob dialog (a MOBSI's choices at the anvil, a shrine, a bookstand) closed, or the mob's
+        // [onStateFunc]_S1 opened none (DialogService). The mob he used rests again (MobAnimationService).
+        public static readonly UnityEvent MobDialogEnded = new();
+
         // Trading (TradeService) started with this NPC: the VR trade counter opens, the dialog goes on.
         public static readonly UnityEvent<NpcContainer> TradeStarted = new();
         // Trading with this NPC ended (closed, the dialog ended, the world left) - the offers went back.
@@ -356,11 +372,98 @@ namespace Gothic.Core
         // Game menu (MenuHandler) got closed completely.
         public static readonly UnityEvent MenuClosed = new();
 
+        // Facts other areas can react to (achievements first). Raised once, where they happen.
+
+        /// <summary>
+        /// Log_SetTopicStatus (StoryService): topic text (as the scripts produce it), new status.
+        /// </summary>
+        public static readonly UnityEvent<string, SaveTopicStatus> LogTopicStatusChanged = new();
+
+        /// <summary>
+        /// Npc_SetTrueGuild on the hero (NpcAiService.ExtSetTrueGuild, also Marvin's guild cheat): the guild.
+        /// </summary>
+        public static readonly UnityEvent<int> HeroTrueGuildChanged = new();
+
+        /// <summary>
+        /// A dialog info was told (DialogService), before its info function runs (DialogInfoFinished comes after).
+        /// int = info symbol index.
+        /// </summary>
+        public static readonly UnityEvent<int> DialogInfoTold = new();
+
+        /// <summary>
+        /// An NPC died (FightService.Kill, once - not for corpses restored from a save).
+        /// NpcContainer - victim
+        /// NpcContainer - killer (the victim itself for falls, drowning, Marvin's kill). A kill by the hero's summon
+        ///                counts as the hero's: killer.GetCreditedAttacker(hero) (NpcContainerExtension).
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, NpcContainer> NpcKilled = new();
+
+        /// <summary>
+        /// The hero's packed inventory changed (NpcInventoryService: CreateInvItems, RemoveInvItems).
+        /// int = item instance symbol index.
+        /// </summary>
+        public static readonly UnityEvent<int> HeroItemsChanged = new();
+
+        // Script moments that may change story variables (Kapitel, MIS_*): raised after the script returned.
+
+        /// <summary>
+        /// A dialog info's or choice's function returned (DialogService.CallInformation). int = function symbol index.
+        /// </summary>
+        public static readonly UnityEvent<int> DialogInfoFinished = new();
+
+        /// <summary>
+        /// ZS_Dead and ZS_Dead_Loop of a dead NPC returned (NpcDeathDomain.RunZsDead), also for an NPC dead on spawn.
+        /// G2 counts dragons there (MIS_AllDragonsDead, UndeadDragonIsDead, RavenIsDead).
+        /// </summary>
+        public static readonly UnityEvent<NpcInstance> NpcDeathScriptsFinished = new();
+
+        /// <summary>
+        /// An item function (on_state[0], on_equip, on_unequip) returned (ItemUseService.CallItemFunction).
+        /// </summary>
+        public static readonly UnityEvent<ItemInstance> ItemFunctionFinished = new();
+
+        /// <summary>
+        /// A mob's "[onStateFunc]_S1" returned (MobInteractionService, VR dig spots). string = function name.
+        /// </summary>
+        public static readonly UnityEvent<string> MobStateFunctionFinished = new();
+
+        /// <summary>
+        /// An oCTriggerScript's function returned (TriggerScriptHandler). string = function name.
+        /// </summary>
+        public static readonly UnityEvent<string> TriggerScriptFinished = new();
+
+        /// <summary>
+        /// The scripts called IntroduceChapter (StoryService) - the chapter screen shows a moment later.
+        /// string = chapter title.
+        /// </summary>
+        public static readonly UnityEvent<string> ChapterIntroduced = new();
+
+        /// <summary>
+        /// An achievement was earned or upgraded to a better tier. Raised only by AchievementService - the toast and
+        /// the menu page read AchievementService.GetEntries() then.
+        /// </summary>
+        public static readonly UnityEvent<AchievementDefinition, AchievementTier> AchievementUnlocked = new();
+
+        /// <summary>
+        /// The player opened the newest Chronicle release, or the Chronicle was loaded (ChronicleService). The seals
+        /// read ChronicleService.HasUnseen then.
+        /// </summary>
+        public static readonly UnityEvent ChronicleSeenChanged = new();
+
+        /// <summary>
+        /// An item's picture was drawn (ItemIconService, one per frame on request). string = item instance name;
+        /// ItemIconService.TryGetIcon() has it now (or null if the item has nothing to draw).
+        /// </summary>
+        public static readonly UnityEvent<string> ItemIconReady = new();
+
         // Marvin: the list of recently executed commands changed.
         public static readonly UnityEvent MarvinRecentCommandsChanged = new();
         // Marvin mode got activated (true) or deactivated (false).
         public static readonly UnityEvent<bool> MarvinModeChanged = new();
         // The Gothic-Unity logo in the menu got clicked. VR uses the event data to vibrate the clicking hand.
         public static readonly UnityEvent<PointerEventData> MarvinLogoPoked = new();
+        // The Gothic logo in the menu got clicked (not the click completing the Marvin pokes). GameObject is the
+        // logo - the VR help panels switch on their own logo only.
+        public static readonly UnityEvent<GameObject> GothicLogoClicked = new();
     }
 }
