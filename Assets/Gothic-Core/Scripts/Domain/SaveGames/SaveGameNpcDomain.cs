@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -30,14 +31,34 @@ namespace Gothic.Core.Domain.SaveGames
         // States which don't continue after loading (upper case).
         private static readonly HashSet<string> _notContinuedStates = new() { "ZS_TALK" };
 
+        // Overlays Gothic applies itself for a talent skill (OpenGothic: Npc::invalidateTalentOverlays). The talent is
+        // the state, we derive the combat overlay from it when a weapon is drawn: they're written into saves only.
+        private static readonly Regex _talentOverlayPattern =
+            new("_(1HST[12]|2HST[12]|BOWT[12]|CBOWT[12]|ACROBATIC)\\.MDS$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        // Talent skill -> overlay suffix of the scheme (HUMANS_1HST1.MDS). Skill 1 and 2, acrobatics only 1.
+        private static readonly (VmGothicEnums.Talent Talent, string Suffix, int MaxSkill)[] _talentOverlays =
+        {
+            (VmGothicEnums.Talent._1H, "_1HST", 2),
+            (VmGothicEnums.Talent._2H, "_2HST", 2),
+            (VmGothicEnums.Talent.Bow, "_BOWT", 2),
+            (VmGothicEnums.Talent.Crossbow, "_CBOWT", 2),
+            (VmGothicEnums.Talent.Acrobat, "_ACROBATIC", 1)
+        };
+
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly VmService _vmService;
+        [Inject] private readonly ResourceCacheService _resourceCacheService;
 
         private readonly SaveGameInventoryDomain _inventoryDomain = new SaveGameInventoryDomain().Inject();
 
         private int AiVarCount => _contextGameVersionService.IsGothic1() ? _aiVarCountG1 : _aiVarCountG2;
+
+        // Whether an overlay exists in the installation (e.g. no ORC_1HST1.MDS): Gothic only writes existing ones.
+        private readonly Dictionary<string, bool> _isOverlayExisting = new(StringComparer.OrdinalIgnoreCase);
 
 
         /// <summary>
@@ -52,11 +73,135 @@ namespace Gothic.Core.Domain.SaveGames
 
             npc.Vob.CopyStatsFromInstance(npc.Instance);
             FlushAiVars(npc);
+            FlushScriptWaypoint(npc);
 
             if (saveScope != null)
+            {
                 saveScope.ConvertNpc(npc);
+            }
             else
+            {
                 _inventoryDomain.ToGothicLayout(npc);
+                AddTalentOverlays(npc);
+            }
+        }
+
+        /// <summary>
+        /// Gothic keeps the waypoint of the routine in every NPC (far ones too, they're placed there when loading).
+        /// AiHandler sets it when a routine starts: NPCs which never ran their AI get the current routine's one.
+        /// </summary>
+        private static void FlushScriptWaypoint(NpcContainer npc)
+        {
+            if (npc.Vob.Player || !string.IsNullOrEmpty(npc.Vob.ScriptWaypoint))
+                return;
+
+            var waypoint = npc.Props?.RoutineCurrent?.Waypoint;
+            if (string.IsNullOrEmpty(waypoint))
+                waypoint = npc.Instance.Wp;
+            if (!string.IsNullOrEmpty(waypoint))
+                npc.Vob.ScriptWaypoint = waypoint;
+        }
+
+        /// <summary>
+        /// Gothic's overlay list holds the overlays of the talent skills too (HUMANS_1HST1.MDS), after the script
+        /// ones. We add them for the save. Returns the undo step.
+        /// </summary>
+        public Action AddTalentOverlays(NpcContainer npc)
+        {
+            var vob = npc.Vob;
+            var scheme = GetSkeletonScheme(npc.Props?.MdsNameBase);
+            if (vob == null || scheme == null)
+                return () => { };
+
+            var before = vob.Overlays;
+            var overlays = before.Where(i => !_talentOverlayPattern.IsMatch(i)).ToList();
+            foreach (var (talent, suffix, maxSkill) in _talentOverlays)
+            {
+                if ((int)talent >= vob.TalentCount)
+                    continue;
+
+                var skill = Math.Min(vob.GetTalent((int)talent)?.Skill ?? 0, maxSkill);
+                if (skill <= 0)
+                    continue;
+
+                var overlay = maxSkill == 1 ? $"{scheme}{suffix}.MDS" : $"{scheme}{suffix}{skill}.MDS";
+                if (IsOverlayExisting(overlay))
+                    overlays.Add(overlay);
+            }
+
+            vob.Overlays = overlays;
+            return () => vob.Overlays = before;
+        }
+
+        /// <summary>
+        /// HUMANS.MDS -> HUMANS (OpenGothic: visualSkeletonScheme).
+        /// </summary>
+        [CanBeNull]
+        private static string GetSkeletonScheme([CanBeNull] string mdsName)
+        {
+            if (string.IsNullOrEmpty(mdsName))
+                return null;
+
+            var dot = mdsName.LastIndexOf('.');
+            return (dot < 0 ? mdsName : mdsName[..dot]).ToUpperInvariant();
+        }
+
+        private bool IsOverlayExisting(string overlay)
+        {
+            if (_isOverlayExisting.TryGetValue(overlay, out var isExisting))
+                return isExisting;
+
+            isExisting = _resourceCacheService.TryGetModelScript(overlay, false) != null;
+            _isOverlayExisting[overlay] = isExisting;
+            return isExisting;
+        }
+
+        /// <summary>
+        /// Like Gothic's save: attitudes as the value towards the hero (none set = the guild table), NPCs around the
+        /// hero (near) or in the NPC list (far) with Gothic's visual/sleep/routine flags. Returns the undo step.
+        /// </summary>
+        public Action ToGothicLayout(INpc vob, bool isNear, [CanBeNull] INpc hero)
+        {
+            var attitude = vob.Attitude;
+            var attitudeTemp = vob.AttitudeTemp;
+            var showVisual = vob.ShowVisual;
+            var sleepMode = vob.SleepMode;
+            var startNewRoutine = vob.StartNewRoutine;
+
+            var effectiveAttitude = GetEffectiveAttitude(vob, hero);
+            vob.Attitude = effectiveAttitude;
+            vob.AttitudeTemp = attitudeTemp != (int)VmGothicEnums.Attitude.Null ? attitudeTemp : effectiveAttitude;
+
+            // Values of Gothic's saves (SaveCompare dumps, G1 and G2).
+            vob.ShowVisual = !isNear;
+            vob.SleepMode = (byte)(isNear ? 1 : 0);
+            vob.StartNewRoutine = !isNear;
+
+            return () =>
+            {
+                vob.Attitude = attitude;
+                vob.AttitudeTemp = attitudeTemp;
+                vob.ShowVisual = showVisual;
+                vob.SleepMode = sleepMode;
+                vob.StartNewRoutine = startNewRoutine;
+            };
+        }
+
+        /// <summary>
+        /// NpcHelperService.GetPermanentAttitude() towards the hero. The hero itself gets Gothic's neutral default.
+        /// </summary>
+        private int GetEffectiveAttitude(INpc vob, [CanBeNull] INpc hero)
+        {
+            if (vob.Attitude != (int)VmGothicEnums.Attitude.Null)
+                return vob.Attitude;
+
+            var attitudes = _gameStateService.GuildAttitudes;
+            var guildCount = _gameStateService.GuildCount;
+            if (vob.Player || hero == null || attitudes == null || vob.Guild < 0 || hero.Guild < 0 ||
+                vob.Guild >= guildCount || hero.Guild >= guildCount)
+                return (int)VmGothicEnums.Attitude.Neutral;
+
+            return attitudes[vob.Guild * guildCount + hero.Guild];
         }
 
         /// <summary>
@@ -76,6 +221,7 @@ namespace Gothic.Core.Domain.SaveGames
             var xp = vob.Xp;
             var xpNextLevel = vob.XpNextLevel;
             var lp = vob.Lp;
+            var overlays = vob.Overlays.Where(i => !_talentOverlayPattern.IsMatch(i)).ToList();
 
             initInstance();
 
@@ -88,6 +234,7 @@ namespace Gothic.Core.Domain.SaveGames
             vob.Xp = xp;
             vob.XpNextLevel = xpNextLevel;
             vob.Lp = lp;
+            RestoreOverlays(npc, overlays);
 
             vob.CopyStatsToInstance(npc.Instance);
             RestoreAiVars(npc);
@@ -217,6 +364,20 @@ namespace Gothic.Core.Domain.SaveGames
             var count = Math.Min(aiVars.Length, AiVarCount);
             for (var i = 0; i < count; i++)
                 npc.Instance.SetAiVar(i, aiVars[i]);
+        }
+
+        /// <summary>
+        /// The constructor applied its overlays again (Mdl_ApplyOverlayMds). The saved list wins, without the talent
+        /// overlays (derived from the talents). The animation system plays the last one.
+        /// </summary>
+        private static void RestoreOverlays(NpcContainer npc, List<string> overlays)
+        {
+            npc.Vob.Overlays = overlays;
+            if (npc.Props == null)
+                return;
+
+            npc.Props.MdsNameOverlay = overlays.LastOrDefault();
+            npc.Props.MdsNameRoutineOverlay = npc.Props.MdsNameOverlay;
         }
 
         private void RestoreEquipment(NpcContainer npc, List<string> equippedNames)

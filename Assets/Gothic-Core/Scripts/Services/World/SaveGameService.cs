@@ -98,6 +98,7 @@ namespace Gothic.Core.Services.World
         private readonly SaveGameThumbnailDomain _thumbnailDomain = new SaveGameThumbnailDomain().Inject();
         private readonly UnitySaveDomain _unitySaveDomain = new UnitySaveDomain().Inject();
         private readonly SaveSlotFolderDomain _slotFolderDomain = new SaveSlotFolderDomain().Inject();
+        private readonly SaveGameLogDomain _logDomain = new SaveGameLogDomain().Inject();
 
 
         public enum SlotId
@@ -142,6 +143,25 @@ namespace Gothic.Core.Services.World
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(() =>
                 _playTimeCountingSince = Time.realtimeSinceStartup);
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(() => StartPlayTime(PlayTime.TotalSeconds));
+
+            // LOG.SAV (G1): a new game's start line once the hero exists, then one line per full in-game hour.
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(() => AddSaveLogLine(true));
+            GlobalEventDispatcher.GameTimeHourChangeCallback.AddListener(_ => AddSaveLogLine(false));
+        }
+
+        private void AddSaveLogLine(bool isStartLineOnly)
+        {
+            if (!_contextGameVersionService.WritesSaveLog || Save == null || CurrentWorldName == null)
+                return;
+
+            var hero = _gameStateService.GothicVm?.GetHeroContainer();
+            if (hero?.Instance == null)
+                return;
+
+            if (isStartLineOnly)
+                _logDomain.AddStartLineIfPending(hero);
+            else
+                _logDomain.AddLine(hero);
         }
 
         /// <summary>
@@ -180,6 +200,7 @@ namespace Gothic.Core.Services.World
             _loadedUnitySave = null;
             ResetSections();
             StartPlayTime(0);
+            _logDomain.StartNewLog();
 
             // A previously loaded save changed the time.
             _gameTimeService.ResetToStartTime();
@@ -230,6 +251,7 @@ namespace Gothic.Core.Services.World
             _daedalusDomain.Restore(save);
 
             _loadedUnitySave = _unitySaveDomain.Read(GetSaveGamePath(saveGameId));
+            _logDomain.RestoreLog(GetSaveGamePath(saveGameId));
             ResetSections();
             _unitySaveDomain.Restore(_loadedUnitySave, _sections);
             return true;
@@ -438,6 +460,10 @@ namespace Gothic.Core.Services.World
                 saveGame.Metadata.SaveDate = DateTime.Now.ToString("dd.MM.yyyy - HH:mm");
                 saveGame.Metadata.World = CurrentWorldName.ToGothicWorldName();
                 saveGame.Metadata.PlayTime = PlayTime;
+                // Like the installed game's own saves. Only G2 writes the application name (ZenKit skips it for G1).
+                saveGame.Metadata.VersionMajor = _contextGameVersionService.SaveVersionMajor;
+                saveGame.Metadata.VersionMinor = _contextGameVersionService.SaveVersionMinor;
+                saveGame.Metadata.VersionAppName = $"Gothic-Unity {Application.version}";
                 saveGame.Thumbnail = _thumbnailDomain.Create();
                 _daedalusDomain.Flush(saveGame);
 
@@ -463,6 +489,8 @@ namespace Gothic.Core.Services.World
                 if (areWorldsSaved)
                 {
                     _unitySaveDomain.Write(tmpPath, _loadedUnitySave, _sections);
+                    if (_contextGameVersionService.WritesSaveLog)
+                        _logDomain.Write(tmpPath);
                     _slotFolderDomain.ReplaceSlotFolder(tmpPath, slotPath);
                     isSaved = true;
                 }

@@ -649,11 +649,42 @@ namespace Gothic.Core.Services.Npc
             _npcLookService.SetFatness(container, fatness);
         }
 
+        /// <summary>
+        /// Like Gothic, the NPC VOB's overlay list is the state (save games keep it). Our animation system plays one
+        /// overlay: the last one applied (MdsNameRoutineOverlay), replaced by a combat overlay while a weapon is drawn.
+        /// </summary>
         public void ExtApplyOverlayMds(NpcInstance npc, string overlayName)
         {
-            var props = npc.GetUserData().Props;
+            var container = npc.GetUserData();
+            if (container?.Vob != null && !container.Vob.Overlays.Any(i => i.EqualsIgnoreCase(overlayName)))
+                container.Vob.AddOverlay(overlayName.ToUpperInvariant());
+
+            var props = container!.Props;
             props.MdsNameOverlay = overlayName;
             props.MdsNameRoutineOverlay = overlayName;
+        }
+
+        /// <summary>
+        /// Mdl_RemoveOverlayMDS: out of the VOB's list. The animation system continues with the last remaining one.
+        /// </summary>
+        public void ExtRemoveOverlayMds(NpcInstance npc, string overlayName)
+        {
+            var container = npc?.GetUserData();
+            if (container?.Vob == null)
+                return;
+
+            var overlays = container.Vob.Overlays;
+            if (overlays.RemoveAll(i => i.EqualsIgnoreCase(overlayName)) > 0)
+                container.Vob.Overlays = overlays;
+
+            var props = container.Props;
+            if (props == null || !overlayName.EqualsIgnoreCase(props.MdsNameRoutineOverlay))
+                return;
+
+            var remaining = overlays.LastOrDefault();
+            if (overlayName.EqualsIgnoreCase(props.MdsNameOverlay))
+                props.MdsNameOverlay = remaining;
+            props.MdsNameRoutineOverlay = remaining;
         }
 
         public void ExtNpcSetToFistMode(NpcInstance npc)

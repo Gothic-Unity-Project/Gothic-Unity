@@ -20,5 +20,8 @@ namespace Gothic.Core.Services.Context
         public string InitialWorld => _impl.InitialWorld;
         public bool PrefersCompiledModelScript => _impl.PrefersCompiledModelScript;
         public float ItemFarClipScale => _impl.ItemFarClipScale;
+        public int SaveVersionMajor => _impl.SaveVersionMajor;
+        public int SaveVersionMinor => _impl.SaveVersionMinor;
+        public bool WritesSaveLog => _impl.WritesSaveLog;
     }
 }

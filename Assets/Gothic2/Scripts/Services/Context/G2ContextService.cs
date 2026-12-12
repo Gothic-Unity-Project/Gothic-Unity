@@ -22,5 +22,10 @@ namespace Gothic.G2.Services.Context
         public bool PrefersCompiledModelScript => true;
 
         public float ItemFarClipScale => 1f;
+
+        public int SaveVersionMajor => 2;
+        public int SaveVersionMinor => 6;
+
+        public bool WritesSaveLog => false;
     }
 }

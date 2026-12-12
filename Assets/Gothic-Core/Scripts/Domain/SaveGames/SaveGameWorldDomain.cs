@@ -7,6 +7,7 @@ using Gothic.Core.Models.Proxy;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Culling;
+using Gothic.Core.Services.Npc;
 using JetBrains.Annotations;
 using Reflex.Attributes;
 using UnityEngine;
@@ -22,9 +23,13 @@ namespace Gothic.Core.Domain.SaveGames
     /// </summary>
     public class SaveGameWorldDomain
     {
+        // HUMANS.MDH root translation (G1 and G2), in case the hero's model isn't known.
+        private const float _defaultHeroRootHeight = 1f;
+
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
+        [Inject] private readonly AnimationService _animationService;
 
         private readonly SaveGameNpcDomain _npcDomain = new SaveGameNpcDomain().Inject();
         private readonly SaveGameVobDomain _vobDomain = new SaveGameVobDomain().Inject();
@@ -64,7 +69,7 @@ namespace Gothic.Core.Domain.SaveGames
             var rootVobs = UnwrapVobs(container.Vobs);
             if (hero != null)
             {
-                hero.Vob.Position = hero.Go.transform.position.ToZkVector();
+                hero.Vob.Position = GetHeroModelCentre(hero).ToZkVector();
                 hero.Vob.Rotation = hero.Go.transform.rotation.ToZkMatrix();
                 hero.Vob.Player = true;
                 _npcDomain.FlushInstanceToVob(hero, saveScope);
@@ -93,6 +98,19 @@ namespace Gothic.Core.Domain.SaveGames
             Logger.Log($"[SaveGame] World {saveWorldName}: {rootVobs.Count} root VOBs, " +
                        $"{rootVobs.Count(i => i is INpc)} near NPCs, {npcs.Count} far NPCs.", LogCat.Loading);
             return true;
+        }
+
+        /// <summary>
+        /// Gothic stores an NPC at its model's root (~1 m above the feet), like our NPCs stand. The hero's GameObject
+        /// is the player at floor level. Loading teleports the player there and gravity drops it onto the ground.
+        /// </summary>
+        private Vector3 GetHeroModelCentre(NpcContainer hero)
+        {
+            var rootHeight = _animationService.GetRootBoneHeight(hero.Props?.MdsNameBase);
+            if (rootHeight <= 0f)
+                rootHeight = _defaultHeroRootHeight;
+
+            return hero.Go.transform.position + Vector3.up * rootHeight;
         }
 
         /// <summary>
