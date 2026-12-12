@@ -192,7 +192,9 @@ namespace Gothic.VR.Adapters.Player
             }
 
             _hasKneelCrouchMoved = true;
-            return crouchStep > _maxCrouchStepPerFrame ? 0f : crouchStep / Time.deltaTime / _fullCrouchSpeed;
+            return crouchStep > _maxCrouchStepPerFrame
+                ? 0f
+                : crouchStep / Mathf.Max(Time.deltaTime, 1e-4f) / _fullCrouchSpeed;
         }
 
         private void SetupDisc()
