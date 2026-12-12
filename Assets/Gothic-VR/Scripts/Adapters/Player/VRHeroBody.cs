@@ -494,7 +494,7 @@ namespace Gothic.VR.Adapters.Player
                 return;
             if (_bodySoundSource == null)
             {
-                _bodySoundSource = gameObject.AddComponent<AudioSource>();
+                _bodySoundSource = _audioService.AddSfxSource(gameObject);
                 _bodySoundSource.playOnAwake = false;
                 // The player's own body: right with him, no distance falloff.
                 _bodySoundSource.spatialBlend = 0f;

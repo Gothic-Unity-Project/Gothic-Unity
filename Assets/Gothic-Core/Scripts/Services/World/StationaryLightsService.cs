@@ -161,7 +161,7 @@ namespace Gothic.Core.Services.World
 
             var nonAllocMaterials = _rendererMaterials;
             var indicesMatrix = Matrix4x4.identity;
-            renderer.GetSharedMaterials(nonAllocMaterials);
+            GetOwnedMaterials(renderer, nonAllocMaterials);
             for (var i = 0; i < Mathf.Min(16, rendererLights.Count); i++)
             {
                 indicesMatrix[i / 4, i % 4] = rendererLights[i].Index;
@@ -307,7 +307,6 @@ namespace Gothic.Core.Services.World
         public bool IsWorldLit(Renderer renderer) => _worldLitRenderers.Contains(renderer);
         // Lightmap light per cell (ToCell) of the light mapped world polygons, sampled at their centers by WorldMeshBuilder.
         private readonly Dictionary<long, Color> _lightmapCells = new();
-        private MaterialPropertyBlock _vobLightBlock;
 
         /// <summary>
         /// The lightmap light of the world's light mapped polygons per cell (rgb summed, w = polygon count).
@@ -373,21 +372,49 @@ namespace Gothic.Core.Services.World
             foreach (var renderer in renderers)
                 bounds.Encapsulate(renderer.bounds);
 
+            // Like the engine's VOB light (the ground polygon's light): only a VOB standing on light mapped ground takes
+            // it. Abuyin's carpets in Khorinis lie on the vertex lit street under a house's light mapped overhang - the
+            // nearest cells (up to 8 m, also above) were the overhang's black lightmap, the carpets turned black.
+            if (!_isMostlyLightmapped && !HasLightmappedFloor(bounds))
+            {
+                LogVobWorldLightSkip(vobGo, "not standing on light mapped ground");
+                return;
+            }
+
             var light = SampleWorldLight(bounds);
             LogVobWorldLight(vobGo, bounds, light);
             if (!light.HasValue)
                 return;
 
-            _vobLightBlock ??= new MaterialPropertyBlock();
             var tint = new Vector4(light.Value.r, light.Value.g, light.Value.b, 1f);
             foreach (var renderer in renderers)
             {
                 if (renderer is MeshRenderer meshRenderer && IsWorldChunk(meshRenderer))
                     continue;
-                renderer.GetPropertyBlock(_vobLightBlock);
-                _vobLightBlock.SetVector(_vobLightTintShaderId, tint);
-                renderer.SetPropertyBlock(_vobLightBlock);
+                // Into the renderer's own materials (UpdateRenderer writes its light indices there too), not a
+                // MaterialPropertyBlock: the SRP batcher skips renderers with one, ~1900 VOBs in Khorinis were drawn
+                // one by one.
+                GetOwnedMaterials(renderer, _rendererMaterials);
+                foreach (var material in _rendererMaterials)
+                    if (material.HasProperty(_vobLightTintShaderId))
+                        material.SetVector(_vobLightTintShaderId, tint);
                 _worldLitRenderers.Add(renderer);
+            }
+        }
+
+        /// <summary>
+        /// The renderer's materials this service writes per-renderer values into (light indices, world-light tint).
+        /// Every VOB and chunk renderer has its own (mesh builders); the loading material is the one shared exception,
+        /// left in place when a mesh failed to build - writing there would light every renderer still using it.
+        /// </summary>
+        private static void GetOwnedMaterials(Renderer renderer, List<Material> materials)
+        {
+            renderer.GetSharedMaterials(materials);
+            // Backwards and without a lambda: called for hundreds of renderers at once (GC spikes on Quest).
+            for (var i = materials.Count - 1; i >= 0; i--)
+            {
+                if (materials[i] == null || materials[i] == Constants.LoadingMaterial)
+                    materials.RemoveAt(i);
             }
         }
 
@@ -429,6 +456,22 @@ namespace Gothic.Core.Services.World
         /// The average lightmap light of the light mapped cells around the bounds' center and bottom (3x3x3 cells each),
         /// null if there are none - outdoors the sun lights the VOB.
         /// </summary>
+        /// <summary>
+        /// A light mapped cell right under the VOB's bottom (its own 2 m cell or a neighbor, the floor level or one below).
+        /// </summary>
+        private bool HasLightmappedFloor(Bounds bounds)
+        {
+            var bottom = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+            for (var x = -1; x <= 1; x++)
+            for (var y = -1; y <= 0; y++)
+            for (var z = -1; z <= 1; z++)
+            {
+                if (_lightmapCells.ContainsKey(ToCell(bottom + new Vector3(x, y, z) * _cellSize)))
+                    return true;
+            }
+            return false;
+        }
+
         public Color? SampleWorldLight(Bounds bounds)
         {
             // Ring by ring (2 m cells) up to _vobLightMaxRings - a bridge over a chasm has its walls a few meters away.

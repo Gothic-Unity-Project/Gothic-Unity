@@ -32,11 +32,18 @@ namespace Gothic.Core.Services.Vm
 
         // Lock picking
         public string DoorLockSoundName => "DOOR_LOCK.WAV";
-        public string PickLockFailureSoundName => _gameStateService.GothicVm.GetSymbolByName("_STR_SOUND_PICKLOCK_FAILURE").GetString(0);
-        public string PickLockBrokenSoundName => _gameStateService.GothicVm.GetSymbolByName("_STR_SOUND_PICKLOCK_BROKEN").GetString(0);
-        public string PickLockSuccessSoundName => _gameStateService.GothicVm.GetSymbolByName("_STR_SOUND_PICKLOCK_SUCCESS").GetString(0);
-        public string PickLockUnlockSoundName => _gameStateService.GothicVm.GetSymbolByName("_STR_SOUND_PICKLOCK_UNLOCK").GetString(0);
+        // G2 has no _STR_SOUND_PICKLOCK_* strings (the symbol is missing) - its SFX instances have these names.
+        public string PickLockFailureSoundName => GetSoundName("_STR_SOUND_PICKLOCK_FAILURE", "PICKLOCK_FAILURE");
+        public string PickLockBrokenSoundName => GetSoundName("_STR_SOUND_PICKLOCK_BROKEN", "PICKLOCK_BROKEN");
+        public string PickLockSuccessSoundName => GetSoundName("_STR_SOUND_PICKLOCK_SUCCESS", "PICKLOCK_SUCCESS");
+        public string PickLockUnlockSoundName => GetSoundName("_STR_SOUND_PICKLOCK_UNLOCK", "PICKLOCK_UNLOCK");
         // public string DoorUnlockSoundName => "DOOR_UNLOCK.WAV"; // _STR_*_UNLOCK value above couldn't be found/isn't used in G1, therefore we use this as fallback.
+
+        private string GetSoundName(string symbolName, string fallback)
+        {
+            var name = _gameStateService.GothicVm.GetSymbolByName(symbolName)?.GetString(0);
+            return string.IsNullOrEmpty(name) ? fallback : name;
+        }
 
         public string[] MobSit => _gameStateService.GothicVm.GetSymbolByName("MOB_SIT").GetString(0).Split(',');
         public string[] MobLie => _gameStateService.GothicVm.GetSymbolByName("MOB_LIE").GetString(0).Split(',');
@@ -107,8 +114,7 @@ namespace Gothic.Core.Services.Vm
             "MENUITEM_GRA_TEXQUAL", "MENUITEM_GRA_TEXQUAL_SLIDER",
             "MENUITEM_GRA_MODEL_DETAIL", "MENUITEM_GRA_MODEL_DETAIL_SLIDER",
             "MENUITEM_GRA_SKY_EFFECTS", "MENUITEM_GRA_SKY_EFFECTS_CHOICE",
-            // Parts of AUDIO menu
-            "MENUITEM_AUDIO_SFXVOL", "MENUITEM_AUDIO_SFXVOL_SLIDER",
+            // Parts of AUDIO menu (the sound effects volume works: AudioService.SoundEffectsGroup)
             "MENUITEM_AUDIO_PROVIDER", "MENUITEM_AUDIO_PROVIDER_CHOICE",
             "MENUITEM_AUDIO_SPEEKER", "MENUITEM_AUDIO_SPEEKER_CHOICE",
             "MENUITEM_AUDIO_REVERB", "MENUITEM_AUDIO_REVERB_CHOICE",

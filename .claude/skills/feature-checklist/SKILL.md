@@ -15,6 +15,10 @@ description: Implementation checklist for new features and fixes in Gothic-Unity
   the `daedalus-bridge` skill).
 - **Search narrowly.** The repo is huge - never grep the project root or all of `Assets/`. Scope to e.g.
   `Assets/Gothic-Core/Scripts/Services/`.
+- **Beyond the original game?** A special case Gothic doesn't have (e.g. Fellan's hammering carrying 24 m) is an
+  *improvement*: put it in the game-version module (`Assets/Gothic2/`, via a Core `Context*Service` proxy), gate it
+  with `DeveloperConfig.EnableImprovements` and no active mod - never a special case in Core
+  (`G2SoundRangeService`).
 
 ## DeveloperConfig flags
 

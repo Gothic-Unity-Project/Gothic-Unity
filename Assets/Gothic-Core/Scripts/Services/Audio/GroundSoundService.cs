@@ -25,7 +25,10 @@ namespace Gothic.Core.Services.Audio
         [Inject] private readonly StaticCacheService _staticCacheService;
         [Inject] private readonly SaveGameService _saveGameService;
         [Inject] private readonly NpcWaterService _npcWaterService;
-        [Inject] private readonly VobService _vobService;
+        // VobService builds VOBs (VobInitializerDomain), which inject AudioService, which injects this service -
+        // injected here, Reflex would build them forever. Resolved on first use (a footstep).
+        private VobService _vobService;
+        private VobService VobService => _vobService ??= ReflexProjectInstaller.DIContainer.Resolve<VobService>();
         [Inject] private readonly Config.ConfigService _configService;
 
         private const float _groundRayStart = 0.3f;
@@ -92,11 +95,11 @@ namespace Gothic.Core.Services.Audio
                 var suffix = GetTextureSoundSuffix(hit);
                 if (suffix != null)
                     return suffix;
-                if (_vobService.IsVobCollider(hit.collider))
+                if (VobService.IsVobCollider(hit.collider))
                     return "WOOD";
             }
 
-            return Domain.Audio.GroundSoundDomain.IsUnderWorldCeiling(feet, _vobService.IsVobCollider) ? "STONE" : "EARTH";
+            return Domain.Audio.GroundSoundDomain.IsUnderWorldCeiling(feet, VobService.IsVobCollider) ? "STONE" : "EARTH";
         }
 
         /// <summary>
