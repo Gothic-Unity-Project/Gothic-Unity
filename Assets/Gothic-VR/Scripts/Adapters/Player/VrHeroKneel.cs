@@ -20,8 +20,15 @@ namespace Gothic.VR.Adapters.Player
         // capsule (the head leant into the chest) registers as movement too - it doesn't take the camera up 30 cm at
         // the lock.
         private const float _standUpDelay = 0.15f;
+        // The chest search runs this often while the hero may kneel; at once when the crouch starts or the kneel state
+        // changes.
+        private const float _checkInterval = 0.25f;
 
         private float _movingSince = -1f;
+        // The last answer of the chest search, until _nextCheckTime (or a change of the kneel state).
+        private string _chestPose;
+        private float _nextCheckTime = float.NegativeInfinity;
+        private bool _wasKneeling;
         // A chest pose the body lacks: not asked again every frame (per built body, Reset).
         private string _missingPose;
 
@@ -51,7 +58,9 @@ namespace Gothic.VR.Adapters.Player
             var isStandingUp = _movingSince >= 0f && (!isKneeling || Time.time - _movingSince >= _standUpDelay);
             string pose = null;
             if (isCrouching && !isStandingUp && animator != null && animator.IsValid)
-                pose = _chestKneelService.GetKneelPose(headPosition, bodyForward, isKneeling);
+                pose = GetChestPose(headPosition, bodyForward, isKneeling);
+            else
+                ResetCheck();
 
             if (pose != null && pose != KneelPose)
             {
@@ -78,7 +87,31 @@ namespace Gothic.VR.Adapters.Player
         {
             _movingSince = -1f;
             _missingPose = null;
+            ResetCheck();
             SetPose(null);
+        }
+
+        /// <summary>
+        /// The chest search's answer, asked again every _checkInterval and when the kneel state changed.
+        /// </summary>
+        private string GetChestPose(Vector3 headPosition, Vector3 bodyForward, bool isKneeling)
+        {
+            if (Time.time < _nextCheckTime && isKneeling == _wasKneeling)
+                return _chestPose;
+
+            _nextCheckTime = Time.time + _checkInterval;
+            _wasKneeling = isKneeling;
+            _chestPose = _chestKneelService.GetKneelPose(headPosition, bodyForward, isKneeling);
+            return _chestPose;
+        }
+
+        /// <summary>
+        /// Not asking (not crouched, standing up, no body): the next question is answered at once, not from the cache.
+        /// </summary>
+        private void ResetCheck()
+        {
+            _nextCheckTime = float.NegativeInfinity;
+            _chestPose = null;
         }
 
         private void SetPose(string pose)
