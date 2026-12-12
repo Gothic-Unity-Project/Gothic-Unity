@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.Core.Const;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Npc;
 using Gothic.VR.Interaction.Ports;
@@ -39,13 +40,6 @@ namespace Gothic.VR.Adapters.Player
         private readonly Dictionary<(string, string), string> _missingAnimationFallbacks = new();
 
         /// <summary>
-        /// Crouched and standing still: the hero kneels like at a chest in Gothic (G1/G2 HUMANS.MDS). Bodies without
-        /// it sneak (S_SNEAK).
-        /// </summary>
-        public const string KneelAnimation = "S_CHESTSMALL_S0";
-        public const string SneakAnimation = "S_SNEAK";
-
-        /// <summary>
         /// The player moved (walk/run/sneak loop, not idle) in the last Update.
         /// </summary>
         public bool IsMoving { get; private set; }
@@ -61,14 +55,17 @@ namespace Gothic.VR.Adapters.Player
 
         /// <summary>
         /// Picks and plays this frame's animation and advances the animator. body: the placed body (its yaw and
-        /// facing), scale: its scale (the walk/run loops' real speed), isKneeling: crouched and standing still for a
-        /// moment (VRHeroBody) - the kneel pose instead of the sneak pose.
+        /// facing), scale: its scale (the walk/run loops' real speed), kneelPose: the hero kneels at a chest
+        /// (VrHeroKneel) - this pose instead of the sneak pose, null = not kneeling.
         /// </summary>
         public void Update(NpcContainer hero, Transform body, IVrRig rig, float scale, bool isCrouching,
-            bool isKneeling)
+            string kneelPose)
         {
             if (_animator == null || !_animator.IsValid)
+            {
+                IsMoving = false;
                 return;
+            }
             // The speed potion's overlay (VRHeroMovement): the body runs faster too.
             _animator.OverlayOverride = VRHeroMovement.SpeedOverlay;
 
@@ -91,7 +88,7 @@ namespace Gothic.VR.Adapters.Player
             var animation = _swimPose.GetAnimation(_animator, bodyState, speed, isMoving, isBackwards, isTurning,
                     _bodyYawSpeed < 0f)
                 ?? GetWalkAnimation(rig, velocity, speed, local, isMoving, isBackwards, isTurning, isCrouching,
-                    isKneeling);
+                    kneelPose);
 
             if (!_animator.HasAnimation(animation))
             {
@@ -137,16 +134,16 @@ namespace Gothic.VR.Adapters.Player
         /// On land: falling, sneaking, idle/turning on the spot, walking backwards, strafing, walking/running.
         /// </summary>
         private string GetWalkAnimation(IVrRig rig, Vector3 velocity, float speed, Vector3 local, bool isMoving,
-            bool isBackwards, bool isTurning, bool isCrouching, bool isKneeling)
+            bool isBackwards, bool isTurning, bool isCrouching, string kneelPose)
         {
             if (rig != null && !rig.IsGrounded && velocity.y < -1f && !_swimPose.IsInWater &&
                 _animator.HasAnimation(_fallAnimation))
                 return _fallAnimation;
-            // Kneeling holds the pose through a short push (VRHeroBody ends it once the player really moves).
-            if (isCrouching && (isKneeling || !isMoving))
-                return isKneeling && _animator.HasAnimation(KneelAnimation) ? KneelAnimation : SneakAnimation;
+            // Kneeling holds the pose through a short push of the capsule (VrHeroKneel ends it after longer movement).
+            if (isCrouching && (kneelPose != null || !isMoving))
+                return kneelPose ?? Constants.Animations.SneakAnimName;
             if (isCrouching)
-                return isBackwards ? "S_SNEAKBL" : "S_SNEAKL";
+                return isBackwards ? Constants.Animations.SneakBackAnimName : Constants.Animations.SneakLoopAnimName;
             if (!isMoving)
                 return isTurning ? (_bodyYawSpeed < 0f ? "T_RUNTURNL" : "T_RUNTURNR") : _idleAnimation;
             if (isBackwards)

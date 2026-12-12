@@ -33,6 +33,7 @@ namespace Gothic.VR
             containerBuilder.AddSingleton(typeof(VRSpellTransformService));
             containerBuilder.AddSingleton(typeof(VrDropZoneService));
             containerBuilder.AddSingleton(typeof(VrLockTouchService));
+            containerBuilder.AddSingleton(typeof(VrChestKneelService));
             containerBuilder.AddSingleton(typeof(VRCinemaService));
             containerBuilder.AddSingleton(typeof(VRMarvinPanelService));
             containerBuilder.AddSingleton(typeof(VRUiOnTopService));

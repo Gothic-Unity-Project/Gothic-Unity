@@ -332,6 +332,10 @@ namespace Gothic.Core
         // Backpack (VR): the backpack is in a hand now (true) or in none any more (false). Raised by VRBackpack.
         public static readonly UnityEvent<bool> BackpackInHandChanged = new();
 
+        // VR hero body: the hero kneels at a chest now (true) or not any more (false) - the camera goes down to the
+        // kneel pose's eyes or back up. Raised by VrHeroKneel.
+        public static readonly UnityEvent<bool> VrHeroKneelChanged = new();
+
         // Text on screen for some seconds (Daedalus PrintScreen()/AI_PrintScreen()/Print() or engine messages like
         // Marvin's "testmode on").
         public static readonly UnityEvent<PrintScreenMessage> PrintScreen = new();

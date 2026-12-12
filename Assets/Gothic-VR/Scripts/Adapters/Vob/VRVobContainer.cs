@@ -8,6 +8,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Services.Caches;
 using Gothic.VR.Interaction.Components;
+using Gothic.VR.Services;
 using Reflex.Attributes;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -20,6 +21,12 @@ namespace Gothic.VR.Adapters.Vob
     {
         [Inject] private readonly AudioService _audioService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
+        [Inject] private readonly VrChestKneelService _chestKneelService;
+
+        // The crouched hero kneels at the chest in Gothic's pose for its scheme (S_CHESTSMALL_S0, VrHeroKneel).
+        private Transform _chestRoot;
+        private string _kneelPose;
+        private bool _isInitialized;
 
         
         private static Dictionary<string, AudioClip> _containerOpenedClips = new();
@@ -28,7 +35,8 @@ namespace Gothic.VR.Adapters.Vob
         
         private void Start()
         {
-            var container = GetComponentInParent<VobLoader>().Container.VobAs<IContainer>();
+            var vobContainer = GetComponentInParent<VobLoader>().Container;
+            var container = vobContainer.VobAs<IContainer>();
 
             if (container == null)
             {
@@ -40,8 +48,35 @@ namespace Gothic.VR.Adapters.Vob
             }
 
             PrepareSounds(container);
-            VRMobHinge.Follow(VrHinges.FindActive(this),
-                GetComponentInParent<VobLoader>().Container);
+            VRMobHinge.Follow(VrHinges.FindActive(this), vobContainer);
+
+            var scheme = vobContainer.Vob.GetVisualScheme();
+            _chestRoot = vobContainer.Go != null ? vobContainer.Go.transform : null;
+            _kneelPose = string.IsNullOrEmpty(scheme) ? null : scheme.GetMobStateAnimationName(0);
+            _isInitialized = true;
+            RegisterKneel();
+        }
+
+        private void OnEnable()
+        {
+            // The first OnEnable runs before Start, which registers then.
+            if (_isInitialized)
+                RegisterKneel();
+        }
+
+        private void OnDisable()
+        {
+            if (_isInitialized)
+                _chestKneelService.Unregister(_chestRoot);
+        }
+
+        /// <summary>
+        /// Only with a pose: a chest without a visual scheme has none to kneel in.
+        /// </summary>
+        private void RegisterKneel()
+        {
+            if (!string.IsNullOrEmpty(_kneelPose))
+                _chestKneelService.Register(_chestRoot, _kneelPose);
         }
 
         /// <summary>

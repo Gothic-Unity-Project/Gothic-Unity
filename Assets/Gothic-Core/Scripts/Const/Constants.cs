@@ -64,6 +64,11 @@ namespace Gothic.Core.Const
             // Animation (Humans.mds) of a fist punch; its sound effect is the hero's fist swing sound.
             public const string FistAttackAnimName = "S_FISTATTACK";
 
+            // Animations (Humans.mds) of sneaking: standing, the forward loop and the backward loop.
+            public const string SneakAnimName = "S_SNEAK";
+            public const string SneakLoopAnimName = "S_SNEAKL";
+            public const string SneakBackAnimName = "S_SNEAKBL";
+
             // Morph animation of a bow mesh (ITRW_BOW_*.MMB): the frames of the draw.
             public const string BowShootMorphAnimName = "S_SHOOT";
 

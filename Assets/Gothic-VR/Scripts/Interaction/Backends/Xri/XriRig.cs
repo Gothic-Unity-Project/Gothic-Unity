@@ -201,6 +201,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         public float? CrouchHeightOverride { get; set; }
 
+        public float CrouchOffset => _crouchOffset;
+
         /// <summary>
         /// Added to the camera offset on top of crouching (UpdateCrouch).
         /// </summary>

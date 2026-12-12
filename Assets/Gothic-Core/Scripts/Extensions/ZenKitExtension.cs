@@ -45,6 +45,15 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// The engine's animation of a mob's state for the one using it: scheme "CHESTSMALL", state 0 ->
+        /// "S_CHESTSMALL_S0" (the hero kneeling at a small chest). Also an item's state (scheme of the item).
+        /// </summary>
+        public static string GetMobStateAnimationName(this string scheme, int state)
+        {
+            return $"S_{scheme}_S{state}";
+        }
+
+        /// <summary>
         /// The NPC is the hero (GlobalHero) - never by Id == 0, monsters have it too.
         /// </summary>
         public static bool IsHero([CanBeNull] this NpcInstance npc, DaedalusVm vm)
