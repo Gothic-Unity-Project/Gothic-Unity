@@ -16,13 +16,14 @@ Our saves also lived in a folder of their own, so a player had two separate sets
 2. **Gothic-Unity uses Gothic's own save folder and slots.** We are Gothic: a player sees the same saves in both games. What Gothic has no place for (VR holsters, open doors, rain) is one extra file in the save slot. Not chosen: a folder of our own (decision 2 of the old record), which split the player's saves in two.
 3. **The extra file is only used for the save it was written with.** It remembers which Gothic save it belongs to. If the original game overwrites the slot later, our old extra file is ignored instead of mixing two games.
 4. **Original Gothic saves load in Gothic-Unity.** Chests, inventories, equipped weapons and armor, and the world continue as they were.
-5. **Saves of earlier Gothic-Unity versions keep loading.** Each later version reads them, and saving again writes them like Gothic. Saves from the old Gothic-Unity folder stay loadable.
+5. **Saves of earlier Gothic-Unity versions are not loaded anymore.** Only our developers made them, and a game started again costs little. Not chosen: converting them on load, which would keep code for an old format alive in every later version.
 6. **Mistakes in the save library are fixed in the library.** We fix them in our own copy of it, reviewed by us first, and offer the fixes to its author later. Not chosen: working around them in our game code, where every workaround has to be remembered.
 
 ## Consequences
 
 - Gothic-Unity moves into Gothic's save folder only once its saves load in the original game. Until then it keeps its own folder, so no test build can damage a player's real saves.
 - Our game and the original game share save slots: saving in one can overwrite a save of the other, as with any two installations of Gothic.
+- Saves in Gothic-Unity's old folder are ignored; nothing converts them.
 - New native libraries for all platforms are needed before the release that brings this.
 - Test saves stay on the developer's computer: the tests skip without a Gothic installation.
 - Still open: quicksave, mods which store their own data in saves (Ikarus, LeGo), Union plugins.
