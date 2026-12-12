@@ -351,7 +351,7 @@ namespace Gothic.Core.Services.Npc
             if (_contextGameVersionService.IsGothic2() && talentIndex <= (int)NpcTalent.Crossbow)
                 return npc.Instance.GetHitChance((NpcTalent)talentIndex);
 
-            return npc.Vob.GetTalent(talentIndex).Value;
+            return npc.Vob.GetTalent(talentIndex)?.Value ?? 0;
         }
 
         public VmGothicEnums.Attitude GetPersonAttitude(NpcContainer self, NpcContainer other)

@@ -84,13 +84,7 @@ namespace Gothic.Core.Models.Proxy
             AddSlot().Name = Constants.SlotHelmet;
             AddSlot().Name = Constants.SlotTorso;
 
-            for (var i = 0; i < _vmService.TalentsMax; i++)
-            {
-                AddTalent(new Talent
-                {
-                    Type = i
-                });
-            }
+            this.SetTalentsByType(new ITalent[_vmService.TalentsMax]);
         }
 
         /// <summary>

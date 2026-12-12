@@ -8,6 +8,7 @@ using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Vm;
 using Reflex.Attributes;
 using ZenKit.Daedalus;
 using ZenKit.Vobs;
@@ -31,6 +32,7 @@ namespace Gothic.Core.Domain.SaveGames
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly VmCacheService _vmCacheService;
+        [Inject] private readonly VmService _vmService;
 
         private readonly SaveGameInventoryDomain _inventoryDomain = new SaveGameInventoryDomain().Inject();
 
@@ -61,9 +63,7 @@ namespace Gothic.Core.Domain.SaveGames
             _inventoryDomain.ToRuntimeLayout(vob);
 
             var packed = vob.Packed.ToArray();
-            var talents = vob.Talents
-                .Select(i => new Talent { Type = i.Type, Value = i.Value, Skill = i.Skill })
-                .ToList();
+            var talents = ReadTalentsByType(vob);
             var attributes = vob.Attributes.ToArray();
             var level = vob.Level;
             var xp = vob.Xp;
@@ -74,8 +74,7 @@ namespace Gothic.Core.Domain.SaveGames
 
             for (var i = 0; i < packed.Length; i++)
                 vob.SetPacked(i, packed[i]);
-            vob.ClearTalents();
-            talents.ForEach(i => vob.AddTalent(i));
+            vob.SetTalentsByType(talents);
             for (var i = 0; i < attributes.Length; i++)
                 vob.SetAttribute(i, attributes[i]);
             vob.Level = level;
@@ -94,6 +93,41 @@ namespace Gothic.Core.Domain.SaveGames
                 npc.Props.BodyState = VmGothicEnums.BodyState.BsDead;
             else
                 ContinueSavedState(npc);
+        }
+
+        /// <summary>
+        /// Original saves store unset talents as empty objects which keep their positions. Depending on the ZenKit
+        /// version, they are skipped (the list shrinks) or come back as Type 0. We put every talent at index == type,
+        /// like a new NPC has them (NpcProxy). Gaps are null.
+        /// </summary>
+        private ITalent[] ReadTalentsByType(INpc vob)
+        {
+            var saved = new List<ITalent>();
+            for (var i = 0; i < vob.TalentCount; i++)
+            {
+                // Null for an empty talent with newer ZenKit versions (not annotated as nullable in all of them).
+                var talent = vob.GetTalent(i);
+                if (talent != null && talent.Type > 0)
+                    saved.Add(new Talent { Type = talent.Type, Value = talent.Value, Skill = talent.Skill });
+            }
+
+            var count = Math.Max(_vmService.TalentsMax, vob.TalentCount);
+            if (saved.Count > 0)
+                count = Math.Max(count, saved.Max(i => i.Type) + 1);
+
+            var talents = new ITalent[count];
+            var hasDuplicate = false;
+            foreach (var talent in saved)
+            {
+                hasDuplicate |= talents[talent.Type] != null;
+                talents[talent.Type] = talent;
+            }
+
+            if (hasDuplicate)
+                Logger.LogWarning($"[SaveGame] {vob.Name} has a talent type more than once. Keeping the last one.",
+                    LogCat.Loading);
+
+            return talents;
         }
 
         /// <summary>
