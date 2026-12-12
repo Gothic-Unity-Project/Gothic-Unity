@@ -47,10 +47,12 @@ namespace Gothic.Core.Extensions
         /// <summary>
         /// The engine's animation of a mob's state for the one using it: scheme "CHESTSMALL", state 0 ->
         /// "S_CHESTSMALL_S0" (the hero kneeling at a small chest). Also an item's state (scheme of the item).
+        /// slotTag: the user's slot position between scheme and state - "_FRONT_"/"_BACK_" (S_BED_BACK_S1), "_" for
+        /// none.
         /// </summary>
-        public static string GetMobStateAnimationName(this string scheme, int state)
+        public static string GetMobStateAnimationName(this string scheme, int state, string slotTag = "_")
         {
-            return $"S_{scheme}_S{state}";
+            return $"S_{scheme}{slotTag}S{state}";
         }
 
         /// <summary>

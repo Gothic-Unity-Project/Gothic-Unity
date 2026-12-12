@@ -17,7 +17,6 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         [Inject] private readonly NpcHelperService _npcHelperService;
 
         private const string _mobTransitionAnimationString = "T_{0}{1}{2}_2_{3}";
-        private const string _mobLoopAnimationString = "S_{0}{1}S{2}";
         private VobContainer _mobContainer;
         private GameObject _slotGo;
         private Vector3 _destination;
@@ -202,7 +201,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             else
             {
                 // Loop animations carry the slot position as well (e.g. s_Bed_Front_S1 vs. s_Cauldron_S1).
-                var animName = GetMobAnimationName(tag => string.Format(_mobLoopAnimationString, _mobsiScheme, tag, TargetState));
+                var animName = GetMobAnimationName(tag => _mobsiScheme.GetMobStateAnimationName(TargetState, tag));
                 PrefabProps.AnimationSystem.PlayAnimation(animName);
             }
 
