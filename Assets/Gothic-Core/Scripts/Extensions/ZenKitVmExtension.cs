@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -11,6 +12,34 @@ namespace Gothic.Core.Extensions
 {
     public static class ZenKitVmExtension
     {
+        /// <summary>
+        /// An instance with a parent class (C_Item, C_Npc, ...). ZenKit's own $INSTANCE_HELP (index 0 - what a missing
+        /// item symbol in a script points to) has none: its init failed natively.
+        /// </summary>
+        public static bool IsInstanceWithClass(this DaedalusSymbol symbol)
+        {
+            return symbol != null && symbol.Type == DaedalusDataType.Instance && symbol.Parent >= 0 &&
+                   !symbol.Name.StartsWith("$", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// The first of the names that is an instance with a class in the VM's scripts (IsInstanceWithClass), else
+        /// null. For pictures that name items of G1 and G2 (GameIcon.Items) - callers cache it per VM.
+        /// </summary>
+        public static string FirstExistingInstance(this DaedalusVm vm, IEnumerable<string> names)
+        {
+            if (vm == null || names == null)
+                return null;
+
+            foreach (var name in names)
+            {
+                if (!string.IsNullOrEmpty(name) && vm.GetSymbolByName(name).IsInstanceWithClass())
+                    return name;
+            }
+
+            return null;
+        }
+
         private const string _zenKitLibrary = "zenkitcapi";
 
         // ZenKit keeps the native VM pointer internal; the string calls below need it.

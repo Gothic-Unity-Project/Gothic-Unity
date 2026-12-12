@@ -7,7 +7,9 @@ using Gothic.Core.Domain;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Config;
+using Gothic.Core.Services.Achievements;
 using Gothic.Core.Services.Caches;
+using Gothic.Core.Services.Chronicle;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Culling;
@@ -60,11 +62,14 @@ namespace Gothic.Core.Services
         [Inject] private readonly NpcNavMeshService _npcNavMeshService;
         [Inject] private readonly NpcWaterService _npcWaterService;
         [Inject] private readonly ParticleService _particleService;
+        [Inject] private readonly MobAnimationService _mobAnimationService;
         [Inject] private readonly DialogService _dialogService;
         [Inject] private readonly GameEndingService _gameEndingService;
         
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly StaticCacheService _staticCacheService;
+        [Inject] private readonly AchievementService _achievementService;
+        [Inject] private readonly ChronicleService _chronicleService;
 
 
         private BootstrapDomain _bootstrapDomain = new BootstrapDomain().Inject();
@@ -116,9 +121,12 @@ namespace Gothic.Core.Services
             _npcNavMeshService.Init();
             _npcWaterService.Init();
             _particleService.Init();
+            _mobAnimationService.Init();
             _dialogService.Init();
             _saveGameService.Init();
             _gameEndingService.Init();
+            _achievementService.Init();
+            _chronicleService.Init();
         }
 
         /// <summary>
