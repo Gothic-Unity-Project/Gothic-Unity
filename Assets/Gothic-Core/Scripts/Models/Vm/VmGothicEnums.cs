@@ -230,6 +230,7 @@ namespace Gothic.Core.Models.Vm
             ItemBurn = 1 << 10, // can be burnt (i.e. torch)
             ItemMission = 1 << 12, // mission item
             ItemMulti = 1 << 21, // is multi
+            ItemNFocus = 1 << 23, // can't be focused (engine flag, set on equipped items of an NPC in a save game)
             ItemTorch = 1 << 28, // use like a torch
             ItemThrow = 1 << 29, // item can be thrown
             ItemActive = 1 << 30, // equipped (engine flag, set on oCNpc inventory items of a save game)

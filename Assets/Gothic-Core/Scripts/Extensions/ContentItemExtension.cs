@@ -26,7 +26,8 @@ namespace Gothic.Core.Extensions
             if (string.IsNullOrEmpty(contents))
                 return result;
 
-            var items = contents.Split(_itemNameSeparators);
+            // Gothic ends a packed category with a separator when an equipped item left it ("ITMW_1H_MACE_01:1,").
+            var items = contents.Split(_itemNameSeparators, StringSplitOptions.RemoveEmptyEntries);
 
             foreach (var item in items)
             {

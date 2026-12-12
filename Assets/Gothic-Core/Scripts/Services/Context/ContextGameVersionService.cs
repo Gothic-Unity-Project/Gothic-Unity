@@ -23,5 +23,6 @@ namespace Gothic.Core.Services.Context
         public int SaveVersionMajor => _impl.SaveVersionMajor;
         public int SaveVersionMinor => _impl.SaveVersionMinor;
         public bool WritesSaveLog => _impl.WritesSaveLog;
+        public bool SavesTalentOverlays => _impl.SavesTalentOverlays;
     }
 }

@@ -11,6 +11,7 @@ using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
 using Reflex.Attributes;
+using ZenKit.Daedalus;
 using ZenKit.Vobs;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -73,7 +74,7 @@ namespace Gothic.Core.Domain.SaveGames
                     Logger.LogWarning($"[SaveGame] Equipped item {itemName} of {vob.Name} isn't in its inventory. " +
                                       "Saved anyway.", LogCat.Loading);
 
-                var item = _vobDomain.CreateItemObject(itemName, 1, _itemActive);
+                var item = CreateEquippedItemObject(itemName, itemData, vob.Player);
                 vob.AddItem(item);
 
                 var slotName = NpcWeaponMeshBuilder.GetHolsterSlotName(itemData);
@@ -91,6 +92,26 @@ namespace Gothic.Core.Domain.SaveGames
                     vob.SetPacked(i, packed[i]);
                 slots.Restore();
             };
+        }
+
+        /// <summary>
+        /// Like Gothic's saves (SaveCompare dumps, G1 and G2): an equipped item can't be focused (ITEM_NFOCUS; not a
+        /// rune) and an NPC's has no collision. The hero's picked up weapon keeps it, so we keep the hero's.
+        /// </summary>
+        private Item CreateEquippedItemObject(string itemName, ItemInstance itemData, bool isHero)
+        {
+            var flags = _itemActive;
+            if ((itemData.MainFlag & (int)VmGothicEnums.ItemFlags.ItemKatRune) == 0)
+                flags |= (int)VmGothicEnums.ItemFlags.ItemNFocus;
+
+            var item = _vobDomain.CreateItemObject(itemName, 1, flags);
+            if (!isHero)
+            {
+                item.CdDynamic = false;
+                item.CdStatic = false;
+            }
+
+            return item;
         }
 
         private static bool TryTakeOne(List<List<ContentItem>> categories, string itemName)

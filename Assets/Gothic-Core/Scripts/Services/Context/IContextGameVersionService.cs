@@ -37,5 +37,11 @@ namespace Gothic.Core.Services.Context
         /// G1 keeps LOG.SAV (the hero's stats per in-game hour) in its saves, G2 doesn't.
         /// </summary>
         bool WritesSaveLog { get; }
+
+        /// <summary>
+        /// G1 writes the overlays of the fight/acrobatics talents (HUMANS_1HST1.MDS) into an NPC's overlay list, G2
+        /// doesn't (SaveCompare dumps: only scripts' overlays, e.g. its skeletons apply HUMANS_1HST1.MDS themselves).
+        /// </summary>
+        bool SavesTalentOverlays { get; }
     }
 }

@@ -27,5 +27,6 @@ namespace Gothic.G2.Services.Context
         public int SaveVersionMinor => 6;
 
         public bool WritesSaveLog => false;
+        public bool SavesTalentOverlays => false;
     }
 }

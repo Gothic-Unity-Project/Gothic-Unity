@@ -108,18 +108,21 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
-        /// Gothic's overlay list holds the overlays of the talent skills too (HUMANS_1HST1.MDS), after the script
-        /// ones. We add them for the save. Returns the undo step.
+        /// G1's overlay list holds the overlays of the talent skills too (HUMANS_1HST1.MDS), before the script ones
+        /// (SaveCompare dumps; their order among each other follows the scripts' Npc_SetTalentSkill calls, we write
+        /// them by talent). G2 writes none (its skeletons apply them by script). We add them for the save. Returns the
+        /// undo step.
         /// </summary>
         public Action AddTalentOverlays(NpcContainer npc)
         {
             var vob = npc.Vob;
             var scheme = GetSkeletonScheme(npc.Props?.MdsNameBase);
-            if (vob == null || scheme == null)
+            if (vob == null || scheme == null || !_contextGameVersionService.SavesTalentOverlays)
                 return () => { };
 
             var before = vob.Overlays;
-            var overlays = before.Where(i => !_talentOverlayPattern.IsMatch(i)).ToList();
+            var scriptOverlays = before.Where(i => !_talentOverlayPattern.IsMatch(i)).ToList();
+            var overlays = new List<string>();
             foreach (var (talent, suffix, maxSkill) in _talentOverlays)
             {
                 if ((int)talent >= vob.TalentCount)
@@ -134,6 +137,7 @@ namespace Gothic.Core.Domain.SaveGames
                     overlays.Add(overlay);
             }
 
+            overlays.AddRange(scriptOverlays);
             vob.Overlays = overlays;
             return () => vob.Overlays = before;
         }
@@ -163,21 +167,89 @@ namespace Gothic.Core.Domain.SaveGames
 
         /// <summary>
         /// A far NPC which was never inserted into the world around the hero (Gothic's spawn manager) is written
-        /// without a position: loading places it at its routine's waypoint (ScriptWaypoint), like Gothic does. For us,
-        /// that's an NPC whose body was never built. One without a known waypoint (or a corpse) keeps its position,
-        /// it would be lost otherwise. Returns the undo step, null if nothing changed.
+        /// without a position: loading places it at its routine's waypoint, like Gothic does. For us, that's an NPC
+        /// whose body was never built. One we couldn't place when loading (or a corpse) keeps its position, it would
+        /// be lost otherwise.
+        /// Like Gothic's never inserted NPCs (SaveCompare dumps, G1 and G2): no AI object, no current state, the next
+        /// state (routine or start state) valid. Returns the undo step, null if nothing changed.
         /// </summary>
         [CanBeNull]
         public Action ToNeverInsertedLayout(NpcContainer npc)
         {
             var vob = npc.Vob;
-            if (npc.Go != null || npc.Props == null || npc.Props.IsDead || string.IsNullOrEmpty(vob.ScriptWaypoint) ||
-                _wayNetService.GetWayNetPoint(vob.ScriptWaypoint) == null)
+            if (npc.Go != null || npc.Props == null || npc.Props.IsDead || !HasSpawnPoint(npc))
                 return null;
 
             var position = vob.Position;
+            var ai = vob.Ai;
+            var currentStateValid = vob.CurrentStateValid;
+            var currentStateName = vob.CurrentStateName;
+            var currentStateIndex = vob.CurrentStateIndex;
+            var currentStateIsRoutine = vob.CurrentStateIsRoutine;
+            var lastAiState = vob.LastAiState;
+            var nextStateValid = vob.NextStateValid;
+            var nextStateName = vob.NextStateName;
+            var nextStateIsRoutine = vob.NextStateIsRoutine;
+
             vob.Position = System.Numerics.Vector3.Zero;
-            return () => vob.Position = position;
+            vob.Ai = null;
+            vob.CurrentStateValid = false;
+            vob.CurrentStateName = string.Empty;
+            vob.CurrentStateIndex = -1;
+            vob.CurrentStateIsRoutine = false;
+            vob.LastAiState = 0;
+            SetNextStateOfNeverInserted(npc);
+
+            return () =>
+            {
+                vob.Position = position;
+                vob.Ai = ai;
+                vob.CurrentStateValid = currentStateValid;
+                vob.CurrentStateName = currentStateName;
+                vob.CurrentStateIndex = currentStateIndex;
+                vob.CurrentStateIsRoutine = currentStateIsRoutine;
+                vob.LastAiState = lastAiState;
+                vob.NextStateValid = nextStateValid;
+                vob.NextStateName = nextStateName;
+                vob.NextStateIsRoutine = nextStateIsRoutine;
+            };
+        }
+
+        /// <summary>
+        /// Whether loading finds a spot for an NPC without position: like NpcInitializerDomain.GetSpawnPoint(), the
+        /// current routine's waypoint (misspelled ones: the previous routine's), without routine ScriptWaypoint.
+        /// </summary>
+        private bool HasSpawnPoint(NpcContainer npc)
+        {
+            var props = npc.Props;
+            if (props.RoutineCurrent != null)
+                return _wayNetService.GetWayNetPoint(props.RoutineCurrent.Waypoint) != null ||
+                       _wayNetService.GetWayNetPoint(props.RoutinePrevious?.Waypoint) != null;
+
+            var waypoint = npc.Vob.ScriptWaypoint;
+            return !string.IsNullOrEmpty(waypoint) && _wayNetService.GetWayNetPoint(waypoint) != null;
+        }
+
+        /// <summary>
+        /// Gothic's never inserted NPCs start with their routine's state (ZS_BOSS, a routine state) or, without
+        /// routine, with their start state (ZS_MM_RTN_ROAM). A state read from a save is kept.
+        /// </summary>
+        private void SetNextStateOfNeverInserted(NpcContainer npc)
+        {
+            var vob = npc.Vob;
+            vob.NextStateValid = true;
+            if (!string.IsNullOrEmpty(vob.NextStateName))
+                return;
+
+            var routine = npc.Props.RoutineCurrent;
+            var stateName = routine != null
+                ? _gameStateService.GothicVm.GetSymbolByIndex(routine.Action)?.Name
+                : vob.StartAiState;
+            if (string.IsNullOrEmpty(stateName))
+                return;
+
+            vob.NextStateName = stateName;
+            vob.NextStateIsRoutine = routine != null;
         }
 
         /// <summary>
@@ -250,7 +322,10 @@ namespace Gothic.Core.Domain.SaveGames
             var xp = vob.Xp;
             var xpNextLevel = vob.XpNextLevel;
             var lp = vob.Lp;
-            var overlays = vob.Overlays.Where(i => !_talentOverlayPattern.IsMatch(i)).ToList();
+            // G1: the talent overlays in the list are derived from the talents again. G2's list has script ones only.
+            var overlays = vob.Overlays
+                .Where(i => !_contextGameVersionService.SavesTalentOverlays || !_talentOverlayPattern.IsMatch(i))
+                .ToList();
 
             initInstance();
 
@@ -407,7 +482,10 @@ namespace Gothic.Core.Domain.SaveGames
             if (npc.Props == null)
                 return;
 
-            npc.Props.MdsNameOverlay = overlays.LastOrDefault();
+            // We play one overlay: a script's talent overlay (G2 skeletons: HUMANS_SKELETON.MDS, HUMANS_1HST1.MDS, ...)
+            // isn't the NPC's look.
+            npc.Props.MdsNameOverlay = overlays.LastOrDefault(i => !_talentOverlayPattern.IsMatch(i)) ??
+                                       overlays.LastOrDefault();
             npc.Props.MdsNameRoutineOverlay = npc.Props.MdsNameOverlay;
         }
 
