@@ -95,11 +95,29 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// The next world start uses Gothic's default rain window.
+        /// New game: the next world start uses Gothic's default rain window. Loaded game: the window of the save's
+        /// sky controller (original Gothic saves), else the default. UNITYSAVE.json's window wins afterward
+        /// (SkySaveSection.Restore()).
         /// </summary>
         public void ResetRainWindow()
         {
             _rainWindow = null;
+
+            var savedWorld = _saveGameService.IsLoadedGame && _saveGameService.CurrentWorldName != null
+                ? _saveGameService.CurrentWorldData?.SaveGameWorld
+                : null;
+            if (!savedWorld.TryGetRainWindow(out var start, out var end))
+                return;
+
+            if (start < 0f || end > 1f || start >= end)
+            {
+                Logger.LogWarning($"[Sky] Rain window {start}...{end} of the save's sky controller isn't usable. " +
+                                  "Using Gothic's default.", LogCat.Loading);
+                return;
+            }
+
+            Logger.Log($"[Sky] Rain window {start}...{end} from the save's sky controller.", LogCat.Loading);
+            SetRainWindow(start, end);
         }
 
         public void SetRainWindow(float start, float end)

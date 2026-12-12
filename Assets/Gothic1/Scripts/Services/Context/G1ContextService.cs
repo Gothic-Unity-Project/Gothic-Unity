@@ -20,5 +20,13 @@ namespace Gothic.G1
         public string InitialWorld => "world.zen";
 
         public bool PrefersCompiledModelScript => false;
+
+        public float ItemFarClipScale => 2f;
+
+        public int SaveVersionMajor => 1;
+        public int SaveVersionMinor => 87;
+
+        public bool WritesSaveLog => true;
+        public bool SavesTalentOverlays => true;
     }
 }

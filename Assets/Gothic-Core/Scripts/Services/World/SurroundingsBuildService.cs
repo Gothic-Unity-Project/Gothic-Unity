@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Gothic.Core.Domain.Culling;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
+using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
 using Reflex.Attributes;
@@ -21,6 +22,7 @@ namespace Gothic.Core.Services.World
     {
         [Inject] private readonly VobService _vobService;
         [Inject] private readonly NpcService _npcService;
+        [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
         [Inject] private readonly LoadingService _loadingService;
         [Inject] private readonly FrameSkipperService _frameSkipperService;
 
@@ -59,6 +61,8 @@ namespace Gothic.Core.Services.World
                 // here. Culling queues the VOBs and NPCs around the spawn point once the camera is there.
                 while (!IsCameraNear(center) && watch.Elapsed.TotalSeconds < _cameraArrivalMaxWait)
                     await Task.Yield();
+                // Until now the NPCs' culling state came from the loading screen's camera position.
+                _npcMeshCullingService.ApplyStatesAround(center);
                 for (var i = 0; i < _cullingUpdateFrames; i++)
                     await Task.Yield();
 

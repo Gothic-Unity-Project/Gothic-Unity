@@ -7,7 +7,8 @@ Why it's built this way: Docs/adr/2026-10-26-save-games.md.
 ## Folder layout
 
 `<Gothic>/Saves_GothicUnity/savegameN/` (a mod: `Saves_GothicUnity_mod_<ini>/`). We never write into Gothic's own
-`Saves/` folder or a mod's GothicStarter saves.
+`Saves/` folder or a mod's GothicStarter saves. The load menu also lists Gothic's own `Saves/savegameN/` (base game
+only, read only): a slot number without our save shows and loads Gothic's (`SaveSlotFolderDomain`).
 
 | File | Content | Written by |
 |------|---------|------------|
@@ -30,27 +31,33 @@ Everything Gothic's format can hold is stored in it (loading original saves stay
 |-------|---------|
 | Hero / NPC stats (level, xp, lp, attributes, protection, missions, hit chances, guild) | oCNpc VOB (`NpcProxy.CopyStatsFromInstance()`) |
 | AiVars | oCNpc VOB (`ZenKitNpcExtension.TrySetAiVars()`) |
-| Inventory | oCNpc `packed` strings (runtime layout) |
-| Equipped items | oCNpc item list with flag `ITEM_ACTIVE` (like original Gothic) |
+| Inventory | oCNpc `packed` strings, items separated by `,` like Gothic (see "Gothic's save layout") |
+| Equipped items | oCNpc item list: one item object each (script flags + `ITEM_ACTIVE`), weapons also in their holster slot (`ZS_SWORD`, `ZS_LONGSWORD`, `ZS_BOW`, `ZS_CROSSBOW`, `inInv`) |
 | Routine, waypoint | oCNpc `CurrentRoutine` (`NpcRoutineService`), `ScriptWaypoint` (`AiHandler`) |
 | AI state started by `AI_StartState` (attack, flee, unconscious, ...) | oCNpc `curState` with `isRtnState` = false. Loading makes it the next state, it restarts from its start function like in Gothic (`SaveGameNpcDomain.ContinueSavedState()`). Not `ZS_Talk` |
 | NPC target (`Npc_SetTarget`) | oCNpc `enemy` reference (`SaveGameWorldDomain.StoreTargets()`): NPCs of the same save and the hero (while saving) |
 | Dead NPCs | HP <= 0 (`BsDead` is set when loading, they lie on the ground: `S_DeadB`) |
 | Items in the world (taken, dropped, moved) | world VOB tree (`WorldContainer.Vobs`), position from the item's body |
-| Chest content | `oCMobContainer.Contents` (VR: `VrChestSlots` follows its slots) |
+| Chest content | at runtime `oCMobContainer.Contents` (VR: `VrChestSlots` follows its slots); saved as item objects like Gothic, `contains` empty |
 | Movers (reached key, a move in progress) | `zCMover.ActKeyframe`, `NextKeyframe`, `ActKeyframeF`, `AdvanceDir`, `MoverState` (`MoverAdapter`) |
 | Remaining trigger activations (zCTrigger, oCTriggerScript, zCTriggerList) | `CountCanBeActivated` (`ZenKitExtension.TryConsumeActivation()`) |
-| Trigger list in progress (next target, seconds until it's sent) | `zCTriggerList.ActTarget`, `zCVob.NextOnTimer` (`TriggerListHandler`) |
+| Trigger list in progress (next target, seconds until it's sent) | `zCTriggerList.ActTarget`, `zCVob.NextOnTimer` (`TriggerListHandler`, `IsTimerPending()`) |
 | Script globals, infos, log topics, time, guild attitudes | `SAVEDAT.SAV` (`SaveGameDaedalusDomain`) |
+| Told infos | `SAVEDAT.SAV` info list: every C_INFO of the scripts, like Gothic (`SaveGameDaedalusDomain.PrepareInfoStates()`) |
 | G1 script int arrays (index > 0) | `UNITYSAVE.json` section `core.scriptArrays` |
 | Float, string and NPC script variables (Gothic saves ints only) | `UNITYSAVE.json` section `core.scriptVars` |
-| Rain window of the day | `UNITYSAVE.json` section `core.sky` (`SkyService`; Gothic's sky controller can't be used, see pitfalls) |
+| Rain window of the day | `UNITYSAVE.json` section `core.sky` (`SkyService`; we can't write Gothic's sky controller, see pitfalls). Original saves: read from the world's sky controller (`SkyService.ResetRainWindow()`) |
 | Current mob states (wheels, levers, open doors and chests) | `UNITYSAVE.json` section `core.mobStates` (`VobContainer.MobState`, per world, by type and position) |
 | VR holster items | `UNITYSAVE.json` section `vr.carriedItems` |
 
 Items in the VR hands are inventory (`VRPlayerService.SetGrab()`). They're inside the backpack after loading.
 
 ## Saving
+
+The runtime layout (below) is converted into Gothic's layout right before ZenKit writes a world, and undone afterward
+by `GothicSaveLayoutScope` (`Dispose()`, also when writing fails): NPC inventories (`SaveGameInventoryDomain`), world
+items, chests and timers (`SaveGameVobDomain`). An NPC whose world we leave stays in Gothic's layout until its next
+visit converts it back.
 
 Like Gothic, saving is refused while the hero is dead, during a dialog or without a running world (`SaveGameService.CanSave()`; the save menu shows the reason).
 
@@ -65,6 +72,26 @@ Like Gothic, saving is refused while the hero is dead, during a dialog or withou
 5. NPCs are created from the save's VOBs: their instance constructor runs (name, visuals, ...), afterward the saved
    VOB values win (`SaveGameNpcDomain.InitInstanceFromSave()`). `INIT_*` runs again without `Wld_Insert*`.
 6. World start triggers don't fire for a restored world (like OpenGothic).
+
+## Gothic's save layout
+
+Original Gothic saves and ours are one format with one reading path. `UNITYSAVE.json` is optional: without it every
+section keeps its `Reset()` state. What Gothic stores differently is converted into our runtime layout once, when a
+world is read from a save file:
+
+| Gothic | Runtime | Where |
+|--------|---------|-------|
+| Chest content as item objects (amount each); `contains` keeps the .zen's initial content (Gothic ignores it, so do we) | `contains` string, no item objects | `SaveGameVobDomain` (`SaveGameService.TryReadWorld()`) |
+| NPC inventory: partly `packed` (G1 per category, G2 one string), the rest as item objects with amount and script flags; equipped ones have `ITEM_ACTIVE` too | every item in `packed` per category, equipped ones too (`NpcProperties.EquippedItems`); the item list is empty | `SaveGameInventoryDomain.ToRuntimeLayout()`, per NPC when it's created (needs the VM for the categories) |
+| World items: `amount` 1+, `flags` = script flags (mainflag \| flags) | `.zen` VOBs have 0: every reader treats 0 as 1 | written by `SaveGameVobDomain` |
+| Item VOBs: `vobFarClipZScale` G1 2, G2 1 | ZenKit's `new Item()` has 2 | `IContextGameVersionService.ItemFarClipScale`, set when saving |
+| `nextOnTimer` = FLT_MAX on every VOB (no timer) | `ZenKitExtension.IsTimerPending()`: 0 < t < `NoTimer`; we write `NoTimer` | `TriggerListHandler`; `SaveGameVobDomain` sets `NoTimer` on every idle VOB until ZenKit fix A2 |
+| Far NPCs at position 0 | routine waypoint | `NpcInitializerDomain` |
+| Info list with every C_INFO (G1 ~1.5k, G2 ~4k) | the same: we fill the missing ones once per SaveGame. `Npc_KnowsInfo` looks the name up in `InfoStateIndex` (O(1)); a non-info symbol is unknown and never added | `SaveGameDaedalusDomain`, `SaveGameService.IsInfoKnown()`/`SetInfoTold()` |
+| Rain window in the world's sky controller | `SkyService` rain window | `ZenKitExtension.TryGetRainWindow()` |
+
+Chests: Gothic's own saves keep the .zen's initial `contains` next to the item objects; we write `contains` empty
+(Gothic ignores it when loading a save).
 
 Leaving a world (level change) stores its state into its `WorldContainer` (`StoreCurrentWorldState()`). A revisit in
 the same session restores it like a save game (`IsWorldRestored`: no `STARTUP_*`, no world start triggers).
@@ -126,7 +153,8 @@ saveGameService.RegisterSection(new MyFeatureSaveSection());
 | oCMobInter `State` is Gothic's `stateNum` (number of states, 1 for every door/chest), not the current state | Never written. The current state is `VobContainer.MobState`, section `core.mobStates` |
 | The shipped ZenKitCAPI has no `ZkSkyController_new`, worlds from a .zen have no sky controller | Rain window in section `core.sky` (`new SkyController()` throws and fails the save) |
 | On IL2CPP (Quest, Pico) every C# string handed to ZenKit is sent as UTF-8 instead of the installation's code page, because IL2CPP ignores ZenKit's custom string marshaller: non-ASCII characters come back as two wrong ones. Mono (editor, Windows build) is fine | `ConcatStrings` exchanges its strings with the VM as bytes (`ZenKitVmExtension.PushNativeString()`, `VmExternalGuard.RegisterStringExternal()`). Still open: the Ikarus/LeGo overrides that return text (`STR_SubStr`, `STR_Upper`, `MEM_ReadString`, `SB_TOSTRING`), script string variables restored from a save (`ScriptVarsSaveSection`) and ZenKit's other string setters |
-| `zCTriggerList.SendOnTrigger` is the message direction (always true), not "a target is pending" | `NextOnTimer > 0` marks a pending target |
+| `zCTriggerList.SendOnTrigger` is the message direction (always true), not "a target is pending" | `ZenKitExtension.IsTimerPending()` marks a pending target |
+| `world.SkyController`: the wrapper's finalizer frees the native object and crashes | `ZenKitExtension.TryGetRainWindow()` suppresses the finalizer (the only place reading it) |
 
 Tests:
 - `Assets/Gothic-Tests/PlayMode/SaveGameZenKitTest.cs`: the ZenKit pitfalls (world round trips need a configured
@@ -135,7 +163,8 @@ Tests:
 
 ## Known limitations
 
-- Gothic-Unity reads only its own saves (original saves: inventories in the oCNpc item list aren't converted).
+- Gothic's own saves of a mod (GothicStarter's folder) aren't listed yet, only the base game's `Saves/`.
+- Gothic can't load our saves yet (NPC fields, archive format: PR C/A of `feature/savegame-classic-compat`).
 - Hand items are inside the backpack after loading (a VR hand needs the grip pressed).
 - Like in Gothic, an AI state restarts from its start function: queued AI actions and state timers aren't saved
   (OpenGothic saves them). Saves of older builds marked almost every state as a routine state: their NPCs start the

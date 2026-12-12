@@ -190,6 +190,56 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// Gothic's zCVob.nextOnTimer value for "no timer pending" (FLT_MAX). Original saves write it on every VOB.
+        /// </summary>
+        public const float NoTimer = float.MaxValue;
+
+        /// <summary>
+        /// Today's rain window (rainStart, rainStop: 0...1 of the sky's day, which starts at noon) of a world's sky
+        /// controller. Original Gothic saves have one, worlds from a .zen and our saves don't.
+        ///
+        /// ZenKit pitfall: the SkyController wrapper's finalizer frees the native object with the shipped binaries
+        /// and crashes. We never free it (a small leak per loaded world). Read the sky controller only here.
+        /// </summary>
+        public static bool TryGetRainWindow([CanBeNull] this ZenKit.World world, out float start, out float end)
+        {
+            start = 0f;
+            end = 0f;
+            if (world == null)
+                return false;
+
+            ZenKit.SkyController skyController;
+            try
+            {
+                skyController = world.SkyController;
+            }
+            catch (EntryPointNotFoundException e)
+            {
+                Logger.LogWarning($"[ZenKit] The native library can't read a world's sky controller: {e.Message}",
+                    LogCat.ZenKit);
+                return false;
+            }
+
+            if (skyController == null)
+                return false;
+
+            GC.SuppressFinalize(skyController);
+            start = skyController.RainStart;
+            end = skyController.RainStop;
+            return true;
+        }
+
+        /// <summary>
+        /// A VOB's timer (e.g. a zCTriggerList's next target) is pending: 0 &lt; NextOnTimer &lt; NoTimer.
+        /// 0 is what ZenKit sets for VOBs from a .zen, NoTimer what Gothic writes into saves: both mean "none".
+        /// </summary>
+        public static bool IsTimerPending(this IVirtualObject vob)
+        {
+            var timer = vob.NextOnTimer;
+            return timer > 0f && timer < NoTimer;
+        }
+
+        /// <summary>
         /// A visual name is either extracted from Visual.Name or Name of VOB itself.
         /// </summary>
         public static string GetVisualName([CanBeNull] this IVirtualObject vob)
