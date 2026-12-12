@@ -27,7 +27,6 @@ namespace Gothic.Core.Domain.SaveGames
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
 
         private readonly SaveGameNpcDomain _npcDomain = new SaveGameNpcDomain().Inject();
-        private readonly SaveGameInventoryDomain _inventoryDomain = new SaveGameInventoryDomain().Inject();
         private readonly SaveGameVobDomain _vobDomain = new SaveGameVobDomain().Inject();
 
 
@@ -44,19 +43,21 @@ namespace Gothic.Core.Domain.SaveGames
         /// <summary>
         /// Needs to be called before we leave a world (the caches are cleared afterward) and before saving.
         /// </summary>
-        /// <param name="isSaving">The world is saved (not left): the hero is part of its VOB tree then.</param>
-        public void StoreWorldState(WorldContainer container, bool isSaving)
+        /// <param name="saveScope">Set when the world is saved (not left): the hero is part of its VOB tree then, and
+        /// the NPCs' save layout is undone afterward.</param>
+        public void StoreWorldState(WorldContainer container, [CanBeNull] GothicSaveLayoutScope saveScope)
         {
             SyncItemPositions();
-            StoreNpcs(container, isSaving);
+            StoreNpcs(container, saveScope);
         }
 
         /// <summary>
         /// Writes the world (from its WorldContainer) into the save game folder.
         /// </summary>
         /// <param name="hero">Set for the current world only. It's part of its VOB tree like in a G1 save game.</param>
+        /// <param name="saveScope">Converts the VOBs into Gothic's save layout, undone after the whole save.</param>
         public bool SaveWorld(SaveGame saveGame, string path, string worldName, WorldContainer container,
-            [CanBeNull] NpcContainer hero)
+            [CanBeNull] NpcContainer hero, GothicSaveLayoutScope saveScope)
         {
             var world = container.SaveGameWorld ?? container.OriginalWorld;
 
@@ -66,7 +67,7 @@ namespace Gothic.Core.Domain.SaveGames
                 hero.Vob.Position = hero.Go.transform.position.ToZkVector();
                 hero.Vob.Rotation = hero.Go.transform.rotation.ToZkMatrix();
                 hero.Vob.Player = true;
-                _npcDomain.FlushInstanceToVob(hero);
+                _npcDomain.FlushInstanceToVob(hero, saveScope);
 
                 // We need to set Hero at the beginning of the list like in a G1 save game.
                 rootVobs.Insert(0, hero.Vob.GetVob());
@@ -76,31 +77,22 @@ namespace Gothic.Core.Domain.SaveGames
             _npcDomain.ClearPhysicsFlag(rootVobs);
             _npcDomain.ClearPhysicsFlag(npcs);
 
-            // G2: Inventories are stored flat and restored afterward, as the running game still uses them.
-            var allNpcs = rootVobs.OfType<INpc>().Concat(npcs).ToList();
-            var originalInventories = allNpcs.Select(i => _inventoryDomain.FlattenPackedInventoryForSave(i)).ToList();
-            try
-            {
-                world.RootObjects = rootVobs;
-                world.Npcs = npcs;
+            // World items, chests, timers and G2's flat inventories. The running game still uses the runtime layout.
+            saveScope.ConvertWorld(rootVobs, npcs);
 
-                var saveWorldName = worldName.ToGothicWorldName();
-                if (!saveGame.Save(path, world, saveWorldName))
-                {
-                    Logger.LogError($"[SaveGame] ZenKit couldn't save world {saveWorldName} into {path}.",
-                        LogCat.Loading);
-                    return false;
-                }
+            world.RootObjects = rootVobs;
+            world.Npcs = npcs;
 
-                Logger.Log($"[SaveGame] World {saveWorldName}: {rootVobs.Count} root VOBs, " +
-                           $"{allNpcs.Count - npcs.Count} near NPCs, {npcs.Count} far NPCs.", LogCat.Loading);
-                return true;
-            }
-            finally
+            var saveWorldName = worldName.ToGothicWorldName();
+            if (!saveGame.Save(path, world, saveWorldName))
             {
-                for (var i = 0; i < allNpcs.Count; i++)
-                    _inventoryDomain.RestorePackedInventory(allNpcs[i], originalInventories[i]);
+                Logger.LogError($"[SaveGame] ZenKit couldn't save world {saveWorldName} into {path}.", LogCat.Loading);
+                return false;
             }
+
+            Logger.Log($"[SaveGame] World {saveWorldName}: {rootVobs.Count} root VOBs, " +
+                       $"{rootVobs.Count(i => i is INpc)} near NPCs, {npcs.Count} far NPCs.", LogCat.Loading);
+            return true;
         }
 
         /// <summary>
@@ -130,8 +122,9 @@ namespace Gothic.Core.Domain.SaveGames
         ///
         /// The hero isn't stored, as it moves with us into the next world.
         /// </summary>
-        private void StoreNpcs(WorldContainer container, bool isSaving)
+        private void StoreNpcs(WorldContainer container, [CanBeNull] GothicSaveLayoutScope saveScope)
         {
+            var isSaving = saveScope != null;
             _npcMeshCullingService.UpdateVobPositionOfAllNpcs();
             var visibleNpcs = _npcMeshCullingService.GetVisibleNpcs().ToHashSet();
 
@@ -145,7 +138,7 @@ namespace Gothic.Core.Domain.SaveGames
                 if (npc.Vob == null || npc.Vob.Player || npc.Instance?.Index == heroIndex)
                     continue;
 
-                _npcDomain.FlushInstanceToVob(npc);
+                _npcDomain.FlushInstanceToVob(npc, saveScope);
                 npc.Vob.MarkAsRestored();
                 storedNpcs.Add(npc);
 

@@ -33,6 +33,15 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// C_ITEM's mainflag | flags: what Gothic writes into an item VOB's `flags` (world items, inventory and chest
+        /// item objects). The engine adds ITEM_ACTIVE for an equipped one.
+        /// </summary>
+        public static int GetScriptFlags(this ItemInstance item)
+        {
+            return item.MainFlag | item.Flags;
+        }
+
+        /// <summary>
         /// A crossbow (ITEM_CROSSBOW) - a ranged weapon that isn't one is a bow.
         /// </summary>
         public static bool IsCrossbow(this ItemInstance item)

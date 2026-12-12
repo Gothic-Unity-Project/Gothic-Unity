@@ -426,7 +426,9 @@ namespace Gothic.Core.Services.World
             var isSaved = false;
             try
             {
-                StoreCurrentWorldState(true);
+                // Gothic's save layout is undone at the end of this block, also when writing fails.
+                using var layoutScope = new GothicSaveLayoutScope().Inject();
+                StoreCurrentWorldState(layoutScope);
 
                 // We save through the runtime SaveGame (State contains told infos and log topics already).
                 // ZenKit copies the folder of a loaded save into the target first. This keeps worlds we didn't visit
@@ -451,7 +453,7 @@ namespace Gothic.Core.Services.World
                 foreach (var (worldName, worldContainer) in _worlds.OrderBy(i => IsCurrentWorld(i.Key)))
                 {
                     var worldHero = IsCurrentWorld(worldName) ? hero : null;
-                    if (_worldDomain.SaveWorld(saveGame, tmpPath, worldName, worldContainer, worldHero))
+                    if (_worldDomain.SaveWorld(saveGame, tmpPath, worldName, worldContainer, worldHero, layoutScope))
                         continue;
 
                     areWorldsSaved = false;
@@ -533,15 +535,16 @@ namespace Gothic.Core.Services.World
         /// The world is about to be left or saved. Store its runtime state into the world data (the caches are cleared
         /// when we leave), so that a revisit or save game restores it.
         /// </summary>
-        public void StoreCurrentWorldState(bool isSaving = false)
+        /// <param name="saveScope">Set while saving (the world isn't left).</param>
+        public void StoreCurrentWorldState([CanBeNull] GothicSaveLayoutScope saveScope = null)
         {
             if (CurrentWorldName == null || !_worlds.TryGetValue(CurrentWorldName, out var container))
                 return;
 
             // E.g. VR: Items inside hands and holsters are inventory, items lying around are world items.
-            GlobalEventDispatcher.StoreWorldStateStart.Invoke(isSaving);
+            GlobalEventDispatcher.StoreWorldStateStart.Invoke(saveScope != null);
 
-            _worldDomain.StoreWorldState(container, isSaving);
+            _worldDomain.StoreWorldState(container, saveScope);
         }
 
         /// <summary>

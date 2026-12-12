@@ -18,5 +18,11 @@ namespace Gothic.Core.Services.Context
         /// animations only in the .msb.
         /// </summary>
         bool PrefersCompiledModelScript { get; }
+
+        /// <summary>
+        /// vobFarClipZScale of an item VOB the engine creates (inventory, chest content, dropped items), as the
+        /// game's own saves have it.
+        /// </summary>
+        float ItemFarClipScale { get; }
     }
 }

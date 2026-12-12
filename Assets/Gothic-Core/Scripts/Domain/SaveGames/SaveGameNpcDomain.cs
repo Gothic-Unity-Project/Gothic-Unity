@@ -9,6 +9,7 @@ using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Vm;
+using JetBrains.Annotations;
 using Reflex.Attributes;
 using ZenKit.Daedalus;
 using ZenKit.Vobs;
@@ -40,16 +41,22 @@ namespace Gothic.Core.Domain.SaveGames
 
 
         /// <summary>
-        /// Copy everything Daedalus changes at runtime into the VOB, which is written into the save game.
+        /// Copy everything Daedalus changes at runtime into the VOB, which is written into the save game. The
+        /// inventory follows in Gothic's layout (equipped items as item objects): saveScope undoes it after saving,
+        /// without one (we leave the world) it stays until the next visit.
         /// </summary>
-        public void FlushInstanceToVob(NpcContainer npc)
+        public void FlushInstanceToVob(NpcContainer npc, [CanBeNull] GothicSaveLayoutScope saveScope)
         {
             if (npc.Instance == null || npc.Vob == null)
                 return;
 
             npc.Vob.CopyStatsFromInstance(npc.Instance);
             FlushAiVars(npc);
-            FlushEquipment(npc);
+
+            if (saveScope != null)
+                saveScope.ConvertNpc(npc);
+            else
+                _inventoryDomain.ToGothicLayout(npc);
         }
 
         /// <summary>
@@ -60,7 +67,7 @@ namespace Gothic.Core.Domain.SaveGames
         public void InitInstanceFromSave(NpcContainer npc, Action initInstance)
         {
             var vob = npc.Vob;
-            _inventoryDomain.ToRuntimeLayout(vob);
+            var equippedNames = _inventoryDomain.ToRuntimeLayout(vob);
 
             var packed = vob.Packed.ToArray();
             var talents = ReadTalentsByType(vob);
@@ -86,7 +93,7 @@ namespace Gothic.Core.Domain.SaveGames
             RestoreAiVars(npc);
 
             // The constructor equipped its default items (EquipItem).
-            RestoreEquipment(npc);
+            RestoreEquipment(npc, equippedNames);
 
             // Npc_IsDead() checks the body state, which isn't part of a save game.
             if (npc.Instance.GetAttribute(NpcAttribute.HitPoints) <= 0)
@@ -212,25 +219,10 @@ namespace Gothic.Core.Domain.SaveGames
                 npc.Instance.SetAiVar(i, aiVars[i]);
         }
 
-        /// <summary>
-        /// Our inventory lives inside the packed strings. The oCNpc item list marks the equipped items (runtime layout,
-        /// see SaveGameInventoryDomain).
-        /// </summary>
-        private void FlushEquipment(NpcContainer npc)
-        {
-            npc.Vob.ClearItems();
-            foreach (var equippedItem in npc.Props.EquippedItems)
-            {
-                var itemName = _gameStateService.GothicVm.GetSymbolByIndex(equippedItem.Index)?.Name;
-                if (itemName != null)
-                    npc.Vob.AddItem(SaveGameInventoryDomain.CreateEquipMarker(itemName));
-            }
-        }
-
-        private void RestoreEquipment(NpcContainer npc)
+        private void RestoreEquipment(NpcContainer npc, List<string> equippedNames)
         {
             npc.Props.EquippedItems.Clear();
-            foreach (var itemName in _inventoryDomain.GetEquippedItemNames(npc.Vob))
+            foreach (var itemName in equippedNames)
             {
                 var itemData = _vmCacheService.TryGetItemData(itemName);
                 if (itemData == null)

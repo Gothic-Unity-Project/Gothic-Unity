@@ -20,5 +20,7 @@ namespace Gothic.G2.Services.Context
         public string InitialWorld => "newworld.zen";
 
         public bool PrefersCompiledModelScript => true;
+
+        public float ItemFarClipScale => 1f;
     }
 }

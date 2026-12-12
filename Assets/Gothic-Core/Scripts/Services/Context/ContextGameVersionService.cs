@@ -19,5 +19,6 @@ namespace Gothic.Core.Services.Context
         public string CutsceneFileSuffix => _impl.CutsceneFileSuffix;
         public string InitialWorld => _impl.InitialWorld;
         public bool PrefersCompiledModelScript => _impl.PrefersCompiledModelScript;
+        public float ItemFarClipScale => _impl.ItemFarClipScale;
     }
 }
