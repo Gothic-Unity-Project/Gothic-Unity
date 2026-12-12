@@ -76,7 +76,7 @@ world is read from a save file:
 
 | Gothic | Runtime | Where |
 |--------|---------|-------|
-| Chest content as item objects (amount each), `contains` empty | `contains` string, no item objects | `SaveGameVobDomain` (`SaveGameService.TryReadWorld()`) |
+| Chest content as item objects (amount each); `contains` keeps the .zen's initial content (Gothic ignores it, so do we) | `contains` string, no item objects | `SaveGameVobDomain` (`SaveGameService.TryReadWorld()`) |
 | NPC inventory: partly `packed` (G1 per category, G2 one string), the rest as item objects with amount and script flags; equipped ones have `ITEM_ACTIVE` too | every item in `packed` per category; the item list only holds equipped markers (flags = `ITEM_ACTIVE` exactly) | `SaveGameInventoryDomain.ToRuntimeLayout()`, per NPC when it's created (needs the VM for the categories) |
 | World items: `amount` 1+ | `.zen` VOBs have 0: every reader treats 0 as 1 | - |
 | `nextOnTimer` = FLT_MAX on every VOB (no timer) | `ZenKitExtension.IsTimerPending()`: 0 < t < `NoTimer`; we write `NoTimer` | `TriggerListHandler` |

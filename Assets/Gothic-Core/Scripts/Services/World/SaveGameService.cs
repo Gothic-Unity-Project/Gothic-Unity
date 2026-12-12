@@ -442,6 +442,10 @@ namespace Gothic.Core.Services.World
                 if (Directory.Exists(tmpPath))
                     Directory.Delete(tmpPath, true);
 
+                // ZenKit copies a loaded save (e.g. Gothic's own from Saves/) into tmpPath, which needs our saves
+                // folder. It doesn't exist before the first save of an installation.
+                Directory.CreateDirectory(SavesFolderPath);
+
                 // The current world is saved last: SAVEHDR.SAV names the world of the last Save() call.
                 var areWorldsSaved = true;
                 foreach (var (worldName, worldContainer) in _worlds.OrderBy(i => IsCurrentWorld(i.Key)))
