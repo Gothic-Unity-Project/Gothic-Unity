@@ -76,6 +76,11 @@ namespace Gothic.Core
         public static readonly UnityEvent<string> PlayVideo = new();
 
         /// <summary>
+        /// The cinema opened for the first of the queued videos - the world is paused until VideoPlaybackFinished.
+        /// </summary>
+        public static readonly UnityEvent VideoPlaybackStarted = new();
+
+        /// <summary>
         /// All queued videos are played (or skipped) and the cinema is closed again.
         /// </summary>
         public static readonly UnityEvent VideoPlaybackFinished = new();

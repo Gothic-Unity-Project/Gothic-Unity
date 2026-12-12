@@ -15,6 +15,7 @@ using WayPoint = Gothic.Core.Models.Vob.WayNet.WayPoint;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
+using Gothic.Core.Services.Player;
 using Gothic.Core.Services.Vm;
 using Gothic.Core.Services.World;
 using MyBox;
@@ -42,6 +43,7 @@ namespace Gothic.Core.Adapters.Npc
         [Inject] private readonly VmService _vmService;
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly PhysicsService _physicsService;
+        [Inject] private readonly VideoService _videoService;
 
         private DaedalusVm Vm => _gameStateService.GothicVm;
         private readonly HashSet<Type> _failedActionTypes = new();
@@ -132,10 +134,10 @@ namespace Gothic.Core.Adapters.Npc
         /// </summary>
         private void Update()
         {
-            // A video pauses the world (VRCinema: timeScale 0), like the engine, where it blocks the game. The AI waits
-            // too: the line after PlayVideo (G2 Xardas, DIA_Addon_Xardas_AddonIntro) started during the video and its
-            // subtitle covered the screen the whole video, as the paused world never ended the line.
-            if (Time.timeScale == 0f)
+            // A video blocks the game like in the engine (the cinema pauses the world). The AI waits too: the line after
+            // PlayVideo (G2 Xardas, DIA_Addon_Xardas_AddonIntro) started during the video and its subtitle covered the
+            // screen the whole video, as the paused world never ended the line.
+            if (_videoService.IsPlaying)
                 return;
 
             // If NPC/Monster is dead, only play out the already queued animations (e.g. the dying animation
