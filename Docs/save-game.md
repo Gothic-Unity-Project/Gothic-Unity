@@ -32,7 +32,7 @@ Everything Gothic's format can hold is stored in it (loading original saves stay
 | Hero / NPC stats (level, xp, lp, attributes, protection, missions, hit chances, guild) | oCNpc VOB (`NpcProxy.CopyStatsFromInstance()`) |
 | AiVars | oCNpc VOB (`ZenKitNpcExtension.TrySetAiVars()`) |
 | Inventory | oCNpc `packed` strings, items separated by `,` like Gothic (see "Gothic's save layout") |
-| Equipped items | oCNpc item list: one item object each (script flags + `ITEM_ACTIVE`), weapons also in their holster slot (`ZS_SWORD`, `ZS_LONGSWORD`, `ZS_BOW`, `ZS_CROSSBOW`, `inInv`) |
+| Equipped items | oCNpc item list: one item object each (script flags + `ITEM_ACTIVE`), weapons also in their holster slot (`ZS_SWORD`, `ZS_LONGSWORD`, `ZS_BOW`, `ZS_CROSSBOW`, `inInv`), armor in `ZS_TORSO` (helmets `ZS_HELMET`): Gothic.exe dresses NPCs from that slot |
 | Routine, waypoint | oCNpc `CurrentRoutine` (`NpcRoutineService`), `ScriptWaypoint` (`AiHandler`) |
 | AI state started by `AI_StartState` (attack, flee, unconscious, ...) | oCNpc `curState` with `isRtnState` = false. Loading makes it the next state, it restarts from its start function like in Gothic (`SaveGameNpcDomain.ContinueSavedState()`). Not `ZS_Talk` |
 | NPC target (`Npc_SetTarget`) | oCNpc `enemy` reference (`SaveGameWorldDomain.StoreTargets()`): NPCs of the same save and the hero (while saving) |

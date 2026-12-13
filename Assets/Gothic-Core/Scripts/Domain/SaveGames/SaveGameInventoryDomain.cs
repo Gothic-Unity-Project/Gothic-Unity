@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Const;
 using Gothic.Core.Domain.Meshes.Builder;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -25,8 +26,8 @@ namespace Gothic.Core.Domain.SaveGames
     ///
     /// Gothic (every save, also of a world we left): a part of the inventory is packed (G1: per category, G2: one
     /// string), the rest are item objects with amount and the item's script flags (main flag | flags). Equipped ones
-    /// have ITEM_ACTIVE on top, weapons are in their holster slot too (ZS_SWORD, ...). An item object never is in
-    /// packed as well.
+    /// have ITEM_ACTIVE on top and are in their slot too (weapons ZS_SWORD, ..., armor ZS_TORSO). An item object
+    /// never is in packed as well.
     /// </summary>
     public class SaveGameInventoryDomain
     {
@@ -77,7 +78,7 @@ namespace Gothic.Core.Domain.SaveGames
                 var item = CreateEquippedItemObject(itemName, itemData, vob.Player);
                 vob.AddItem(item);
 
-                var slotName = NpcWeaponMeshBuilder.GetHolsterSlotName(itemData);
+                var slotName = GetSaveSlotName(itemData);
                 if (slotName != null)
                     slots.Put(slotName, item);
             }
@@ -92,6 +93,20 @@ namespace Gothic.Core.Domain.SaveGames
                     vob.SetPacked(i, packed[i]);
                 slots.Restore();
             };
+        }
+
+        /// <summary>
+        /// The oCNpc slot Gothic puts an equipped item object into: weapons into their holster slot, armor into
+        /// ZS_TORSO, helmets into ZS_HELMET (G1/G2 saves: every NPC wearing armor has it there). Gothic.exe dresses an
+        /// NPC from this slot when loading: without it every NPC of our save stood there without armor.
+        /// </summary>
+        private static string GetSaveSlotName(ItemInstance itemData)
+        {
+            if (itemData.IsHelmet())
+                return Constants.SlotHelmet;
+            if (itemData.IsTorsoArmor())
+                return Constants.SlotTorso;
+            return NpcWeaponMeshBuilder.GetHolsterSlotName(itemData);
         }
 
         /// <summary>

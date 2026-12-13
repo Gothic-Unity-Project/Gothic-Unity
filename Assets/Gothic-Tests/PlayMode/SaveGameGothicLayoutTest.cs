@@ -169,7 +169,26 @@ namespace Gothic.Tests.PlayMode
                     continue;
 
                 Assert.AreEqual(1, item.Amount, $"{name}: NPC >{npc.Name}< equipped >{item.Instance}< amount");
+
+                // Gothic.exe dresses an NPC from its ZS_TORSO / ZS_HELMET slot, not from the item flags.
+                if ((item.Flags & (int)VmGothicEnums.ItemFlags.ItemKatArmor) != 0)
+                    Assert.IsTrue(IsInArmorSlot(npc, item.Instance),
+                        $"{name}: NPC >{npc.Name}< equipped armor >{item.Instance}< isn't in ZS_TORSO/ZS_HELMET.");
             }
+        }
+
+        private static bool IsInArmorSlot(INpc npc, string itemInstance)
+        {
+            // Not INpc.Slots: its getter loops to ItemCount (ZenKitCS, gap A9).
+            for (var i = 0; i < npc.SlotCount; i++)
+            {
+                var slot = npc.GetSlot(i);
+                var isArmorSlot = slot.Name.EqualsIgnoreCase("ZS_TORSO") || slot.Name.EqualsIgnoreCase("ZS_HELMET");
+                if (isArmorSlot && slot.Used && slot.Item != null && slot.Item.Instance.EqualsIgnoreCase(itemInstance))
+                    return true;
+            }
+
+            return false;
         }
 
         private static bool IsMetaFile(string fileName)
