@@ -34,6 +34,7 @@ namespace Gothic.VR.Interaction.Components
         private Vector3 _direction;
         private Vector3 _angularVelocity;
         private Vector3 _lastTarget;
+        private Vector3 _targetVelocity;
         private Vector3 _lastGripPosition;
         private Vector3 _gripVelocity;
         private bool _isRunning;
@@ -48,12 +49,14 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// The item goes on from this direction, without momentum: it is held at another place now.
+        /// The item is held at another place now (a second hand took it or let go), in this direction from there. It is
+        /// rigid: it turns on as fast as before. The grip's jump is no movement of the hand. Before Step, with its values.
         /// </summary>
-        public void SetDirection(Vector3 direction)
+        public void Regrip(Vector3 direction, Vector3 target, Vector3 gripPosition, float deltaTime)
         {
             _direction = direction;
-            _angularVelocity = Vector3.zero;
+            _lastTarget = GetTurned(target, -_targetVelocity, deltaTime);
+            _lastGripPosition = gripPosition - _gripVelocity * deltaTime;
         }
 
         /// <summary>
@@ -71,16 +74,6 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// The hand's movement is measured anew: the grip is another one, its jump is no movement.
-        /// </summary>
-        public void RestartHand(Vector3 target, Vector3 gripPosition)
-        {
-            _lastTarget = target;
-            _lastGripPosition = gripPosition;
-            _hasGripVelocity = false;
-        }
-
-        /// <summary>
         /// One rendered frame. target: the direction grip -> center of mass as the hand holds it (unit vector), lever:
         /// that distance (m), maxAngle: the most the item can hang away from the hand (degrees). isHeldStill: it stays
         /// where it is and loses its momentum (hit-stop). Returns the item's direction.
@@ -94,13 +87,18 @@ namespace Gothic.VR.Interaction.Components
             if (!_isRunning || weight.IsWeightless || lever < _minLever)
             {
                 _isRunning = true;
-                SetDirection(target);
-                RestartHand(target, gripPosition);
+                _direction = target;
+                _angularVelocity = Vector3.zero;
+                _targetVelocity = Vector3.zero;
+                _gripVelocity = Vector3.zero;
+                _hasGripVelocity = false;
+                _lastTarget = target;
+                _lastGripPosition = gripPosition;
                 return _direction;
             }
 
             var gripAcceleration = UpdateGripVelocity(gripPosition, deltaTime);
-            var targetVelocity = GetTurn(_lastTarget, target) / deltaTime;
+            _targetVelocity = GetTurn(_lastTarget, target) / deltaTime;
             if (isHeldStill)
             {
                 _angularVelocity = Vector3.zero;
@@ -110,9 +108,9 @@ namespace Gothic.VR.Interaction.Components
                 var parts = Mathf.Clamp(Mathf.CeilToInt(deltaTime / _maxPart), 1, _maxParts);
                 var part = deltaTime / parts;
                 for (var i = 0; i < parts; i++)
-                    Turn(weight, GetTurned(_lastTarget, targetVelocity, part * i), lever, gripAcceleration,
-                        targetVelocity, part);
-                LimitAngle(target, targetVelocity, maxAngle);
+                    Turn(weight, GetTurned(_lastTarget, _targetVelocity, part * i), lever, gripAcceleration,
+                        _targetVelocity, part);
+                LimitAngle(target, _targetVelocity, maxAngle);
             }
 
             _lastTarget = target;

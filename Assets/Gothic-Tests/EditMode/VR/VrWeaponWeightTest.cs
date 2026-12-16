@@ -182,6 +182,49 @@ namespace Gothic.Tests.EditMode.VR
         }
 
         [Test]
+        public void LettingGoWithOneHandInASwing_KeepsTheMomentum()
+        {
+            // Both hands swing the axe around the vertical axis, 300 degrees per second, while walking the hands forward.
+            var axe = new Vector3(0f, 0f, 0.42f);
+            var weight = new VrHeldItemWeight();
+            weight.Set(new VrItemWeight(4.05f, axe, 0.26f, 72f));
+            weight.Begin(null);
+            var worst = 0f;
+            for (var i = 0; i < 24; i++)
+            {
+                var hand = new Pose(new Vector3(0f, 0f, 2f * i * _headsetFrame),
+                    Quaternion.Euler(0f, 300f * i * _headsetFrame, 0f));
+                var isOneHand = i >= 14;
+                if (i == 14)
+                    weight.Set(new VrItemWeight(4.05f, axe, 0.26f, 24f));
+                weight.Step(hand, isOneHand ? Vector3.zero : new Vector3(0f, 0f, 0.1f), Vector3.one, false,
+                    _headsetFrame);
+                if (isOneHand && i < 18)
+                    worst = Mathf.Max(worst, Quaternion.Angle(weight.Tilt, Quaternion.identity));
+            }
+            Assert.Less(worst, 8f);
+        }
+
+        [Test]
+        public void BlockedHand_TakesOffExactlyWhatTheWeightAdded()
+        {
+            var weight = new VrHeldItemWeight();
+            weight.Set(new VrItemWeight(4.05f, new Vector3(0.05f, 0f, 0.42f), 0.26f, 8f));
+            weight.Begin(null);
+            var hand = new Pose(new Vector3(1f, 1.2f, 0.3f), Quaternion.Euler(10f, 40f, 5f));
+            for (var i = 0; i < 72; i++)
+                weight.Step(hand, new Vector3(0.01f, 0.02f, -0.1f), Vector3.one, false, _headsetFrame);
+            Assert.IsTrue(weight.IsTilted);
+
+            var body = weight.TurnBody(hand);
+            // The next physics step: the body is where the last one put it.
+            weight.TurnBody(hand);
+            var handOfBody = weight.GetHandPoseOfBody(body);
+            Assert.Less(Vector3.Distance(hand.position, handOfBody.position), 0.0005f);
+            Assert.Less(Quaternion.Angle(hand.rotation, handOfBody.rotation), 0.1f);
+        }
+
+        [Test]
         public void BlockedWeapon_PressesBackTowardsTheHand()
         {
             var simulation = new VrItemWeightSimulation();

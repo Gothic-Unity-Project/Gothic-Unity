@@ -243,6 +243,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             {
                 body.linearVelocity = Vector3.zero;
                 body.angularVelocity = Vector3.zero;
+                GetWeight()?.HoldBody();
                 return;
             }
 

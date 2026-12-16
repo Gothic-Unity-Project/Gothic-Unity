@@ -107,10 +107,7 @@ namespace Gothic.VR.Interaction.Components
             var target = handRotation * _centerDirection;
             // Another hand took it or let go: it hangs on as it is, from its new grip.
             if (isRegrip)
-            {
-                _simulation.SetDirection(_itemRotation * _centerDirection);
-                _simulation.RestartHand(target, gripPosition);
-            }
+                _simulation.Regrip(_itemRotation * _centerDirection, target, gripPosition, deltaTime);
             _hasGrip = true;
 
             var direction = _simulation.Step(_weight, target, lever, gripPosition, _maxTilt, isHeldStill, deltaTime);
@@ -119,7 +116,8 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// Something solid holds the item where its body is: it hangs on from there.
+        /// Something solid holds the item where its body is: it loses its momentum and presses on towards the hand, by at
+        /// most _maxBlockedLead.
         /// </summary>
         internal void Block(Quaternion bodyRotation)
         {
@@ -148,7 +146,7 @@ namespace Gothic.VR.Interaction.Components
         /// added comes off again - a hand held back by a blocked item follows its body, what was left over added up with
         /// every physics step until the hand let go.
         /// </summary>
-        internal Pose GetHandPoseOfBody(Pose bodyPose)
+        public Pose GetHandPoseOfBody(Pose bodyPose)
         {
             if (!_hasGrip)
                 return bodyPose;
@@ -166,11 +164,19 @@ namespace Gothic.VR.Interaction.Components
         /// <summary>
         /// Turn for the physics body, once per physics step.
         /// </summary>
-        internal Pose TurnBody(Pose handPose)
+        public Pose TurnBody(Pose handPose)
         {
             _bodyTilt = _appliedTilt;
             _appliedTilt = Tilt;
             return Turn(handPose);
+        }
+
+        /// <summary>
+        /// Instead of TurnBody in a physics step that leaves the body where it is (a hit-stop).
+        /// </summary>
+        public void HoldBody()
+        {
+            _bodyTilt = _appliedTilt;
         }
 
         /// <summary>
