@@ -554,6 +554,32 @@ MonoBehaviour:
       nic)"
     m_Metadata:
       m_Items: []
+  - m_Id: 204996457690439680
+    m_Localized: Blok kierunkowy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Localized: "Blok dzia\u0142a tylko tam, gdzie patrzysz (wy\u0142.: z ka\u017Cdej
+      strony)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Localized: Zatrzymanie ostrza
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Localized: "Ostrze staje na moment tam, gdzie trafi (wy\u0142.: przechodzi)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Localized: "Ci\u0119\u017Car broni"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Localized: "Bro\u0144 zostaje w tyle za r\u0119k\u0105, z si\u0142\u0105 coraz
+      mniej (wy\u0142.: wcale)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

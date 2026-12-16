@@ -548,6 +548,31 @@ MonoBehaviour:
       niente)'
     m_Metadata:
       m_Items: []
+  - m_Id: 204996457690439680
+    m_Localized: Parata direzionale
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Localized: 'La parata copre solo dove guardi (disatt.: tutti i lati)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Localized: Arresto all'impatto
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Localized: 'La lama si ferma un istante quando colpisce (disatt.: attraversa)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Localized: Peso dell'arma
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Localized: "L'arma segue la mano in ritardo, meno con pi\xF9 forza (disatt.:
+      mai)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

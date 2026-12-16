@@ -14,11 +14,13 @@ After the swing rework (every swing is an attack, then the weapon recovers) hits
 2. **The hero's blade stops for a moment where it hit (hit-stop), then goes back into the hand** - a little longer for a full hit than for a weak one. No knockback: the NPCs have Gothic's hurt animations for that.
 3. **The block covers what the hero looks at.** Both hands on the weapon and both triggers held, as before; a hit is blocked when its attacker is within 60 degrees of where the hero's head looks, and hits from the sides and behind land. It replaces the block by weapon contact: the touch was hard to make on purpose and hard to see.
 4. **A weapon lags behind the hand by the hero's strength.** At the strength a weapon needs it trails a little (a two-handed weapon more, and twice that in one hand); every point of strength above the requirement takes some off until none is left. The limits are set by feel, not taken from the game.
-5. **No minimum hand path for a swing.** The swing thresholds already ask for a blade path; an extra rule wasn't needed.
+5. **The player switches each of these on or off** in the Immersion menu: the hit-stop, the weapon weight and the block's direction (off: a block covers every side), next to the weak hasty swing. All are on by default. Not chosen: keeping the old combo rhythm as a second fighting system to pick from - two systems to balance and test.
+6. **No minimum hand path for a swing.** The swing thresholds already ask for a blade path; an extra rule wasn't needed.
+7. **Items sound when they hit the world**, like in the original game: the item's material against the surface, louder the harder it hits. A dropped sword, a potion, and a held blade against a wall; objects of the world (barrels, tables) sound like wood, as for footsteps. Not chosen: touching the wall without a sound, which made the blade feel like it isn't there.
 
 ## Consequences
 
 - Fights sound like Gothic's and a hit can be felt in the blade, not only in the vibration.
 - A block can be held by looking at the attacker; NPCs circling to the side or behind get through.
 - Strength now also makes heavy weapons easier to handle, besides damage.
-- Nothing new is saved and there are no new options. The values (hit-stop seconds, block angle, lag limits) are fixed for now and can move to Marvin if they need tuning.
+- Three new options in Gothic.ini `[GOTHIC_VR_IMMERSION]` (`hitStop`, `weaponWeight`, `directionalBlock`), nothing new in save games. The values (hit-stop seconds, block angle, lag limits) are fixed for now and can move to Marvin if they need tuning.
