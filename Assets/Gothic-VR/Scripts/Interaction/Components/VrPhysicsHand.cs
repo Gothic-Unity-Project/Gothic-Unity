@@ -760,10 +760,11 @@ namespace Gothic.VR.Interaction.Components
                 return false;
 
             UpdateHeldGrip();
-            // The hand stays at the grip but isn't turned by the item's weight.
-            var bodyTilt = _heldWeight?.BodyTilt ?? Quaternion.identity;
-            GetHandPoseOnGrip(_heldBody.position, _heldBody.rotation, _heldBody.rotation * Quaternion.Inverse(bodyTilt),
-                out position, out rotation);
+            // The item as the hand holds it, without what its weight adds.
+            var itemPose = new Pose(_heldBody.position, _heldBody.rotation);
+            if (_heldWeight != null)
+                itemPose = _heldWeight.GetHandPoseOfBody(itemPose);
+            GetHandPoseOnGrip(itemPose.position, itemPose.rotation, out position, out rotation);
 
             // Still flying to the hand (distance grab, after a snap): not held in the hand yet. Once settled, a big
             // gap means the item got wedged: the hand stays with it until it snaps as stuck (and lets go).
