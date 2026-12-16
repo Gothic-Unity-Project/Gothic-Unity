@@ -381,7 +381,7 @@ namespace Gothic.VR.Domain.Player
                 StartAttack(isWeak: true);
             else
                 Logger.LogEditor("[VrSwing] Swing while the weapon recovers - no attack (recoverySwing off).",
-                    LogCat.VR);
+                    LogCat.Fight);
         }
 
         private bool IsRecoverySwingWeak()
