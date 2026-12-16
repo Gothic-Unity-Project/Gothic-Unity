@@ -67,6 +67,16 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.HeroWeaponRecovered.AddListener(OnWeaponRecovered);
             GlobalEventDispatcher.HeroKnockedOut.AddListener(OnHeroKnockedOut);
             GlobalEventDispatcher.PlayerPrefUpdated.AddListener(OnPlayerPrefUpdated);
+            GlobalEventDispatcher.MeleeHitLanded.AddListener(OnMeleeHitLanded);
+        }
+
+        /// <summary>
+        /// A hit of the weapon being dispatched landed (not parried, not blocked): its blade stops there a moment.
+        /// </summary>
+        private void OnMeleeHitLanded(NpcContainer attacker, NpcContainer target, Vector3 position, bool isFullHit)
+        {
+            if (_hittingWeapon != null)
+                GetAttackDomain(_hittingWeapon)?.HoldStillAfterHit(isFullHit);
         }
 
         private void OnPlayerPrefUpdated(string key, object value)

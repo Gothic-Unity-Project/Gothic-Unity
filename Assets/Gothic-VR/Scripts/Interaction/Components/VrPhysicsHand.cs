@@ -186,6 +186,8 @@ namespace Gothic.VR.Interaction.Components
 
         private Transform _attachPoint;
         private Rigidbody _heldBody;
+        // The held item's interactable: a heavy weapon lags behind the hand (FollowLagSeconds).
+        private VrInteractable _heldInteractable;
         private VrPhysicsHandContact _heldContact;
         private VrHeldItemVisual _heldVisual;
         private float _heldVisualBlocked = 1f;
@@ -382,6 +384,7 @@ namespace Gothic.VR.Interaction.Components
                 return;
 
             _heldBody = body;
+            _heldInteractable = body.GetComponent<VrInteractable>();
             _heldGrip = grip;
             _heldTargetRotation = targetRotation;
             UpdateHeldGrip();
@@ -426,6 +429,7 @@ namespace Gothic.VR.Interaction.Components
             _heldGrip = null;
             _heldTargetRotation = null;
             _heldBody = null;
+            _heldInteractable = null;
             _heldBlockedTime = float.NegativeInfinity;
         }
 
@@ -753,7 +757,9 @@ namespace Gothic.VR.Interaction.Components
                 _isHeldItemSettled = (_heldBody.position - gluedPosition).sqrMagnitude <=
                                      _heldMaxGripDistance * _heldMaxGripDistance;
 
-            var isBlocked = !_isHeldItemSettled || IsHeldItemBlocked();
+            // A heavy weapon is shown where it lags, like a blocked one.
+            var isLagging = _heldInteractable != null && _heldInteractable.FollowLagSeconds > 0f;
+            var isBlocked = !_isHeldItemSettled || IsHeldItemBlocked() || isLagging;
             _heldVisualBlocked = Mathf.MoveTowards(_heldVisualBlocked, isBlocked ? 1f : 0f,
                 Time.deltaTime / Mathf.Max(_heldVisualBlendTime, 0.001f));
 

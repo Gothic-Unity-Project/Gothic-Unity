@@ -1,0 +1,24 @@
+# ADR: VR melee - hit sound and hit-stop, block where the hero looks, weapon weight by strength
+
+- Date: 2026-12-05
+- Replaces: decision 1 of [VR melee - block by weapon contact, fists, stab finish](2026-11-02-vr-melee.md)
+- Technical details: Docs/vr-melee.md
+
+## Context
+
+After the swing rework (every swing is an attack, then the weapon recovers) hits felt light: the blade passed through bodies without a sound of its own and without resistance, every weapon moved like a stick, and the block needed the NPC's weapon to touch the held one exactly - hard to read in the headset. Gothic plays a hit sound by weapon and armor material, its parry covers what is in front of the hero, and a heavy weapon is simply slower to swing for a weak hero.
+
+## Decisions
+
+1. **A landed melee hit plays the original game's hit sound and particles** - the weapon's material against the target's armor (metal or wood armor, everything else is flesh), a fist or a monster's jaws without a weapon. Like the original engine this is for every melee hit, NPCs hitting each other too.
+2. **The hero's blade stops for a moment where it hit (hit-stop), then goes back into the hand** - a little longer for a full hit than for a weak one. No knockback: the NPCs have Gothic's hurt animations for that.
+3. **The block covers what the hero looks at.** Both hands on the weapon and both triggers held, as before; a hit is blocked when its attacker is within 60 degrees of where the hero's head looks, and hits from the sides and behind land. It replaces the block by weapon contact: the touch was hard to make on purpose and hard to see.
+4. **A weapon lags behind the hand by the hero's strength.** At the strength a weapon needs it trails a little (a two-handed weapon more, and twice that in one hand); every point of strength above the requirement takes some off until none is left. The limits are set by feel, not taken from the game.
+5. **No minimum hand path for a swing.** The swing thresholds already ask for a blade path; an extra rule wasn't needed.
+
+## Consequences
+
+- Fights sound like Gothic's and a hit can be felt in the blade, not only in the vibration.
+- A block can be held by looking at the attacker; NPCs circling to the side or behind get through.
+- Strength now also makes heavy weapons easier to handle, besides damage.
+- Nothing new is saved and there are no new options. The values (hit-stop seconds, block angle, lag limits) are fixed for now and can move to Marvin if they need tuning.

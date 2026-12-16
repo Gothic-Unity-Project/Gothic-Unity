@@ -2,7 +2,8 @@
 
 How the hero fights with his real hands in VR: sword swings, fists, parrying and the stab finish. Gothic's rules
 (damage, finishing moves, who reacts) stay in Core; VR only turns hand movement into Gothic's events.
-Why it's built this way: Docs/adr/2026-11-02-vr-melee.md, Docs/adr/2026-12-04-vr-melee-swings.md. The NPC side of
+Why it's built this way: Docs/adr/2026-11-02-vr-melee.md, Docs/adr/2026-12-04-vr-melee-swings.md,
+Docs/adr/2026-12-05-vr-melee-feel.md. The NPC side of
 fights is in `Docs/npc-ai.md`.
 
 ## Who owns what
@@ -10,14 +11,15 @@ fights is in `Docs/npc-ai.md`.
 | Class | Owns |
 |---|---|
 | `VRWeaponService` (VR) | the hero's weapons: two `VrWeaponAttackDomain` (swing, attack, recovery), `VrFistDomain`, `VrStabFinishDomain`; folds them into the hero's weapon state (`UpdateHeroWeaponState`) |
-| `VrWeaponAttackDomain` | one held melee weapon: a swing is an attack, the recovery after it, who it hit (once each), the swing sound, the hero's prehit (`HeroMeleeSwing`) |
+| `VrWeaponAttackDomain` | one held melee weapon: a swing is an attack, the recovery after it, who it hit (once each), the swing sound, the hero's prehit (`HeroMeleeSwing`), the weapon's weight (lag by strength) and its hit-stop |
 | `VrSwingSampler` | owned by `VrWeaponAttackDomain`: measures the held weapon in tracking space and decides when a swing counts; blade axis and hand velocity for the stab finish |
 | `VrFistDomain` | fists: an empty hand with grip + trigger held is a fist; punch speed, cooldown, the fist hit |
 | `VrStabFinishDomain` | a blade thrust into an unconscious NPC and kept there; raises the finish |
 | `VRHeroBlockService` (VR, player scope) | owns `VrHeroBlockDomain` and ticks it (`VRHeroBlock` adapter) |
-| `VrHeroBlockDomain` | blocking: both hands on one melee weapon + both triggers; sets the hero's block props and reports the NPC weapons touching the held one |
-| `VRContextHeroBlockService` (VR) | the block rule: blocked only if the NPC weapon touched the held one within 0.5 s (waits for it if the hit reaches the body first) |
-| `FightService` (Core) | decides what a hit does: damage, finishing move, block (`HeroBlockDomain`), the NPCs' reaction to the hero's prehit |
+| `VrHeroBlockDomain` | blocking: both hands on one melee weapon + both triggers; sets the hero's block props (blocking, weapon material, where the head looks) |
+| `VRContextHeroBlockService` (VR) | the block rule: blocked if the attacker is within `Melee.BlockConeHalfAngle` (60 degrees) of where the head looks; from the sides and behind it hits |
+| `FightService` (Core) | decides what a hit does: damage, finishing move, block (`HeroBlockDomain`), the NPCs' reaction to the hero's prehit; owns `HitEffectDomain` |
+| `HitEffectDomain` (Core) | the engine's hit and clash effects: `CS_IAM_<weapon>_<armor>` / `CS_MAM_FI|JA_<armor>` on a landed melee hit, `CS_IAI_*` for a parry, with their `CPFX_*` particles |
 | `VrHapticsService` (VR, scene scope) | listens to fact events and maps them to haptic presets and hands; the domains never pick a preset |
 | `VRHeldItemSyncService` (VR) | keeps the physical items in hands and holsters in step with the hero's inventory when a script takes items |
 
@@ -44,7 +46,12 @@ fitting changes).
    `VRContextHeroBlockService`), then the finishing-move rule, then `MeleeDamageDomain` with the weapon's damage:
    Gothic's roll (weapon skill), Gothic's weak hit for a weak attack (`MeleeStrike.IsForcedWeak`).
    `HeroWeaponAttackStarted` / `HeroWeaponRecovered` carry the weapon: its trail and the swing haptic.
-4. `VrHapticsService` hears the fact events (`FistSwung`, `FistPunchLanded`, `HeroBlockStarted`, `HeroBlockedHit`,
+   A landed hit plays the engine's hit sound and particles (`HitEffectDomain`: the weapon's material against the
+   target's armor - metal or wood, else flesh), for NPCs' hits too.
+4. The hero's weapon stops where it hit for `Melee.HitStopSeconds` (a weak hit `WeakHitStopSeconds`) and blends back
+   into the hand (`VRWeaponService` on `MeleeHitLanded` -> `VrWeaponAttackDomain.HoldStillAfterHit` ->
+   `VrInteractable.HoldStill`: XRI doesn't track the hand meanwhile, `VrHeldItemVisual` shows it where it stopped).
+5. `VrHapticsService` hears the fact events (`FistSwung`, `FistPunchLanded`, `HeroBlockStarted`, `HeroBlockedHit`,
    `StabStuck`, `StabHeld`, `StabFinished`) and vibrates the hand.
 
 ## When a swing counts
@@ -81,8 +88,17 @@ A stab finish: the blade enters an unconscious NPC, `VRWeaponService.TryStabFini
 (`IsThrust(Melee.StabThrustSpeed)`, slower than a thrust attack on purpose) sticks the blade, the sampler's blade axis
 tells pulling out from pushing in. Kept in for 2 s it raises `FightFinishingMove`, the same event as an NPC's `AI_FinishingMove`.
 
-A block: `VrHeroBlockDomain` sets the hero's block props every frame and calls `FightService.ReportBlockContact` for
-each NPC weapon touching the held one; an NPC's hit then asks `VRContextHeroBlockService` whether it is blocked.
+A block: `VrHeroBlockDomain` sets the hero's block props every frame (blocking, weapon material, `BlockForward` = the
+head's direction); an NPC's hit then asks `VRContextHeroBlockService` whether it is blocked: the attacker within
+`Melee.BlockConeHalfAngle` of where the hero looks, seen from above.
+
+## Weapon weight
+
+A held melee weapon lags behind the hand by the hero's strength (`VrWeaponAttackDomain.GetFollowLagSeconds`): at the
+weapon's strength requirement 1H `Melee.OneHandedLagSeconds`, 2H `TwoHandedLagSeconds` (twice that with one hand), less
+for each point above it, none `OneHandedLagStrengthSpan` / `TwoHandedLagStrengthSpan` points above.
+`VrInteractable.SetFollowLag` lowers XRI's velocity scale (each physics step covers only a share of the way to the hand)
+and `VrPhysicsHand` shows the weapon where its body lags, like a blocked one. Set on every grab and hand change.
 
 ## Where does my change go?
 
@@ -92,7 +108,9 @@ each NPC weapon touching the held one; an NPC's hit then asks `VRContextHeroBloc
 | change the attack or the recovery | `VrWeaponAttackDomain`, recovery times in `VRConstants.Melee`; Gothic.ini `recoverySwing` |
 | change the fist rules | `VrFistDomain`, tunables in `VRConstants.Melee` |
 | change the stab finish | `VrStabFinishDomain`, `VRConstants.Melee`; Gothic.ini `stabFinish` switches it |
-| change what a block is | `VrHeroBlockDomain` (props, contacts), `VRContextHeroBlockService` (the rule) |
+| change what a block is | `VrHeroBlockDomain` (props), `VRContextHeroBlockService` (the rule), `Melee.BlockConeHalfAngle` |
+| change the hit sound or particles | `HitEffectDomain` (Core) |
+| change the hit-stop or the weapon weight | `VRConstants.Melee` (`HitStop*`, `*LagSeconds`, `*LagStrengthSpan`), `VrWeaponAttackDomain` |
 | change damage or finish decisions | `FightService`, `MeleeDamageDomain` (Core, not VR) |
 | change which hit vibrates how | `VrHapticsService` |
 | change a weapon's hitboxes | `VobItemFittedColliderCacheCreatorDomain` (then bump the cache version) |

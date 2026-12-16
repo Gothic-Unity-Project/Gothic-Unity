@@ -48,6 +48,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private bool _isSocketDetach;
         // DropWithoutThrow: the coming Detach leaves the item still.
         private bool _isThrowSkipped;
+        // HoldStill: until then the item isn't moved towards the hand.
+        private float _holdStillUntil = float.NegativeInfinity;
         private bool _isTwoHandTransformerMissingLogged;
 
         // A hand this close (m) to the item's colliders grabs it when distance grabs are off.
@@ -233,7 +235,35 @@ namespace Gothic.VR.Interaction.Backends.Xri
             if (IsSocketed && updatePhase != XRInteractionUpdateOrder.UpdatePhase.Late)
                 return;
 
+            // Held still (a hit-stop): the physics step doesn't track the hand, the item stays where it is.
+            if (updatePhase == XRInteractionUpdateOrder.UpdatePhase.Fixed && isSelected &&
+                Time.time < _holdStillUntil && TryGetComponent<Rigidbody>(out var body) && !body.isKinematic)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                return;
+            }
+
             base.ProcessInteractable(updatePhase);
+        }
+
+        /// <summary>
+        /// The held item stays where it is for the seconds (a weapon's hit-stop), then follows the hand again.
+        /// </summary>
+        internal void HoldStill(float seconds)
+        {
+            _holdStillUntil = Mathf.Max(_holdStillUntil, Time.time + seconds);
+        }
+
+        /// <summary>
+        /// The held item follows the hand with a lag (a heavy weapon): each physics step it covers only a share of the
+        /// way to the hand, about seconds behind it. 0: right with the hand (XRI's default scale 1).
+        /// </summary>
+        internal void SetFollowLag(float seconds)
+        {
+            var scale = seconds <= 0f ? 1f : Mathf.Clamp01(Time.fixedDeltaTime / seconds);
+            velocityScale = scale;
+            angularVelocityScale = scale;
         }
 
         protected override void OnSelectEntering(SelectEnterEventArgs args)
