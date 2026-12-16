@@ -71,11 +71,13 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// A hit of the weapon being dispatched landed (not parried, not blocked): its blade stops there a moment.
+        /// A hit of the weapon being dispatched landed (not parried, not blocked): its blade stops there a moment
+        /// (Immersion option hitStop).
         /// </summary>
         private void OnMeleeHitLanded(NpcContainer attacker, NpcContainer target, Vector3 position, bool isFullHit)
         {
-            if (_hittingWeapon != null)
+            if (_hittingWeapon != null && _configService.IsGothicOptionOn(VRConstants.IniNames.HitStop,
+                    VRConstants.HitStopDefaultValue == 1))
                 GetAttackDomain(_hittingWeapon)?.HoldStillAfterHit(isFullHit);
         }
 
@@ -83,6 +85,13 @@ namespace Gothic.VR.Services
         {
             if (key == VRConstants.IniNames.StabFinish)
                 _isStabFinishOn = null;
+
+            // A weapon held while the menu is open changes its weight at once.
+            if (key == VRConstants.IniNames.WeaponWeight)
+            {
+                _firstAttackDomain.UpdateFollowLag();
+                _secondAttackDomain.UpdateFollowLag();
+            }
         }
 
         /// <summary>

@@ -36,11 +36,17 @@ namespace Gothic.VR
             // 1 = both hands on a melee weapon and both triggers held parry like Gothic (VRContextHeroBlockService),
             // 0 = no blocking.
             public const string HeroBlock = "heroBlock";
+            // 1 = a block covers only what the hero looks at (Melee.BlockConeHalfAngle, default), 0 = every side.
+            public const string DirectionalBlock = "directionalBlock";
             // 1 = an unconscious NPC is finished off by a stab kept in the body (default), 0 = by any hit.
             public const string StabFinish = "stabFinish";
             // 1 = a swing while the weapon recovers from the last attack is a weak attack (Gothic's weak hit, default),
             // 0 = it does nothing (VrWeaponAttackDomain).
             public const string RecoverySwing = "recoverySwing";
+            // 1 = the weapon stops for a moment where it hit an NPC (Melee.HitStopSeconds, default), 0 = it doesn't.
+            public const string HitStop = "hitStop";
+            // 1 = a melee weapon lags behind the hand, the less the stronger the hero is (default), 0 = no lag.
+            public const string WeaponWeight = "weaponWeight";
             // 1 = a crossbow is reloaded by pulling its string (default), 0 = by itself.
             public const string CrossbowReload = "crossbowReload";
             // 1 = a scroll is used up by its cast like in Gothic (default), 0 = scrolls are cast forever.
@@ -118,9 +124,15 @@ namespace Gothic.VR
 
         public const int HeroBlockDefaultValue = 1;
 
+        public const int DirectionalBlockDefaultValue = 1;
+
         public const int StabFinishDefaultValue = 1;
 
         public const int RecoverySwingDefaultValue = 1;
+
+        public const int HitStopDefaultValue = 1;
+
+        public const int WeaponWeightDefaultValue = 1;
 
         public const int CrossbowReloadDefaultValue = 1;
 
@@ -202,7 +214,7 @@ namespace Gothic.VR
             public const float SwingReArmSeconds = 0.1f;
 
             // Block: an NPC's hit is blocked while he is within this angle (degrees, to either side) of where the hero
-            // looks. From the sides and behind it hits.
+            // looks. From the sides and behind it hits (option directionalBlock).
             public const float BlockConeHalfAngle = 60f;
 
             // Hit-stop: seconds the weapon stays where it hit an NPC (full / weak hit), then the seconds it blends back

@@ -90,7 +90,8 @@ tells pulling out from pushing in. Kept in for 2 s it raises `FightFinishingMove
 
 A block: `VrHeroBlockDomain` sets the hero's block props every frame (blocking, weapon material, `BlockForward` = the
 head's direction); an NPC's hit then asks `VRContextHeroBlockService` whether it is blocked: the attacker within
-`Melee.BlockConeHalfAngle` of where the hero looks, seen from above.
+`Melee.BlockConeHalfAngle` of where the hero looks, seen from above. With the option `directionalBlock` off a block
+covers every side.
 
 ## Weapon weight
 
@@ -98,7 +99,21 @@ A held melee weapon lags behind the hand by the hero's strength (`VrWeaponAttack
 weapon's strength requirement 1H `Melee.OneHandedLagSeconds`, 2H `TwoHandedLagSeconds` (twice that with one hand), less
 for each point above it, none `OneHandedLagStrengthSpan` / `TwoHandedLagStrengthSpan` points above.
 `VrInteractable.SetFollowLag` lowers XRI's velocity scale (each physics step covers only a share of the way to the hand)
-and `VrPhysicsHand` shows the weapon where its body lags, like a blocked one. Set on every grab and hand change.
+and `VrPhysicsHand` shows the weapon where its body lags, like a blocked one. Set on every grab and hand change, and when
+the option changes.
+
+## Options
+
+Immersion menu, Gothic.ini `[GOTHIC_VR_IMMERSION]`, all 1 (on) by default. Changes count at once, no restart.
+
+| Option | Off (0) |
+|---|---|
+| `heroBlock` | no blocking |
+| `directionalBlock` | a block covers every side, not only where the hero looks |
+| `recoverySwing` | a swing while the weapon recovers does nothing instead of a weak hit |
+| `hitStop` | the blade doesn't stop where it hit |
+| `weaponWeight` | weapons don't lag behind the hand |
+| `stabFinish` | any hit finishes an unconscious NPC |
 
 ## Where does my change go?
 
@@ -108,9 +123,10 @@ and `VrPhysicsHand` shows the weapon where its body lags, like a blocked one. Se
 | change the attack or the recovery | `VrWeaponAttackDomain`, recovery times in `VRConstants.Melee`; Gothic.ini `recoverySwing` |
 | change the fist rules | `VrFistDomain`, tunables in `VRConstants.Melee` |
 | change the stab finish | `VrStabFinishDomain`, `VRConstants.Melee`; Gothic.ini `stabFinish` switches it |
-| change what a block is | `VrHeroBlockDomain` (props), `VRContextHeroBlockService` (the rule), `Melee.BlockConeHalfAngle` |
+| change what a block is | `VrHeroBlockDomain` (props), `VRContextHeroBlockService` (the rule), `Melee.BlockConeHalfAngle`; Gothic.ini `heroBlock`, `directionalBlock` |
 | change the hit sound or particles | `HitEffectDomain` (Core) |
-| change the hit-stop or the weapon weight | `VRConstants.Melee` (`HitStop*`, `*LagSeconds`, `*LagStrengthSpan`), `VrWeaponAttackDomain` |
+| change the sound of items hitting the world (a blade on a wall, a dropped item) | `ItemImpactService` (Core: speed, volume), `GroundSoundService.GetSurfaceMaterial` (surface) |
+| change the hit-stop or the weapon weight | `VRConstants.Melee` (`HitStop*`, `*LagSeconds`, `*LagStrengthSpan`), `VrWeaponAttackDomain`; Gothic.ini `hitStop`, `weaponWeight` |
 | change damage or finish decisions | `FightService`, `MeleeDamageDomain` (Core, not VR) |
 | change which hit vibrates how | `VrHapticsService` |
 | change a weapon's hitboxes | `VobItemFittedColliderCacheCreatorDomain` (then bump the cache version) |

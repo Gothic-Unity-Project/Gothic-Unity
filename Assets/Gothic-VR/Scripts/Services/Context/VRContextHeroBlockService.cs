@@ -14,8 +14,8 @@ namespace Gothic.VR.Services.Context
     /// Immersion option heroBlock (Gothic.ini, on by default): the hero blocks while the hero's props say so
     /// (IsBlocking, BlockWeaponMaterial - set by the VR block). Like Gothic's parry it covers what is in front of him:
     /// a hit is blocked if its attacker is within VRConstants.Melee.BlockConeHalfAngle of where the hero looks
-    /// (BlockForward, the head) - hits from the sides and behind land. The VR block itself (the hero's props) is
-    /// VRHeroBlockService (player scope).
+    /// (BlockForward, the head) - hits from the sides and behind land. Option directionalBlock off: every side is
+    /// covered. The VR block itself (the hero's props) is VRHeroBlockService (player scope).
     /// </summary>
     public class VRContextHeroBlockService : IContextHeroBlockService
     {
@@ -51,6 +51,9 @@ namespace Gothic.VR.Services.Context
         {
             if (!IsBlocking(hero) || attacker.Go == null || hero.Go == null)
                 return false;
+            if (!_configService.IsGothicOptionOn(VRConstants.IniNames.DirectionalBlock,
+                    VRConstants.DirectionalBlockDefaultValue == 1))
+                return true;
 
             // Seen from above: where the hero looks against where the attacker stands.
             var toAttacker = Vector3.ProjectOnPlane(attacker.Go.transform.position - hero.Go.transform.position,

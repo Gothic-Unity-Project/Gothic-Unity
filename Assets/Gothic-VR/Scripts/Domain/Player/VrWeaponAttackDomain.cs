@@ -259,6 +259,14 @@ namespace Gothic.VR.Domain.Player
                 _weaponRigidbody.angularDamping = weaponConfig.AngularDamping1HAnyHand2HTwoHanded;
             }
 
+            UpdateFollowLag();
+        }
+
+        /// <summary>
+        /// The weapon's lag behind the hand: on every grab and hand change, and when the option weaponWeight changes.
+        /// </summary>
+        public void UpdateFollowLag()
+        {
             if (_weaponInteractable != null)
                 _weaponInteractable.SetFollowLag(_handlesLeftHand || _handlesRightHand ? GetFollowLagSeconds() : 0f);
         }
@@ -277,12 +285,14 @@ namespace Gothic.VR.Domain.Player
 
         /// <summary>
         /// The weapon's weight in the hand: it lags behind the hand, the less the more strength the hero has above
-        /// what it needs (VRConstants.Melee, weapon lag). A two-handed weapon in one hand lags twice as much.
+        /// what it needs (VRConstants.Melee, weapon lag). A two-handed weapon in one hand lags twice as much. None
+        /// with the Immersion option weaponWeight off.
         /// </summary>
         private float GetFollowLagSeconds()
         {
             var weapon = WeaponVobContainer?.GetItemInstance();
-            if (weapon == null || _owner == null)
+            if (weapon == null || _owner == null || !_configService.IsGothicOptionOn(
+                    VRConstants.IniNames.WeaponWeight, VRConstants.WeaponWeightDefaultValue == 1))
                 return 0f;
 
             var is2HD = Is2HD();
