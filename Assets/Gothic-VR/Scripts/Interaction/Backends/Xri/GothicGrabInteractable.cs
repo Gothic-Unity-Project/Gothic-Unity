@@ -1,5 +1,7 @@
 using Gothic.Core.Logging;
 using Gothic.VR.Interaction.Components;
+using Gothic.VR.Interaction.Models;
+using Gothic.VR.Interaction.Ports;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -50,6 +52,20 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private bool _isThrowSkipped;
         // HoldStill: until then the item isn't moved towards the hand.
         private float _holdStillUntil = float.NegativeInfinity;
+        // SetWeight: what the item weighs, how it hangs in the hand (last and this physics step, in its own space).
+        private VrItemWeight _weight;
+        private readonly VrItemWeightSimulation _weightSimulation = new();
+        private Quaternion _lastWeightTilt = Quaternion.identity;
+        private Quaternion _weightTilt = Quaternion.identity;
+        private float _blockedTime = float.NegativeInfinity;
+        // The holding player's tracking space: walking, turning and teleports don't swing the item.
+        private Transform _trackingSpace;
+        // Degrees the weight can turn the item out of the hand - about what a wrist bends.
+        private const float _maxWeightTilt = 35f;
+        // The weight also pulls the hand a little the way the item hangs: meters per meter the item's direction is off,
+        // and the most. Only to be felt - the hand stays the player's.
+        private const float _handPullShare = 0.06f;
+        private const float _maxHandPull = 0.03f;
         private bool _isTwoHandTransformerMissingLogged;
 
         // A hand this close (m) to the item's colliders grabs it when distance grabs are off.
@@ -244,7 +260,19 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 return;
             }
 
+            if (updatePhase != XRInteractionUpdateOrder.UpdatePhase.Fixed || _weight.IsWeightless || !isSelected ||
+                movementType != MovementType.VelocityTracking)
+            {
+                base.ProcessInteractable(updatePhase);
+                return;
+            }
+
+            // The physics moves the item to where its weight lets it be. The hand's pose stays the target, the next
+            // frame's transformers start from it.
+            var handPose = GetTargetPose();
+            SetTargetPose(GetWeightedPose(handPose));
             base.ProcessInteractable(updatePhase);
+            SetTargetPose(handPose);
         }
 
         /// <summary>
@@ -256,14 +284,100 @@ namespace Gothic.VR.Interaction.Backends.Xri
         }
 
         /// <summary>
-        /// The held item follows the hand with a lag (a heavy weapon): each physics step it covers only a share of the
-        /// way to the hand, about seconds behind it. 0: right with the hand (XRI's default scale 1).
+        /// The held item's weight (VrItemWeightSimulation). default: weightless.
         /// </summary>
-        internal void SetFollowLag(float seconds)
+        internal void SetWeight(VrItemWeight weight)
         {
-            var scale = seconds <= 0f ? 1f : Mathf.Clamp01(Time.fixedDeltaTime / seconds);
-            velocityScale = scale;
-            angularVelocityScale = scale;
+            _weight = weight;
+            if (!weight.IsWeightless)
+                return;
+
+            _weightSimulation.Reset();
+            _lastWeightTilt = Quaternion.identity;
+            _weightTilt = Quaternion.identity;
+        }
+
+        /// <summary>
+        /// Something solid touches the held item (VrPhysicsHand): it can't hang where its weight pulls it.
+        /// </summary>
+        internal void SetBlocked()
+        {
+            _blockedTime = Time.fixedTime;
+        }
+
+        /// <summary>
+        /// How the weight turns the item out of the hand's pose, in the item's own space - blended between the physics
+        /// steps for showing it.
+        /// </summary>
+        internal Quaternion GetWeightTilt()
+        {
+            if (_weight.IsWeightless)
+                return Quaternion.identity;
+
+            var blend = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+            return Quaternion.Slerp(_lastWeightTilt, _weightTilt, blend);
+        }
+
+        /// <summary>
+        /// How far the weight pulls the grip (and the hand with it) for a tilt, in the space of the hand's item pose.
+        /// </summary>
+        internal Vector3 GetWeightPull(Quaternion tilt)
+        {
+            if (_weight.IsWeightless)
+                return Vector3.zero;
+
+            var centerDirection = GetCenterOffset(out _).normalized;
+            return Vector3.ClampMagnitude((tilt * centerDirection - centerDirection) * _handPullShare, _maxHandPull);
+        }
+
+        /// <summary>
+        /// Grip -> center of mass in the item's space, with its scale. gripLocal: the grip the same way.
+        /// </summary>
+        private Vector3 GetCenterOffset(out Vector3 gripLocal)
+        {
+            var scale = transform.lossyScale;
+            gripLocal = Vector3.Scale(GetGripLocalPosition(), scale);
+            return Vector3.Scale(_weight.CenterOfMass, scale) - gripLocal;
+        }
+
+        /// <summary>
+        /// The pose the hand(s) want with the item turned around the grip by its weight.
+        /// </summary>
+        private Pose GetWeightedPose(Pose pose)
+        {
+            var toCenter = GetCenterOffset(out var gripLocal);
+            var lever = toCenter.magnitude;
+            if (lever <= 0f)
+                return pose;
+
+            var grip = pose.position + pose.rotation * gripLocal;
+            var space = _trackingSpace != null ? _trackingSpace.rotation : Quaternion.identity;
+            var toSpace = Quaternion.Inverse(space);
+            var gripInSpace = _trackingSpace != null ? _trackingSpace.InverseTransformPoint(grip) : grip;
+            var centerDirection = toCenter / lever;
+
+            if (Time.fixedTime - _blockedTime <= Time.fixedDeltaTime * 1.5f && TryGetComponent<Rigidbody>(out var body))
+                _weightSimulation.Block(toSpace * (body.rotation * centerDirection));
+
+            var wanted = toSpace * (pose.rotation * centerDirection);
+            var direction = _weightSimulation.Step(_weight, wanted, lever, gripInSpace, _maxWeightTilt,
+                Time.time < _holdStillUntil, Time.fixedDeltaTime);
+
+            var rotation = space * Quaternion.FromToRotation(wanted, direction) * toSpace * pose.rotation;
+            _lastWeightTilt = _weightTilt;
+            _weightTilt = Quaternion.Inverse(pose.rotation) * rotation;
+            return new Pose(grip + pose.rotation * GetWeightPull(_weightTilt) - rotation * gripLocal, rotation);
+        }
+
+        /// <summary>
+        /// Where the item is held, in its local space: the hand's grip, with two hands the middle between both.
+        /// </summary>
+        private Vector3 GetGripLocalPosition()
+        {
+            var sum = Vector3.zero;
+            foreach (var interactor in interactorsSelecting)
+                sum += transform.InverseTransformPoint(GetAttachTransform(interactor).position);
+            return sum / Mathf.Max(1, interactorsSelecting.Count);
         }
 
         protected override void OnSelectEntering(SelectEnterEventArgs args)
@@ -283,6 +397,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
         protected override void OnSelectEntered(SelectEnterEventArgs args)
         {
             base.OnSelectEntered(args);
+            // A new grip: the item hangs from there now.
+            _weightSimulation.Reset();
+            _trackingSpace = args.interactorObject.transform.GetComponentInParent<IVrRig>()?.TrackingSpace;
             if (interactorsSelecting.Count > 1)
                 UseTwoHandTransformer();
         }
@@ -351,6 +468,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
         protected override void OnSelectExiting(SelectExitEventArgs args)
         {
             _isSocketDetach = args.interactorObject is XriSocketBridge;
+            _weightSimulation.Reset();
             base.OnSelectExiting(args);
         }
 

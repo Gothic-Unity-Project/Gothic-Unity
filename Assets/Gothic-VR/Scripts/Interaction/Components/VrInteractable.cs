@@ -166,18 +166,38 @@ namespace Gothic.VR.Interaction.Components
             Backend?.Drop();
         }
 
-        /// <summary>
-        /// Seconds the held item lags behind the hand (SetFollowLag), 0: none.
-        /// </summary>
-        public float FollowLagSeconds { get; private set; }
+        private bool _hasWeight;
 
         /// <summary>
-        /// The held item follows the hand about seconds behind (a heavy weapon), shown where it is. 0: with the hand.
+        /// The held item has a weight in the hand: the grip stays in it, gravity and the item's momentum turn the item
+        /// around it as far as the hand isn't strong enough (VrItemWeightSimulation). default: weightless.
         /// </summary>
-        public void SetFollowLag(float seconds)
+        public void SetWeight(VrItemWeight weight)
         {
-            FollowLagSeconds = Mathf.Max(0f, seconds);
-            Backend?.SetFollowLag(FollowLagSeconds);
+            _hasWeight = !weight.IsWeightless;
+            Backend?.SetWeight(weight);
+        }
+
+        /// <summary>
+        /// How the weight turns the held item out of the hand's pose right now, in the item's own space.
+        /// </summary>
+        public Quaternion WeightTilt => _hasWeight && Backend != null ? Backend.WeightTilt : Quaternion.identity;
+
+        /// <summary>
+        /// How far the weight pulls the grip with this tilt, in the space of the hand's item pose (a few cm at most).
+        /// </summary>
+        public Vector3 GetWeightPull(Quaternion tilt)
+        {
+            return _hasWeight && Backend != null ? Backend.GetWeightPull(tilt) : Vector3.zero;
+        }
+
+        /// <summary>
+        /// Something solid touches the held item (VrPhysicsHand).
+        /// </summary>
+        internal void RaiseBlocked()
+        {
+            if (_hasWeight)
+                Backend?.SetBlocked();
         }
 
         /// <summary>
@@ -232,10 +252,10 @@ namespace Gothic.VR.Interaction.Components
         internal void RaiseReleased(VrGrabArgs args)
         {
             Released?.Invoke(args);
-            // Whoever set it may not hear of this release (a weapon taken by a socket): the next grab follows the hand
+            // Whoever set it may not hear of this release (a weapon taken by a socket): the next grab is weightless
             // again.
-            if (!IsHeld && FollowLagSeconds > 0f)
-                SetFollowLag(0f);
+            if (!IsHeld && _hasWeight)
+                SetWeight(default);
         }
     }
 }

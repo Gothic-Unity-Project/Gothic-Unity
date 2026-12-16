@@ -45,7 +45,7 @@ namespace Gothic.VR.Domain.Player
         private Rigidbody _weaponRigidbody;
 
         /// <summary>
-        /// The held weapon's weight in the hand (mass, lag by strength, hit-stop).
+        /// The held weapon's weight in the hand and its hit-stop.
         /// </summary>
         public VrWeaponWeightDomain Weight { get; } = new VrWeaponWeightDomain().Inject();
 

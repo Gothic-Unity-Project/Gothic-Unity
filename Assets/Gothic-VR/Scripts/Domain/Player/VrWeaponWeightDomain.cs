@@ -1,8 +1,10 @@
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Config;
 using Gothic.VR.Interaction.Components;
+using Gothic.VR.Interaction.Models;
 using Gothic.VR.Models.Vob;
 using Reflex.Attributes;
 using UnityEngine;
@@ -13,7 +15,8 @@ namespace Gothic.VR.Domain.Player
 {
     /// <summary>
     /// How a held melee weapon feels in the hand, owned by VrWeaponAttackDomain: the mass and damping of its body by
-    /// type and hands, its lag behind the hand by the hero's strength (Immersion option weaponWeight) and the hit-stop.
+    /// type and hands, its weight by its shape against the hero's strength (Immersion option weaponWeight) and the
+    /// hit-stop.
     /// </summary>
     public class VrWeaponWeightDomain
     {
@@ -25,6 +28,7 @@ namespace Gothic.VR.Domain.Player
         private Rigidbody _body;
         private VrInteractable _interactable;
         private int _handCount;
+        private VrWeaponShape _shape;
 
         /// <summary>
         /// The first hand took the weapon. SetHands follows.
@@ -36,6 +40,24 @@ namespace Gothic.VR.Domain.Player
             _is2HD = is2HD;
             _body = weapon.Go.GetComponentInChildren<Rigidbody>();
             _interactable = weapon.Go.GetComponentInChildren<VrInteractable>();
+            _shape = GetShape();
+        }
+
+        private VrWeaponShape GetShape()
+        {
+            var meshFilter = _interactable != null ? _interactable.GetComponentInChildren<MeshFilter>() : null;
+            var mesh = meshFilter != null ? meshFilter.sharedMesh : null;
+            if (mesh == null || !mesh.isReadable)
+            {
+                Logger.LogWarning($"[VrWeaponWeight] {_weapon.Name} has no readable mesh - it is weightless.", LogCat.VR);
+                return default;
+            }
+
+            var density = (VmGothicEnums.ItemMaterial)_weapon.Material == VmGothicEnums.ItemMaterial.Wood
+                ? VRConstants.Melee.WoodDensity
+                : VRConstants.Melee.MetalDensity;
+            return VrWeaponShape.FromMesh(mesh,
+                _interactable.transform.worldToLocalMatrix * meshFilter.transform.localToWorldMatrix, density);
         }
 
         public void Stop()
@@ -44,6 +66,7 @@ namespace Gothic.VR.Domain.Player
             _owner = null;
             _body = null;
             _interactable = null;
+            _shape = default;
             _handCount = 0;
         }
 
@@ -66,44 +89,43 @@ namespace Gothic.VR.Domain.Player
                     : config.AngularDamping1HAnyHand2HTwoHanded;
             }
 
-            UpdateFollowLag();
+            UpdateWeight();
         }
 
         /// <summary>
-        /// The weapon's lag behind the hand: when its hands, the hero's strength or the option weaponWeight change.
+        /// The weapon's weight in the hand: when its hands, the hero's strength or the option weaponWeight change.
         /// </summary>
-        public void UpdateFollowLag()
+        public void UpdateWeight()
         {
             if (_interactable == null)
                 return;
 
-            var isOn = _handCount > 0 && _owner != null && _configService.IsGothicOptionOn(
+            var isOn = _handCount > 0 && _owner != null && _shape.Mass > 0f && _configService.IsGothicOptionOn(
                 VRConstants.IniNames.WeaponWeight, VRConstants.WeaponWeightDefaultValue == 1);
             if (!isOn)
             {
-                _interactable.SetFollowLag(0f);
+                _interactable.SetWeight(default);
                 return;
             }
 
             var strength = _owner.Vob.GetAttribute((int)NpcAttribute.Strength);
             var required = _weapon.GetRequirement(NpcAttribute.Strength);
-            var lag = GetFollowLagSeconds(_is2HD, _handCount, strength, required);
-            Logger.Log($"[VrWeaponWeight] {_weapon.Name}: lags {lag:0.000} s (strength {strength}, needs {required})",
-                LogCat.VR);
-            _interactable.SetFollowLag(lag);
+            var torque = GetHandTorque(_handCount, strength, required);
+            Logger.Log($"[VrWeaponWeight] {_weapon.Name}: {_shape.Mass:0.0} kg, held with {torque:0} Nm by {_handCount} " +
+                       $"hand(s) (strength {strength}, needs {required})", LogCat.VR);
+            _interactable.SetWeight(new VrItemWeight(_shape.Mass, _shape.CenterOfMass, _shape.Spread, torque));
         }
 
         /// <summary>
-        /// The less the more strength the hero has above what the weapon needs (VRConstants.Melee, weapon weight). A
-        /// two-handed weapon in one hand lags twice as much.
+        /// How hard the hero can turn the weapon (Nm, VRConstants.Melee).
         /// </summary>
-        public static float GetFollowLagSeconds(bool is2HD, int handCount, int strength, int requiredStrength)
+        public static float GetHandTorque(int handCount, int strength, int requiredStrength)
         {
-            var maxLag = is2HD ? VRConstants.Melee.TwoHandedLagSeconds : VRConstants.Melee.OneHandedLagSeconds;
-            if (is2HD && handCount == 1)
-                maxLag *= 2f;
-            var span = is2HD ? VRConstants.Melee.TwoHandedLagStrengthSpan : VRConstants.Melee.OneHandedLagStrengthSpan;
-            return maxLag * Mathf.Clamp01(1f - (float)(strength - requiredStrength) / span);
+            var torque = VRConstants.Melee.HandTorque +
+                         VRConstants.Melee.HandTorquePerStrength * Mathf.Max(0, strength);
+            if (requiredStrength > strength)
+                torque *= Mathf.Max(VRConstants.Melee.MinStrengthShare, (float)strength / requiredStrength);
+            return handCount > 1 ? torque * VRConstants.Melee.TwoHandsTorqueFactor : torque;
         }
 
         /// <summary>
