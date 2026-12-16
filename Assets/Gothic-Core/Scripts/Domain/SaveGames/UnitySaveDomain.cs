@@ -84,10 +84,17 @@ namespace Gothic.Core.Domain.SaveGames
             }
         }
 
+        /// <summary>
+        /// No UNITYSAVE.json (an original Gothic save): every section keeps its Reset() state.
+        /// </summary>
         public void Restore([CanBeNull] UnitySaveData save, IReadOnlyDictionary<string, ISaveStateSection> sections)
         {
             if (save == null)
+            {
+                Logger.Log($"[SaveGame] No {FileName} (original Gothic save): Gothic-Unity's additional state starts " +
+                           "fresh.", LogCat.Loading);
                 return;
+            }
 
             WarnOnHeaderMismatch(save.Header);
 

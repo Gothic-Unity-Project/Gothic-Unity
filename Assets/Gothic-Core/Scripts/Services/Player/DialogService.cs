@@ -167,7 +167,7 @@ namespace Gothic.Core.Manager
                 foreach (var dialog in npcContainer.Props.Dialogs)
                 {
                     // Dialog is non-permanent and already been told
-                    if (dialog.Permanent == 0 && GetInfoState(dialog.Index).Told)
+                    if (dialog.Permanent == 0 && IsInfoTold(dialog.Index))
                     {
                         continue;
                     }
@@ -242,7 +242,7 @@ namespace Gothic.Core.Manager
                 }
 
                 // Dialog has already been told.
-                if (dialog.Permanent != 1 && GetInfoState(dialog.Index).Told)
+                if (dialog.Permanent != 1 && IsInfoTold(dialog.Index))
                 {
                     continue;
                 }
@@ -697,77 +697,26 @@ namespace Gothic.Core.Manager
             RunHeroQueueIfMobDialog(npcContainer);
         }
 
+        /// <summary>
+        /// Npc_KnowsInfo. Like Gothic, the info list (SAVEDAT.SAV) holds every C_INFO: anything else (e.g. a script
+        /// passing INTTOSTRING) is unknown and never added.
+        /// </summary>
         public bool ExtNpcKnowsInfo(NpcInstance npc, int informationIndex)
         {
-            var infoInstanceName = _gameStateService.GothicVm.GetSymbolByIndex(informationIndex)!.Name;
-            var state = _saveGameService.Save.State;
-            SaveInfoState foundInfo = default;
-            
-            for (var i = 0; i < state.InfoStateCount; i++)
-            {
-                if (state.GetInfoState(i).Name == infoInstanceName)
-                {
-                    foundInfo = state.GetInfoState(i);
-                    break;
-                }
-            }
-            
-            // New entry - Add it now
-            if (foundInfo.Name == null)
-            {
-                foundInfo = new()
-                {
-                    Name = infoInstanceName,
-                    Told = false
-                };
-                _saveGameService.Save.State.AddInfoState(foundInfo);
-            }
-
-            return foundInfo.Told;
-        }
-
-        private SaveInfoState GetInfoState(int informationIndex)
-        {
-            var infoInstanceName = _gameStateService.GothicVm.GetSymbolByIndex(informationIndex)!.Name;
-            var state = _saveGameService.Save.State;
-
-            for (var i = 0; i < state.InfoStateCount; i++)
-            {
-                if (state.GetInfoState(i).Name == infoInstanceName)
-                {
-                    return state.GetInfoState(i);
-                }
-            }
-
-            // We safely assume, that if an entry doesn't exist in list, it's simply not yet told.
-            return default;
+            return IsInfoTold(informationIndex);
         }
 
         private void AddNpcInfoTold(int informationIndex)
         {
-            var infoInstanceName = _gameStateService.GothicVm.GetSymbolByIndex(informationIndex)!.Name;
-            var allStates = _saveGameService.Save.State;
-
-            var infoState = new SaveInfoState
+            var infoInstanceName = _gameStateService.GothicVm.GetSymbolByIndex(informationIndex)?.Name;
+            if (infoInstanceName == null)
             {
-                Name = infoInstanceName,
-                Told = true
-            };
-            
-            var isStored = false;
-            for (var i = 0; i < allStates.InfoStateCount; i++)
-            {
-                if (allStates.GetInfoState(i).Name == infoInstanceName)
-                {
-                    allStates.SetInfoState(i, infoState);
-                    isStored = true;
-                    break;
-                }
+                Logger.LogWarning($"[Dialog] Info {informationIndex} is no script symbol - not marked as told.",
+                    LogCat.Dialog);
+                return;
             }
 
-            // If not yet existing, then create it.
-            if (!isStored)
-                allStates.AddInfoState(infoState);
+            _saveGameService.SetInfoTold(infoInstanceName);
 
             // Before the info function runs: variables it sets are seen at DialogInfoFinished.
             GlobalEventDispatcher.DialogInfoTold.Invoke(informationIndex);
@@ -775,7 +724,8 @@ namespace Gothic.Core.Manager
 
         public bool IsInfoTold(int informationIndex)
         {
-            return GetInfoState(informationIndex).Told;
+            var infoInstanceName = _gameStateService.GothicVm.GetSymbolByIndex(informationIndex)?.Name;
+            return infoInstanceName != null && _saveGameService.IsInfoKnown(infoInstanceName);
         }
 
         private GameObject GetGo(NpcInstance npc)

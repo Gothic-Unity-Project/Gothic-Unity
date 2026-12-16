@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Model.UI.Menu;
@@ -163,29 +162,17 @@ namespace Gothic.Core.Adapters.UI.Menus
         {
             ReleaseThumbnails();
 
-            var saveGameListPath = _saveGameService.SavesFolderPath;
-            if (!Directory.Exists(saveGameListPath))
-                return;
-
             _saveGameService.RecoverInterruptedSaves();
 
-            foreach (var fullPath in Directory.EnumerateDirectories(saveGameListPath))
+            // Our slots and (read only) Gothic's own ones: a slot without our save shows Gothic's.
+            foreach (var folderSaveId in _saveGameService.GetExistingSlots())
             {
-                var saveGameFolderName = Path.GetFullPath(fullPath).Remove(0, saveGameListPath.Length + 1);
-
-                if (!saveGameFolderName.StartsWith("savegame"))
-                {
-                    continue;
-                }
-
-                // G1 save games start with ID 1
-                if (!int.TryParse(saveGameFolderName.Remove(0, "savegame".Length), out var folderSaveId))
-                    continue;
+                var saveGameFolderName = $"savegame{folderSaveId}";
 
                 // Our menu prefab shows 15 slots (G1 layout); G2 installations can hold savegame16-20.
                 // Skip out-of-range folders instead of crashing the whole menu init on the array access.
                 // FIXME - Add proper 20 slots for G2 in GameObjects. (Why are they 16 for G1? Maybe 15 with missing 0 index?)
-                if (folderSaveId < 1 || folderSaveId >= SaveSlots.Length || SaveSlots[folderSaveId] == null)
+                if (folderSaveId >= SaveSlots.Length || SaveSlots[folderSaveId] == null)
                 {
                     Logger.LogWarning($"[SaveMenu] Save folder '{saveGameFolderName}' has no UI slot for G2. Skipping for now.",
                         LogCat.Ui);

@@ -42,6 +42,15 @@ namespace Gothic.Core.Services.Culling
         }
 
         /// <summary>
+        /// The hero arrived at the spawn point of a loaded world: every NPC's culling state from there, unbuilt NPCs
+        /// outside Gothic's spawn range wait at their routine's waypoint.
+        /// </summary>
+        public void ApplyStatesAround(Vector3 heroPosition)
+        {
+            _npcDomain.ApplyStatesAround(heroPosition);
+        }
+
+        /// <summary>
         /// The NPC is in visible range (not culled), its AI runs.
         /// </summary>
         public bool IsAwake(NpcContainer npc)

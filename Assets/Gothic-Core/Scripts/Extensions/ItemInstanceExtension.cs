@@ -33,6 +33,15 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// C_ITEM's mainflag | flags: what Gothic writes into an item VOB's `flags` (world items, inventory and chest
+        /// item objects). The engine adds ITEM_ACTIVE for an equipped one.
+        /// </summary>
+        public static int GetScriptFlags(this ItemInstance item)
+        {
+            return item.MainFlag | item.Flags;
+        }
+
+        /// <summary>
         /// A crossbow (ITEM_CROSSBOW) - a ranged weapon that isn't one is a bow.
         /// </summary>
         public static bool IsCrossbow(this ItemInstance item)
@@ -94,6 +103,17 @@ namespace Gothic.Core.Extensions
             return item != null &&
                    (((ItemFlags)item.MainFlag & ItemFlags.ItemKatArmor) != 0 ||
                     ((ItemFlags)item.Flags & (ItemFlags.ItemAmulet | ItemFlags.ItemRing | ItemFlags.ItemBelt)) != 0);
+        }
+
+        /// <summary>
+        /// Whether the script external EquipItem equips this item. Gothic's doesn't equip rings/amulets/belts
+        /// (ITEM_KAT_MAGIC) and misc items (ITEM_KAT_NONE, e.g. the novices' ItMiLute): in its G1 saves they stay in
+        /// the inventory without ITEM_ACTIVE and their on_equip bonus is missing in the NPC's attributes (Rice Lord
+        /// 170 HP with Ring_des_Lebens, Saturas, Gomez, ...). Weapons, armor and runes are equipped.
+        /// </summary>
+        public static bool IsEquippedByScript(this ItemInstance item)
+        {
+            return ((ItemFlags)item.MainFlag & (ItemFlags.ItemKatMagic | ItemFlags.ItemKatNone)) == 0;
         }
 
         /// <summary>

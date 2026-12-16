@@ -84,13 +84,7 @@ namespace Gothic.Core.Models.Proxy
             AddSlot().Name = Constants.SlotHelmet;
             AddSlot().Name = Constants.SlotTorso;
 
-            for (var i = 0; i < _vmService.TalentsMax; i++)
-            {
-                AddTalent(new Talent
-                {
-                    Type = i
-                });
-            }
+            this.SetTalentsByType(new ITalent[_vmService.TalentsMax]);
         }
 
         /// <summary>
@@ -118,6 +112,8 @@ namespace Gothic.Core.Models.Proxy
             Lp = instance.Lp;
             Guild = instance.Guild;
             FightTactic = instance.FightTactic;
+            // NPC_FLAG_IMMORTAL etc. Scripts change them at runtime (e.g. an NPC becomes mortal after a quest).
+            Flags = instance.Flags;
 
             for (var i = 0; i < Enum.GetNames(typeof(DamageType)).Length; i++)
                 SetProtection(i, instance.GetProtection((DamageType)i));
@@ -149,6 +145,7 @@ namespace Gothic.Core.Models.Proxy
             instance.Lp = Lp;
             instance.Guild = Guild;
             instance.FightTactic = FightTactic;
+            instance.Flags = Flags;
             if (!string.IsNullOrEmpty(ScriptWaypoint))
                 instance.Wp = ScriptWaypoint;
 

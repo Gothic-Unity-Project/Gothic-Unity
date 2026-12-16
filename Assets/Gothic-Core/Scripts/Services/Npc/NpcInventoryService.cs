@@ -84,6 +84,13 @@ namespace Gothic.Core.Services.Npc
                 return;
             }
 
+            if (!itemData.IsEquippedByScript())
+            {
+                Logger.Log($"[Equip] {npc.GetName(NpcNameSlot.Slot0)}: EquipItem keeps '{itemData.Name}' in the " +
+                           "inventory unequipped, like Gothic", LogCat.Npc);
+                return;
+            }
+
             _equipDomain.EquipItemWithEffects(npc, itemData, deferItemFunctions: true);
         }
 
