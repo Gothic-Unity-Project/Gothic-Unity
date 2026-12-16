@@ -126,9 +126,11 @@ namespace Gothic.Core.Domain.Npc
                     npc.Instance.SetAiVar(aivWasDefeated, 1);
                 }
 
-                // Nothing he was about to do is done any more (engine: clearAiQueue) - a queued sheathing held the state
-                // back.
+                // Like the engine (onNoHealth) he forgets what he was about to do and senses nothing more: a queued
+                // sheathing held the state back, and a reaction to this very hit could stop the fall. ExtAiStartState
+                // clears the rest, ZS_Unconscious enables its own perceptions.
                 npc.Props.AnimationQueue.Clear();
+                npc.Props.Perceptions.Clear();
                 // ClearState(false) inside ExtAiStartState resets BodyState=BsStand — set BsUnconscious after.
                 // Not a script call: the old state's _End (e.g. ZS_ProclaimAndPunish_End) ran on the downed NPC and
                 // queued weapon draws and new states - ZS_Unconscious never started and he reacted to everything.
