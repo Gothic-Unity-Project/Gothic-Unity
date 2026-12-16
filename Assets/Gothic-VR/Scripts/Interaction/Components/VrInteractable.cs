@@ -166,39 +166,11 @@ namespace Gothic.VR.Interaction.Components
             Backend?.Drop();
         }
 
-        private bool _hasWeight;
-
         /// <summary>
-        /// The held item has a weight in the hand: the grip stays in it, gravity and the item's momentum turn the item
-        /// around it as far as the hand isn't strong enough (VrItemWeightSimulation). default: weightless.
+        /// The item's weight in the hand: the grip stays in it, gravity and the item's momentum turn the item around it as
+        /// far as the hand isn't strong enough.
         /// </summary>
-        public void SetWeight(VrItemWeight weight)
-        {
-            _hasWeight = !weight.IsWeightless;
-            Backend?.SetWeight(weight);
-        }
-
-        /// <summary>
-        /// How the weight turns the held item out of the hand's pose right now, in the item's own space.
-        /// </summary>
-        public Quaternion WeightTilt => _hasWeight && Backend != null ? Backend.WeightTilt : Quaternion.identity;
-
-        /// <summary>
-        /// How far the weight pulls the grip with this tilt, in the space of the hand's item pose (a few cm at most).
-        /// </summary>
-        public Vector3 GetWeightPull(Quaternion tilt)
-        {
-            return _hasWeight && Backend != null ? Backend.GetWeightPull(tilt) : Vector3.zero;
-        }
-
-        /// <summary>
-        /// Something solid touches the held item (VrPhysicsHand).
-        /// </summary>
-        internal void RaiseBlocked()
-        {
-            if (_hasWeight)
-                Backend?.SetBlocked();
-        }
+        public VrHeldItemWeight Weight { get; } = new();
 
         /// <summary>
         /// The held item stays where it is for the seconds and is shown there (a hit-stop), then blends back into the
@@ -254,8 +226,8 @@ namespace Gothic.VR.Interaction.Components
             Released?.Invoke(args);
             // Whoever set it may not hear of this release (a weapon taken by a socket): the next grab is weightless
             // again.
-            if (!IsHeld && _hasWeight)
-                SetWeight(default);
+            if (!IsHeld)
+                Weight.Set(default);
         }
     }
 }

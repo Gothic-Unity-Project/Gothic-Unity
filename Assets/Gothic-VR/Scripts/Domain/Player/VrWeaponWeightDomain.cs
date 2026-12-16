@@ -73,8 +73,9 @@ namespace Gothic.VR.Domain.Player
         }
 
         /// <summary>
-        /// The hands holding the weapon changed. Only a two-handed weapon in one hand is heavy - in no hand (0) it gets
-        /// the normal values back for the world's physics (e.g. gravity).
+        /// The hands holding the weapon changed. config's mass and damping are the body's for collisions: only a
+        /// two-handed weapon in one hand pushes with more, in no hand (0) it gets the normal values back for the world's
+        /// physics. What the weapon weighs in the hand is UpdateWeight.
         /// </summary>
         public void SetHands(int handCount, WeaponPhysicsConfig config)
         {
@@ -106,7 +107,7 @@ namespace Gothic.VR.Domain.Player
                 VRConstants.IniNames.WeaponWeight, VRConstants.WeaponWeightDefaultValue == 1);
             if (!isOn)
             {
-                _interactable.SetWeight(default);
+                _interactable.Weight.Set(default);
                 return;
             }
 
@@ -115,7 +116,7 @@ namespace Gothic.VR.Domain.Player
             var torque = GetHandTorque(_handCount, strength, required);
             Logger.Log($"[VrWeaponWeight] {_weapon.Name}: {_shape.Mass:0.0} kg, held with {torque:0} Nm by {_handCount} " +
                        $"hand(s) (strength {strength}, needs {required})", LogCat.VR);
-            _interactable.SetWeight(new VrItemWeight(_shape.Mass, _shape.CenterOfMass, _shape.Spread, torque));
+            _interactable.Weight.Set(new VrItemWeight(_shape.Mass, _shape.CenterOfMass, _shape.Spread, torque));
         }
 
         /// <summary>

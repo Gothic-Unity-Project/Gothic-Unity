@@ -15,7 +15,7 @@ namespace Gothic.Tests.EditMode.VR
     /// </summary>
     public class VrWeaponWeightTest
     {
-        private const float _step = 0.02f;
+        private const float _headsetFrame = 1f / 72f;
         private const float _maxTilt = 35f;
         private const float _swordLever = 0.16f;
         private const float _axeLever = 0.42f;
@@ -40,15 +40,15 @@ namespace Gothic.Tests.EditMode.VR
         }
 
         private static float Run(VrItemWeight weight, float lever, Func<float, float> handAngle, float seconds,
-            out float endAngle)
+            out float endAngle, float frame = _headsetFrame)
         {
             var simulation = new VrItemWeightSimulation();
             var maxBehind = 0f;
             endAngle = 0f;
-            for (var time = 0f; time <= seconds; time += _step)
+            for (var time = 0f; time <= seconds; time += frame)
             {
                 var hand = GetDirection(handAngle(time));
-                var direction = simulation.Step(weight, hand, lever, Vector3.zero, _maxTilt, false, _step);
+                var direction = simulation.Step(weight, hand, lever, Vector3.zero, _maxTilt, false, frame);
                 endAngle = Mathf.Asin(Mathf.Clamp(direction.y, -1f, 1f)) * Mathf.Rad2Deg;
                 maxBehind = Mathf.Max(maxBehind, Vector3.Angle(hand, direction));
             }
@@ -101,6 +101,100 @@ namespace Gothic.Tests.EditMode.VR
             Run(Axe(40, 1), _axeLever, time => Mathf.Lerp(60f, -20f, Mathf.SmoothStep(0f, 1f, time / 0.25f)), 2.5f,
                 out var angle);
             Assert.AreEqual(-20f, angle, 2f);
+        }
+
+        [Test]
+        public void FeelsTheSameAtEveryFrameRate()
+        {
+            float Lift(float fps)
+            {
+                return Run(Axe(40, 1), _axeLever,
+                    time => Mathf.Lerp(-60f, 60f, Mathf.SmoothStep(0f, 1f, time / 0.5f)), 0.6f, out _, 1f / fps);
+            }
+
+            var atHeadsetRate = Lift(72f);
+            Assert.AreEqual(atHeadsetRate, Lift(120f), 4f);
+            Assert.AreEqual(atHeadsetRate, Lift(45f), 4f);
+        }
+
+        [Test]
+        public void LongFrames_StayStable()
+        {
+            Run(Axe(22, 1), _axeLever, time => time < 1f ? 40f : -10f, 5f, out var axe, 0.1f);
+            Assert.LessOrEqual(Mathf.Abs(axe + 10f), _maxTilt + 0.1f);
+            Run(Sword(22), _swordLever, time => time < 1f ? 40f : -10f, 5f, out var sword, 0.1f);
+            Assert.AreEqual(-10f, sword, 1f);
+        }
+
+        [Test]
+        public void SteadyHand_DoesNotSwingTheWeapon()
+        {
+            // 3 m/s forward without turning, measured at the headset's rate.
+            var simulation = new VrItemWeightSimulation();
+            var hand = GetDirection(0f);
+            var worst = 0f;
+            for (var i = 0; i < 72; i++)
+            {
+                var grip = new Vector3(0f, 0f, 3f * i * _headsetFrame);
+                var direction = simulation.Step(Axe(40, 2), hand, _axeLever, grip, _maxTilt, false, _headsetFrame);
+                worst = Mathf.Max(worst, Vector3.Angle(hand, direction));
+            }
+            Assert.Less(worst, 1f);
+        }
+
+        [Test]
+        public void HitStop_TakesTheMomentum()
+        {
+            var simulation = new VrItemWeightSimulation();
+            var weight = Axe(40, 1);
+            var direction = Vector3.zero;
+            // A fast swing down, stopped in a body.
+            for (var i = 0; i < 12; i++)
+                direction = simulation.Step(weight, GetDirection(60f - i * 8f), _axeLever, Vector3.zero, _maxTilt, false,
+                    _headsetFrame);
+            var stopped = direction;
+            for (var i = 0; i < 5; i++)
+                direction = simulation.Step(weight, GetDirection(-28f), _axeLever, Vector3.zero, _maxTilt, true,
+                    _headsetFrame);
+            Assert.AreEqual(0f, Vector3.Angle(stopped, direction), 0.01f);
+
+            // The first frame after it: no kick.
+            direction = simulation.Step(weight, GetDirection(-28f), _axeLever, Vector3.zero, _maxTilt, false,
+                _headsetFrame);
+            Assert.Less(Vector3.Angle(stopped, direction), 2f);
+        }
+
+        [Test]
+        public void SecondHand_TakesTheWeaponAsItHangs()
+        {
+            var weight = new VrHeldItemWeight();
+            weight.Set(new VrItemWeight(4.05f, new Vector3(0f, 0f, 0.42f), 0.26f, 8f));
+            weight.Begin(null);
+            var hand = new Pose(Vector3.zero, Quaternion.identity);
+            for (var i = 0; i < 216; i++)
+                weight.Step(hand, Vector3.zero, Vector3.one, false, _headsetFrame);
+            var hanging = weight.Turn(hand).rotation;
+            Assert.Greater(Quaternion.Angle(hanging, Quaternion.identity), 20f);
+
+            weight.Set(new VrItemWeight(4.05f, new Vector3(0f, 0f, 0.42f), 0.26f, 80f));
+            weight.Step(hand, new Vector3(0f, 0f, 0.1f), Vector3.one, false, _headsetFrame);
+            Assert.Less(Quaternion.Angle(hanging, weight.Turn(hand).rotation), 5f);
+        }
+
+        [Test]
+        public void Hand_FollowsOnlyALittle()
+        {
+            var weight = new VrHeldItemWeight();
+            weight.Set(new VrItemWeight(5f, new Vector3(0f, 0f, 0.5f), 0.3f, 5f));
+            weight.Begin(null);
+            var hand = new Pose(Vector3.zero, Quaternion.identity);
+            for (var i = 0; i < 216; i++)
+                weight.Step(hand, Vector3.zero, Vector3.one, false, _headsetFrame);
+
+            var item = weight.Turn(hand);
+            Assert.LessOrEqual(Quaternion.Angle(item.rotation, Quaternion.identity), _maxTilt + 0.1f);
+            Assert.LessOrEqual(item.position.magnitude, 0.0301f);
+            Assert.LessOrEqual(Quaternion.Angle(weight.GetHandItemRotation(item.rotation), Quaternion.identity), 10.1f);
         }
 
         [Test]
