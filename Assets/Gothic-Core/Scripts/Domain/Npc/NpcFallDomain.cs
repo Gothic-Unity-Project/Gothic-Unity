@@ -59,6 +59,9 @@ namespace Gothic.Core.Domain.Npc
         /// Ground below the next meter in that direction, not deeper than FALLDOWN_HEIGHT: a chasing NPC may jump down
         /// to a target below instead of stopping at the edge. position is the NPC's root, restHeight its height above
         /// the feet.
+        /// Stricter than GetSafeRunDistance on purpose: jumping down is an extra move a chaser chooses, so it only
+        /// takes drops known to be harmless - a guild without FALLDOWN_HEIGHT never jumps. A fleeing NPC only avoids
+        /// drops that hurt.
         /// </summary>
         public static bool IsSafeDropAhead(GuildValuesInstance values, NpcContainer npc, Vector3 position,
             float restHeight, Vector3 direction)
@@ -77,6 +80,49 @@ namespace Gothic.Core.Domain.Npc
             var origin = position + direction.normalized * _dropProbeDistance;
             return Physics.Raycast(origin, Vector3.down, restHeight + safeHeight, 1 << Constants.DefaultLayer,
                 QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>
+        /// How far the NPC can run in that direction (up to maxDistance) without a drop deeper than FALLDOWN_HEIGHT.
+        /// NPCs that can't fall (flyers, swimmers) and guilds without FALLDOWN_HEIGHT (no fall damage) aren't limited.
+        /// Fleeing NPCs use it; unlike IsSafeDropAhead (chasers jumping down) only drops that hurt count.
+        /// </summary>
+        public static float GetSafeRunDistance(GuildValuesInstance values, NpcContainer npc, Vector3 position,
+            float restHeight, Vector3 direction, float maxDistance)
+        {
+            if (!CanMove(values, npc))
+                return maxDistance;
+
+            return GetSafeRunDistance(GetSafeFallHeight(values, npc), position, restHeight, direction, maxDistance);
+        }
+
+        /// <summary>
+        /// The ground is followed in 1 m steps, each measured from the ground of the step before, so a slope down is
+        /// no drop. The distance of the last step with ground not deeper than safeFallHeight; 0 if the first meter
+        /// already drops. position is the NPC's root, restHeight its height above the feet.
+        /// </summary>
+        public static float GetSafeRunDistance(float safeFallHeight, Vector3 position, float restHeight,
+            Vector3 direction, float maxDistance)
+        {
+            direction.y = 0f;
+            if (safeFallHeight <= 0f || restHeight <= 0f || direction.sqrMagnitude < 0.0001f)
+                return maxDistance;
+
+            direction.Normalize();
+            var probe = position;
+            var safeDistance = 0f;
+            while (safeDistance + _dropProbeDistance <= maxDistance + 0.001f)
+            {
+                probe += direction * _dropProbeDistance;
+                if (!Physics.Raycast(probe, Vector3.down, out var ground, restHeight + safeFallHeight,
+                        1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore))
+                    return safeDistance;
+
+                probe.y = ground.point.y + restHeight;
+                safeDistance += _dropProbeDistance;
+            }
+
+            return maxDistance;
         }
 
         /// <summary>
