@@ -45,7 +45,8 @@ namespace Gothic.VR
             public const string RecoverySwing = "recoverySwing";
             // 1 = the weapon stops for a moment where it hit an NPC (Melee.HitStopSeconds, default), 0 = it doesn't.
             public const string HitStop = "hitStop";
-            // 1 = a melee weapon lags behind the hand, the less the stronger the hero is (default), 0 = no lag.
+            // 1 = a melee weapon has its weight in the hand, easier to hold the stronger the hero is (default),
+            // 0 = weightless.
             public const string WeaponWeight = "weaponWeight";
             // 1 = a crossbow is reloaded by pulling its string (default), 0 = by itself.
             public const string CrossbowReload = "crossbowReload";
@@ -223,13 +224,19 @@ namespace Gothic.VR
             public const float WeakHitStopSeconds = 0.04f;
             public const float HitStopBlendSeconds = 0.06f;
 
-            // Weapon weight: seconds the weapon lags behind the hand when the hero has just the strength it needs
-            // (one-handed / two-handed; a two-handed one in one hand twice that). Each point of strength above the
-            // requirement takes a share off - none is left this many points above it.
-            public const float OneHandedLagSeconds = 0.06f;
-            public const float TwoHandedLagSeconds = 0.12f;
-            public const int OneHandedLagStrengthSpan = 30;
-            public const int TwoHandedLagStrengthSpan = 60;
+            // Weapon weight (VrWeaponWeightDomain): kg per liter of the weapon's mesh. Gothic's blades and heads are
+            // thicker than real ones - so lighter than steel: a short sword comes to about 1 kg, a rusty axe to 4.
+            public const float MetalDensity = 3f;
+            public const float WoodDensity = 0.8f;
+            public const float MinWeaponMass = 0.4f;
+            public const float MaxWeaponMass = 6f;
+
+            // How hard (Nm) the hero can turn a weapon in one hand: base + per point of strength. Two hands have a
+            // lever. Below the weapon's requirement he has only that share of it, at least MinStrengthShare.
+            public const float HandTorque = 14f;
+            public const float HandTorquePerStrength = 0.4f;
+            public const float TwoHandsTorqueFactor = 3f;
+            public const float MinStrengthShare = 0.35f;
 
             // Stab finish: hand speed (m/s) along the blade for a stab, and the share of the whole speed along it.
             public const float StabThrustSpeed = 1.2f;

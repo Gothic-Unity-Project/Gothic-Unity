@@ -11,7 +11,7 @@ namespace Gothic.VR.Interaction.Components
     ///
     /// One per item, shared by all hands holding it. The first hand (owner, XRI's primary hand) sets the item pose.
     /// With two hands, every hand is shown on its grip, like HVR's jointed hands: the item's pose comes from both
-    /// hands, so neither controller pose matches it.
+    /// hands, so neither controller pose matches it. So is a hand whose item its weight turns (VrItemWeightSimulation).
     ///
     /// Render-only: the transform is set right before rendering (after the late-latched controller pose) and put
     /// back to the Rigidbody pose after rendering and before each physics step, so the physics never sees it.
@@ -179,7 +179,8 @@ namespace Gothic.VR.Interaction.Components
             transform.SetPositionAndRotation(position, rotation);
             _isOverridden = true;
 
-            if (_holders.Count < 2 && holdStillWeight <= 0f)
+            if (_holders.Count == 0 || (_holders.Count < 2 && holdStillWeight <= 0f &&
+                                        (_holders[0].Hand == null || !_holders[0].Hand.IsHeldItemTilted())))
                 return;
 
             foreach (var (hand, grip) in _holders)

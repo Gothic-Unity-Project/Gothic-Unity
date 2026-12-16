@@ -87,8 +87,8 @@ namespace Gothic.VR.Services
 
         private void UpdateWeaponWeights()
         {
-            _firstAttackDomain.Weight.UpdateFollowLag();
-            _secondAttackDomain.Weight.UpdateFollowLag();
+            _firstAttackDomain.Weight.UpdateWeight();
+            _secondAttackDomain.Weight.UpdateWeight();
         }
 
         private void OnPlayerPrefUpdated(string key, object value)

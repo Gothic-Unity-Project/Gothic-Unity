@@ -162,7 +162,7 @@ namespace Gothic.VR.Services.Context
             rows.Add((CreateToggleLabel(gameMenu, "HIT_STOP", "hitStop"),
                 CreateToggleChoice(gameMenu, "HIT_STOP", VRConstants.IniNames.HitStop,
                     VRConstants.HitStopDefaultValue)));
-            // Off = every weapon follows the hand at once.
+            // Off = weapons are weightless in the hand.
             rows.Add((CreateToggleLabel(gameMenu, "WEAPON_WEIGHT", "weaponWeight"),
                 CreateToggleChoice(gameMenu, "WEAPON_WEIGHT", VRConstants.IniNames.WeaponWeight,
                     VRConstants.WeaponWeightDefaultValue)));

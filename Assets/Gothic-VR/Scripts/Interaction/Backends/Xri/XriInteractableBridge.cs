@@ -173,10 +173,24 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 grab.HoldStill(seconds);
         }
 
-        public void SetFollowLag(float seconds)
+        public void SetWeight(VrItemWeight weight)
         {
             if (_xrInteractable is GothicGrabInteractable grab)
-                grab.SetFollowLag(seconds);
+                grab.SetWeight(weight);
+        }
+
+        public Quaternion WeightTilt =>
+            _xrInteractable is GothicGrabInteractable grab ? grab.GetWeightTilt() : Quaternion.identity;
+
+        public Vector3 GetWeightPull(Quaternion tilt)
+        {
+            return _xrInteractable is GothicGrabInteractable grab ? grab.GetWeightPull(tilt) : Vector3.zero;
+        }
+
+        public void SetBlocked()
+        {
+            if (_xrInteractable is GothicGrabInteractable grab)
+                grab.SetBlocked();
         }
 
         /// <summary>
