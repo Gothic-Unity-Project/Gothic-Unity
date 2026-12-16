@@ -199,12 +199,17 @@ namespace Gothic.VR.Adapters.Vob
             _dynamicMaterialService.ResetDynamicValue(gameObject, Constants.ShaderPropertyTransparency,
                 Constants.ShaderPropertyTransparencyDefault);
 
-            _vobMeshCullingService?.StopTrackVobPositionUpdates(gameObject);
             _vrPlayerService.UnsetGrab(args);
 
-            // Bows/crossbows shoot as long as any hand holds them (UnsetGrab above already forgot this hand).
+            // Only once no hand holds it any more (UnsetGrab above already forgot this hand).
             if (!_vrPlayerService.IsHeldInHand(_interactable))
+            {
+                // Freezes the item as soon as it lies still. Still in the other hand, its body stopped in the air while
+                // it was shown in the hand: no hits, and no hand could grab it again.
+                _vobMeshCullingService?.StopTrackVobPositionUpdates(gameObject);
+                // Bows/crossbows shoot as long as any hand holds them.
                 SetRangedWeaponHeld(false);
+            }
 
             // An open document closes when no hand holds the item any more (also on its way into a socket - the hand
             // lets go first). A read sealed letter is used up then.
