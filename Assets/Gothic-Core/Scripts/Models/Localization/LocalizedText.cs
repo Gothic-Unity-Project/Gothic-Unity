@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 
-namespace Gothic.Core.Models.Achievements
+namespace Gothic.Core.Models.Localization
 {
     /// <summary>
-    /// A text in every language the definition file brings ("en", "de", ...). Missing language: English.
+    /// A text in every language a data file brings ("en", "de", ...), e.g. achievements and the Chronicle.
+    /// Missing language: English.
     /// </summary>
-    public class AchievementText
+    public class LocalizedText
     {
         private const string _fallbackLanguage = "en";
 

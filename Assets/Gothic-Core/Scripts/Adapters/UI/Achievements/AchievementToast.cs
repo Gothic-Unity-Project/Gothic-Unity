@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.Core.Adapters.UI.Icons;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Achievements;
 using Gothic.Core.Services;
@@ -65,8 +66,8 @@ namespace Gothic.Core.Adapters.UI.Achievements
         private void OnItemIconReady(string itemInstance)
         {
             if (gameObject.activeSelf && _shown != null &&
-                string.Equals(_shown.Icon.Item, itemInstance, System.StringComparison.OrdinalIgnoreCase))
-                SetIcon(_shown.Icon);
+                string.Equals(_shown.IconItem, itemInstance, System.StringComparison.OrdinalIgnoreCase))
+                SetIcon(_shown);
         }
 
         private void Update()
@@ -102,7 +103,7 @@ namespace Gothic.Core.Adapters.UI.Achievements
             _headerText.text = $"{header} - {AchievementTierStyle.GetColoredName(tier)}";
             _titleText.text = definition.Title.Get(language);
             _descriptionText.text = definition.Description.Get(language);
-            SetIcon(definition.Icon);
+            SetIcon(definition);
 
             _hideAt = Time.unscaledTime + _seconds;
             gameObject.SetActive(true);
@@ -113,14 +114,15 @@ namespace Gothic.Core.Adapters.UI.Achievements
         /// <summary>
         /// An item not drawn yet shows its texture or the placeholder until ItemIconReady.
         /// </summary>
-        private void SetIcon(AchievementIcon icon)
+        private void SetIcon(AchievementDefinition definition)
         {
-            if (!string.IsNullOrEmpty(icon.Item) && _itemIconService.TryGetIcon(icon.Item) == null)
-                _itemIconService.Request(icon.Item);
+            var item = definition.IconItem;
+            var texture = definition.Icon.Texture;
+            if (!string.IsNullOrEmpty(item) && _itemIconService.TryGetIcon(item) == null)
+                _itemIconService.Request(item);
 
-            if (!AchievementIconView.Show(_icon, _iconPlaceholder, icon.Item, icon.Texture, _itemIconService,
-                    _textureCacheService))
-                Logger.LogWarning($"[AchievementToast] Icon texture >{icon.Texture}< not found.", LogCat.Achievements);
+            if (!GameIconView.Show(_icon, _iconPlaceholder, item, texture, _itemIconService, _textureCacheService))
+                Logger.LogWarning($"[AchievementToast] Icon texture >{texture}< not found.", LogCat.Achievements);
         }
     }
 }

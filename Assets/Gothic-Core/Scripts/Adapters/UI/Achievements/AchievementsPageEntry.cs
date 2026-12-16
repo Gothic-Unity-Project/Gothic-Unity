@@ -1,3 +1,4 @@
+using Gothic.Core.Adapters.UI.Icons;
 using Gothic.Core.Services.Caches;
 using TMPro;
 using UnityEngine;
@@ -74,7 +75,7 @@ namespace Gothic.Core.Adapters.UI.Achievements
         public bool ShowIcon(string item, string texture, ItemIconService itemIconService,
             TextureCacheService textureCacheService)
         {
-            return AchievementIconView.Show(_icon, _iconPlaceholder, item, texture, itemIconService,
+            return GameIconView.Show(_icon, _iconPlaceholder, item, texture, itemIconService,
                 textureCacheService);
         }
 

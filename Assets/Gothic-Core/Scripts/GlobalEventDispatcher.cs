@@ -84,6 +84,11 @@ namespace Gothic.Core
         public static readonly UnityEvent<string> PlayVideo = new();
 
         /// <summary>
+        /// The cinema opened for the first of the queued videos - the world is paused until VideoPlaybackFinished.
+        /// </summary>
+        public static readonly UnityEvent VideoPlaybackStarted = new();
+
+        /// <summary>
         /// All queued videos are played (or skipped) and the cinema is closed again.
         /// </summary>
         public static readonly UnityEvent VideoPlaybackFinished = new();
@@ -351,6 +356,11 @@ namespace Gothic.Core
         // Backpack (VR): the backpack is in a hand now (true) or in none any more (false). Raised by VRBackpack.
         public static readonly UnityEvent<bool> BackpackInHandChanged = new();
 
+        // VR hero body: the crouch camera's target changed to a kneel pose's eye height (true, kneeling at a chest)
+        // or back from it (false) - the camera goes down or up from now on. Raised by VrHeroCrouchHeight when it
+        // applies or releases the measured kneel height (IVrRig.CrouchHeightOverride), not when the kneel starts.
+        public static readonly UnityEvent<bool> VrHeroKneelChanged = new();
+
         // Text on screen for some seconds (Daedalus PrintScreen()/AI_PrintScreen()/Print() or engine messages like
         // Marvin's "testmode on").
         public static readonly UnityEvent<PrintScreenMessage> PrintScreen = new();
@@ -445,6 +455,12 @@ namespace Gothic.Core
         /// the menu page read AchievementService.GetEntries() then.
         /// </summary>
         public static readonly UnityEvent<AchievementDefinition, AchievementTier> AchievementUnlocked = new();
+
+        /// <summary>
+        /// The player opened the newest Chronicle release, or the Chronicle was loaded (ChronicleService). The seals
+        /// read ChronicleService.HasUnseen then.
+        /// </summary>
+        public static readonly UnityEvent ChronicleSeenChanged = new();
 
         /// <summary>
         /// An item's picture was drawn (ItemIconService, one per frame on request). string = item instance name;

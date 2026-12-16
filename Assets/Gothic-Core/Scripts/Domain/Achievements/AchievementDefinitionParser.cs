@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Gothic.Core.Domain.Icons;
+using Gothic.Core.Domain.Localization;
 using Gothic.Core.Models.Achievements;
 using Newtonsoft.Json.Linq;
 using ZenKit;
@@ -73,27 +75,14 @@ namespace Gothic.Core.Domain.Achievements
             if (string.IsNullOrEmpty(definition.Id))
                 throw new FormatException("the id is missing");
 
-            ParseText(entry["title"], definition.Title);
-            ParseText(entry["description"], definition.Description);
-            if (entry["icon"] is JObject icon)
-            {
-                definition.Icon.Texture = icon.Value<string>("texture");
-                definition.Icon.Item = icon.Value<string>("item");
-            }
+            LocalizedTextParser.Parse(entry["title"], definition.Title, "title");
+            LocalizedTextParser.Parse(entry["description"], definition.Description, "description");
+            GameIconParser.Parse(entry["icon"], definition.Icon);
 
             var killedCount = 0;
             AssignKillCounters(definition.Condition, definition.Id, ref killedCount);
             definition.ProgressCondition = FindProgressCondition(definition.Condition);
             return definition;
-        }
-
-        private static void ParseText(JToken token, AchievementText text)
-        {
-            if (token is not JObject translations)
-                throw new FormatException("title or description is missing");
-
-            foreach (var property in translations.Properties())
-                text.Translations[property.Name.ToLowerInvariant()] = property.Value.Value<string>() ?? string.Empty;
         }
 
         public static AchievementCondition ParseCondition(JObject json)

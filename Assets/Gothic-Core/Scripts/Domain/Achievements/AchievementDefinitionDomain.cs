@@ -1,13 +1,13 @@
 using System.Collections.Generic;
 using System.IO;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Files;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Achievements;
 using Gothic.Core.Services.Config;
 using Reflex.Attributes;
 using UnityEngine;
-using UnityEngine.Networking;
 using ZenKit;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
@@ -90,7 +90,7 @@ namespace Gothic.Core.Domain.Achievements
                     ? Constants.Achievements.G1FileName
                     : Constants.Achievements.G2FileName;
                 var path = Path.Combine(Application.streamingAssetsPath, Constants.Achievements.FolderName, fileName);
-                var text = ReadStreamingAsset(path);
+                var text = StreamingAssetReader.ReadText(path);
                 if (text == null)
                     Logger.LogWarning($"[Achievements] {path} is missing or can't be read: no achievements.",
                         LogCat.Achievements);
@@ -118,22 +118,6 @@ namespace Gothic.Core.Domain.Achievements
         }
 
         /// <summary>
-        /// Android keeps StreamingAssets inside the APK - only UnityWebRequest reads them there.
-        /// </summary>
-        private static string ReadStreamingAsset(string path)
-        {
-            if (Application.platform != RuntimePlatform.Android)
-                return File.Exists(path) ? File.ReadAllText(path) : null;
-
-            using var request = UnityWebRequest.Get(path);
-            request.SendWebRequest();
-            while (!request.isDone)
-            { }
-
-            return request.result == UnityWebRequest.Result.Success ? request.downloadHandler.text : null;
-        }
-
-        /// <summary>
         /// Resolves the script symbols of every definition. A missing symbol makes it unavailable (one warning each).
         /// A missing icon item only drops the item from the icon (texture or placeholder instead, one warning).
         /// </summary>
@@ -154,16 +138,12 @@ namespace Gothic.Core.Domain.Achievements
 
         private static void ResolveIconItem(AchievementDefinition definition, DaedalusVm vm)
         {
-            var item = definition.Icon.Item;
-            if (string.IsNullOrEmpty(item))
-                return;
-
-            if (vm.GetSymbolByName(item).IsInstanceWithClass())
-                return;
-
-            definition.Icon.Item = null;
-            Logger.LogWarning($"[Achievements] {definition.Id}: icon item {item} isn't in the scripts - showing " +
-                              "its texture or the placeholder.", LogCat.Achievements);
+            var items = definition.Icon.Items;
+            definition.IconItem = vm.FirstExistingInstance(items);
+            if (definition.IconItem == null && items.Count > 0)
+                Logger.LogWarning($"[Achievements] {definition.Id}: none of its icon items " +
+                                  $"({string.Join(", ", items)}) is in the scripts - showing its texture or the " +
+                                  "placeholder.", LogCat.Achievements);
         }
 
         private static bool TryResolve(AchievementCondition condition, DaedalusVm vm, out string missing)

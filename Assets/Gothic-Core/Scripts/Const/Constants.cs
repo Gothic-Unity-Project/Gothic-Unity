@@ -78,6 +78,11 @@ namespace Gothic.Core.Const
             // Animation (Humans.mds) of a fist punch; its sound effect is the hero's fist swing sound.
             public const string FistAttackAnimName = "S_FISTATTACK";
 
+            // Animations (Humans.mds) of sneaking: standing, the forward loop and the backward loop.
+            public const string SneakAnimName = "S_SNEAK";
+            public const string SneakLoopAnimName = "S_SNEAKL";
+            public const string SneakBackAnimName = "S_SNEAKBL";
+
             // Morph animation of a bow mesh (ITRW_BOW_*.MMB): the frames of the draw.
             public const string BowShootMorphAnimName = "S_SHOOT";
 
@@ -99,6 +104,19 @@ namespace Gothic.Core.Const
             // A mod's own list: in its folder, or next to its ini as <ini name> + ModIniFileSuffix.
             public const string ModFileName = "Achievements.json";
             public const string ModIniFileSuffix = ".achievements.json";
+        }
+
+        /// <summary>
+        /// Folder and file names of the Chronicle, the in-game changelog (Docs/chronicle.md).
+        /// </summary>
+        public static class Chronicle
+        {
+            // StreamingAssets/<FolderName>/<FileName>: the releases.
+            public const string FolderName = "Chronicle";
+            public const string FileName = "chronicle.json";
+
+            // <persistentDataPath>/<SeenFileName>: the newest release the player opened.
+            public const string SeenFileName = "Chronicle.json";
         }
 
         /// <summary>
