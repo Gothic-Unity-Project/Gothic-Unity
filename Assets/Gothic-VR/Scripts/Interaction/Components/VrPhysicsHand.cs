@@ -186,13 +186,8 @@ namespace Gothic.VR.Interaction.Components
 
         private Transform _attachPoint;
         private Rigidbody _heldBody;
-        // The held item's interactable: a heavy weapon hangs in the hand by its weight (WeightTilt).
-        private VrInteractable _heldInteractable;
-        // Degrees from which the hand is shown on the grip of an item its weight turns. The hand turns only a little with
-        // it: a share of the item's tilt, at most _maxHandTilt degrees.
-        private const float _minShownWeightTilt = 0.5f;
-        private const float _handTiltShare = 0.3f;
-        private const float _maxHandTilt = 10f;
+        // The held item's weight: a heavy weapon hangs in the hand.
+        private VrHeldItemWeight _heldWeight;
         private VrPhysicsHandContact _heldContact;
         private VrHeldItemVisual _heldVisual;
         private float _heldVisualBlocked = 1f;
@@ -389,7 +384,7 @@ namespace Gothic.VR.Interaction.Components
                 return;
 
             _heldBody = body;
-            _heldInteractable = body.GetComponent<VrInteractable>();
+            _heldWeight = body.TryGetComponent<VrInteractable>(out var interactable) ? interactable.Weight : null;
             _heldGrip = grip;
             _heldTargetRotation = targetRotation;
             UpdateHeldGrip();
@@ -434,7 +429,7 @@ namespace Gothic.VR.Interaction.Components
             _heldGrip = null;
             _heldTargetRotation = null;
             _heldBody = null;
-            _heldInteractable = null;
+            _heldWeight = null;
             _heldBlockedTime = float.NegativeInfinity;
         }
 
@@ -462,8 +457,7 @@ namespace Gothic.VR.Interaction.Components
             if (isHeldItem && IsBlocking(collision.rigidbody))
             {
                 _heldBlockedTime = time;
-                if (_heldInteractable != null)
-                    _heldInteractable.RaiseBlocked();
+                _heldWeight?.Block(_heldBody.rotation);
             }
 
             if (!isEnter || !_isActive || collision.contactCount == 0)
@@ -624,7 +618,7 @@ namespace Gothic.VR.Interaction.Components
             }
 
             UpdateHeldGrip();
-            GetHandPoseOnGrip(itemPosition, itemRotation, GetShownHandItemRotation(itemRotation), out var position,
+            GetHandPoseOnGrip(itemPosition, itemRotation, GetHandItemRotation(itemRotation), out var position,
                 out var rotation);
             transform.SetPositionAndRotation(position, rotation);
 
@@ -650,7 +644,7 @@ namespace Gothic.VR.Interaction.Components
                     return false;
 
                 UpdateHeldGrip();
-                GetHandPoseOnGrip(ownPosition, ownRotation, GetShownHandItemRotation(ownRotation), out position,
+                GetHandPoseOnGrip(ownPosition, ownRotation, GetHandItemRotation(ownRotation), out position,
                     out rotation);
                 return true;
             }
@@ -755,8 +749,9 @@ namespace Gothic.VR.Interaction.Components
 
             UpdateHeldGrip();
             // The hand stays at the grip but isn't turned by the item's weight.
-            GetHandPoseOnGrip(_heldBody.position, _heldBody.rotation,
-                _heldBody.rotation * Quaternion.Inverse(GetHeldWeightTilt()), out position, out rotation);
+            var bodyTilt = _heldWeight?.BodyTilt ?? Quaternion.identity;
+            GetHandPoseOnGrip(_heldBody.position, _heldBody.rotation, _heldBody.rotation * Quaternion.Inverse(bodyTilt),
+                out position, out rotation);
 
             // Still flying to the hand (distance grab, after a snap): not held in the hand yet. Once settled, a big
             // gap means the item got wedged: the hand stays with it until it snaps as stuck (and lets go).
@@ -767,32 +762,17 @@ namespace Gothic.VR.Interaction.Components
             return _isHeldItemSettled && IsHeldItemBlocked();
         }
 
-        private Quaternion GetHeldWeightTilt()
-        {
-            return _heldInteractable != null ? _heldInteractable.WeightTilt : Quaternion.identity;
-        }
-
-        /// <summary>
-        /// The item's rotation the shown hand is turned by: it follows only a little of the weight's tilt.
-        /// </summary>
-        private Quaternion GetShownHandItemRotation(Quaternion itemRotation)
-        {
-            var tilt = GetHeldWeightTilt();
-            var angle = Quaternion.Angle(tilt, Quaternion.identity);
-            if (angle < _minShownWeightTilt)
-                return itemRotation;
-
-            var handTilt = Quaternion.Slerp(Quaternion.identity, tilt,
-                Mathf.Min(_handTiltShare, _maxHandTilt / angle));
-            return itemRotation * Quaternion.Inverse(tilt) * handTilt;
-        }
-
         /// <summary>
         /// The item's weight turns it visibly out of the hand: the hand is shown on its grip.
         /// </summary>
         internal bool IsHeldItemTilted()
         {
-            return Quaternion.Angle(GetHeldWeightTilt(), Quaternion.identity) > _minShownWeightTilt;
+            return _heldWeight != null && _heldWeight.IsTilted;
+        }
+
+        private Quaternion GetHandItemRotation(Quaternion itemRotation)
+        {
+            return _heldWeight?.GetHandItemRotation(itemRotation) ?? itemRotation;
         }
 
         private bool IsHeldItemBlocked()
@@ -836,12 +816,14 @@ namespace Gothic.VR.Interaction.Components
             rotation = _heldVisual != null && _heldVisual.HolderCount > 1 && _heldTargetRotation != null
                 ? _heldTargetRotation()
                 : attachRotation * Quaternion.Inverse(_heldGripLocalRotation);
-            var tilt = GetHeldWeightTilt();
-            if (_heldInteractable != null)
-                attachPosition += rotation * _heldInteractable.GetWeightPull(tilt);
-            rotation *= tilt;
             position = attachPosition -
                        rotation * Vector3.Scale(_heldBody.transform.lossyScale, _heldGripLocalPosition);
+            if (_heldWeight == null)
+                return;
+
+            var turned = _heldWeight.Turn(new Pose(position, rotation));
+            position = turned.position;
+            rotation = turned.rotation;
         }
 
         /// <summary>

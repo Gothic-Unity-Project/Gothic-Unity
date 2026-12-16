@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Gothic.VR.Interaction.Models
 {
     /// <summary>
-    /// What a held item weighs and how strong the hand holding it is (VrInteractable.SetWeight). default: weightless,
+    /// What a held item weighs and how strong the hand holding it is (VrHeldItemWeight.Set). default: weightless,
     /// the item is always exactly in the hand.
     /// </summary>
     public readonly struct VrItemWeight
