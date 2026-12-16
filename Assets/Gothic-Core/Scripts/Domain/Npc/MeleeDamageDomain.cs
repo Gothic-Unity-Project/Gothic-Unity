@@ -115,7 +115,7 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
-        /// C_ITEM.cond_atr[]/cond_value[]: the attributes a weapon needs (G1/G2: strength or dexterity).
+        /// Does the NPC have the attributes the weapon needs (ItemInstanceExtension.GetRequirements)?
         /// </summary>
         public static bool IsWeaponRequirementMet(NpcContainer npc, ItemInstance weapon, out string requirement,
             out int missingAttribute, out int requiredValue)
@@ -123,17 +123,14 @@ namespace Gothic.Core.Domain.Npc
             requirement = null;
             missingAttribute = -1;
             requiredValue = 0;
-            foreach (ItemConditionSlot slot in System.Enum.GetValues(typeof(ItemConditionSlot)))
+            foreach (var (attribute, value) in weapon.GetRequirements())
             {
-                var attribute = weapon.GetCondAtr(slot);
-                var value = weapon.GetCondValue(slot);
-                if (value <= 0 || attribute < 0 || attribute >= 8)
-                    continue;
-                if (npc.Vob.GetAttribute(attribute) >= value)
+                var current = npc.Vob.GetAttribute((int)attribute);
+                if (current >= value)
                     continue;
 
-                requirement = $"{(NpcAttribute)attribute} {value} (has {npc.Vob.GetAttribute(attribute)})";
-                missingAttribute = attribute;
+                requirement = $"{attribute} {value} (has {current})";
+                missingAttribute = (int)attribute;
                 requiredValue = value;
                 return false;
             }

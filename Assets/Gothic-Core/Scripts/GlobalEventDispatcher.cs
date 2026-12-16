@@ -161,11 +161,9 @@ namespace Gothic.Core
         /// A melee hit that landed (not parried, blocked, in a dialog, ...) - blood.
         /// NpcContainer - who attacks
         /// NpcContainer - who got hit
-        /// Vector3      - at which position
-        /// bool         - full hit: Gothic's roll won and the weapon's requirements are met (VR: strong pulse), else
-        ///                the weak hit (G2's near miss); a finishing move is full
+        /// MeleeHit     - with what, where, and whether it was a full hit
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, bool> MeleeHitLanded = new();
+        public static readonly UnityEvent<NpcContainer, NpcContainer, MeleeHit> MeleeHitLanded = new();
 
         /// <summary>
         /// NpcContainer - caster

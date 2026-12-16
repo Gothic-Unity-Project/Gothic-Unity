@@ -4,6 +4,7 @@ using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
 using Reflex.Attributes;
@@ -119,13 +120,13 @@ namespace Gothic.VR.Services
 
         /// <summary>
         /// The hero's weapon hit landed: strong for a full hit, weaker for Gothic's weak one (G2's near miss, a weapon
-        /// without its requirements). Only during the weapon's own hit (HittingWeaponHandSide) - fists pulse through
-        /// FistPunchLanded, NPCs' hits not at all.
+        /// without its requirements). In the hand holding the weapon that hit - fists pulse through FistPunchLanded,
+        /// NPCs' hits not at all.
         /// </summary>
-        private void OnMeleeHitLanded(NpcContainer attacker, NpcContainer target, Vector3 position, bool isFullHit)
+        private void OnMeleeHitLanded(NpcContainer attacker, NpcContainer target, MeleeHit hit)
         {
-            var preset = isFullHit ? VrHapticPreset.Hit : VrHapticPreset.GlancingHit;
-            WeaponVibration(_vrWeaponService.HittingWeaponHandSide, preset);
+            var preset = hit.IsFullHit ? VrHapticPreset.Hit : VrHapticPreset.GlancingHit;
+            WeaponVibration(_vrWeaponService.GetHandSideOfWeapon(hit.Strike.HeldWeapon), preset);
         }
 
         private void OnHeroGrabbedUnusableWeapon(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Error);

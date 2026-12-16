@@ -31,8 +31,8 @@ namespace Gothic.VR.Services.Context
 
         public bool IsBlocking(NpcContainer hero)
         {
-            _isOptionOn ??= _configService.Gothic.GetInt(VRConstants.IniNames.HeroBlock,
-                VRConstants.HeroBlockDefaultValue) == 1;
+            _isOptionOn ??= _configService.IsGothicOptionOn(VRConstants.IniNames.HeroBlock,
+                VRConstants.HeroBlockDefaultValue == 1);
             return _isOptionOn.Value && hero.Props.IsBlocking;
         }
 

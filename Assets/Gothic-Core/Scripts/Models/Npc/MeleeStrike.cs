@@ -1,3 +1,4 @@
+using Gothic.Core.Models.Container;
 using ZenKit.Daedalus;
 
 namespace Gothic.Core.Models.Npc
@@ -9,19 +10,24 @@ namespace Gothic.Core.Models.Npc
     public readonly struct MeleeStrike
     {
         /// <summary>
-        /// The weapon the hero hit with (VR: the one in his hand - it isn't equipped), null for his fists. NPC hits
-        /// pass null: their damage comes from their equipped weapon.
+        /// The weapon the hero holds and hit with (VR: it isn't equipped), null for his fists. NPC hits pass null:
+        /// their damage comes from their equipped weapon.
         /// </summary>
-        public readonly ItemInstance HeroWeapon;
+        public readonly VobContainer HeldWeapon;
 
         /// <summary>
         /// Gothic's weak hit whatever the roll (VR: a swing while the weapon recovered from the last attack).
         /// </summary>
         public readonly bool IsForcedWeak;
 
-        public MeleeStrike(ItemInstance heroWeapon, bool isForcedWeak)
+        /// <summary>
+        /// HeldWeapon's item, null without one.
+        /// </summary>
+        public ItemInstance HeroWeapon => HeldWeapon?.GetItemInstance();
+
+        public MeleeStrike(VobContainer heldWeapon, bool isForcedWeak)
         {
-            HeroWeapon = heroWeapon;
+            HeldWeapon = heldWeapon;
             IsForcedWeak = isForcedWeak;
         }
     }
