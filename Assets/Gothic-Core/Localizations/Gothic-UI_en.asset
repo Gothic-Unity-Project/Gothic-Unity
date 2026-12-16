@@ -734,7 +734,8 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 204996457744965636
-    m_Localized: 'Weapons lag behind the hand, less with more strength (off: never)'
+    m_Localized: 'Heavy weapons pull down and swing on, less with more strength (off:
+      weightless)'
     m_Metadata:
       m_Items: []
   references:

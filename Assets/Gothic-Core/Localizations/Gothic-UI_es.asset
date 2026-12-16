@@ -570,8 +570,8 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 204996457744965636
-    m_Localized: "El arma va por detr\xE1s de la mano, menos con m\xE1s fuerza (desact.:
-      nunca)"
+    m_Localized: "Las armas pesadas tiran hacia abajo, menos con m\xE1s fuerza (desact.:
+      sin peso)"
     m_Metadata:
       m_Items: []
   references:

@@ -53,9 +53,11 @@ namespace Gothic.VR.Domain.Player
                 return default;
             }
 
-            var density = (VmGothicEnums.ItemMaterial)_weapon.Material == VmGothicEnums.ItemMaterial.Wood
-                ? VRConstants.Melee.WoodDensity
-                : VRConstants.Melee.MetalDensity;
+            // Gothic calls axes wood too (their sound, MAT_WOOD) - but one with an edge has a steel head. Only a blunt
+            // one is a club or a staff.
+            var isWood = (VmGothicEnums.ItemMaterial)_weapon.Material == VmGothicEnums.ItemMaterial.Wood &&
+                         (_weapon.DamageType & (1 << (int)DamageType.Edge)) == 0;
+            var density = isWood ? VRConstants.Melee.WoodDensity : VRConstants.Melee.MetalDensity;
             return VrWeaponShape.FromMesh(mesh,
                 _interactable.transform.worldToLocalMatrix * meshFilter.transform.localToWorldMatrix, density);
         }
