@@ -39,7 +39,10 @@ namespace Gothic.VR.Interaction.Components
         private Vector3 _centerDirection;
         // The item's rotation in _space after the last step.
         private Quaternion _itemRotation;
+        // The tilt the physics body was moved to in the last physics step and the one before: while the hand follows the
+        // body (after XRI's step), the body still is where the one before put it.
         private Quaternion _appliedTilt = Quaternion.identity;
+        private Quaternion _bodyTilt = Quaternion.identity;
 
         public bool IsWeightless => _weight.IsWeightless;
 
@@ -47,12 +50,6 @@ namespace Gothic.VR.Interaction.Components
         /// How the weight turns the item out of the hand's pose, in the item's own space.
         /// </summary>
         public Quaternion Tilt { get; private set; } = Quaternion.identity;
-
-        /// <summary>
-        /// The tilt the physics body has right now: it was moved there in the last physics step, Tilt is already the
-        /// next frame's.
-        /// </summary>
-        public Quaternion BodyTilt { get; private set; } = Quaternion.identity;
 
         public bool IsTilted => Quaternion.Angle(Tilt, Quaternion.identity) > _minShownTilt;
 
@@ -142,9 +139,28 @@ namespace Gothic.VR.Interaction.Components
                 return handPose;
 
             var rotation = handPose.rotation * Tilt;
-            var pull = Vector3.ClampMagnitude((Tilt * _centerDirection - _centerDirection) * _handPullShare,
-                _maxHandPull);
-            return new Pose(handPose.position + handPose.rotation * (_grip + pull) - rotation * _grip, rotation);
+            return new Pose(handPose.position + handPose.rotation * (_grip + GetPull(Tilt)) - rotation * _grip,
+                rotation);
+        }
+
+        /// <summary>
+        /// The other way round for the physics body: how the hand(s) hold it while it is there. Exactly what TurnBody
+        /// added comes off again - a hand held back by a blocked item follows its body, what was left over added up with
+        /// every physics step until the hand let go.
+        /// </summary>
+        internal Pose GetHandPoseOfBody(Pose bodyPose)
+        {
+            if (!_hasGrip)
+                return bodyPose;
+
+            var rotation = bodyPose.rotation * Quaternion.Inverse(_bodyTilt);
+            return new Pose(bodyPose.position + bodyPose.rotation * _grip - rotation * (_grip + GetPull(_bodyTilt)),
+                rotation);
+        }
+
+        private Vector3 GetPull(Quaternion tilt)
+        {
+            return Vector3.ClampMagnitude((tilt * _centerDirection - _centerDirection) * _handPullShare, _maxHandPull);
         }
 
         /// <summary>
@@ -152,7 +168,7 @@ namespace Gothic.VR.Interaction.Components
         /// </summary>
         internal Pose TurnBody(Pose handPose)
         {
-            BodyTilt = _appliedTilt;
+            _bodyTilt = _appliedTilt;
             _appliedTilt = Tilt;
             return Turn(handPose);
         }
@@ -176,7 +192,7 @@ namespace Gothic.VR.Interaction.Components
             _hasGrip = false;
             _appliedTilt = Quaternion.identity;
             Tilt = Quaternion.identity;
-            BodyTilt = Quaternion.identity;
+            _bodyTilt = Quaternion.identity;
         }
     }
 }
