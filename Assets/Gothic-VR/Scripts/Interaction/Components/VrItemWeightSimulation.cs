@@ -48,12 +48,25 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// The item goes on from this direction, without momentum: something solid holds it there, or it is held at
-        /// another place now.
+        /// The item goes on from this direction, without momentum: it is held at another place now.
         /// </summary>
         public void SetDirection(Vector3 direction)
         {
             _direction = direction;
+            _angularVelocity = Vector3.zero;
+        }
+
+        /// <summary>
+        /// Something solid holds the item in this direction: it loses its momentum and still presses towards where it
+        /// wants to be, by at most maxAngle (degrees). Simply taking the solid's direction gave way more and more.
+        /// </summary>
+        public void Block(Vector3 direction, float maxAngle)
+        {
+            if (!_isRunning)
+                return;
+
+            if (Vector3.Angle(direction, _direction) > maxAngle)
+                _direction = Vector3.RotateTowards(direction, _direction, maxAngle * Mathf.Deg2Rad, 0f).normalized;
             _angularVelocity = Vector3.zero;
         }
 
