@@ -52,7 +52,9 @@ jobs:
           ref="${{ github.ref }}"
           tag="${ref#refs/tags/}"
           echo "Version: $tag"
-          sed -i "s/bundleVersion: 0.1/bundleVersion: $tag/"  ProjectSettings/ProjectSettings.asset
+          sed -i "s/^\(\s*bundleVersion:\).*/\1 $tag/" ProjectSettings/ProjectSettings.asset
+          grep -q "bundleVersion: $tag$" ProjectSettings/ProjectSettings.asset \
+            || { echo "::error::bundleVersion was not set to $tag"; exit 1; }
 
       # Build
       - name: Build project

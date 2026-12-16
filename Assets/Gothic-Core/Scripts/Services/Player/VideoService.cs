@@ -17,6 +17,21 @@ namespace Gothic.Core.Services.Player
 
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
 
+        /// <summary>
+        /// True while the platform's cinema shows videos. The world waits meanwhile, like in the engine, where the
+        /// video blocks the game (e.g. the NPC AI: AiHandler).
+        /// </summary>
+        public bool IsPlaying { get; private set; }
+
+
+        public VideoService()
+        {
+            GlobalEventDispatcher.VideoPlaybackStarted.AddListener(() => IsPlaying = true);
+            GlobalEventDispatcher.VideoPlaybackFinished.AddListener(() => IsPlaying = false);
+            // The cinema is destroyed with the player while a video runs (quit, load) without reporting the end.
+            GlobalEventDispatcher.LoadingSceneLoaded.AddListener(() => IsPlaying = false);
+            GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(() => IsPlaying = false);
+        }
 
         public void InitVideos()
         {

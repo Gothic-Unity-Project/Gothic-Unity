@@ -24,7 +24,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
     /// - A right hand attach transform: XRI holds an item with one static attach pose for both hands, so a pose made
     ///   for the left hand turned the item around in the right one (the backpack).
     ///
-    /// Disabled in the prefab. XriInteractableBridge enables it on the XRI backend once the runtime colliders exist.
+    /// Disabled in the prefab. XriInteractableBridge enables it once the runtime colliders exist.
     /// </summary>
     public class GothicGrabInteractable : XRGrabInteractable
     {
@@ -54,12 +54,12 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private const float _rayHitTolerance = 0.05f;
 
         /// <summary>
-        /// false: only a hand right at it grabs it (IVrInteractableBackend.IsDistanceGrabbable).
+        /// false: only a hand right at it grabs it (XriInteractableBridge.IsDistanceGrabbable).
         /// </summary>
         public bool IsDistanceGrabbable { get; set; } = true;
 
         /// <summary>
-        /// See the serialized field (also set at runtime, IVrInteractableBackend.IsOneHandOnly).
+        /// See the serialized field (also set at runtime, XriInteractableBridge.IsOneHandOnly).
         /// </summary>
         public bool IsOneHandOnly
         {
@@ -113,10 +113,47 @@ namespace Gothic.VR.Interaction.Backends.Xri
         {
             if (interactor is not XriSocketBridge &&
                 (IsLockedInSocket || IsHeldByOtherHand(interactor) || IsTooFarFor(interactor) ||
-                 IsDistanceGrabOfHeldItem(interactor) || IsOutOfLineReach(interactor)))
+                 IsDistanceGrabOfHeldItem(interactor) || IsOutOfLineReach(interactor) || IsGrabRefused(interactor)))
                 return false;
 
             return base.IsSelectableBy(interactor);
+        }
+
+        /// <summary>
+        /// VrInteractable.CanGrab says no (a water pipe an NPC smokes). Only for a new grab: XRI asks again while the
+        /// hand holds it.
+        /// </summary>
+        private bool IsGrabRefused(IXRSelectInteractor interactor)
+        {
+            if (interactorsSelecting.Contains(interactor))
+                return false;
+
+            _vrInteractable ??= GetComponent<VrInteractable>();
+            var canGrab = _vrInteractable != null ? _vrInteractable.CanGrab : null;
+            return canGrab != null && !canGrab();
+        }
+
+        /// <summary>
+        /// Set up as a handle (VrInteractable.AddHandle, a water pipe's mouthpiece) before its GameObject is activated:
+        /// held without being moved (tracking off, kinematic, like a door leaf), never thrown or unparented, only right
+        /// at a hand and by one hand at a time.
+        /// </summary>
+        internal void SetUpAsHandle()
+        {
+            movementType = MovementType.Kinematic;
+            trackPosition = false;
+            trackRotation = false;
+            trackScale = false;
+            throwOnDetach = false;
+            unparentTransformOnGrab = false;
+            IsDistanceGrabbable = false;
+            _isOneHandOnly = true;
+
+            if (TryGetComponent<Rigidbody>(out var body))
+            {
+                body.isKinematic = true;
+                body.useGravity = false;
+            }
         }
 
         /// <summary>

@@ -119,7 +119,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 var voiceGo = new GameObject(voiceName);
                 voiceGo.transform.SetParent(npcSound.transform, false);
                 voice = voiceGo.AddComponent<AudioSource>();
-                voice.outputAudioMixerGroup = npcSound.outputAudioMixerGroup;
+                // No mixer group: NpcSound plays through the sound effects group, a voice mustn't follow that slider.
+                voice.outputAudioMixerGroup = null;
                 voice.spatialBlend = npcSound.spatialBlend;
                 voice.volume = npcSound.volume;
                 voice.priority = npcSound.priority;

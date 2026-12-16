@@ -100,7 +100,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
             var clip = _audioService.GetRandomSoundClip(Constants.SfxTorchLight);
             if (clip != null)
-                AudioSource.PlayClipAtPoint(clip, tip.transform.position);
+                _audioService.PlaySfxAtPoint(clip, tip.transform.position);
             Logger.Log($"[VRTorch] {name} lit", LogCat.VR);
         }
 

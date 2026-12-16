@@ -6,7 +6,6 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
     public class UseItemToState : AbstractAnimationAction
     {
         private const string _animationScheme = "T_{0}_{1}_2_{2}";
-        private const string _loopAnimationScheme = "S_{0}_S{1}";
 
         private int ItemToUse => Action.Int0;
         private int DesiredState => Action.Int1;

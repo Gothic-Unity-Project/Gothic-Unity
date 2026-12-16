@@ -13,6 +13,7 @@ using Gothic.Core.Manager;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Vob.WayNet;
 using Gothic.Core.Services;
+using Gothic.Core.Services.Achievements;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
@@ -47,6 +48,8 @@ namespace Gothic.Core.Adapters.Scenes
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly SurroundingsBuildService _surroundingsBuildService;
+        [Inject] private readonly MobAnimationService _mobAnimationService;
+        [Inject] private readonly AchievementService _achievementService;
 
         private Vector3? _spawnPosition;
 
@@ -68,6 +71,7 @@ namespace Gothic.Core.Adapters.Scenes
         /// 2. World - Mesh of the world
         /// 3. WayPoints - Needed for spawning NPCs when world is loaded the first time
         /// 4. VOBs - First entry, as we slice world chunks based on light VOBs
+        /// 4.1 Mob animations - baked now, not on the first lever pull
         /// 5. NPCs - If we load the world for the first time, we leverage their current routine's values
         /// 6. Stationary lights
         /// </summary>
@@ -133,6 +137,12 @@ namespace Gothic.Core.Adapters.Scenes
                     await _vobService.CreateWorldVobsAsync(_configService.Dev, _loadingService, _saveGameService.CurrentWorldData.Vobs, vobRoot)
                         .AwaitAndLog();
                     watch.LogAndRestart("VOBs created");
+
+                    // 4.1 Mob animations
+                    // The mobs are known now (GameStateService.VobsInteractable). Their own state animations are
+                    // baked while the loading screen is shown, frame by frame (Docs/mobs.md).
+                    await _mobAnimationService.WarmWorldMobsAsync().AwaitAndLog();
+                    watch.LogAndRestart("Mob animations baked");
                 }
 
                 // 5. NPCs
@@ -191,6 +201,10 @@ namespace Gothic.Core.Adapters.Scenes
                 _loadingService.HideScreen();
                 _loadingService.StopLoading();
                 SceneManager.UnloadSceneAsync(Constants.SceneLoading);
+
+                // After every WorldSceneLoaded listener, the STARTUP_*/INIT_* scripts and the surroundings: from now
+                // on facts count for achievements (loading unlocks nothing by itself).
+                _achievementService.OnWorldReady();
             }
             catch(Exception ex)
             {
