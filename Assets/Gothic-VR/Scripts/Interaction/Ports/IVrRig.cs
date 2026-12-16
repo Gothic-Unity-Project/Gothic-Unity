@@ -8,7 +8,7 @@ namespace Gothic.VR.Interaction.Ports
 {
     /// <summary>
     /// The VR player body: tracked head/controllers, character controller, locomotion and screen fade.
-    /// Implemented by the active VR backend, which lives on the player prefab root.
+    /// Implemented by XriRig, which lives on the player prefab root.
     /// </summary>
     public interface IVrRig
     {
@@ -179,6 +179,12 @@ namespace Gothic.VR.Interaction.Ports
             get => null;
             set { }
         }
+
+        /// <summary>
+        /// How far in m the crouch button has moved the camera down right now - it moves there and back up smoothly.
+        /// Default: 0, for backends without crouching.
+        /// </summary>
+        float CrouchOffset => 0f;
 
         /// <summary>
         /// Holds the camera at this height in m above the floor (the hero lying on the ground without the VR hero

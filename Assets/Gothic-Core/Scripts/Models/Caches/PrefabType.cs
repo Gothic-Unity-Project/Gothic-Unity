@@ -16,7 +16,6 @@ namespace Gothic.Core.Models.Caches
         UiHitNumber,
         HitNumber,
         UiAchievementToast,
-        UiAchievementsPage,
 
         UiDebugText,
         UiDebugLogLine,

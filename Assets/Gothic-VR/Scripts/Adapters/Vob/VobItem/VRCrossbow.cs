@@ -434,7 +434,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         {
             var clip = _audioService.GetRandomSoundClip(sfxName);
             if (clip != null)
-                AudioSource.PlayClipAtPoint(clip, transform.position);
+                _audioService.PlaySfxAtPoint(clip, transform.position);
         }
     }
 }

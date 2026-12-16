@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -19,6 +20,24 @@ namespace Gothic.Core.Extensions
         {
             return symbol != null && symbol.Type == DaedalusDataType.Instance && symbol.Parent >= 0 &&
                    !symbol.Name.StartsWith("$", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// The first of the names that is an instance with a class in the VM's scripts (IsInstanceWithClass), else
+        /// null. For pictures that name items of G1 and G2 (GameIcon.Items) - callers cache it per VM.
+        /// </summary>
+        public static string FirstExistingInstance(this DaedalusVm vm, IEnumerable<string> names)
+        {
+            if (vm == null || names == null)
+                return null;
+
+            foreach (var name in names)
+            {
+                if (!string.IsNullOrEmpty(name) && vm.GetSymbolByName(name).IsInstanceWithClass())
+                    return name;
+            }
+
+            return null;
         }
 
         private const string _zenKitLibrary = "zenkitcapi";
