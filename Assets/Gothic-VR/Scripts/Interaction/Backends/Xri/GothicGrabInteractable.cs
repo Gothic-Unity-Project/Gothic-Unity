@@ -46,6 +46,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private RigidbodyInterpolation _interpolationBeforeGrab;
         private bool _isInterpolationOverridden;
         private bool _isSocketDetach;
+        // DropWithoutThrow: the coming Detach leaves the item still.
+        private bool _isThrowSkipped;
         private bool _isTwoHandTransformerMissingLogged;
 
         // A hand this close (m) to the item's colliders grabs it when distance grabs are off.
@@ -334,8 +336,24 @@ namespace Gothic.VR.Interaction.Backends.Xri
             unparentTransformOnGrab = isUnparenting;
         }
 
+        /// <summary>
+        /// Lets go from every grabber without a throw: the item falls from where it is, still (XriInteractableBridge.
+        /// Drop). XRI computes the throw on the release and applies it in Detach, late in the same frame.
+        /// </summary>
+        internal void DropWithoutThrow()
+        {
+            if (!isSelected || interactionManager == null)
+                return;
+
+            _isThrowSkipped = true;
+            interactionManager.CancelInteractableSelection((IXRSelectInteractable)this);
+        }
+
         protected override void Detach()
         {
+            var isThrowSkipped = _isThrowSkipped;
+            _isThrowSkipped = false;
+
             // No throw out of a socket (and no warning for kinematic items).
             if (_isSocketDetach)
             {
@@ -346,6 +364,14 @@ namespace Gothic.VR.Interaction.Backends.Xri
             // Kinematic leaves (doors, chest lids: VrHinge swings them on itself) aren't thrown either.
             if (TryGetComponent<Rigidbody>(out var body) && body.isKinematic)
                 return;
+
+            // Velocity tracking moved the item with the hand's speed - it keeps none of it.
+            if (isThrowSkipped)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                return;
+            }
 
             base.Detach();
         }
