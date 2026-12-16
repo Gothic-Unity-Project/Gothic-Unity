@@ -1,4 +1,3 @@
-using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Config;
@@ -21,25 +20,10 @@ namespace Gothic.VR.Services.Context
     {
         [Inject] private readonly ConfigService _configService;
 
-        // Gothic.ini heroBlock, read on first use and again when the menu changes it.
-        private bool? _isOptionOn;
-
-        public VRContextHeroBlockService()
-        {
-            GlobalEventDispatcher.PlayerPrefUpdated.AddListener(OnPlayerPrefUpdated);
-        }
-
         public bool IsBlocking(NpcContainer hero)
         {
-            _isOptionOn ??= _configService.IsGothicOptionOn(VRConstants.IniNames.HeroBlock,
+            return hero.Props.IsBlocking && _configService.IsGothicOptionOn(VRConstants.IniNames.HeroBlock,
                 VRConstants.HeroBlockDefaultValue == 1);
-            return _isOptionOn.Value && hero.Props.IsBlocking;
-        }
-
-        private void OnPlayerPrefUpdated(string key, object value)
-        {
-            if (key == VRConstants.IniNames.HeroBlock)
-                _isOptionOn = null;
         }
 
         public int GetBlockWeaponMaterial(NpcContainer hero)
