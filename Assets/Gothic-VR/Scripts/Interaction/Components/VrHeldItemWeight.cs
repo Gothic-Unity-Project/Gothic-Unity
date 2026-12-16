@@ -23,6 +23,9 @@ namespace Gothic.VR.Interaction.Components
         // Degrees of tilt from which the hand is shown on the item's grip instead of at the controller.
         private const float _minShownTilt = 0.5f;
 
+        // Degrees a blocked item presses on into what blocks it.
+        private const float _maxBlockedLead = 10f;
+
         // Meters the grip moves on the item before it counts as held at another place (a second hand).
         private const float _regripDistance = 0.005f;
 
@@ -119,7 +122,7 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// Something solid holds the item where its body is: it goes on from there.
+        /// Something solid holds the item where its body is: it hangs on from there.
         /// </summary>
         internal void Block(Quaternion bodyRotation)
         {
@@ -127,7 +130,7 @@ namespace Gothic.VR.Interaction.Components
                 return;
 
             var toSpace = _space != null ? Quaternion.Inverse(_space.rotation) : Quaternion.identity;
-            _simulation.SetDirection(toSpace * bodyRotation * _centerDirection);
+            _simulation.Block(toSpace * bodyRotation * _centerDirection, _maxBlockedLead);
         }
 
         /// <summary>

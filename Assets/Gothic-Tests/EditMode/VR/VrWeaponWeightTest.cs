@@ -182,6 +182,23 @@ namespace Gothic.Tests.EditMode.VR
         }
 
         [Test]
+        public void BlockedWeapon_PressesBackTowardsTheHand()
+        {
+            var simulation = new VrItemWeightSimulation();
+            var hand = GetDirection(0f);
+            var direction = Vector3.zero;
+            for (var i = 0; i < 144; i++)
+            {
+                direction = simulation.Step(Axe(40, 1), hand, _axeLever, Vector3.zero, _maxTilt, false, _headsetFrame);
+                // Something holds the head 20 degrees up.
+                simulation.Block(GetDirection(20f), 10f);
+            }
+            var angle = Mathf.Asin(direction.y) * Mathf.Rad2Deg;
+            Assert.Less(angle, 11f);
+            Assert.Greater(angle, 5f);
+        }
+
+        [Test]
         public void Hand_FollowsOnlyALittle()
         {
             var weight = new VrHeldItemWeight();
