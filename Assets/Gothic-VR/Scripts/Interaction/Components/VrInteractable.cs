@@ -232,6 +232,10 @@ namespace Gothic.VR.Interaction.Components
         internal void RaiseReleased(VrGrabArgs args)
         {
             Released?.Invoke(args);
+            // Whoever set it may not hear of this release (a weapon taken by a socket): the next grab follows the hand
+            // again.
+            if (!IsHeld && FollowLagSeconds > 0f)
+                SetFollowLag(0f);
         }
     }
 }

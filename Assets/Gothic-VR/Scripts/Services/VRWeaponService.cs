@@ -45,9 +45,6 @@ namespace Gothic.VR.Services
         [Inject] private VRPlayerService _vrPlayerService;
 
         private readonly VrWeaponAttackDomain _firstAttackDomain = new VrWeaponAttackDomain().Inject();
-
-        // The weapon whose FightHit is being dispatched (BeginWeaponHit/EndWeaponHit).
-        private VobContainer _hittingWeapon;
         private readonly VrWeaponAttackDomain _secondAttackDomain = new VrWeaponAttackDomain().Inject();
 
         // The hero's stab finish (one stuck blade at a time).
@@ -68,17 +65,30 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.HeroKnockedOut.AddListener(OnHeroKnockedOut);
             GlobalEventDispatcher.PlayerPrefUpdated.AddListener(OnPlayerPrefUpdated);
             GlobalEventDispatcher.MeleeHitLanded.AddListener(OnMeleeHitLanded);
+            GlobalEventDispatcher.NpcAttributeChanged.AddListener(OnNpcAttributeChanged);
         }
 
         /// <summary>
-        /// A hit of the weapon being dispatched landed (not parried, not blocked): its blade stops there a moment
-        /// (Immersion option hitStop).
+        /// A held weapon's hit landed (not parried, not blocked): its blade stops there a moment.
         /// </summary>
-        private void OnMeleeHitLanded(NpcContainer attacker, NpcContainer target, Vector3 position, bool isFullHit)
+        private void OnMeleeHitLanded(NpcContainer attacker, NpcContainer target, MeleeHit hit)
         {
-            if (_hittingWeapon != null && _configService.IsGothicOptionOn(VRConstants.IniNames.HitStop,
-                    VRConstants.HitStopDefaultValue == 1))
-                GetAttackDomain(_hittingWeapon)?.HoldStillAfterHit(isFullHit);
+            GetAttackDomain(hit.Strike.HeldWeapon)?.Weight.HoldStillAfterHit(hit.IsFullHit);
+        }
+
+        /// <summary>
+        /// The hero got stronger (or weaker) while he holds a weapon: its weight changes at once.
+        /// </summary>
+        private void OnNpcAttributeChanged(NpcContainer npc, NpcAttribute attribute)
+        {
+            if (attribute == NpcAttribute.Strength && npc != null && npc == _playerService.HeroContainer)
+                UpdateWeaponWeights();
+        }
+
+        private void UpdateWeaponWeights()
+        {
+            _firstAttackDomain.Weight.UpdateFollowLag();
+            _secondAttackDomain.Weight.UpdateFollowLag();
         }
 
         private void OnPlayerPrefUpdated(string key, object value)
@@ -88,10 +98,7 @@ namespace Gothic.VR.Services
 
             // A weapon held while the menu is open changes its weight at once.
             if (key == VRConstants.IniNames.WeaponWeight)
-            {
-                _firstAttackDomain.UpdateFollowLag();
-                _secondAttackDomain.UpdateFollowLag();
-            }
+                UpdateWeaponWeights();
         }
 
         /// <summary>
@@ -146,8 +153,8 @@ namespace Gothic.VR.Services
         /// </summary>
         public bool IsStabFinishOn()
         {
-            _isStabFinishOn ??= _configService.Gothic.GetInt(VRConstants.IniNames.StabFinish,
-                VRConstants.StabFinishDefaultValue) == 1;
+            _isStabFinishOn ??= _configService.IsGothicOptionOn(VRConstants.IniNames.StabFinish,
+                VRConstants.StabFinishDefaultValue == 1);
             return _isStabFinishOn.Value;
         }
 
@@ -360,8 +367,8 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// The weapon's hits: FightHit with the held weapon (it isn't equipped in VR - the hit carries it, by its
-        /// symbol: a world item's vob name isn't always it) and whether it is Gothic's weak hit.
+        /// The weapon's hits: FightHit with the held weapon (it isn't equipped in VR - the hit carries it, haptics and
+        /// hit-stop find its hand by it) and whether it is Gothic's weak hit.
         /// </summary>
         private void DispatchHits(VrWeaponAttackDomain domain)
         {
@@ -376,17 +383,7 @@ namespace Gothic.VR.Services
                                  $"{attacker.Instance.GetName(NpcNameSlot.Slot0)} -> " +
                                  $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Fight);
 
-                // The haptics feel the hit in the hand holding this weapon (MeleeHitLanded during the dispatch).
-                BeginWeaponHit(weapon);
-                try
-                {
-                    GlobalEventDispatcher.FightHit.Invoke(attacker, target, position,
-                        new MeleeStrike(weapon.GetItemInstance(), isWeak));
-                }
-                finally
-                {
-                    EndWeaponHit();
-                }
+                GlobalEventDispatcher.FightHit.Invoke(attacker, target, position, new MeleeStrike(weapon, isWeak));
             }
         }
 
@@ -440,23 +437,6 @@ namespace Gothic.VR.Services
                 weaponAdapter.StartTrail();
             else
                 weaponAdapter.EndTrail();
-        }
-
-        /// <summary>
-        /// The weapon is hitting: its FightHit is being dispatched (DispatchHits), until EndWeaponHit.
-        /// </summary>
-        private void BeginWeaponHit(VobContainer weapon) => _hittingWeapon = weapon;
-
-        private void EndWeaponHit() => _hittingWeapon = null;
-
-        /// <summary>
-        /// The hand(s) of the weapon whose hit is being dispatched (FightHit -> MeleeHitLanded), None outside of one -
-        /// a fist, a spell, an NPC's hit. The weapon itself, not its item instance: two swords of one kind are told
-        /// apart.
-        /// </summary>
-        public GlobalEventDispatcher.HandSide HittingWeaponHandSide
-        {
-            get { return GetAttackDomain(_hittingWeapon)?.GetHandSide() ?? GlobalEventDispatcher.HandSide.None; }
         }
     }
 }

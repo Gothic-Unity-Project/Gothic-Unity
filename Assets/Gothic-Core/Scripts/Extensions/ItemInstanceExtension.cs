@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core.Models.Vob;
@@ -14,6 +15,39 @@ namespace Gothic.Core.Extensions
         // C_ITEM.wear: WEAR_TORSO = 1, WEAR_HEAD = 2
         private const int _wearHead = 2;
 
+        // NpcAttribute's count - a condition on anything else is no requirement.
+        private const int _attributeCount = 8;
+
+        private static readonly ItemConditionSlot[] _conditionSlots =
+            (ItemConditionSlot[])Enum.GetValues(typeof(ItemConditionSlot));
+
+        /// <summary>
+        /// C_ITEM.cond_atr[]/cond_value[]: the attributes the item needs and how much of each (weapons: strength or
+        /// dexterity). Empty slots are left out.
+        /// </summary>
+        public static IEnumerable<(NpcAttribute Attribute, int Value)> GetRequirements(this ItemInstance item)
+        {
+            foreach (var slot in _conditionSlots)
+            {
+                var attribute = item.GetCondAtr(slot);
+                var value = item.GetCondValue(slot);
+                if (value > 0 && attribute >= 0 && attribute < _attributeCount)
+                    yield return ((NpcAttribute)attribute, value);
+            }
+        }
+
+        /// <summary>
+        /// How much of the attribute the item needs, 0 if it doesn't ask for it.
+        /// </summary>
+        public static int GetRequirement(this ItemInstance item, NpcAttribute attribute)
+        {
+            foreach (var (requiredAttribute, value) in item.GetRequirements())
+            {
+                if (requiredAttribute == attribute)
+                    return value;
+            }
+            return 0;
+        }
 
         /// <summary>
         /// A melee weapon (ITEM_KAT_NF: swords, axes, clubs) - what can be swung, blocked with and stabbed. The one

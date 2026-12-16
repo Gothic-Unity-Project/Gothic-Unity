@@ -26,6 +26,12 @@ namespace Gothic.Core.Services.Audio
         private const float _minImpactSpeed = 0.9f;
         private const float _fullVolumeSpeed = 10f;
 
+        // All items together make at most this many sounds in the time: a dropped pile is one crash, not twenty.
+        private const int _maxImpactsPerWindow = 4;
+        private const float _impactWindowSeconds = 0.1f;
+        private float _windowStart = float.NegativeInfinity;
+        private int _windowImpacts;
+
         // Created on the first impact: items are built while the world loads, the effect's services may not be yet.
         private HitEffectDomain _hitEffectDomain;
 
@@ -38,7 +44,7 @@ namespace Gothic.Core.Services.Audio
                 return false;
 
             var instance = item?.GetItemInstance();
-            if (instance == null)
+            if (instance == null || !TryCountImpact())
                 return false;
 
             var material = _groundSoundService.GetSurfaceMaterial(surface, point, normal);
@@ -48,6 +54,21 @@ namespace Gothic.Core.Services.Audio
 
             _hitEffectDomain ??= new HitEffectDomain().Inject();
             _hitEffectDomain.PlayItemHitsLevel(instance.Material, material, point, volume);
+            return true;
+        }
+
+        private bool TryCountImpact()
+        {
+            if (Time.time - _windowStart > _impactWindowSeconds)
+            {
+                _windowStart = Time.time;
+                _windowImpacts = 0;
+            }
+
+            if (_windowImpacts >= _maxImpactsPerWindow)
+                return false;
+
+            _windowImpacts++;
             return true;
         }
     }

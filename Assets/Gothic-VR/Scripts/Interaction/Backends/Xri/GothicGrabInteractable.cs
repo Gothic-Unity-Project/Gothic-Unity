@@ -270,6 +270,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
         {
             if (args.interactorObject is not XriSocketBridge)
                 ReleaseFromSockets();
+            // A drop that was refused doesn't take away the next throw.
+            _isThrowSkipped = false;
 
             // Before base: XRGrabInteractable.Grab() stores isKinematic, which it restores on drop.
             if (_bridge != null)

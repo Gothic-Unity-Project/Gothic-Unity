@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core;
@@ -12,7 +11,6 @@ using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
 using Gothic.VR.Models.Vob;
-using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
 using Gothic.VR.Services;
@@ -45,8 +43,11 @@ namespace Gothic.VR.Domain.Player
         /// </summary>
         public VrSwingSampler Swing => _swing;
         private Rigidbody _weaponRigidbody;
-        // Lags behind the hand by the hero's strength (SetFollowLag), shown where it lags.
-        private VrInteractable _weaponInteractable;
+
+        /// <summary>
+        /// The held weapon's weight in the hand (mass, lag by strength, hit-stop).
+        /// </summary>
+        public VrWeaponWeightDomain Weight { get; } = new VrWeaponWeightDomain().Inject();
 
         private bool _handlesLeftHand;
         private bool _handlesRightHand;
@@ -115,7 +116,7 @@ namespace Gothic.VR.Domain.Player
                 }
 
                 _weaponRigidbody = vobContainer.Go.GetComponentInChildren<Rigidbody>();
-                _weaponInteractable = vobContainer.Go.GetComponentInChildren<VrInteractable>();
+                Weight.Start(vobContainer, _owner, Is2HD());
                 StartSwingSampling(handSide, GetSwingThresholds(weaponConfig));
             }
 
@@ -125,7 +126,7 @@ namespace Gothic.VR.Domain.Player
                 _handlesRightHand = true;
 
             _swing.SetHolding(_handlesLeftHand, _handlesRightHand);
-            AlterWeaponWeights(weaponConfig);
+            Weight.SetHands(GetHandCount(), weaponConfig);
 
             return true;
         }
@@ -193,7 +194,7 @@ namespace Gothic.VR.Domain.Player
             _swing.SetHolding(_handlesLeftHand, _handlesRightHand);
 
             // Alter weight now, before we potentially unset VobContainer and Rigidbody.
-            AlterWeaponWeights(weaponConfig);
+            Weight.SetHands(GetHandCount(), weaponConfig);
 
             if (!_handlesRightHand && !_handlesLeftHand)
                 FullStopHandling();
@@ -220,7 +221,7 @@ namespace Gothic.VR.Domain.Player
 
             WeaponVobContainer = null;
             _weaponRigidbody = null;
-            _weaponInteractable = null;
+            Weight.Stop();
             _handlesLeftHand = false;
             _handlesRightHand = false;
             _owner = null;
@@ -231,95 +232,9 @@ namespace Gothic.VR.Domain.Player
             _swing.Stop();
         }
 
-        /// <summary>
-        /// Set the mass of weapons based on 1HD / 2HD types and the amount of hands holding it.
-        /// </summary>
-        private void AlterWeaponWeights(WeaponPhysicsConfig weaponConfig)
+        private int GetHandCount()
         {
-            // We have one weapon in both hands
-            if (_handlesLeftHand && _handlesRightHand)
-            {
-                _weaponRigidbody!.mass = weaponConfig.Mass1HAnyHand2HTwoHanded;
-                _weaponRigidbody.linearDamping = weaponConfig.LinearDamping1HAnyHand2HTwoHanded;
-                _weaponRigidbody.angularDamping = weaponConfig.AngularDamping1HAnyHand2HTwoHanded;
-            }
-            // We have the weapon in only one hand!
-            else if (_handlesLeftHand ^ _handlesRightHand)
-            {
-                var is2HD = Is2HD();
-                _weaponRigidbody!.mass = is2HD ? weaponConfig.Mass2HOneHanded : weaponConfig.Mass1HAnyHand2HTwoHanded;
-                _weaponRigidbody.linearDamping = is2HD ? weaponConfig.LinearDamping2HOneHanded : weaponConfig.LinearDamping1HAnyHand2HTwoHanded;
-                _weaponRigidbody.angularDamping = is2HD ? weaponConfig.AngularDamping2HOneHanded : weaponConfig.AngularDamping1HAnyHand2HTwoHanded;
-            }
-            // We don't have the weapon in any hand. Then reset it's weight values for world physics (e.g., gravity).
-            else
-            {
-                _weaponRigidbody!.mass = weaponConfig.Mass1HAnyHand2HTwoHanded;
-                _weaponRigidbody.linearDamping = weaponConfig.LinearDamping1HAnyHand2HTwoHanded;
-                _weaponRigidbody.angularDamping = weaponConfig.AngularDamping1HAnyHand2HTwoHanded;
-            }
-
-            UpdateFollowLag();
-        }
-
-        /// <summary>
-        /// The weapon's lag behind the hand: on every grab and hand change, and when the option weaponWeight changes.
-        /// </summary>
-        public void UpdateFollowLag()
-        {
-            if (_weaponInteractable != null)
-                _weaponInteractable.SetFollowLag(_handlesLeftHand || _handlesRightHand ? GetFollowLagSeconds() : 0f);
-        }
-
-        /// <summary>
-        /// The blade stops where it hit (hit-stop: a full hit longer than a weak one), then follows the hand again.
-        /// </summary>
-        public void HoldStillAfterHit(bool isFullHit)
-        {
-            if (_weaponInteractable == null)
-                return;
-            _weaponInteractable.HoldStill(
-                isFullHit ? VRConstants.Melee.HitStopSeconds : VRConstants.Melee.WeakHitStopSeconds,
-                VRConstants.Melee.HitStopBlendSeconds);
-        }
-
-        /// <summary>
-        /// The weapon's weight in the hand: it lags behind the hand, the less the more strength the hero has above
-        /// what it needs (VRConstants.Melee, weapon lag). A two-handed weapon in one hand lags twice as much. None
-        /// with the Immersion option weaponWeight off.
-        /// </summary>
-        private float GetFollowLagSeconds()
-        {
-            var weapon = WeaponVobContainer?.GetItemInstance();
-            if (weapon == null || _owner == null || !_configService.IsGothicOptionOn(
-                    VRConstants.IniNames.WeaponWeight, VRConstants.WeaponWeightDefaultValue == 1))
-                return 0f;
-
-            var is2HD = Is2HD();
-            var maxLag = is2HD ? VRConstants.Melee.TwoHandedLagSeconds : VRConstants.Melee.OneHandedLagSeconds;
-            if (is2HD && !(_handlesLeftHand && _handlesRightHand))
-                maxLag *= 2f;
-            var span = is2HD ? VRConstants.Melee.TwoHandedLagStrengthSpan : VRConstants.Melee.OneHandedLagStrengthSpan;
-
-            var strength = _owner.Vob.GetAttribute((int)ZenKit.Daedalus.NpcAttribute.Strength);
-            var required = GetStrengthRequirement(weapon);
-            var lag = maxLag * Mathf.Clamp01(1f - (float)(strength - required) / span);
-            Logger.Log($"[VrWeaponWeight] {weapon.Name}: lags {lag:0.000} s (strength {strength}, needs {required})",
-                LogCat.VR);
-            return lag;
-        }
-
-        /// <summary>
-        /// C_ITEM.cond_atr[]/cond_value[]: the strength the weapon needs, 0 without.
-        /// </summary>
-        private static int GetStrengthRequirement(ZenKit.Daedalus.ItemInstance weapon)
-        {
-            foreach (ZenKit.Daedalus.ItemConditionSlot slot in Enum.GetValues(typeof(ZenKit.Daedalus.ItemConditionSlot)))
-            {
-                if (weapon.GetCondAtr(slot) == (int)ZenKit.Daedalus.NpcAttribute.Strength)
-                    return weapon.GetCondValue(slot);
-            }
-            return 0;
+            return (_handlesLeftHand ? 1 : 0) + (_handlesRightHand ? 1 : 0);
         }
 
         private IAnimation GetAttackAnimation()
@@ -381,30 +296,6 @@ namespace Gothic.VR.Domain.Player
             UpdateVrAttackLogic();
         }
 
-        public void AddLeftHand()
-        {
-            _handlesLeftHand = true;
-            _swing.SetHolding(_handlesLeftHand, _handlesRightHand);
-        }
-
-        public void AddRightHand()
-        {
-            _handlesRightHand = true;
-            _swing.SetHolding(_handlesLeftHand, _handlesRightHand);
-        }
-
-        public void RemoveLeftHand()
-        {
-            _handlesLeftHand = false;
-            _swing.SetHolding(_handlesLeftHand, _handlesRightHand);
-        }
-
-        public void RemoveRightHand()
-        {
-            _handlesRightHand = false;
-            _swing.SetHolding(_handlesLeftHand, _handlesRightHand);
-        }
-
         /// <summary>
         /// A swing (VrSwingSampler) is an attack in any direction, a thrust too. It hits each NPC once while the weapon
         /// recovers (1H 0.6 s, 2H 0.72 s: Gothic's time until its next side attack, VRConstants.Melee). A swing while
@@ -453,8 +344,8 @@ namespace Gothic.VR.Domain.Player
 
         private bool IsRecoverySwingWeak()
         {
-            return _configService.Gothic.GetInt(VRConstants.IniNames.RecoverySwing,
-                VRConstants.RecoverySwingDefaultValue) == 1;
+            return _configService.IsGothicOptionOn(VRConstants.IniNames.RecoverySwing,
+                VRConstants.RecoverySwingDefaultValue == 1);
         }
 
         private void StartAttack(bool isWeak)
@@ -567,61 +458,6 @@ namespace Gothic.VR.Domain.Player
         public GlobalEventDispatcher.HandSide GetHandSide()
         {
             return _handValue;
-        }
-
-        // FIXME - DEBUG values. Need to be adjustable via MarvinMode Inspector...
-        private float _amplitude = 0.2f;
-        private float _duration = 0.5f;
-        private float _frequency = 50f;
-
-        public Collider[] CheckBoxColliderOverlap(BoxCollider boxCollider)
-        {
-            CalculateBoxColliderOverlap(boxCollider, out var center, out var size, out var rotation);
-
-            var colliders = Physics.OverlapBox(center, size / 2, rotation, 1 << Constants.VobNpcOrMonsterLayer);
-
-            return colliders;
-        }
-
-        public void CalculateBoxColliderOverlap(BoxCollider boxCollider, out Vector3 center, out Vector3 size,
-            out Quaternion rotation)
-        {
-            var bounds = boxCollider.bounds;
-            center = bounds.center;
-            size = bounds.size;
-            rotation = boxCollider.transform.rotation;
-        }
-
-        public Collider[] CheckCapsuleColliderOverlap(CapsuleCollider capsuleCollider)
-        {
-            CalculateCapsuleOverlap(capsuleCollider, out var point0, out var point1, out var radius);
-
-            var colliders = Physics.OverlapCapsule(point0, point1, radius, 1 << Constants.VobNpcOrMonsterLayer);
-
-            return colliders;
-        }
-
-        public void CalculateCapsuleOverlap(CapsuleCollider capsuleCollider, out Vector3 point0, out Vector3 point1,
-            out float radius)
-        {
-            // Calculate capsule radius
-            var bounds = capsuleCollider.bounds;
-            var center = bounds.center;
-            radius = capsuleCollider.radius * Mathf.Max(capsuleCollider.transform.lossyScale.x, capsuleCollider.transform.lossyScale.z);
-
-            // Calculate capsule endpoints
-            var height = capsuleCollider.height * capsuleCollider.transform.lossyScale.y;
-            var direction = capsuleCollider.direction switch
-            {
-                0 => capsuleCollider.transform.right,
-                1 => capsuleCollider.transform.up,
-                2 => capsuleCollider.transform.forward,
-                _ => throw new ArgumentOutOfRangeException()
-            };
-
-            var halfHeight = (height / 2) - radius;
-            point0 = center + direction * halfHeight;
-            point1 = center - direction * halfHeight;
         }
     }
 }

@@ -1,6 +1,7 @@
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
+using Gothic.Core.Models.Audio;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
@@ -61,44 +62,47 @@ namespace Gothic.Core.Domain.Npc
 
         /// <summary>
         /// Weapons clash (OpenGothic World::addWeaponBlkEffect). G1 has only CS_IAI_ME_ME - other pairs take the
-        /// generic CS_IAI.
+        /// generic CS_IAI, and sparks (metal) where the defender's material has no particles of its own.
         /// </summary>
         public void PlayWeaponBlock(int attackerMaterial, int defenderMaterial, Vector3 position)
         {
-            Play("IAI", GetMaterialTag(attackerMaterial), GetMaterialTag(defenderMaterial), position, "CS_IAI");
+            Play("IAI", GetMaterialTag(attackerMaterial), GetMaterialTag(defenderMaterial), position, "CS_IAI",
+                "CPFX_IAI_METAL");
         }
 
         /// <summary>
         /// An item hits the world (OpenGothic World::addLandHitEffect, IHL): a dropped sword on stone, a potion on
-        /// wood, a held blade against a wall. surface: GroundSoundService's sound material there. Without a sound for
-        /// the pair (or an unknown surface) the generic CS_IHL.
+        /// wood, a held blade against a wall. Without a sound for the pair (or on an unknown surface) the generic
+        /// CS_IHL.
         /// </summary>
-        public void PlayItemHitsLevel(int itemMaterial, string surface, Vector3 position, float volume)
+        public void PlayItemHitsLevel(int itemMaterial, SurfaceMaterial surface, Vector3 position, float volume)
         {
             var to = surface switch
             {
-                "METAL" => "ME",
-                "STONE" => "ST",
-                "WOOD" => "WO",
-                "WATER" => "WA",
-                "EARTH" => "EA",
-                "SAND" => "SA",
+                SurfaceMaterial.Metal => "ME",
+                SurfaceMaterial.Stone => "ST",
+                SurfaceMaterial.Wood => "WO",
+                SurfaceMaterial.Water => "WA",
+                SurfaceMaterial.Earth => "EA",
+                SurfaceMaterial.Sand => "SA",
                 _ => "UD"
             };
-            Play("IHL", GetMaterialTag(itemMaterial), to, position, "CS_IHL", volume);
+            Play("IHL", GetMaterialTag(itemMaterial), to, position, "CS_IHL", volume: volume);
         }
 
         /// <summary>
-        /// CS_[scheme]_[from]_[to] at the position (fallbackSound if the game has none) and its particle effect.
+        /// CS_[scheme]_[from]_[to] at the position and its particle effect, the fallbacks if the game has none. volume:
+        /// on top of the sound's own (C_SFX_DEF).
         /// </summary>
         private void Play(string scheme, string from, string to, Vector3 position, string fallbackSound = null,
-            float volume = 1f)
+            string fallbackPfx = null, float volume = 1f)
         {
             var soundName = $"CS_{scheme}_{from}_{to}";
-            var clip = _audioService.GetRandomSoundClip(soundName) ??
-                       (fallbackSound != null ? _audioService.GetRandomSoundClip(fallbackSound) : null);
+            var clip = _audioService.GetRandomSoundClip(soundName, out var soundVolume);
+            if (clip == null && fallbackSound != null)
+                clip = _audioService.GetRandomSoundClip(fallbackSound, out soundVolume);
             if (clip != null)
-                _audioService.PlaySfxAtPoint(clip, position, volume);
+                _audioService.PlaySfxAtPoint(clip, position, soundVolume * volume);
             else
                 Logger.LogEditor($"[HitEffect] No sound {soundName}", LogCat.Fight);
 
@@ -110,7 +114,7 @@ namespace Gothic.Core.Domain.Npc
                     "ME" => $"CPFX_{scheme}_METAL",
                     "WO" => $"CPFX_{scheme}_WOOD",
                     "ST" => $"CPFX_{scheme}_STONE",
-                    _ => null
+                    _ => fallbackPfx
                 };
                 if (pfxName == null || _vmCacheService.TryGetPfxData(pfxName) == null)
                     return;
