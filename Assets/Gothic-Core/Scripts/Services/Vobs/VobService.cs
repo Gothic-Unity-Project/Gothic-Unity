@@ -1042,7 +1042,13 @@ namespace Gothic.Core.Services.Vobs
             if (container.Go != null)
             {
                 var rb = container.Go.GetComponentInChildren<Rigidbody>();
-                if (rb != null)
+                if (rb != null && !rb.GetComponentsInChildren<Collider>().Any(c => !c.isTrigger))
+                {
+                    // A mod's item without a usable mesh: nothing to lie on, it would fall through the world forever.
+                    Logger.LogWarning($"[VobService] '{sym.Name}' has no collider - it stays where it was dropped.",
+                        LogCat.Vob);
+                }
+                else if (rb != null)
                 {
                     rb.isKinematic = false;
                     rb.mass = 1f;
