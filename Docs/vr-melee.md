@@ -12,7 +12,7 @@ fights is in `Docs/npc-ai.md`.
 |---|---|
 | `VRWeaponService` (VR) | the hero's weapons: two `VrWeaponAttackDomain` (swing, attack, recovery), `VrFistDomain`, `VrStabFinishDomain`; folds them into the hero's weapon state (`UpdateHeroWeaponState`) |
 | `VrWeaponAttackDomain` | one held melee weapon: a swing is an attack, the recovery after it, who it hit (once each), the swing sound, the hero's prehit (`HeroMeleeSwing`) |
-| `VrWeaponWeightDomain` | owned by `VrWeaponAttackDomain`: how the held weapon feels - mass and damping, its lag behind the hand by strength, the hit-stop |
+| `VrWeaponWeightDomain` | owned by `VrWeaponAttackDomain`: how the held weapon feels - mass and damping of its body, its weight against the hero's strength, the hit-stop |
 | `VrSwingSampler` | owned by `VrWeaponAttackDomain`: measures the held weapon in tracking space and decides when a swing counts; blade axis and hand velocity for the stab finish |
 | `VrFistDomain` | fists: an empty hand with grip + trigger held is a fist; punch speed, cooldown, the fist hit |
 | `VrStabFinishDomain` | a blade thrust into an unconscious NPC and kept there; raises the finish |
@@ -98,12 +98,13 @@ covers every side.
 
 ## Weapon weight
 
-A held melee weapon lags behind the hand by the hero's strength (`VrWeaponWeightDomain.GetFollowLagSeconds`): at the
-weapon's strength requirement 1H `Melee.OneHandedLagSeconds`, 2H `TwoHandedLagSeconds` (twice that with one hand), less
-for each point above it, none `OneHandedLagStrengthSpan` / `TwoHandedLagStrengthSpan` points above.
-`VrInteractable.SetFollowLag` lowers XRI's velocity scale (each physics step covers only a share of the way to the hand)
-and `VrPhysicsHand` shows the weapon where its body lags, like a blocked one. Set on every grab and hand change, and when
-the hero's strength or the option changes.
+The grip always stays in the hand - only where the blade or head points follows its weight. Three parts:
+
+- **The weapon's shape** (`VrWeaponShape`): mass, center of mass and spread from the mesh's volume, as C_ITEM.weight is 0 for all weapons. An axe's volume is in its head, a sword's near the hilt. `Melee.MetalDensity`, `WoodDensity` only for blunt wooden ones (clubs, staffs): MAT_WOOD is the sound, axes have it too.
+- **The hero's strength** (`VrWeaponWeightDomain.GetHandTorque`): how hard he can turn the weapon, `Melee.HandTorque` plus `HandTorquePerStrength`, three times that with both hands, less below the weapon's requirement. Set on every grab and hand change, when his strength or the option changes.
+- **The swing** (`VrItemWeightSimulation`, one step per physics step, owned by `GothicGrabInteractable`): the direction grip -> center of mass is turned towards the hand with at most that torque, against gravity and momentum. Enough strength for a movement: the weapon is exactly in the hand. Too little: the head sinks, is lifted slowly, stays behind a fast swing and goes on when the hand stops, at most 35 degrees. It runs in the rig's tracking space, so walking and turning don't swing it. A blocked weapon goes on from where the wall left it.
+
+`GothicGrabInteractable` moves the body to the turned pose, `VrPhysicsHand` shows the same turn (`VrInteractable.WeightTilt`). The hand itself follows only a little: at most 3 cm and 10 degrees. Swings are measured from the controllers (`VrSwingSampler`), so the weight never takes a swing away.
 
 ## Options
 
@@ -115,7 +116,7 @@ Immersion menu, Gothic.ini `[GOTHIC_VR_IMMERSION]`, all 1 (on) by default. Chang
 | `directionalBlock` | a block covers every side, not only where the hero looks |
 | `recoverySwing` | a swing while the weapon recovers does nothing instead of a weak hit |
 | `hitStop` | the blade doesn't stop where it hit |
-| `weaponWeight` | weapons don't lag behind the hand |
+| `weaponWeight` | weapons are weightless in the hand |
 | `stabFinish` | any hit finishes an unconscious NPC |
 
 ## Where does my change go?
@@ -129,7 +130,8 @@ Immersion menu, Gothic.ini `[GOTHIC_VR_IMMERSION]`, all 1 (on) by default. Chang
 | change what a block is | `VrHeroBlockDomain` (props), `VRContextHeroBlockService` (the rule), `Melee.BlockConeHalfAngle`; Gothic.ini `heroBlock`, `directionalBlock` |
 | change the hit sound or particles | `HitEffectDomain` (Core) |
 | change the sound of items hitting the world (a blade on a wall, a dropped item) | `ItemImpactService` (Core: speed, volume), `GroundSoundService.GetSurfaceMaterial` (surface) |
-| change the hit-stop or the weapon weight | `VRConstants.Melee` (`HitStop*`, `*LagSeconds`, `*LagStrengthSpan`), `VrWeaponWeightDomain`; Gothic.ini `hitStop`, `weaponWeight` |
+| change the hit-stop | `VRConstants.Melee` (`HitStop*`), `VrWeaponWeightDomain`; Gothic.ini `hitStop` |
+| change how heavy weapons feel | `VRConstants.Melee` (densities, `HandTorque*`), `VrItemWeightSimulation`; how much the hand follows: `GothicGrabInteractable`, `VrPhysicsHand`; Gothic.ini `weaponWeight` |
 | change damage or finish decisions | `FightService`, `MeleeDamageDomain` (Core, not VR) |
 | change which hit vibrates how | `VrHapticsService` |
 | change a weapon's hitboxes | `VobItemFittedColliderCacheCreatorDomain` (then bump the cache version) |

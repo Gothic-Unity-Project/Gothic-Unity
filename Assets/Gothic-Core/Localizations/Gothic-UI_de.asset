@@ -675,7 +675,8 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 204996457744965636
-    m_Localized: "Waffen hinken der Hand nach, mit mehr St\xE4rke weniger (aus: nie)"
+    m_Localized: "Schwere Waffen ziehen nach unten, mit mehr St\xE4rke weniger (aus:
+      schwerelos)"
     m_Metadata:
       m_Items: []
   references:

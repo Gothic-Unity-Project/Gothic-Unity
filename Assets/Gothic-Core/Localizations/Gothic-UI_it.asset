@@ -522,8 +522,8 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 204996457744965636
-    m_Localized: "L'arma segue la mano in ritardo, meno con pi\xF9 forza (disatt.:
-      mai)"
+    m_Localized: "Le armi pesanti tirano verso il basso, meno con pi\xF9 forza (disatt.:
+      senza peso)"
     m_Metadata:
       m_Items: []
   references:

@@ -227,7 +227,7 @@ namespace Gothic.VR
             // Weapon weight (VrWeaponWeightDomain): kg per liter of the weapon's mesh. Gothic's blades and heads are
             // thicker than real ones - so lighter than steel: a short sword comes to about 1 kg, a rusty axe to 4.
             public const float MetalDensity = 3f;
-            public const float WoodDensity = 0.8f;
+            public const float WoodDensity = 1.2f;
             public const float MinWeaponMass = 0.4f;
             public const float MaxWeaponMass = 6f;
 

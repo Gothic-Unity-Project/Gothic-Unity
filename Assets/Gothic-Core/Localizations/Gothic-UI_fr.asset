@@ -528,8 +528,8 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 204996457744965636
-    m_Localized: "L'arme suit la main avec retard, moins avec plus de force (d\xE9sact.
-      : jamais)"
+    m_Localized: "Les armes lourdes tirent vers le bas, moins avec plus de force
+      (d\xE9sact. : sans poids)"
     m_Metadata:
       m_Items: []
   references:
