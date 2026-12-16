@@ -153,9 +153,15 @@ namespace Gothic.VR.Services
         /// </summary>
         public bool IsStabFinishOn()
         {
-            _isStabFinishOn ??= _configService.IsGothicOptionOn(VRConstants.IniNames.StabFinish,
+            if (_isStabFinishOn.HasValue)
+                return _isStabFinishOn.Value;
+
+            var isOn = _configService.IsGothicOptionOn(VRConstants.IniNames.StabFinish,
                 VRConstants.StabFinishDefaultValue == 1);
-            return _isStabFinishOn.Value;
+            // Kept once Gothic.ini is loaded: the default would stick otherwise.
+            if (_configService.Gothic != null)
+                _isStabFinishOn = isOn;
+            return isOn;
         }
 
         /// <summary>

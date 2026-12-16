@@ -530,10 +530,14 @@ namespace Gothic.Core.Services.Npc
             if (hero == null)
                 return;
 
+            var strengthBefore = hero.Vob.GetAttribute((int)NpcAttribute.Strength);
             hero.Vob.CopyStatsFromInstance(hero.Instance);
 
             GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.HitPoints);
             GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.HitPointsMax);
+            // Only a real change: the sync also runs on kills and when the status menu opens.
+            if (hero.Vob.GetAttribute((int)NpcAttribute.Strength) != strengthBefore)
+                GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Strength);
         }
 
         public GameObject GetHeroGameObject()
