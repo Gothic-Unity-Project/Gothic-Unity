@@ -14,9 +14,11 @@ In Gothic the hero can jump back in a fight: a short hop backwards that is a def
 3. **Distance and duration come from the hero's own jump back animation of his fight mode.** Fists, one-handed and two-handed weapons dodge as far and as long as in Gothic, and a mod that changes the animations changes the dodge too. Not chosen: one fixed distance for all.
 4. **Like the original, the whole jump back protects from melee hits within 90 degrees of where he looked when he jumped.** Arrows and spells still hit. Animals' bites are dodged too, like in the original.
 5. **No switch in the Immersion menu.** It's Gothic's own move and only happens on purpose (stick back and jump in a fight).
+6. **After a jump back there is a short pause (half a second) before the next one.** Jump backs one after another would be a fast, always protected run backwards, which the original doesn't allow. During the pause, the stick back and jump does nothing, also no normal jump. Not chosen: chaining without a pause.
+7. **The jump back stops early, and with it its protection, when the hero can't move (dialog, cutscene), climbs, is teleported or leaves the ground.** He doesn't slide off a ledge or on through a dialog. Without a weapon, non-human enemies keep their plain jump back when the scripts make them dodge.
 
 ## Consequences
 
-- Players can dodge a swing, a charge or a bite they see coming.
+- Players can dodge a swing, a charge or a bite they see coming, but not keep dodging.
 - The jump back has no animation of the hero's VR body and no sound yet.
 - Jumping backwards in a fight is no longer a jump: crossing a gap backwards needs the fists or weapon put away first.
