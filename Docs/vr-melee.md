@@ -81,9 +81,11 @@ A jump back: the rig asks `VrHeroJumpBackDomain` first on every jump press. In a
 same rule as `AI_Dodge` and the NPCs' jump back), sets the hero's `JumpBackUntil`/`JumpBackForward` and returns the
 animation's root motion distance and length. The domain slides the rig that far, fast at first, along the ground (no
 lift). Until then `HeroBlockDomain.TryBlockHeroHit` lets melee hits from within 90 degrees of the jump's forward
-miss (OpenGothic `isJumpBack` + `isInJumpBackAngle`); arrows and spells aren't asked. `FightConst.HeroJumpBackCooldownSeconds`
-after it ends no new one starts (the press is used up, no jump). The domain stops the slide early - and calls
-`FightService.EndHeroJumpBack` - when movement is locked, the rig climbs, is teleported or leaves the ground.
+miss (OpenGothic `isJumpBack` + `isInJumpBackAngle`); arrows and spells aren't asked. For
+`FightConst.HeroJumpBackCooldownSeconds` (0.5 s) after it ends no new one starts (the press is used up, no jump).
+The domain stops the slide early - and calls `FightService.EndHeroJumpBack` - when movement is locked, the rig
+climbs, is teleported or leaves the ground (within the rig's grounded grace time of about 0.12 s). The animation rule
+gives the plain `T_JUMPB` without a weapon (`AI_Dodge`); the NPCs' fight jump back maps that to the fists first.
 
 ## Where does my change go?
 
