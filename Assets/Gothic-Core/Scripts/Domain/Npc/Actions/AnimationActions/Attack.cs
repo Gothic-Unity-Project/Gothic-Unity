@@ -491,7 +491,12 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         private string GetJumpBackAnimName()
         {
-            return AnimationService.GetJumpBackAnimationName((VmGothicEnums.WeaponState)Vob.FightMode);
+            // A fight without a weapon is a fist fight - its parade jump, not the plain jump back.
+            var fightMode = (VmGothicEnums.WeaponState)Vob.FightMode;
+            if (fightMode == VmGothicEnums.WeaponState.NoWeapon)
+                fightMode = VmGothicEnums.WeaponState.Fist;
+
+            return AnimationService.GetJumpBackAnimationName(fightMode);
         }
     }
 }
