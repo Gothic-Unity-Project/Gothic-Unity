@@ -170,6 +170,14 @@ namespace Gothic.VR.Interaction.Ports
         }
 
         /// <summary>
+        /// Asked first by every jump press (the hero's jump back in a fight). null: normal jumps only.
+        /// Default: ignored, for backends without (HVR).
+        /// </summary>
+        void SetJumpBackHandler(IVrJumpBackHandler handler)
+        {
+        }
+
+        /// <summary>
         /// Camera height in m above the floor while the crouch button is on, null = the rig's own. The VR hero body
         /// sets the eye height of its sneak pose - lower, its neck under the goggles pushed its feet into the floor.
         /// Default: not supported.

@@ -728,6 +728,11 @@ namespace Gothic.VR.Interaction.Backends.Xri
             _jumpProvider.SetHandler(handler);
         }
 
+        public void SetJumpBackHandler(IVrJumpBackHandler handler)
+        {
+            _jumpProvider.SetJumpBackHandler(handler);
+        }
+
         /// <summary>
         /// Applied by the TeleportationProvider in its next Update(). Teleported is raised once the XRBodyTransformer
         /// moved the rig (same frame). The camera (not the XR Origin) ends up above the position and looks along the rotation.

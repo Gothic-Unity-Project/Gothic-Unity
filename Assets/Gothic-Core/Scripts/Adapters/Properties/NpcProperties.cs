@@ -77,6 +77,10 @@ namespace Gothic.Core.Adapters.Properties
         public bool IsBlocking;
         public int BlockWeaponMaterial = -1;
         public UnityEngine.Vector3 BlockForward;
+        // The hero jumps back (VR: thumbstick back + jump in a fight) until then (Time.time), away from where he
+        // faced - melee hits from there miss (HeroBlockDomain).
+        public float JumpBackUntil = float.MinValue;
+        public UnityEngine.Vector3 JumpBackForward;
         // AI_LookAtNpc target until AI_StopLookAt (Npc_GetLookAtTarget).
         public NpcInstance LookAtTarget;
         // Talked to the hero (Npc_SetKnowsPlayer in G1's ZS_Talk). Not saved: gone with the NPC on load/new game.
