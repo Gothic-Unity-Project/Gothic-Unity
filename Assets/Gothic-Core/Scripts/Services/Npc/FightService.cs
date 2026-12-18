@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Npc;
@@ -10,7 +9,6 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Vm;
-using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Vobs;
@@ -36,7 +34,6 @@ namespace Gothic.Core.Services.Npc
         [Inject] private NpcHelperService _npcHelperService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcService _npcService;
-        [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
         [Inject] private readonly NpcAiService _npcAiService;
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly VobService _vobService;
@@ -52,8 +49,7 @@ namespace Gothic.Core.Services.Npc
         private readonly HeroBlockDomain _heroBlockDomain;
         private readonly DamagePerceptionDomain _damagePerceptionDomain = new DamagePerceptionDomain().Inject();
         private readonly FightRangeDomain _fightRangeDomain = new FightRangeDomain().Inject();
-        // Models whose missing stumble animation was logged once.
-        private readonly HashSet<string> _modelsWithoutStumble = new();
+        private readonly HeroInterruptDomain _heroInterruptDomain = new HeroInterruptDomain().Inject();
         private readonly SpellHitDomain _spellHitDomain;
         private readonly RangedHitDomain _rangedHitDomain;
 
@@ -126,48 +122,7 @@ namespace Gothic.Core.Services.Npc
                 return;
 
             hero.Props.MeleePrehitUntil = Time.time + FightConst.HeroPrehitSeconds;
-
-            var awakeNpcs = _npcMeshCullingService.AwakeNpcs;
-            foreach (var npc in awakeNpcs)
-            {
-                if (npc == hero || npc?.Go == null || npc.Props == null || npc.IsDown())
-                    continue;
-                var enemy = npc.Props.EnemyNpc ?? npc.Props.TargetNpc;
-                if (enemy == null || enemy.Index != hero.Instance.Index ||
-                    Vector3.Distance(npc.Go.transform.position, hero.Go.transform.position) >
-                    FightConst.HeroPrehitRangeMeters)
-                    continue;
-
-                // An NPC in its own attack (combos of the tougher ones) never
-                // looked at the hero's swings - its queued combo swings go, a swing before its hit frame stops.
-                var queuedSwings = npc.Props.AnimationQueue.Count;
-                var isOnlySwingsQueued = queuedSwings > 0 &&
-                                         npc.Props.AreAllQueued(i => i is AttackPlayAni);
-                if (queuedSwings > 0 && !(isOnlySwingsQueued))
-                    continue;
-
-                var interrupted = npc.Props.CurrentAction switch
-                {
-                    Wait wait => Interrupt(wait),
-                    AttackPlayAni { Move: FightAiMove.Strafe } strafe => strafe.TryInterruptStrafe(),
-                    AttackPlayAni attack =>
-                        attack.TryInterruptSwing() | isOnlySwingsQueued,
-                    _ => false
-                };
-                if (!interrupted)
-                    continue;
-
-                if (isOnlySwingsQueued)
-                    npc.Props.AnimationQueue.Clear();
-                Logger.Log($"[Prehit] {npc.Instance.GetName(NpcNameSlot.Slot0)}: {npc.Props.CurrentAction?.GetType().Name} " +
-                           $"cut short by the hero's swing ({queuedSwings} queued swing(s) dropped)", LogCat.Fight);
-            }
-
-            static bool Interrupt(Wait wait)
-            {
-                wait.Interrupt();
-                return true;
-            }
+            _heroInterruptDomain.OnHeroSwing(hero);
         }
 
         /// <summary>
@@ -527,42 +482,9 @@ namespace Gothic.Core.Services.Npc
                            "playing hurt animation", LogCat.Npc);
                 var stumbleSeconds = OnHitChangeAnimation(target);
                 if (isHeroAttacker)
-                    InterruptByHeroHit(target, stumbleSeconds);
+                    _heroInterruptDomain.OnHeroHit(target, stumbleSeconds);
             }
             OnHitPlaySound(target);
-        }
-
-        /// <summary>
-        /// Like the engine (OpenGothic takeDamage) the hero's hit interrupts what the NPC does - its attack ends
-        /// before its hit lands - and it stumbles before its next fight move. Not on a mob, and not when the scripts
-        /// make it uninterruptable (bodystate_interruptable_override, e.g. G2 trolls).
-        /// </summary>
-        private void InterruptByHeroHit(NpcContainer target, float stumbleSeconds)
-        {
-            if (target.Instance.BodyStateInterruptableOverride != 0 || target.IsUsingMob())
-                return;
-
-            // A parry or jump back goes on (BS_PARADE isn't interruptable), its next move isn't delayed either.
-            var attack = target.Props.CurrentAction as AttackPlayAni;
-            if (attack is { Move: FightAiMove.Parry or FightAiMove.JumpBack, IsInterrupted: false } &&
-                !attack.IsFinished())
-                return;
-            // A move that just ended (not replaced yet) or swims isn't interrupted - the stumble still delays the next.
-            var isInterrupted = attack != null && attack.TryInterruptByHit();
-
-            if (stumbleSeconds <= 0f && _modelsWithoutStumble.Add(target.Props.MdsNameBase ?? ""))
-                Logger.LogWarning($"[FightService.OnHit] {target.Props.MdsNameBase} has no stumble animation - " +
-                                  "a hit interrupts but doesn't delay the next move", LogCat.Fight);
-            // A later hit with a shorter stumble doesn't cut the running one short.
-            target.Props.HitStumbleUntil = Mathf.Max(target.Props.HitStumbleUntil, Time.time + stumbleSeconds);
-            if (!isInterrupted)
-                return;
-
-            // Its queued combo swings go with it.
-            if (target.Props.AnimationQueue.Count > 0 && target.Props.AreAllQueued(i => i is AttackPlayAni))
-                target.Props.AnimationQueue.Clear();
-            Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)}'s {attack.Move} is " +
-                       $"interrupted by the hero's hit (stumbles {stumbleSeconds:F2} s)", LogCat.Fight);
         }
 
         private void OnFinishingMove(NpcContainer attacker, NpcContainer target)
@@ -869,7 +791,7 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Plays the stumble on top of what runs (InterruptByHeroHit ends an attack). Returns its length in seconds,
+        /// Plays the stumble on top of what runs (HeroInterruptDomain ends an attack). Returns its length in seconds,
         /// 0 without one.
         /// </summary>
         private float OnHitChangeAnimation(NpcContainer target)
