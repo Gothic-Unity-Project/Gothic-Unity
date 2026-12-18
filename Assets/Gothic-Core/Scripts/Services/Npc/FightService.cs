@@ -493,15 +493,18 @@ namespace Gothic.Core.Services.Npc
 
             // A parry or jump back goes on (BS_PARADE isn't interruptable), its next move isn't delayed either.
             var attack = target.Props.CurrentAction as AttackPlayAni;
-            if (attack != null && !attack.TryInterruptByHit())
+            if (attack is { Move: FightAiMove.Parry or FightAiMove.JumpBack, IsInterrupted: false } &&
+                !attack.IsFinished())
                 return;
+            // A move that just ended (not replaced yet) or swims isn't interrupted - the stumble still delays the next.
+            var isInterrupted = attack != null && attack.TryInterruptByHit();
 
             if (stumbleSeconds <= 0f && _modelsWithoutStumble.Add(target.Props.MdsNameBase ?? ""))
                 Logger.LogWarning($"[FightService.OnHit] {target.Props.MdsNameBase} has no stumble animation - " +
                                   "a hit interrupts but doesn't delay the next move", LogCat.Fight);
             // A later hit with a shorter stumble doesn't cut the running one short.
             target.Props.HitStumbleUntil = Mathf.Max(target.Props.HitStumbleUntil, Time.time + stumbleSeconds);
-            if (attack == null)
+            if (!isInterrupted)
                 return;
 
             // Its queued combo swings go with it.
