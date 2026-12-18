@@ -18,13 +18,15 @@ namespace Gothic.Core.Domain.Npc
 {
     /// <summary>
     /// Blocked melee hits (OpenGothic Npc::takeDamage): an NPC's parry or jump back from the hero's hit, the hero's
-    /// own block (IContextHeroBlockService: the platform knows whether he blocks), and the weapons' clash.
+    /// own block (IContextHeroBlockService: the platform knows whether he blocks), his jump back, and the weapons'
+    /// clash.
     /// </summary>
     public class HeroBlockDomain
     {
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly ContextHeroBlockService _contextHeroBlockService;
+        [Inject] private readonly AnimationService _animationService;
 
         private readonly HitEffectDomain _hitEffectDomain;
 
@@ -79,6 +81,14 @@ namespace Gothic.Core.Domain.Npc
             if (attacker.Go == null || hero.Go == null)
                 return false;
 
+            // The jump back dodges any melee hit, an animal's bite too.
+            if (IsHeroJumpingBackFrom(attacker, hero))
+            {
+                Logger.Log($"[HeroBlockDomain] The hero jumps back from {attacker.Instance.GetName(NpcNameSlot.Slot0)}'s " +
+                           "hit", LogCat.Fight);
+                return true;
+            }
+
             var attackerWeapon = (VmGothicEnums.WeaponState)attacker.Vob.FightMode;
             if (!attacker.IsHuman() &&
                 attackerWeapon is not (VmGothicEnums.WeaponState.W1H or VmGothicEnums.WeaponState.W2H))
@@ -89,6 +99,60 @@ namespace Gothic.Core.Domain.Npc
 
             BlockHit(attacker, hero);
             return true;
+        }
+
+        /// <summary>
+        /// The hero jumps back (VR: thumbstick back + jump in a fight) away from forward: like the engine's jump back
+        /// (OpenGothic Anim::MoveBack, BS_PARADE without DEF_WINDOW) its whole animation is a defence. Its length and
+        /// distance are the animation's of his fight mode - fists, one- and two-handed weapons jump differently. false
+        /// without a fight mode or while he already jumps back.
+        /// </summary>
+        public bool TryStartHeroJumpBack(NpcContainer hero, Vector3 forward, out float meters, out float seconds)
+        {
+            meters = 0f;
+            seconds = 0f;
+            var weaponState = (VmGothicEnums.WeaponState)hero.Vob.FightMode;
+            if (weaponState == VmGothicEnums.WeaponState.NoWeapon || Time.time < hero.Props.JumpBackUntil)
+                return false;
+
+            var animName = AnimationService.GetJumpBackAnimationName(weaponState);
+            var track = _animationService.GetTrack(animName, hero.Props.MdsNameBase, hero.Props.MdsNameOverlay);
+            var speed = track == null ? 0f : new Vector2(track.MovementSpeed.x, track.MovementSpeed.z).magnitude;
+            if (track == null || track.Duration <= 0f || speed <= 0f)
+            {
+                Logger.LogWarning($"[HeroBlockDomain] Jump back {animName} has no root motion in " +
+                                  $"{hero.Props.MdsNameBase} - {FightConst.HeroJumpBackFallbackMeters} m in " +
+                                  $"{FightConst.HeroJumpBackFallbackSeconds} s", LogCat.Fight);
+                meters = FightConst.HeroJumpBackFallbackMeters;
+                seconds = FightConst.HeroJumpBackFallbackSeconds;
+            }
+            else
+            {
+                seconds = track.Duration;
+                meters = speed * seconds;
+            }
+
+            hero.Props.JumpBackUntil = Time.time + seconds;
+            hero.Props.JumpBackForward = forward;
+            Logger.Log($"[HeroBlockDomain] The hero jumps back ({animName}: {meters:F2} m in {seconds:F2} s)",
+                LogCat.Fight);
+            return true;
+        }
+
+        /// <summary>
+        /// Like the engine (OpenGothic isInJumpBackAngle) the jump back covers attackers within 90 degrees of where
+        /// he faced when he jumped.
+        /// </summary>
+        private static bool IsHeroJumpingBackFrom(NpcContainer attacker, NpcContainer hero)
+        {
+            if (Time.time >= hero.Props.JumpBackUntil)
+                return false;
+
+            var forward = Vector3.ProjectOnPlane(hero.Props.JumpBackForward, Vector3.up);
+            var toAttacker = Vector3.ProjectOnPlane(attacker.Go.transform.position - hero.Go.transform.position,
+                Vector3.up);
+            return forward.sqrMagnitude > 0f && toAttacker.sqrMagnitude > 0f &&
+                   Vector3.Angle(forward, toAttacker) <= FightConst.JumpBackAngle;
         }
 
         private void BlockHit(NpcContainer attacker, NpcContainer hero)

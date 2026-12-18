@@ -491,15 +491,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         private string GetJumpBackAnimName()
         {
-            var fightMode = (VmGothicEnums.WeaponState)Vob.FightMode;
-
-            // There is no weaponless jump-back animation - the fist one is used.
-            if (fightMode == VmGothicEnums.WeaponState.NoWeapon)
-                fightMode = VmGothicEnums.WeaponState.Fist;
-
-            var prefix = AnimationService.GetWeaponAnimationPrefix(fightMode);
-
-            return $"t_{prefix}ParadeJumpB";
+            return AnimationService.GetJumpBackAnimationName((VmGothicEnums.WeaponState)Vob.FightMode);
         }
     }
 }

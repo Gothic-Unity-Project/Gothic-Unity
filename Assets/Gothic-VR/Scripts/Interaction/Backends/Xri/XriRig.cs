@@ -828,6 +828,11 @@ namespace Gothic.VR.Interaction.Backends.Xri
             _jumpProvider.SetHandler(handler);
         }
 
+        public void SetJumpBackHandler(IVrJumpBackHandler handler)
+        {
+            _jumpProvider.SetJumpBackHandler(handler);
+        }
+
         /// <summary>
         /// Moves the body by motion (m) at once, stopped by walls - like the leap, the CharacterController moves the
         /// XR Origin with the hands. For a grip that pulls the body (XriInteractableBridge, IVrGripOffset). Without an
