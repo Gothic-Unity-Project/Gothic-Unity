@@ -804,6 +804,34 @@ namespace Gothic.Core.Services.Npc
             };
         }
 
+        /// <summary>
+        /// The jump back of a fight mode (OpenGothic Anim::MoveBack): the parade jump of the fists or the drawn melee
+        /// weapon (T_FISTPARADEJUMPB, T_1HPARADEJUMPB, T_2HPARADEJUMPB), otherwise the plain T_JUMPB: bow, crossbow,
+        /// magic, and NoWeapon (AI_Dodge of G1's orcs and monsters, which have no parade jump). A fight without a weapon
+        /// is a fist fight - the fight AI's jump back passes Fist for it (Attack).
+        /// </summary>
+        public static string GetJumpBackAnimationName(VmGothicEnums.WeaponState weaponState)
+        {
+            return weaponState is VmGothicEnums.WeaponState.Fist or VmGothicEnums.WeaponState.W1H or
+                VmGothicEnums.WeaponState.W2H
+                ? $"T_{GetWeaponAnimationPrefix(weaponState)}PARADEJUMPB"
+                : "T_JUMPB";
+        }
+
+        /// <summary>
+        /// How far (m, horizontal root motion) and how long (s) an animation of a model moves it. false when it
+        /// doesn't exist or doesn't move.
+        /// </summary>
+        public bool TryGetRootMotion(string animName, string mdsBase, string mdsOverlay, out float meters,
+            out float seconds)
+        {
+            var track = GetTrack(animName, mdsBase, mdsOverlay);
+            seconds = track?.Duration ?? 0f;
+            var speed = track == null ? 0f : new Vector2(track.MovementSpeed.x, track.MovementSpeed.z).magnitude;
+            meters = speed * seconds;
+            return meters > 0f && seconds > 0f;
+        }
+
         private static string GetMoveAnimationName(string weaponStateString, VmGothicEnums.WalkMode walkMode, string walkModeString)
         {
             // Swimming and diving have no walk loop - forward movement is a dedicated F animation without weapon variants.

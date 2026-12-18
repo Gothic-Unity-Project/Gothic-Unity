@@ -13,8 +13,9 @@ Why it's built this way: Docs/adr/2026-11-02-vr-melee.md. The NPC side of fights
 | `VrSwingSampler` | owned by `VrWeaponAttackDomain`: measures the held weapon in tracking space and decides when a swing counts; blade axis and hand velocity for the stab finish |
 | `VrFistDomain` | fists: an empty hand with grip + trigger held is a fist; punch speed, cooldown, the fist hit |
 | `VrStabFinishDomain` | a blade thrust into an unconscious NPC and kept there; raises the finish |
-| `VRHeroBlockService` (VR, player scope) | owns `VrHeroBlockDomain` and ticks it (`VRHeroBlock` adapter) |
+| `VRHeroBlockService` (VR, player scope) | owns `VrHeroBlockDomain` and `VrHeroJumpBackDomain` and ticks them (`VRHeroBlock` adapter) |
 | `VrHeroBlockDomain` | blocking: both hands on one melee weapon + both triggers; sets the hero's block props and reports the NPC weapons touching the held one |
+| `VrHeroJumpBackDomain` | the jump back: in a fight, jump with the move stick pulled straight back (`IVrJumpBackHandler`, asked by the rig before every jump); slides the rig back |
 | `VRContextHeroBlockService` (VR) | the block rule: blocked only if the NPC weapon touched the held one within 0.5 s (waits for it if the hit reaches the body first) |
 | `FightService` (Core) | decides what a hit does: damage, finishing move, block (`HeroBlockDomain`), the NPCs' reaction to the hero's prehit |
 | `VrHapticsService` (VR, scene scope) | listens to fact events and maps them to haptic presets and hands; the domains never pick a preset |
@@ -74,6 +75,18 @@ tells pulling out from pushing in. Kept in for 2 s it raises `FightFinishingMove
 A block: `VrHeroBlockDomain` sets the hero's block props every frame and calls `FightService.ReportBlockContact` for
 each NPC weapon touching the held one; an NPC's hit then asks `VRContextHeroBlockService` whether it is blocked.
 
+A jump back: the rig asks `VrHeroJumpBackDomain` first on every jump press. In a fight (the hero's fight mode not
+`NoWeapon`) with the move stick within 30 degrees of straight back it calls `FightService.TryStartHeroJumpBack`:
+`HeroBlockDomain` takes the jump back animation of the fight mode (`AnimationService.GetJumpBackAnimationName`, the
+same rule as `AI_Dodge` and the NPCs' jump back), sets the hero's `JumpBackUntil`/`JumpBackForward` and returns the
+animation's root motion distance and length. The domain slides the rig that far, fast at first, along the ground (no
+lift). Until then `HeroBlockDomain.TryBlockHeroHit` lets melee hits from within 90 degrees of the jump's forward
+miss (OpenGothic `isJumpBack` + `isInJumpBackAngle`); arrows and spells aren't asked. For
+`FightConst.HeroJumpBackCooldownSeconds` (0.5 s) after it ends no new one starts (the press is used up, no jump).
+The domain stops the slide early - and calls `FightService.EndHeroJumpBack` - when movement is locked, the rig
+climbs, is teleported or leaves the ground (within the rig's grounded grace time of about 0.12 s). The animation rule
+gives the plain `T_JUMPB` without a weapon (`AI_Dodge`); the NPCs' fight jump back maps that to the fists first.
+
 ## Where does my change go?
 
 | You want to ... | Go to |
@@ -83,6 +96,7 @@ each NPC weapon touching the held one; an NPC's hit then asks `VRContextHeroBloc
 | change the fist rules | `VrFistDomain`, tunables in `VRConstants.Melee` |
 | change the stab finish | `VrStabFinishDomain`, `VRConstants.Melee`; Gothic.ini `stabFinish` switches it |
 | change what a block is | `VrHeroBlockDomain` (props, contacts), `VRContextHeroBlockService` (the rule) |
+| change the jump back | `VrHeroJumpBackDomain` (input, slide), `HeroBlockDomain` (distance, which hits miss) |
 | change damage or finish decisions | `FightService`, `MeleeDamageDomain` (Core, not VR) |
 | change which hit vibrates how | `VrHapticsService` |
 | change a weapon's hitboxes | `VobItemFittedColliderCacheCreatorDomain` (then bump the cache version) |

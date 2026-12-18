@@ -6,8 +6,9 @@ using UnityEngine;
 namespace Gothic.VR.Adapters.Player
 {
     /// <summary>
-    /// Gothic's parry in VR (option heroBlock): forwards the frame to VRHeroBlockService, whose VrHeroBlockDomain
-    /// holds the rule (both hands on the same melee weapon, both triggers held).
+    /// Gothic's defence in VR: forwards the frame to VRHeroBlockService - the parry (option heroBlock, both hands on
+    /// the same melee weapon, both triggers held: VrHeroBlockDomain) and the jump back in a fight (always on:
+    /// VrHeroJumpBackDomain).
     /// </summary>
     public class VRHeroBlock : MonoBehaviour
     {

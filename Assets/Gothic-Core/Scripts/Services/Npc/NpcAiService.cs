@@ -791,11 +791,8 @@ namespace Gothic.Core.Services.Npc
                 return;
             }
 
-            var weaponState = (VmGothicEnums.WeaponState)npcContainer.Vob.FightMode;
-            var animationName = weaponState is VmGothicEnums.WeaponState.Fist or VmGothicEnums.WeaponState.W1H or
-                VmGothicEnums.WeaponState.W2H
-                ? $"T_{AnimationService.GetWeaponAnimationPrefix(weaponState)}PARADEJUMPB"
-                : "T_JUMPB";
+            var animationName =
+                AnimationService.GetJumpBackAnimationName((VmGothicEnums.WeaponState)npcContainer.Vob.FightMode);
 
             npcContainer.Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(animationName), npcContainer));
         }

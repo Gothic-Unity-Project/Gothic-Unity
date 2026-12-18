@@ -69,6 +69,11 @@ namespace Gothic.Core.Const
         // OpenGothic FightAlgo: isInFocusAngle 30 degrees, isInJumpBackAngle 90 degrees.
         public const float FocusAngle = 30f;
         public const float JumpBackAngle = 90f;
+        // The hero's jump back when its animation has no root motion (m, s) - about T_1HPARADEJUMPB's.
+        public const float HeroJumpBackFallbackMeters = 1f;
+        public const float HeroJumpBackFallbackSeconds = 0.4f;
+        // Pause after a jump back before the next one: jump backs can't be chained into a run backwards.
+        public const float HeroJumpBackCooldownSeconds = 0.5f;
         // The hero's facing in VR is his head, which turns more than a body - a bit more room than the engine's 30.
         public const float HeroFocusAngle = 45f;
 

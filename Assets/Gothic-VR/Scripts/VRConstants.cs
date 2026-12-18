@@ -172,6 +172,11 @@ namespace Gothic.VR
         /// </summary>
         public static class Melee
         {
+            // Jump back (VrHeroJumpBackDomain): the move stick counts as pulled back from this far down, within this
+            // angle (degrees) of straight back.
+            public const float JumpBackMinStick = 0.6f;
+            public const float JumpBackMaxStickAngle = 30f;
+
             // Fist punch: hand speed (m/s, IVrInput controller velocity in tracking space) needed to hit. Weapon
             // swings have their own thresholds (VRPlayerWeaponInteraction prefab fields, VrSwingSampler).
             public const float FistPunchVelocity = 2f;
