@@ -53,12 +53,15 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         private const float _minRangedFollowUpSeconds = 0.5f;
 
         /// <summary>
-        /// A melee/magic swing that hasn't reached its hit frame yet.
+        /// Ended early or waiting for a stumble: no swing, no defence.
         /// </summary>
         public bool IsInterrupted => _isInterrupted;
 
+        /// <summary>
+        /// A melee/magic swing that hasn't reached its hit frame yet - not one waiting for a stumble.
+        /// </summary>
         public bool IsSwingInProgress =>
-            !IsFinishedFlag && !_hasHitFired && _move is FightAiMove.Attack or FightAiMove.AttackSide;
+            !IsFinishedFlag && !_isInterrupted && !_hasHitFired && _move is FightAiMove.Attack or FightAiMove.AttackSide;
         private string _activeTurnAnimName;
         private const float _turnThresholdDeg = 10f;
 
@@ -106,6 +109,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             if (Props.HitStumbleUntil > Time.time)
             {
                 _isInterrupted = true;
+                Props.AttackComboLength = 0;
                 ActionEndEventTime = Props.HitStumbleUntil - Time.time;
                 return;
             }
