@@ -8,7 +8,6 @@ using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Vm;
-using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Vobs;
@@ -34,7 +33,6 @@ namespace Gothic.Core.Services.Npc
         [Inject] private NpcHelperService _npcHelperService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcService _npcService;
-        [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
         [Inject] private readonly NpcAiService _npcAiService;
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly VobService _vobService;
@@ -49,6 +47,7 @@ namespace Gothic.Core.Services.Npc
         private readonly HeroBlockDomain _heroBlockDomain = new HeroBlockDomain().Inject();
         private readonly DamagePerceptionDomain _damagePerceptionDomain = new DamagePerceptionDomain().Inject();
         private readonly FightRangeDomain _fightRangeDomain = new FightRangeDomain().Inject();
+        private readonly HeroInterruptDomain _heroInterruptDomain = new HeroInterruptDomain().Inject();
         private readonly SpellHitDomain _spellHitDomain;
         private readonly RangedHitDomain _rangedHitDomain;
 
@@ -116,48 +115,7 @@ namespace Gothic.Core.Services.Npc
                 return;
 
             hero.Props.MeleePrehitUntil = Time.time + FightConst.HeroPrehitSeconds;
-
-            var awakeNpcs = _npcMeshCullingService.AwakeNpcs;
-            foreach (var npc in awakeNpcs)
-            {
-                if (npc == hero || npc?.Go == null || npc.Props == null || npc.IsDown())
-                    continue;
-                var enemy = npc.Props.EnemyNpc ?? npc.Props.TargetNpc;
-                if (enemy == null || enemy.Index != hero.Instance.Index ||
-                    Vector3.Distance(npc.Go.transform.position, hero.Go.transform.position) >
-                    FightConst.HeroPrehitRangeMeters)
-                    continue;
-
-                // An NPC in its own attack (combos of the tougher ones) never
-                // looked at the hero's swings - its queued combo swings go, a swing before its hit frame stops.
-                var queuedSwings = npc.Props.AnimationQueue.Count;
-                var isOnlySwingsQueued = queuedSwings > 0 &&
-                                         npc.Props.AreAllQueued(i => i is AttackPlayAni);
-                if (queuedSwings > 0 && !(isOnlySwingsQueued))
-                    continue;
-
-                var interrupted = npc.Props.CurrentAction switch
-                {
-                    Wait wait => Interrupt(wait),
-                    AttackPlayAni { Move: FightAiMove.Strafe } strafe => strafe.TryInterruptStrafe(),
-                    AttackPlayAni attack =>
-                        attack.TryInterruptSwing() | isOnlySwingsQueued,
-                    _ => false
-                };
-                if (!interrupted)
-                    continue;
-
-                if (isOnlySwingsQueued)
-                    npc.Props.AnimationQueue.Clear();
-                Logger.Log($"[Prehit] {npc.Instance.GetName(NpcNameSlot.Slot0)}: {npc.Props.CurrentAction?.GetType().Name} " +
-                           $"cut short by the hero's swing ({queuedSwings} queued swing(s) dropped)", LogCat.Fight);
-            }
-
-            static bool Interrupt(Wait wait)
-            {
-                wait.Interrupt();
-                return true;
-            }
+            _heroInterruptDomain.OnHeroSwing(hero);
         }
 
         /// <summary>
@@ -471,7 +429,9 @@ namespace Gothic.Core.Services.Npc
             {
                 Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} took damage, " +
                            "playing hurt animation", LogCat.Npc);
-                OnHitChangeAnimation(target);
+                var stumbleSeconds = OnHitChangeAnimation(target);
+                if (isHeroAttacker)
+                    _heroInterruptDomain.OnHeroHit(target, stumbleSeconds);
             }
             OnHitPlaySound(target);
         }
@@ -779,17 +739,24 @@ namespace Gothic.Core.Services.Npc
                 source.PlayOneShot(clip);
         }
 
-        private void OnHitChangeAnimation(NpcContainer target)
+        /// <summary>
+        /// Plays the stumble on top of what runs (HeroInterruptDomain ends an attack). Returns its length in seconds,
+        /// 0 without one.
+        /// </summary>
+        private float OnHitChangeAnimation(NpcContainer target)
         {
             if (target.PrefabProps == null || target.PrefabProps.AnimationSystem == null)
-                return;
+                return 0f;
 
-            // Play hurt on top of whatever is currently running — don't interrupt the current action.
             var animName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleA, target);
-            target.PrefabProps.AnimationSystem.PlayAnimation(animName);
+            var animationSystem = target.PrefabProps.AnimationSystem;
+            var stumbleSeconds = animationSystem.PlayAnimation(animName)
+                ? animationSystem.GetAnimationDuration(animName)
+                : 0f;
 
             // The stumble may push the NPC over an edge - the sleeping fall check has to see it.
             _npcJumpFallFactory.Wake(target);
+            return stumbleSeconds;
         }
 
         private void OnHitPlaySound(NpcContainer target)

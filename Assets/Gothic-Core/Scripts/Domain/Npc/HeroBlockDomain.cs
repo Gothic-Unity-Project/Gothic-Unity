@@ -38,7 +38,7 @@ namespace Gothic.Core.Domain.Npc
         public bool TryBlockNpcHit(NpcContainer attacker, NpcContainer target, ItemInstance heroWeapon)
         {
             if (target.Go == null || attacker.Go == null ||
-                target.Props.CurrentAction is not AttackPlayAni defence)
+                target.Props.CurrentAction is not AttackPlayAni { IsInterrupted: false } defence)
                 return false;
 
             var isParry = defence.Move == FightAiMove.Parry &&
