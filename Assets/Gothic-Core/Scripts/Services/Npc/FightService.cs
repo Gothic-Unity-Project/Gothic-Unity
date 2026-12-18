@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Npc;
@@ -49,6 +50,8 @@ namespace Gothic.Core.Services.Npc
         private readonly HeroBlockDomain _heroBlockDomain = new HeroBlockDomain().Inject();
         private readonly DamagePerceptionDomain _damagePerceptionDomain = new DamagePerceptionDomain().Inject();
         private readonly FightRangeDomain _fightRangeDomain = new FightRangeDomain().Inject();
+        // Models whose missing stumble animation was logged once.
+        private readonly HashSet<string> _modelsWithoutStumble = new();
         private readonly SpellHitDomain _spellHitDomain;
         private readonly RangedHitDomain _rangedHitDomain;
 
@@ -488,8 +491,17 @@ namespace Gothic.Core.Services.Npc
             if (target.Instance.BodyStateInterruptableOverride != 0 || target.IsUsingMob())
                 return;
 
-            target.Props.HitStumbleUntil = Time.time + stumbleSeconds;
-            if (target.Props.CurrentAction is not AttackPlayAni attack || !attack.TryInterruptByHit())
+            // A parry or jump back goes on (BS_PARADE isn't interruptable), its next move isn't delayed either.
+            var attack = target.Props.CurrentAction as AttackPlayAni;
+            if (attack != null && !attack.TryInterruptByHit())
+                return;
+
+            if (stumbleSeconds <= 0f && _modelsWithoutStumble.Add(target.Props.MdsNameBase ?? ""))
+                Logger.LogWarning($"[FightService.OnHit] {target.Props.MdsNameBase} has no stumble animation - " +
+                                  "a hit interrupts but doesn't delay the next move", LogCat.Fight);
+            // A later hit with a shorter stumble doesn't cut the running one short.
+            target.Props.HitStumbleUntil = Mathf.Max(target.Props.HitStumbleUntil, Time.time + stumbleSeconds);
+            if (attack == null)
                 return;
 
             // Its queued combo swings go with it.
