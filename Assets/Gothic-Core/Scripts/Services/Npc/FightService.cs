@@ -6,6 +6,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Culling;
@@ -171,18 +172,15 @@ namespace Gothic.Core.Services.Npc
 
         /// <summary>
         /// VR starts the hero's jump back (thumbstick back + jump in a fight) away from forward: melee hits from there
-        /// miss while it lasts (HeroBlockDomain). meters and seconds: how far and how long the platform moves him.
-        /// false without a hero, out of a fight, while he's down, or while a jump back or its cooldown runs
-        /// (isOnCooldown).
+        /// miss while it lasts (HeroBlockDomain). jumpBack: how far and how long the platform moves him.
         /// </summary>
-        public bool TryStartHeroJumpBack(Vector3 forward, out float meters, out float seconds, out bool isOnCooldown)
+        public HeroJumpBackStart TryStartHeroJumpBack(Vector3 forward, out HeroJumpBack jumpBack)
         {
-            meters = 0f;
-            seconds = 0f;
-            isOnCooldown = false;
+            jumpBack = default;
             var hero = _npcService.GetHeroContainer();
-            return hero?.Go != null && hero.Vob != null &&
-                   _heroBlockDomain.TryStartHeroJumpBack(hero, forward, out meters, out seconds, out isOnCooldown);
+            return hero?.Go != null && hero.Vob != null
+                ? _heroBlockDomain.TryStartHeroJumpBack(hero, forward, out jumpBack)
+                : HeroJumpBackStart.NotPossible;
         }
 
         /// <summary>

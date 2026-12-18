@@ -6,6 +6,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
@@ -110,25 +111,21 @@ namespace Gothic.Core.Domain.Npc
         /// <summary>
         /// The hero jumps back (VR: thumbstick back + jump in a fight) away from forward: like the engine's jump back
         /// (OpenGothic Anim::MoveBack, BS_PARADE without DEF_WINDOW) its whole animation is a defence. Its length and
-        /// distance are the animation's of his fight mode - fists, one- and two-handed weapons jump differently. false
-        /// out of a fight, while he's down, or while he jumps back or its cooldown runs (isOnCooldown: the press is
-        /// the jump back's, not a jump).
+        /// distance are the animation's of his fight mode - fists, one- and two-handed weapons jump differently.
+        /// Not out of a fight or while he's down, and not while a jump back or its cooldown runs.
         /// </summary>
-        public bool TryStartHeroJumpBack(NpcContainer hero, Vector3 forward, out float meters, out float seconds,
-            out bool isOnCooldown)
+        public HeroJumpBackStart TryStartHeroJumpBack(NpcContainer hero, Vector3 forward, out HeroJumpBack jumpBack)
         {
-            meters = 0f;
-            seconds = 0f;
+            jumpBack = default;
             var weaponState = (VmGothicEnums.WeaponState)hero.Vob.FightMode;
-            isOnCooldown = weaponState != VmGothicEnums.WeaponState.NoWeapon &&
-                           Time.time < hero.Props.JumpBackUntil + FightConst.HeroJumpBackCooldownSeconds;
-            if (weaponState == VmGothicEnums.WeaponState.NoWeapon || isOnCooldown || hero.IsDown())
-                return false;
+            if (weaponState == VmGothicEnums.WeaponState.NoWeapon || hero.IsDown())
+                return HeroJumpBackStart.NotPossible;
+            if (Time.time < hero.Props.JumpBackUntil + FightConst.HeroJumpBackCooldownSeconds)
+                return HeroJumpBackStart.OnCooldown;
 
             var animName = AnimationService.GetJumpBackAnimationName(weaponState);
-            var track = _animationService.GetTrack(animName, hero.Props.MdsNameBase, hero.Props.MdsNameOverlay);
-            var speed = track == null ? 0f : new Vector2(track.MovementSpeed.x, track.MovementSpeed.z).magnitude;
-            if (track == null || track.Duration <= 0f || speed <= 0f)
+            if (!_animationService.TryGetRootMotion(animName, hero.Props.MdsNameBase, hero.Props.MdsNameOverlay,
+                    out var meters, out var seconds))
             {
                 if (_jumpBacksWithoutMotion.Add($"{hero.Props.MdsNameBase}/{animName}"))
                     Logger.LogWarning($"[HeroBlockDomain] Jump back {animName} has no root motion in " +
@@ -137,17 +134,13 @@ namespace Gothic.Core.Domain.Npc
                 meters = FightConst.HeroJumpBackFallbackMeters;
                 seconds = FightConst.HeroJumpBackFallbackSeconds;
             }
-            else
-            {
-                seconds = track.Duration;
-                meters = speed * seconds;
-            }
 
             hero.Props.JumpBackUntil = Time.time + seconds;
             hero.Props.JumpBackForward = forward;
+            jumpBack = new HeroJumpBack(meters, seconds);
             Logger.Log($"[HeroBlockDomain] The hero jumps back ({animName}: {meters:F2} m in {seconds:F2} s)",
                 LogCat.Fight);
-            return true;
+            return HeroJumpBackStart.Started;
         }
 
         /// <summary>
