@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Extensions;
@@ -30,6 +31,9 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly MeshService _meshService;
         [Inject] private readonly ContextHeroBlockService _contextHeroBlockService;
         [Inject] private readonly AnimationService _animationService;
+
+        // Jump back animations whose missing root motion was logged once.
+        private readonly HashSet<string> _jumpBacksWithoutMotion = new();
 
 
         /// <summary>
@@ -82,8 +86,8 @@ namespace Gothic.Core.Domain.Npc
             // The jump back dodges any melee hit, an animal's bite too.
             if (IsHeroJumpingBackFrom(attacker, hero))
             {
-                Logger.Log($"[HeroBlockDomain] The hero jumps back from {attacker.Instance.GetName(NpcNameSlot.Slot0)}'s " +
-                           "hit", LogCat.Fight);
+                Logger.Log($"[HeroBlockDomain] The hero jumps back from " +
+                           $"{attacker.Instance.GetName(NpcNameSlot.Slot0)}'s hit", LogCat.Fight);
                 return true;
             }
 
@@ -107,14 +111,18 @@ namespace Gothic.Core.Domain.Npc
         /// The hero jumps back (VR: thumbstick back + jump in a fight) away from forward: like the engine's jump back
         /// (OpenGothic Anim::MoveBack, BS_PARADE without DEF_WINDOW) its whole animation is a defence. Its length and
         /// distance are the animation's of his fight mode - fists, one- and two-handed weapons jump differently. false
-        /// without a fight mode or while he already jumps back.
+        /// out of a fight, while he's down, or while he jumps back or its cooldown runs (isOnCooldown: the press is
+        /// the jump back's, not a jump).
         /// </summary>
-        public bool TryStartHeroJumpBack(NpcContainer hero, Vector3 forward, out float meters, out float seconds)
+        public bool TryStartHeroJumpBack(NpcContainer hero, Vector3 forward, out float meters, out float seconds,
+            out bool isOnCooldown)
         {
             meters = 0f;
             seconds = 0f;
             var weaponState = (VmGothicEnums.WeaponState)hero.Vob.FightMode;
-            if (weaponState == VmGothicEnums.WeaponState.NoWeapon || Time.time < hero.Props.JumpBackUntil)
+            isOnCooldown = weaponState != VmGothicEnums.WeaponState.NoWeapon &&
+                           Time.time < hero.Props.JumpBackUntil + FightConst.HeroJumpBackCooldownSeconds;
+            if (weaponState == VmGothicEnums.WeaponState.NoWeapon || isOnCooldown || hero.IsDown())
                 return false;
 
             var animName = AnimationService.GetJumpBackAnimationName(weaponState);
@@ -122,9 +130,10 @@ namespace Gothic.Core.Domain.Npc
             var speed = track == null ? 0f : new Vector2(track.MovementSpeed.x, track.MovementSpeed.z).magnitude;
             if (track == null || track.Duration <= 0f || speed <= 0f)
             {
-                Logger.LogWarning($"[HeroBlockDomain] Jump back {animName} has no root motion in " +
-                                  $"{hero.Props.MdsNameBase} - {FightConst.HeroJumpBackFallbackMeters} m in " +
-                                  $"{FightConst.HeroJumpBackFallbackSeconds} s", LogCat.Fight);
+                if (_jumpBacksWithoutMotion.Add($"{hero.Props.MdsNameBase}/{animName}"))
+                    Logger.LogWarning($"[HeroBlockDomain] Jump back {animName} has no root motion in " +
+                                      $"{hero.Props.MdsNameBase} - {FightConst.HeroJumpBackFallbackMeters} m in " +
+                                      $"{FightConst.HeroJumpBackFallbackSeconds} s", LogCat.Fight);
                 meters = FightConst.HeroJumpBackFallbackMeters;
                 seconds = FightConst.HeroJumpBackFallbackSeconds;
             }
@@ -139,6 +148,15 @@ namespace Gothic.Core.Domain.Npc
             Logger.Log($"[HeroBlockDomain] The hero jumps back ({animName}: {meters:F2} m in {seconds:F2} s)",
                 LogCat.Fight);
             return true;
+        }
+
+        /// <summary>
+        /// The platform stopped the jump back early (movement locked, a ledge, a teleport): the defence ends with it,
+        /// the cooldown starts now.
+        /// </summary>
+        public void EndHeroJumpBack(NpcContainer hero)
+        {
+            hero.Props.JumpBackUntil = Mathf.Min(hero.Props.JumpBackUntil, Time.time);
         }
 
         /// <summary>

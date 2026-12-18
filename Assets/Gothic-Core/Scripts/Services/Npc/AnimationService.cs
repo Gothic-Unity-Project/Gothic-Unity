@@ -806,14 +806,11 @@ namespace Gothic.Core.Services.Npc
 
         /// <summary>
         /// The jump back of a fight mode (OpenGothic Anim::MoveBack): the parade jump of the fists or the drawn melee
-        /// weapon (T_FISTPARADEJUMPB, T_1HPARADEJUMPB, T_2HPARADEJUMPB), otherwise the plain T_JUMPB. Without a
-        /// weapon it's the fists' one - there is no weaponless parade jump.
+        /// weapon (T_FISTPARADEJUMPB, T_1HPARADEJUMPB, T_2HPARADEJUMPB), otherwise the plain T_JUMPB - also without
+        /// a weapon (AI_Dodge of G1's orcs and monsters, which have no parade jump).
         /// </summary>
         public static string GetJumpBackAnimationName(VmGothicEnums.WeaponState weaponState)
         {
-            if (weaponState == VmGothicEnums.WeaponState.NoWeapon)
-                weaponState = VmGothicEnums.WeaponState.Fist;
-
             return weaponState is VmGothicEnums.WeaponState.Fist or VmGothicEnums.WeaponState.W1H or
                 VmGothicEnums.WeaponState.W2H
                 ? $"T_{GetWeaponAnimationPrefix(weaponState)}PARADEJUMPB"
