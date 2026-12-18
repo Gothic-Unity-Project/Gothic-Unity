@@ -1,5 +1,5 @@
-using System;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Services.Npc;
 using Gothic.VR.Interaction.Ports;
 using Gothic.VR.Services;
@@ -75,15 +75,15 @@ namespace Gothic.VR.Domain.Player
             var forward = Vector3.ProjectOnPlane(_rig.Head.forward, Vector3.up);
             if (forward.sqrMagnitude < 0.0001f)
                 return false;
-            if (!_fightService.TryStartHeroJumpBack(forward.normalized, out var meters, out var seconds,
-                    out var isOnCooldown))
-                return isOnCooldown;
+            var start = _fightService.TryStartHeroJumpBack(forward.normalized, out var jumpBack);
+            if (start != HeroJumpBackStart.Started)
+                return start == HeroJumpBackStart.OnCooldown;
 
             _direction = -forward.normalized;
-            _duration = seconds;
+            _duration = jumpBack.Seconds;
             _time = 0f;
-            _startSpeed = 2f * meters / seconds;
-            Logger.Log($"[VrHeroJumpBack] Slides {meters:F2} m back in {seconds:F2} s", LogCat.VR);
+            _startSpeed = 2f * jumpBack.Meters / jumpBack.Seconds;
+            Logger.Log($"[VrHeroJumpBack] Slides {jumpBack.Meters:F2} m back in {jumpBack.Seconds:F2} s", LogCat.VR);
             return true;
         }
 
