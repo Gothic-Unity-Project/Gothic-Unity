@@ -106,7 +106,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             // Stumbling from the hero's hit (FightService): like the engine, the move waits for the stumble and ends
             // with it - the next AI_Attack decides anew. Waiting, not ending now: the AI loop would call AI_Attack
             // again every frame.
-            if (Props.HitStumbleUntil > Time.time)
+            if (Props.IsStumbling)
             {
                 _isInterrupted = true;
                 Props.AttackComboLength = 0;
@@ -639,9 +639,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         }
 
         /// <summary>
-        /// The hero's hit lands (FightService): like the engine (OpenGothic takeDamage: an interruptable body state
-        /// - an attack, run or wait - ends with visual.interrupt() before the stumble) the move stops, its hit
-        /// never lands. A scavenger hit in its charge still bit the hero. A parry or jump back isn't interruptable
+        /// The hero's hit lands (HeroInterruptDomain): like the engine (OpenGothic takeDamage: an interruptable body
+        /// state ends with visual.interrupt() before the stumble) the fight move - an attack, run attack, run or
+        /// strafe - stops, its hit never lands. A scavenger hit in its charge still bit the hero. A parry or jump back isn't interruptable
         /// (BS_PARADE).
         /// </summary>
         public bool TryInterruptByHit()
