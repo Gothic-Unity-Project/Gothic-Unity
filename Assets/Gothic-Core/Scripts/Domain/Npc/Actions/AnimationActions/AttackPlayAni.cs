@@ -35,6 +35,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         private bool _isRunAttackActive;
         private float _runAttackHitTime;
         private float _runAttackSpeed;
+        private string _runAttackAnimName;
         private bool _isRunKeptUnderStrike;
         private const float _runAttackChance = 0.5f;
         private const float _runAttackLeadDistance = 0.6f;
@@ -89,6 +90,13 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             // Falling/climbing (NpcJumpFall): no fight move in the air - the next AI_Attack loop continues afterwards.
             if (_npcJumpFallFactory.Get(NpcContainer)?.IsBusy == true)
+            {
+                IsFinishedFlag = true;
+                return;
+            }
+
+            // Stumbling from the hero's hit (FightService): like the engine, the next move waits for the stumble.
+            if (Props.HitStumbleUntil > Time.time)
             {
                 IsFinishedFlag = true;
                 return;
@@ -536,6 +544,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return false;
 
             var animName = $"t_{prefix}AttackMove";
+            _runAttackAnimName = animName;
             // The run's root motion moved the NPC - the strike has none, so it keeps the run speed (RunAttackTick).
             // The run isn't stopped: a strike on a higher layer plays over it - the legs keep running and the run's
             // root motion moves the NPC. A strike on the run's layer blends it out - then LungeForward() moves it.
@@ -607,6 +616,26 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return false;
 
             PrefabProps.AnimationSystem.StopAnimation(Action.String0);
+            IsFinishedFlag = true;
+            return true;
+        }
+
+        /// <summary>
+        /// The hero's hit lands (FightService): like the engine (OpenGothic takeDamage: an interruptable body state
+        /// - an attack, run or wait - ends with visual.interrupt() before the stumble) the move stops, its hit
+        /// never lands. A scavenger hit in its charge still bit the hero. A parry or jump back isn't interruptable
+        /// (BS_PARADE).
+        /// </summary>
+        public bool TryInterruptByHit()
+        {
+            if (IsFinishedFlag || _swimAnimName != null || _move is FightAiMove.Parry or FightAiMove.JumpBack)
+                return false;
+
+            PrefabProps.AnimationSystem.StopAnimation(Action.String0);
+            if (_runAttackAnimName != null)
+                PrefabProps.AnimationSystem.StopAnimation(_runAttackAnimName);
+            StopTurnAnimation();
+            _isRunKeptUnderStrike = false;
             IsFinishedFlag = true;
             return true;
         }

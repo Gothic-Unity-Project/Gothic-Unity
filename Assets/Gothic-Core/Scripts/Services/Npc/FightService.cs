@@ -471,9 +471,32 @@ namespace Gothic.Core.Services.Npc
             {
                 Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} took damage, " +
                            "playing hurt animation", LogCat.Npc);
-                OnHitChangeAnimation(target);
+                var stumbleSeconds = OnHitChangeAnimation(target);
+                if (isHeroAttacker)
+                    InterruptByHeroHit(target, stumbleSeconds);
             }
             OnHitPlaySound(target);
+        }
+
+        /// <summary>
+        /// Like the engine (OpenGothic takeDamage) the hero's hit interrupts what the NPC does - its attack ends
+        /// before its hit lands - and it stumbles before its next fight move. Not on a mob, and not when the scripts
+        /// make it uninterruptable (bodystate_interruptable_override, e.g. G2 trolls).
+        /// </summary>
+        private void InterruptByHeroHit(NpcContainer target, float stumbleSeconds)
+        {
+            if (target.Instance.BodyStateInterruptableOverride != 0 || target.IsUsingMob())
+                return;
+
+            target.Props.HitStumbleUntil = Time.time + stumbleSeconds;
+            if (target.Props.CurrentAction is not AttackPlayAni attack || !attack.TryInterruptByHit())
+                return;
+
+            // Its queued combo swings go with it.
+            if (target.Props.AnimationQueue.Count > 0 && target.Props.AreAllQueued(i => i is AttackPlayAni))
+                target.Props.AnimationQueue.Clear();
+            Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)}'s {attack.Move} is " +
+                       $"interrupted by the hero's hit (stumbles {stumbleSeconds:F2} s)", LogCat.Fight);
         }
 
         private void OnFinishingMove(NpcContainer attacker, NpcContainer target)
@@ -779,17 +802,24 @@ namespace Gothic.Core.Services.Npc
                 source.PlayOneShot(clip);
         }
 
-        private void OnHitChangeAnimation(NpcContainer target)
+        /// <summary>
+        /// Plays the stumble on top of what runs (InterruptByHeroHit ends an attack). Returns its length in seconds,
+        /// 0 without one.
+        /// </summary>
+        private float OnHitChangeAnimation(NpcContainer target)
         {
             if (target.PrefabProps == null || target.PrefabProps.AnimationSystem == null)
-                return;
+                return 0f;
 
-            // Play hurt on top of whatever is currently running — don't interrupt the current action.
             var animName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleA, target);
-            target.PrefabProps.AnimationSystem.PlayAnimation(animName);
+            var animationSystem = target.PrefabProps.AnimationSystem;
+            var stumbleSeconds = animationSystem.PlayAnimation(animName)
+                ? animationSystem.GetAnimationDuration(animName)
+                : 0f;
 
             // The stumble may push the NPC over an edge - the sleeping fall check has to see it.
             _npcJumpFallFactory.Wake(target);
+            return stumbleSeconds;
         }
 
         private void OnHitPlaySound(NpcContainer target)
