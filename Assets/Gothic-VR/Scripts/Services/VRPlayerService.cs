@@ -388,6 +388,21 @@ namespace Gothic.VR.Services
         /// </summary>
         public bool IsHeroScriptPose { get; set; }
 
+        /// <summary>
+        /// How far the script's animation lifts (+) or lowers (-) the hero's gaze right now (degrees).
+        /// </summary>
+        public float HeroScriptLookPitch { get; set; }
+
+        /// <summary>
+        /// How much of it the player's view tilts along: 0 = the horizon stays level, 1 = all of it.
+        /// </summary>
+        public float HeroScriptViewTilt { get; set; }
+
+        /// <summary>
+        /// The view is at a cutscene camera (VrCutsceneView): the hero's body stands by itself, seen from outside.
+        /// </summary>
+        public bool IsViewAtCutsceneCamera { get; set; }
+
         public GameObject GrabbedItemLeft;
         public GameObject GrabbedItemRight;
 
