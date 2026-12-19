@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Gothic.Core;
+using Gothic.Core.Adapters.UI;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Context;
@@ -10,6 +11,7 @@ using Gothic.Core.Services.Vobs;
 using Gothic.VR.Interaction.Ports;
 using Gothic.VR.Services;
 using Reflex.Attributes;
+using TMPro;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -32,6 +34,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly VrSkipService _skipService;
 
         // Alpha per second (about 0.3 s to black).
         private const float _fadeSpeed = 3f;
@@ -66,10 +69,19 @@ namespace Gothic.VR.Adapters.Player
 
         private bool _isPlayerHidden;
 
+        private TMP_Text _skipHint;
+        private float _skipHintStartTime;
+        private int _skippedFrame = -1;
+
         private bool _isTrackingSpaceMoved;
         private bool _isRestoring;
         private Vector3 _savedLocalPosition;
         private Quaternion _savedLocalRotation;
+
+        /// <summary>
+        /// Escape skips the shot - it must not open the menu too.
+        /// </summary>
+        public bool IsBlockingInput => _isAtCamera || Time.frameCount == _skippedFrame;
 
         private void Awake()
         {
@@ -113,6 +125,44 @@ namespace Gothic.VR.Adapters.Player
         private void OnMenuClosed()
         {
             _isMenuOpen = false;
+        }
+
+        private void Update()
+        {
+            if (!_isAtCamera || !_cutsceneCameraService.IsPlaying)
+                return;
+
+            if (_skipHint != null)
+                _skipHint.color = _skipService.GetHintColor(_skipHintStartTime);
+            if (!_skipService.IsSkipPressed(_skipHintStartTime))
+                return;
+
+            _skippedFrame = Time.frameCount;
+            _cutsceneCameraService.Skip();
+        }
+
+        /// <summary>
+        /// "(Trigger) skip" like under a video (VRCinema), while the view is at the camera.
+        /// </summary>
+        private void SetSkipHintShown(bool isShown)
+        {
+            if (isShown && _skipHint == null)
+            {
+                var cinema = GetComponentInChildren<VRPlayer>(true)?.Cinema;
+                if (cinema == null)
+                {
+                    Logger.LogWarning("[VrCutsceneView] No cinema on the player - no skip hint.", LogCat.VR);
+                    return;
+                }
+                _skipHint = cinema.CreateSkipHint(_rig.Camera.transform);
+                GothicText.Apply(_skipHint);
+            }
+            if (_skipHint == null)
+                return;
+
+            _skipHint.text = _skipService.GetHintText();
+            _skipHint.color = _skipService.GetHintColor(_skipHintStartTime);
+            _skipHint.gameObject.SetActive(isShown);
         }
 
         private void LateUpdate()
@@ -227,6 +277,8 @@ namespace Gothic.VR.Adapters.Player
                 : "[VrCutsceneView] The view is back at the hero", LogCat.VR);
 
             _vrPlayerService.IsViewAtCutsceneCamera = isAtCamera;
+            _skipHintStartTime = Time.unscaledTime;
+            SetSkipHintShown(isAtCamera);
             if (!isAtCamera)
             {
                 _cutsceneCameraService.ViewPosition = null;

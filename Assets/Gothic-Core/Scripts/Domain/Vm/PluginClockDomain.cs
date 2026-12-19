@@ -12,6 +12,9 @@ namespace Gothic.Core.Domain.Vm
         public const string GetTimeFunction = "B_GETTIME";
         public const string PrologueCounter = "PROLOGCOUNT";
 
+        // The prologue's last step (PROLOGCOUNT): the next cycle ends it, Xardas starts to talk.
+        public const int LastPrologueStep = 58;
+
         private const float _interval = 0.5f;
         private const float _intervalBeforePrologue = 0.016f;
         private const int _maxFailuresInARow = 5;

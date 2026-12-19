@@ -7,13 +7,11 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Services.Context;
-using Gothic.Services.UI;
 using Gothic.VR.Adapters.Player;
-using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
+using Gothic.VR.Services;
 using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using Reflex.Attributes;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -32,14 +30,8 @@ namespace Gothic.VR.Adapters.UI
     /// </summary>
     public class VRCinema : MonoBehaviour
     {
-        private const float _skipInputDelay = 0.5f;
         private const float _skipHintGap = 0.2f;
-        private const float _skipHintAlpha = 0.6f;
-        private const float _skipHintFadeDelay = 0.5f;
-        private const float _skipHintFadeSeconds = 1f;
-        // Gothic's font has no square brackets.
-        private const string _skipHintButton = "(Trigger) ";
-        private const string _skipHintFallback = "skip";
+        private const float _hintAspect = 16f / 9f;
 
         [Tooltip("Screen the video is rendered on (UI layer, as the camera renders only this layer meanwhile).")]
         [SerializeField]
@@ -71,8 +63,7 @@ namespace Gothic.VR.Adapters.UI
         private VRPlayer _player;
 
         [Inject] private readonly ContextInteractionService _contextInteractionService;
-        [Inject] private readonly LocalizationService _localizationService;
-        [Inject] private readonly IVrInput _vrInput;
+        [Inject] private readonly VrSkipService _skipService;
 
         private readonly Queue<string> _queue = new();
 
@@ -210,12 +201,22 @@ namespace Gothic.VR.Adapters.UI
         private void PrepareSkipHint()
         {
             GothicText.Apply(_skipHintText);
-            var localized = _localizationService.GetText("cinema.skip");
-            _skipHintText.text = _skipHintButton + (string.IsNullOrEmpty(localized) || localized.Contains("cinema.skip")
-                ? _skipHintFallback
-                : localized);
+            _skipHintText.text = _skipService.GetHintText();
             _isSkipHintPrepared = true;
             ResetSkipHintFade();
+        }
+
+        /// <summary>
+        /// The same hint for somebody else to show (cutscene cameras), with the same place under the view's corner.
+        /// </summary>
+        public TMP_Text CreateSkipHint(Transform head)
+        {
+            var hint = Instantiate(_skipHintText, head, false);
+            hint.gameObject.name = "SkipHint";
+            hint.transform.SetLocalPositionAndRotation(
+                new Vector3(_screenWidth / 2f, -(_screenWidth / _hintAspect / 2f + _skipHintGap), _screenDistance),
+                Quaternion.identity);
+            return hint;
         }
 
         private void ResetSkipHintFade()
@@ -223,8 +224,8 @@ namespace Gothic.VR.Adapters.UI
             if (_skipHintText == null)
                 return;
             // Fades in (UpdateSkipHint) - the world is paused, so unscaled time.
-            _skipHintText.color = new Color(1f, 1f, 1f, 0f);
             _skipHintStartTime = Time.unscaledTime;
+            _skipHintText.color = _skipService.GetHintColor(_skipHintStartTime);
         }
 
         private void LateUpdate()
@@ -237,12 +238,7 @@ namespace Gothic.VR.Adapters.UI
             var corner = screenTransform.position + screenTransform.right * (screenTransform.lossyScale.x / 2f) -
                          Vector3.up * (screenTransform.lossyScale.y / 2f + _skipHintGap);
             _skipHintText.transform.SetPositionAndRotation(corner, screenTransform.rotation);
-
-            var progress = Mathf.Clamp01((Time.unscaledTime - _skipHintStartTime - _skipHintFadeDelay) /
-                                         _skipHintFadeSeconds);
-            var color = _skipHintText.color;
-            color.a = _skipHintAlpha * progress * progress;
-            _skipHintText.color = color;
+            _skipHintText.color = _skipService.GetHintColor(_skipHintStartTime);
         }
 
         /// <summary>
@@ -278,31 +274,12 @@ namespace Gothic.VR.Adapters.UI
 
         private void Update()
         {
-            if (!_isRunning || Time.unscaledTime - _playStartTime < _skipInputDelay)
-                return;
-
-            if (IsSkipPressed())
+            if (_isRunning && _skipService.IsSkipPressed(_playStartTime))
             {
                 Logger.Log("[VRCinema] Skipped", LogCat.VR);
                 StopBink();
                 PlayNext();
             }
-        }
-
-        private bool IsSkipPressed()
-        {
-            var keyboard = Keyboard.current;
-            if (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame))
-                return true;
-
-            foreach (var side in new[] { VrHandSide.Left, VrHandSide.Right })
-            {
-                if (_vrInput.GetButton(side, VrButton.Trigger).IsJustActivated ||
-                    _vrInput.GetButton(side, VrButton.Primary).IsJustActivated)
-                    return true;
-            }
-
-            return false;
         }
 
         private void OnDestroy()

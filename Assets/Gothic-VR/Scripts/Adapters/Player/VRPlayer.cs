@@ -30,6 +30,7 @@ namespace Gothic.VR.Adapters.Player
 
         [Tooltip("Plays videos in front of the player.")]
         public VRCinema Cinema;
+        private VrCutsceneView _cutsceneView;
 
         [Tooltip("Step height while in water. 1m means walking out of water in Xardas' old tower in G1.")]
         public float SwimDiveStepHeight = 1f;
@@ -115,7 +116,10 @@ namespace Gothic.VR.Adapters.Player
 
         private void Update()
         {
-            if (IsMenuActivated && IsGameScene() && (Cinema == null || !Cinema.IsBlockingInput))
+            if (_cutsceneView == null)
+                _cutsceneView = GetComponentInChildren<VrCutsceneView>(true);
+            if (IsMenuActivated && IsGameScene() && (Cinema == null || !Cinema.IsBlockingInput) &&
+                (_cutsceneView == null || !_cutsceneView.IsBlockingInput))
             {
                 MenuHandler.ToggleVisibility();
             }

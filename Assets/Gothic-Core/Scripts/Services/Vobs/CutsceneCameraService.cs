@@ -160,6 +160,19 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
+        /// The player doesn't want to see it: ends it and tells scripts that go along with it (CutsceneCameraSkipped).
+        /// </summary>
+        public void Skip()
+        {
+            if (_shot == null)
+                return;
+
+            var name = _shot.Name;
+            End("skipped");
+            GlobalEventDispatcher.CutsceneCameraSkipped.Invoke(name);
+        }
+
+        /// <summary>
         /// Ends the playing camera, whatever it waits for (Marvin). False if none plays.
         /// </summary>
         public bool EndCurrent()
