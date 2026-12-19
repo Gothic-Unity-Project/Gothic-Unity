@@ -62,6 +62,8 @@ namespace Gothic.VR.Adapters.Player
         // The player's own things that came along with the view: hands, pointer rays, backpack, holsters.
         private readonly List<Renderer> _hiddenRenderers = new();
 
+        private bool _isPlayerHidden;
+
         private bool _isTrackingSpaceMoved;
         private bool _isRestoring;
         private Vector3 _savedLocalPosition;
@@ -92,6 +94,7 @@ namespace Gothic.VR.Adapters.Player
                 _rig.Fade(0f, _fadeSpeed);
             _isFading = false;
             SetAtCamera(false);
+            SetPlayerHidden(false);
             _contextInteractionService.UnlockPlayer(PlayerLocks.Cutscene);
         }
 
@@ -121,6 +124,8 @@ namespace Gothic.VR.Adapters.Player
             else if (_isFading)
                 EndFade();
 
+            SetPlayerHidden(_isAtCamera || _vrPlayerService.IsHeroScriptPose);
+
             if (_isAtCamera)
                 MoveTrackingSpace();
             else if (_vrPlayerService.IsHeroScriptPose)
@@ -129,7 +134,8 @@ namespace Gothic.VR.Adapters.Player
 
         /// <summary>
         /// Through the hero's eyes while a script's animation bends his head back or down (VRPlayerService
-        /// .HeroScriptViewTilt, off by default: a view that tilts by itself makes many players sick).
+        /// .HeroScriptViewTilt). With a level horizon he saw his own headless body from outside. A view that tilts by
+        /// itself can make players sick - to be tested in the headset.
         /// </summary>
         private void TiltTrackingSpace()
         {
@@ -219,7 +225,6 @@ namespace Gothic.VR.Adapters.Player
                 : "[VrCutsceneView] The view is back at the hero", LogCat.VR);
 
             _vrPlayerService.IsViewAtCutsceneCamera = isAtCamera;
-            SetPlayerHidden(isAtCamera);
             if (!isAtCamera)
             {
                 _cutsceneCameraService.ViewPosition = null;
@@ -235,11 +240,15 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// Nothing of the player is in the shot. forceRenderingOff leaves Renderer.enabled to its owners, who keep
-        /// switching it (pointer rays every frame).
+        /// Nothing of the player is in the shot - and while a script moves the hero, only his body is. forceRenderingOff
+        /// leaves Renderer.enabled to its owners, who keep switching it (pointer rays every frame).
         /// </summary>
         private void SetPlayerHidden(bool isHidden)
         {
+            if (_isPlayerHidden == isHidden)
+                return;
+
+            _isPlayerHidden = isHidden;
             if (isHidden)
             {
                 var head = _rig.Camera.transform;
