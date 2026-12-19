@@ -104,6 +104,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (controller == null)
                 return;
 
+            if (handSide != _handSide)
+                _swing.Clear();
             _handSide = handSide;
             _swing.Add(Time.time, _vrPlayerService.Rig.TrackingSpace.InverseTransformPoint(controller.position),
                 _vrInput.IsControllerTracked(handSide));
