@@ -12,7 +12,7 @@ using UnityEngine;
 namespace Gothic.Tests.EditMode.VR
 {
     /// <summary>
-    /// A held weapon's weight: where it sits from the mesh (VrWeaponShape), how strong the hand is by the weapon's
+    /// A held weapon's weight: where it sits from its colliders (VrWeaponShape), how strong the hand is by the weapon's
     /// requirement against the hero's attribute (VrWeaponWeightDomain) and how it hangs in the hand
     /// (VrItemWeightSimulation). Balance measured on G2's weapons: a sword (balanced 16 cm before the hand) and a rusty
     /// two-handed axe (42 cm).
@@ -397,30 +397,67 @@ namespace Gothic.Tests.EditMode.VR
             Assert.Less(GetLagOfLift(bothHands, lever, 0.3f), 5f);
         }
 
-        [Test]
-        public void Shape_CenterOfABox()
+        private static VrWeaponShape.Part Box(Vector3 center, Vector3 size)
         {
-            // A cube of one liter, 30 cm before the weapon's origin.
-            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            try
-            {
-                var toLocal = Matrix4x4.TRS(new Vector3(0.3f, 0f, 0f), Quaternion.identity, Vector3.one);
-                var mesh = UnityEngine.Object.Instantiate(cube.GetComponent<MeshFilter>().sharedMesh);
-                var vertices = mesh.vertices;
-                for (var i = 0; i < vertices.Length; i++)
-                    vertices[i] *= 0.1f;
-                mesh.vertices = vertices;
-                mesh.RecalculateBounds();
+            return new VrWeaponShape.Part(center, size, size.x * size.y * size.z);
+        }
 
-                var shape = VrWeaponShape.FromMesh(mesh, toLocal);
-                Assert.IsTrue(shape.IsValid);
-                Assert.AreEqual(0.3f, shape.CenterOfMass.x, 0.001f);
-                UnityEngine.Object.DestroyImmediate(mesh);
-            }
-            finally
+        /// <summary>
+        /// A sword: blade, guard and grip along x. Its mass sits close to the hand.
+        /// </summary>
+        private static VrWeaponShape SwordShape()
+        {
+            return VrWeaponShape.FromParts(new[]
             {
-                UnityEngine.Object.DestroyImmediate(cube);
-            }
+                Box(new Vector3(0.45f, 0f, 0f), new Vector3(0.80f, 0.04f, 0.01f)),
+                Box(new Vector3(0.03f, 0f, 0f), new Vector3(0.02f, 0.14f, 0.03f)),
+                Box(new Vector3(-0.05f, 0f, 0f), new Vector3(0.14f, 0.03f, 0.03f))
+            });
+        }
+
+        /// <summary>
+        /// An axe: a long thin handle and a heavy head at its end.
+        /// </summary>
+        private static VrWeaponShape AxeShape()
+        {
+            return VrWeaponShape.FromParts(new[]
+            {
+                Box(new Vector3(0.5f, 0f, 0f), new Vector3(1.0f, 0.03f, 0.03f)),
+                Box(new Vector3(0.95f, 0f, 0f), new Vector3(0.15f, 0.25f, 0.04f))
+            });
+        }
+
+        [Test]
+        public void Shape_AxeIsBalancedFarOutAndSwordNearTheHilt()
+        {
+            var sword = SwordShape();
+            var axe = AxeShape();
+
+            Assert.IsTrue(sword.IsValid);
+            Assert.IsTrue(axe.IsValid);
+            Assert.Less(sword.CenterOfMass.x, 0.3f);
+            Assert.Greater(axe.CenterOfMass.x, 0.6f);
+            Assert.Greater(axe.CenterOfMass.x, sword.CenterOfMass.x * 2f);
+            Assert.AreEqual(0f, axe.CenterOfMass.y, 0.001f);
+            Debug.Log($"Shape sword {sword.CenterOfMass.x:0.000} spread {sword.Spread:0.000}, " +
+                      $"axe {axe.CenterOfMass.x:0.000} spread {axe.Spread:0.000}");
+        }
+
+        [Test]
+        public void Shape_CenterOfABoxIsItsCenter()
+        {
+            var shape = VrWeaponShape.FromParts(new[] { Box(new Vector3(0.3f, 0f, 0f), Vector3.one * 0.1f) });
+
+            Assert.IsTrue(shape.IsValid);
+            Assert.AreEqual(0.3f, shape.CenterOfMass.x, 0.001f);
+            // 3 * 0.1^2 / 12
+            Assert.AreEqual(Mathf.Sqrt(0.0025f), shape.Spread, 0.001f);
+        }
+
+        [Test]
+        public void Shape_WithoutVolumeIsWeightless()
+        {
+            Assert.IsFalse(VrWeaponShape.FromParts(new VrWeaponShape.Part[0]).IsValid);
         }
     }
 }

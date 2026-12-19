@@ -1,28 +1,45 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Gothic.VR.Models.Vob
 {
     /// <summary>
-    /// Where a weapon's weight sits, from its mesh: an axe's volume is in its head, a sword's close to the hilt. How
-    /// heavy it is for the hero is its requirement's (VrWeaponWeightDomain), not the mesh's.
+    /// Where a weapon's weight sits, from its colliders (pre-cached fitted boxes on blade, guard and grip): an axe's
+    /// volume is in its head, a sword's close to the hilt. How heavy it is for the hero is its requirement's
+    /// (VrWeaponWeightDomain), not the collider's.
     /// </summary>
     public readonly struct VrWeaponShape
     {
-        // Liters below which the mesh isn't closed (single sided planes).
-        private const float _minVolume = 0.02f;
+        /// <summary>
+        /// One collider in the weapon's space: its center, the extent of its box (for a capsule or sphere the box around
+        /// it) and its volume in m3 - the mass is volume-weighted.
+        /// </summary>
+        public readonly struct Part
+        {
+            public readonly Vector3 Center;
+            public readonly Vector3 Size;
+            public readonly float Volume;
+
+            public Part(Vector3 center, Vector3 size, float volume)
+            {
+                Center = center;
+                Size = size;
+                Volume = volume;
+            }
+        }
 
         /// <summary>
-        /// In the space of FromMesh's toLocal.
+        /// In the space of the parts.
         /// </summary>
         public readonly Vector3 CenterOfMass;
 
         /// <summary>
-        /// Meters the mass is spread around CenterOfMass.
+        /// Meters the mass is spread around CenterOfMass (root mean square distance, each part with its own extent).
         /// </summary>
         public readonly float Spread;
 
         /// <summary>
-        /// False for default (a mesh without triangles): the weapon is weightless.
+        /// False for default (no part with a volume): the weapon is weightless.
         /// </summary>
         public readonly bool IsValid;
 
@@ -34,58 +51,36 @@ namespace Gothic.VR.Models.Vob
         }
 
         /// <summary>
-        /// toLocal: mesh space to the weapon's. Reads the mesh's triangles - once per mesh (VrWeaponWeightDomain caches
-        /// it).
+        /// The parts' volume-weighted center and spread. Pure: the parts come from the colliders (VrWeaponWeightDomain).
         /// </summary>
-        public static VrWeaponShape FromMesh(Mesh mesh, Matrix4x4 toLocal)
+        public static VrWeaponShape FromParts(IReadOnlyList<Part> parts)
         {
-            var vertices = mesh.vertices;
-            var triangles = mesh.triangles;
-            var origin = mesh.bounds.center;
-
             var volume = 0f;
-            var volumeCenter = Vector3.zero;
-            var area = 0f;
-            var areaCenter = Vector3.zero;
-            for (var i = 0; i + 2 < triangles.Length; i += 3)
+            var center = Vector3.zero;
+            for (var i = 0; i < parts.Count; i++)
             {
-                GetTriangle(vertices, triangles, i, origin, out var a, out var b, out var c);
-                // Signed tetrahedra to the middle of the mesh: the outside parts cancel out.
-                var tetrahedron = Vector3.Dot(a, Vector3.Cross(b, c)) / 6f;
-                volume += tetrahedron;
-                volumeCenter += (a + b + c) / 4f * tetrahedron;
-                var triangleArea = Vector3.Cross(b - a, c - a).magnitude * 0.5f;
-                area += triangleArea;
-                areaCenter += (a + b + c) / 3f * triangleArea;
+                if (parts[i].Volume <= 0f)
+                    continue;
+                volume += parts[i].Volume;
+                center += parts[i].Center * parts[i].Volume;
             }
 
-            if (area <= 0f)
+            if (volume <= 0f)
                 return default;
 
-            areaCenter /= area;
-            var liters = Mathf.Abs(volume) * 1000f;
-            var center = liters >= _minVolume ? volumeCenter / volume : areaCenter;
-            // An open mesh's volume can be off: its center has to be within the mesh.
-            if (!mesh.bounds.Contains(origin + center))
-                center = areaCenter;
-
+            center /= volume;
             var spread = 0f;
-            for (var i = 0; i + 2 < triangles.Length; i += 3)
+            for (var i = 0; i < parts.Count; i++)
             {
-                GetTriangle(vertices, triangles, i, origin, out var a, out var b, out var c);
-                var triangleArea = Vector3.Cross(b - a, c - a).magnitude * 0.5f;
-                spread += ((a + b + c) / 3f - center).sqrMagnitude * triangleArea;
+                if (parts[i].Volume <= 0f)
+                    continue;
+                // A box's own variance around its center: size squared / 12 along each axis.
+                var own = (parts[i].Size.x * parts[i].Size.x + parts[i].Size.y * parts[i].Size.y +
+                           parts[i].Size.z * parts[i].Size.z) / 12f;
+                spread += ((parts[i].Center - center).sqrMagnitude + own) * parts[i].Volume;
             }
 
-            return new VrWeaponShape(toLocal.MultiplyPoint3x4(origin + center), Mathf.Sqrt(spread / area));
-        }
-
-        private static void GetTriangle(Vector3[] vertices, int[] triangles, int index, Vector3 origin, out Vector3 a,
-            out Vector3 b, out Vector3 c)
-        {
-            a = vertices[triangles[index]] - origin;
-            b = vertices[triangles[index + 1]] - origin;
-            c = vertices[triangles[index + 2]] - origin;
+            return new VrWeaponShape(center, Mathf.Sqrt(spread / volume));
         }
     }
 }
