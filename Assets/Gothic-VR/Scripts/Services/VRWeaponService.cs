@@ -77,11 +77,13 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// The hero got stronger (or weaker) while he holds a weapon: its weight changes at once.
+        /// The hero's strength or dexterity changed while he holds a weapon: its weight (by its requirement) changes at
+        /// once.
         /// </summary>
         private void OnNpcAttributeChanged(NpcContainer npc, NpcAttribute attribute)
         {
-            if (attribute == NpcAttribute.Strength && npc != null && npc == _playerService.HeroContainer)
+            if ((attribute is NpcAttribute.Strength or NpcAttribute.Dexterity) && npc != null &&
+                npc == _playerService.HeroContainer)
                 UpdateWeaponWeights();
         }
 

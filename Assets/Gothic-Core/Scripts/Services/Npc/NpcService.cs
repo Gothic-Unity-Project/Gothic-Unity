@@ -531,6 +531,7 @@ namespace Gothic.Core.Services.Npc
                 return;
 
             var strengthBefore = hero.Vob.GetAttribute((int)NpcAttribute.Strength);
+            var dexterityBefore = hero.Vob.GetAttribute((int)NpcAttribute.Dexterity);
             hero.Vob.CopyStatsFromInstance(hero.Instance);
 
             GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.HitPoints);
@@ -538,6 +539,8 @@ namespace Gothic.Core.Services.Npc
             // Only a real change: the sync also runs on kills and when the status menu opens.
             if (hero.Vob.GetAttribute((int)NpcAttribute.Strength) != strengthBefore)
                 GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Strength);
+            if (hero.Vob.GetAttribute((int)NpcAttribute.Dexterity) != dexterityBefore)
+                GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Dexterity);
         }
 
         public GameObject GetHeroGameObject()

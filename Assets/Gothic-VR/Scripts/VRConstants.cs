@@ -224,18 +224,14 @@ namespace Gothic.VR
             public const float WeakHitStopSeconds = 0.04f;
             public const float HitStopBlendSeconds = 0.06f;
 
-            // Weapon weight (VrWeaponWeightDomain): kg per liter of the weapon's mesh. Gothic's blades and heads are
-            // thicker than real ones - so lighter than steel: a short sword comes to about 1 kg, a rusty axe to 4.
-            public const float MetalDensity = 3f;
-            public const float WoodDensity = 1.2f;
-            public const float MinWeaponMass = 0.4f;
-            public const float MaxWeaponMass = 6f;
-
-            // How hard (Nm) the hero can turn a weapon in one hand: base + per point of strength. Two hands have a
-            // lever. Below the weapon's requirement he has only that share of it, at least MinStrengthShare.
-            public const float HandTorque = 14f;
-            public const float HandTorquePerStrength = 0.4f;
-            public const float TwoHandsTorqueFactor = 5f;
+            // Weapon weight (VrWeaponWeightDomain.GetHoldFactor), a step at the weapon's requirement, in multiples of
+            // the torque needed to hold it level (VrItemWeight.HoldFactor). Met: HoldFactorMet - Gothic's weapons weigh
+            // nothing (C_ITEM.weight 0), a met one follows a fast swing (a sword within 0.25 s), an axe with its head
+            // far out lags a few degrees. Below it the hand has the hero's share of the requirement of what holding it
+            // level takes, at least MinStrengthShare: it sinks. Two hands have a lever: TwoHandsHoldFactor times as
+            // much.
+            public const float HoldFactorMet = 8f;
+            public const float TwoHandsHoldFactor = 5f;
             // A two-handed weapon in one hand: the share of the hand's strength that is left for it.
             public const float TwoHandedInOneHandShare = 0.4f;
             public const float MinStrengthShare = 0.35f;
@@ -273,8 +269,6 @@ namespace Gothic.VR
                 public const float FollowRate = 25f;
                 // The share of the hand's torque that is always left to brake: the item still comes to rest.
                 public const float MinBrakeShare = 0.15f;
-                // The hand always holds at least this share of the item's own pull, so it never just dangles.
-                public const float MinHoldShare = 0.5f;
                 // How much of the hand's acceleration the item feels. The tracked hand has no weight in it: all of it
                 // made the head lash around.
                 public const float InertiaShare = 0.5f;

@@ -3,18 +3,13 @@ using UnityEngine;
 namespace Gothic.VR.Models.Vob
 {
     /// <summary>
-    /// A weapon's mass and where it sits, from its mesh: Gothic's weapons have no weight in their data (C_ITEM.weight is
-    /// 0), but the model tells - an axe's volume is in its head, a sword's close to the hilt.
+    /// Where a weapon's weight sits, from its mesh: an axe's volume is in its head, a sword's close to the hilt. How
+    /// heavy it is for the hero is its requirement's (VrWeaponWeightDomain), not the mesh's.
     /// </summary>
     public readonly struct VrWeaponShape
     {
         // Liters below which the mesh isn't closed (single sided planes).
         private const float _minVolume = 0.02f;
-
-        /// <summary>
-        /// kg.
-        /// </summary>
-        public readonly float Mass;
 
         /// <summary>
         /// In the space of FromMesh's toLocal.
@@ -26,17 +21,23 @@ namespace Gothic.VR.Models.Vob
         /// </summary>
         public readonly float Spread;
 
-        private VrWeaponShape(float mass, Vector3 centerOfMass, float spread)
+        /// <summary>
+        /// False for default (a mesh without triangles): the weapon is weightless.
+        /// </summary>
+        public readonly bool IsValid;
+
+        private VrWeaponShape(Vector3 centerOfMass, float spread)
         {
-            Mass = mass;
             CenterOfMass = centerOfMass;
             Spread = spread;
+            IsValid = true;
         }
 
         /// <summary>
-        /// toLocal: mesh space to the weapon's. density: kg per liter. Reads the mesh's triangles - once per grab.
+        /// toLocal: mesh space to the weapon's. Reads the mesh's triangles - once per mesh (VrWeaponWeightDomain caches
+        /// it).
         /// </summary>
-        public static VrWeaponShape FromMesh(Mesh mesh, Matrix4x4 toLocal, float density)
+        public static VrWeaponShape FromMesh(Mesh mesh, Matrix4x4 toLocal)
         {
             var vertices = mesh.vertices;
             var triangles = mesh.triangles;
@@ -76,8 +77,7 @@ namespace Gothic.VR.Models.Vob
                 spread += ((a + b + c) / 3f - center).sqrMagnitude * triangleArea;
             }
 
-            var mass = Mathf.Clamp(liters * density, VRConstants.Melee.MinWeaponMass, VRConstants.Melee.MaxWeaponMass);
-            return new VrWeaponShape(mass, toLocal.MultiplyPoint3x4(origin + center), Mathf.Sqrt(spread / area));
+            return new VrWeaponShape(toLocal.MultiplyPoint3x4(origin + center), Mathf.Sqrt(spread / area));
         }
 
         private static void GetTriangle(Vector3[] vertices, int[] triangles, int index, Vector3 origin, out Vector3 a,
