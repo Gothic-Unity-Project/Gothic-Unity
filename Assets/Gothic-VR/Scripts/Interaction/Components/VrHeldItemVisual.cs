@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.VR.Interaction.Simulation;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -27,9 +28,8 @@ namespace Gothic.VR.Interaction.Components
         private Quaternion _localRotation = Quaternion.identity;
         private bool _hasPose;
         private bool _isOverridden;
-        // HoldStill: shown at the body's pose until then, blended back into the hand over _holdStillBlendSeconds.
-        private float _holdStillUntil = float.NegativeInfinity;
-        private float _holdStillBlendSeconds;
+        // Its hit-stop (VrHeldItemWeight.HoldStill): shown at the body's pose, then blended back into the hand.
+        private VrHeldItemWeight _heldWeight;
 
         public int HolderCount => _holders.Count;
 
@@ -39,6 +39,9 @@ namespace Gothic.VR.Interaction.Components
             {
                 visual = body.gameObject.AddComponent<VrHeldItemVisual>();
                 visual._body = body;
+                visual._heldWeight = body.TryGetComponent<VrInteractable>(out var interactable)
+                    ? interactable.Weight
+                    : null;
             }
 
             visual.Remove(hand);
@@ -104,27 +107,6 @@ namespace Gothic.VR.Interaction.Components
             return true;
         }
 
-        /// <summary>
-        /// Shown where its body stays (VrInteractable.HoldStill) for the seconds, the hands on its grips, then blended
-        /// back into the hand.
-        /// </summary>
-        public void HoldStill(float seconds, float blendSeconds)
-        {
-            _holdStillUntil = Mathf.Max(_holdStillUntil, Time.time + seconds);
-            _holdStillBlendSeconds = blendSeconds;
-        }
-
-        /// <summary>
-        /// 1 while held still, then down to 0 over the blend.
-        /// </summary>
-        private float GetHoldStillWeight()
-        {
-            var sinceEnd = Time.time - _holdStillUntil;
-            if (sinceEnd <= 0f)
-                return 1f;
-            return _holdStillBlendSeconds <= 0f ? 0f : 1f - Mathf.Clamp01(sinceEnd / _holdStillBlendSeconds);
-        }
-
         public void ClearPose()
         {
             _hasPose = false;
@@ -169,7 +151,7 @@ namespace Gothic.VR.Interaction.Components
             var rotation = anchorRotation * _localRotation;
 
             // Held still: where the body stopped, the hand on the grip (the ghost hand shows the controller).
-            var holdStillWeight = GetHoldStillWeight();
+            var holdStillWeight = _heldWeight != null ? _heldWeight.GetHoldStillWeight() : 0f;
             if (holdStillWeight > 0f)
             {
                 position = Vector3.Lerp(position, _body.position, holdStillWeight);

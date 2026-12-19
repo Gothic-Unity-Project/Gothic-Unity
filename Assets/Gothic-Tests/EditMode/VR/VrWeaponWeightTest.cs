@@ -173,12 +173,12 @@ namespace Gothic.Tests.EditMode.VR
             weight.Begin(null);
             var hand = new Pose(Vector3.zero, Quaternion.identity);
             for (var i = 0; i < 216; i++)
-                weight.Step(hand, Vector3.zero, Vector3.one, false, _headsetFrame);
+                weight.Step(hand, Vector3.zero, Vector3.one, _headsetFrame);
             var hanging = weight.Turn(hand).rotation;
             Assert.Greater(Quaternion.Angle(hanging, Quaternion.identity), 20f);
 
             weight.Set(new VrItemWeight(4.05f, new Vector3(0f, 0f, 0.42f), 0.26f, 80f));
-            weight.Step(hand, new Vector3(0f, 0f, 0.1f), Vector3.one, false, _headsetFrame);
+            weight.Step(hand, new Vector3(0f, 0f, 0.1f), Vector3.one, _headsetFrame);
             Assert.Less(Quaternion.Angle(hanging, weight.Turn(hand).rotation), 5f);
         }
 
@@ -198,8 +198,7 @@ namespace Gothic.Tests.EditMode.VR
                 var isOneHand = i >= 14;
                 if (i == 14)
                     weight.Set(new VrItemWeight(4.05f, axe, 0.26f, 24f));
-                weight.Step(hand, isOneHand ? Vector3.zero : new Vector3(0f, 0f, 0.1f), Vector3.one, false,
-                    _headsetFrame);
+                weight.Step(hand, isOneHand ? Vector3.zero : new Vector3(0f, 0f, 0.1f), Vector3.one, _headsetFrame);
                 if (isOneHand && i < 18)
                     worst = Mathf.Max(worst, Quaternion.Angle(weight.Tilt, Quaternion.identity));
             }
@@ -214,7 +213,7 @@ namespace Gothic.Tests.EditMode.VR
             weight.Begin(null);
             var hand = new Pose(new Vector3(1f, 1.2f, 0.3f), Quaternion.Euler(10f, 40f, 5f));
             for (var i = 0; i < 72; i++)
-                weight.Step(hand, new Vector3(0.01f, 0.02f, -0.1f), Vector3.one, false, _headsetFrame);
+                weight.Step(hand, new Vector3(0.01f, 0.02f, -0.1f), Vector3.one, _headsetFrame);
             Assert.IsTrue(weight.IsTilted);
 
             var body = weight.TurnBody(hand);
@@ -250,7 +249,7 @@ namespace Gothic.Tests.EditMode.VR
             weight.Begin(null);
             var hand = new Pose(Vector3.zero, Quaternion.identity);
             for (var i = 0; i < 216; i++)
-                weight.Step(hand, Vector3.zero, Vector3.one, false, _headsetFrame);
+                weight.Step(hand, Vector3.zero, Vector3.one, _headsetFrame);
 
             var item = weight.Turn(hand);
             Assert.LessOrEqual(Quaternion.Angle(item.rotation, Quaternion.identity), _maxTilt + 0.1f);

@@ -5,8 +5,9 @@ namespace Gothic.VR.Interaction.Simulation
 {
     /// <summary>
     /// The weight of a held item in the hand (VrInteractable.Weight): what it weighs (Set, decided by the game), how it
-    /// hangs (VrItemWeightSimulation) and how much of that the hand shows. One owner for the physics body (the XRI grab
-    /// moves it to Turn) and the shown item and hand (VrPhysicsHand).
+    /// hangs (VrItemWeightSimulation) and how much of that the hand shows, and the hit-stop (HoldStill). One owner for
+    /// the physics body (the XRI grab moves it to Turn and stops it while IsHeldStill) and the shown item and hand
+    /// (VrPhysicsHand, VrHeldItemVisual).
     /// </summary>
     public class VrHeldItemWeight
     {
@@ -43,6 +44,10 @@ namespace Gothic.VR.Interaction.Simulation
         // body (after XRI's step), the body still is where the one before put it.
         private Quaternion _appliedTilt = Quaternion.identity;
         private Quaternion _bodyTilt = Quaternion.identity;
+        // HoldStill: the body stays and is shown where it stopped until then, then blends back into the hand over
+        // _holdStillBlendSeconds. Apart from the weight: a weightless item is held still too.
+        private float _holdStillUntil = float.NegativeInfinity;
+        private float _holdStillBlendSeconds;
 
         public bool IsWeightless => _weight.IsWeightless;
 
@@ -54,7 +59,12 @@ namespace Gothic.VR.Interaction.Simulation
         public bool IsTilted => Quaternion.Angle(Tilt, Quaternion.identity) > _minShownTilt;
 
         /// <summary>
-        /// default: weightless, the item is always exactly in the hand.
+        /// A hit-stop (HoldStill) right now: the body isn't moved towards the hand.
+        /// </summary>
+        public bool IsHeldStill => Time.time < _holdStillUntil;
+
+        /// <summary>
+        /// default: weightless, the item is always exactly in the hand. End sets it back to that.
         /// </summary>
         public void Set(VrItemWeight weight)
         {
@@ -74,20 +84,45 @@ namespace Gothic.VR.Interaction.Simulation
         }
 
         /// <summary>
-        /// Nothing holds the item any more.
+        /// Nothing holds the item any more: weightless and not held still, until whoever weighs it sets it again on
+        /// the next grab. Also when the one who set it doesn't hear of the release (a weapon taken by a socket).
         /// </summary>
         public void End()
         {
             Clear();
+            _weight = default;
             _space = null;
             _isHeld = false;
+            _holdStillUntil = float.NegativeInfinity;
+        }
+
+        /// <summary>
+        /// The held item stays where it is for the seconds and is shown there, the hands on its grips (a hit-stop),
+        /// then blends back into the hand over blendSeconds.
+        /// </summary>
+        public void HoldStill(float seconds, float blendSeconds)
+        {
+            _holdStillUntil = Mathf.Max(_holdStillUntil, Time.time + seconds);
+            _holdStillBlendSeconds = blendSeconds;
+        }
+
+        /// <summary>
+        /// How much the shown item stays at its body: 1 while held still, then down to 0 over the blend.
+        /// </summary>
+        public float GetHoldStillWeight()
+        {
+            var sinceEnd = Time.time - _holdStillUntil;
+            if (sinceEnd <= 0f)
+                return 1f;
+            return _holdStillBlendSeconds <= 0f ? 0f : 1f - Mathf.Clamp01(sinceEnd / _holdStillBlendSeconds);
         }
 
         /// <summary>
         /// Every rendered frame while held. handPose: the item as the hand(s) hold it, gripLocal: where, in the item's
-        /// local space (two hands: the middle between them), scale: the item's. isHeldStill: a hit-stop.
+        /// local space (two hands: the middle between them), scale: the item's. A hit-stop (IsHeldStill) takes its
+        /// momentum.
         /// </summary>
-        public void Step(Pose handPose, Vector3 gripLocal, Vector3 scale, bool isHeldStill, float deltaTime)
+        public void Step(Pose handPose, Vector3 gripLocal, Vector3 scale, float deltaTime)
         {
             if (!_isHeld || _weight.IsWeightless)
                 return;
@@ -110,7 +145,7 @@ namespace Gothic.VR.Interaction.Simulation
                 _simulation.Regrip(_itemRotation * _centerDirection, target, gripPosition, deltaTime);
             _hasGrip = true;
 
-            var direction = _simulation.Step(_weight, target, lever, gripPosition, _maxTilt, isHeldStill, deltaTime);
+            var direction = _simulation.Step(_weight, target, lever, gripPosition, _maxTilt, IsHeldStill, deltaTime);
             _itemRotation = Quaternion.FromToRotation(target, direction) * handRotation;
             Tilt = Quaternion.Inverse(handRotation) * _itemRotation;
         }

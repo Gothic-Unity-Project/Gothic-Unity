@@ -53,7 +53,7 @@ fitting changes).
    target's armor - metal or wood, else flesh), for NPCs' hits too.
 4. The hero's weapon stops where it hit for `Melee.HitStopSeconds` (a weak hit `WeakHitStopSeconds`) and blends back
    into the hand (`VRWeaponService` on `MeleeHitLanded` -> `VrWeaponAttackDomain.HoldStillAfterHit` ->
-   `VrInteractable.HoldStill`: XRI doesn't track the hand meanwhile, `VrHeldItemVisual` shows it where it stopped).
+   `VrHeldItemWeight.HoldStill`: XRI doesn't track the hand meanwhile, `VrHeldItemVisual` shows it where it stopped).
 5. `VrHapticsService` hears the fact events (`FistSwung`, `FistPunchLanded`, `HeroBlockStarted`, `HeroBlockedHit`,
    `StabStuck`, `StabHeld`, `StabFinished`) and vibrates the hand.
 

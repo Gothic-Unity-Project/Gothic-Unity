@@ -145,7 +145,7 @@ namespace Gothic.VR.Domain.Player
                     VRConstants.HitStopDefaultValue == 1))
                 return;
 
-            _interactable.HoldStill(
+            _interactable.Weight.HoldStill(
                 isFullHit ? VRConstants.Melee.HitStopSeconds : VRConstants.Melee.WeakHitStopSeconds,
                 VRConstants.Melee.HitStopBlendSeconds);
         }

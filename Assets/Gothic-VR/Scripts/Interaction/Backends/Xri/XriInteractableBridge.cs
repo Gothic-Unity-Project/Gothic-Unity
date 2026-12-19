@@ -186,12 +186,6 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 _xrInteractable.interactionManager.CancelInteractableSelection((IXRSelectInteractable)_xrInteractable);
         }
 
-        public void HoldStill(float seconds)
-        {
-            if (_xrInteractable is GothicGrabInteractable grab)
-                grab.HoldStill(seconds);
-        }
-
         /// <summary>
         /// Like ForceRelease, but a grabbable isn't thrown with the hand's last movement.
         /// </summary>

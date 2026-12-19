@@ -169,20 +169,9 @@ namespace Gothic.VR.Interaction.Components
 
         /// <summary>
         /// The item's weight in the hand: the grip stays in it, gravity and the item's momentum turn the item around it as
-        /// far as the hand isn't strong enough.
+        /// far as the hand isn't strong enough. Also its hit-stop (HoldStill).
         /// </summary>
         public VrHeldItemWeight Weight { get; } = new();
-
-        /// <summary>
-        /// The held item stays where it is for the seconds and is shown there (a hit-stop), then blends back into the
-        /// hand over blendSeconds.
-        /// </summary>
-        public void HoldStill(float seconds, float blendSeconds)
-        {
-            Backend?.HoldStill(seconds);
-            if (TryGetComponent<VrHeldItemVisual>(out var visual))
-                visual.HoldStill(seconds, blendSeconds);
-        }
 
         /// <summary>
         /// Re-collects the colliders (call after meshes/colliders were added at runtime).
@@ -225,10 +214,6 @@ namespace Gothic.VR.Interaction.Components
         internal void RaiseReleased(VrGrabArgs args)
         {
             Released?.Invoke(args);
-            // Whoever set it may not hear of this release (a weapon taken by a socket): the next grab is weightless
-            // again.
-            if (!IsHeld)
-                Weight.Set(default);
         }
     }
 }

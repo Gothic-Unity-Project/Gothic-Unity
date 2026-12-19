@@ -50,8 +50,6 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private bool _isSocketDetach;
         // DropWithoutThrow: the coming Detach leaves the item still.
         private bool _isThrowSkipped;
-        // HoldStill: until then the item isn't moved towards the hand.
-        private float _holdStillUntil = float.NegativeInfinity;
         private bool _isTwoHandTransformerMissingLogged;
         private static bool _isRigMissingLogged;
 
@@ -238,9 +236,10 @@ namespace Gothic.VR.Interaction.Backends.Xri
             if (IsSocketed && updatePhase != XRInteractionUpdateOrder.UpdatePhase.Late)
                 return;
 
-            // Held still (a hit-stop): the physics step doesn't track the hand, the item stays where it is.
-            if (updatePhase == XRInteractionUpdateOrder.UpdatePhase.Fixed && isSelected &&
-                Time.time < _holdStillUntil && TryGetComponent<Rigidbody>(out var body) && !body.isKinematic)
+            // Held still (a hit-stop, VrHeldItemWeight.HoldStill): the physics step doesn't track the hand, the item
+            // stays where it is.
+            if (updatePhase == XRInteractionUpdateOrder.UpdatePhase.Fixed && isSelected && IsHeldStill() &&
+                TryGetComponent<Rigidbody>(out var body) && !body.isKinematic)
             {
                 body.linearVelocity = Vector3.zero;
                 body.angularVelocity = Vector3.zero;
@@ -268,8 +267,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
             base.ProcessInteractable(updatePhase);
             if (updatePhase == XRInteractionUpdateOrder.UpdatePhase.Dynamic)
-                weight.Step(GetTargetPose(), GetGripLocalPosition(), transform.lossyScale, Time.time < _holdStillUntil,
-                    Time.deltaTime);
+                weight.Step(GetTargetPose(), GetGripLocalPosition(), transform.lossyScale, Time.deltaTime);
         }
 
         /// <summary>
@@ -284,12 +282,10 @@ namespace Gothic.VR.Interaction.Backends.Xri
             return _vrInteractable == null || _vrInteractable.Weight.IsWeightless ? null : _vrInteractable.Weight;
         }
 
-        /// <summary>
-        /// The held item stays where it is for the seconds (a weapon's hit-stop), then follows the hand again.
-        /// </summary>
-        internal void HoldStill(float seconds)
+        private bool IsHeldStill()
         {
-            _holdStillUntil = Mathf.Max(_holdStillUntil, Time.time + seconds);
+            _vrInteractable ??= GetComponent<VrInteractable>();
+            return _vrInteractable != null && _vrInteractable.Weight.IsHeldStill;
         }
 
         /// <summary>
@@ -396,7 +392,12 @@ namespace Gothic.VR.Interaction.Backends.Xri
         protected override void OnSelectExited(SelectExitEventArgs args)
         {
             base.OnSelectExited(args);
-            if (!isSelected && _vrInteractable != null)
+            if (isSelected)
+                return;
+
+            // After the Released listeners (raised in base): whatever they set, the next grab starts weightless.
+            _vrInteractable ??= GetComponent<VrInteractable>();
+            if (_vrInteractable != null)
                 _vrInteractable.Weight.End();
         }
 
