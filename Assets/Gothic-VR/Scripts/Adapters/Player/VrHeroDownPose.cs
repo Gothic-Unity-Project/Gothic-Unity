@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Vm;
+using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Ports;
@@ -33,19 +35,25 @@ namespace Gothic.VR.Adapters.Player
     /// option heroLandingView decides whether the camera goes with the head (VRPlayerService.HeroLandingView, default:
     /// it stays at the player's head). Killed by the fall, he stays lying dead (S_DEAD, on his back S_DEADB). A
     /// teleport (IVrRig.Teleported, also a ledge or ladder exit) ends the lying landing at once, like the walking lock.
+    /// A script's animation on the hero that moves the whole body (HeroAnimationRequested, e.g. New Balance's intro:
+    /// T_STAND_2_HEROSUMMON, T_HEROSUMMON_2_STAND) plays the same way, the player can't walk meanwhile.
     /// Worker of VRHeroBody (new().Inject(), Initialize, Bind, Dispose).
     /// </summary>
     public class VrHeroDownPose
     {
         [Inject] private readonly VRPlayerService _vrPlayerService;
         [Inject] private readonly NpcService _npcService;
+        [Inject] private readonly AnimationService _animationService;
+        [Inject] private readonly ContextInteractionService _contextInteractionService;
 
         /// <summary>
-        /// Why the body lies. Asked for together, the stronger one wins: dead, knocked out, asleep, a lying landing.
+        /// Why the body lies. Asked for together, the stronger one wins: dead, knocked out, asleep, a lying landing, a
+        /// script's animation.
         /// </summary>
         private enum DownReason
         {
             None,
+            Script,
             Landing,
             Asleep,
             Knockout,
@@ -54,6 +62,12 @@ namespace Gothic.VR.Adapters.Player
 
         private const float _downFloorMargin = 0.03f;
         private const float _minDownEyeHeight = 0.2f;
+        // A script's animation moves the whole body if it lifts or lowers its root by this much (m) - gestures don't.
+        private const float _minScriptRootHeight = 0.25f;
+        // The eyes are back where they were (m): the last script animation ended standing.
+        private const float _standingEyeTolerance = 0.2f;
+        // Lying or kneeling at the end: the script's next animation should come, but never holds the player longer.
+        private const float _maxScriptHoldSeconds = 10f;
         // The neck sits this far below the eyes (scaled with the body).
         private readonly float _neckBelowEyes;
         private readonly Action _solveArms;
@@ -77,6 +91,11 @@ namespace Gothic.VR.Adapters.Player
         private Vector3 _downForward;
         private float _downBaseCameraOffset;
         private float _downStartEyeHeight = -1f;
+        // The script's animations still to play. For the playing one: when it ended and the floor below the body.
+        private readonly Queue<string> _scriptAnimations = new();
+        private float _scriptHoldTime = -1f;
+        private float? _scriptFloorOffset;
+        private float _eyeHeight;
         private bool _isMenuOpen;
         private bool _isEnabled = true;
         private Transform[] _bodyBones;
@@ -109,6 +128,7 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.HeroFellAsleep.AddListener(OnHeroFellAsleep);
             GlobalEventDispatcher.HeroWokeUp.AddListener(OnHeroWokeUp);
             GlobalEventDispatcher.HeroLanded.AddListener(OnHeroLanded);
+            GlobalEventDispatcher.HeroAnimationRequested.AddListener(OnHeroAnimationRequested);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
             GlobalEventDispatcher.MenuOpened.AddListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.AddListener(OnMenuClosed);
@@ -123,6 +143,7 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.HeroFellAsleep.RemoveListener(OnHeroFellAsleep);
             GlobalEventDispatcher.HeroWokeUp.RemoveListener(OnHeroWokeUp);
             GlobalEventDispatcher.HeroLanded.RemoveListener(OnHeroLanded);
+            GlobalEventDispatcher.HeroAnimationRequested.RemoveListener(OnHeroAnimationRequested);
             GlobalEventDispatcher.LoadGameStart.RemoveListener(OnLoadGameStart);
             GlobalEventDispatcher.MenuOpened.RemoveListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.RemoveListener(OnMenuClosed);
@@ -144,6 +165,9 @@ namespace Gothic.VR.Adapters.Player
             _leftArm = leftArm;
             _rightArm = rightArm;
             _bodyBones = null;
+            // Rebuilt during a script's animation (New Balance's intro changes the armor): the new body goes on.
+            if (_downReason == DownReason.Script && _downAnimation != null)
+                _animator?.Play(_downAnimation);
             UpdateFallCameraOwner();
         }
 
@@ -198,6 +222,29 @@ namespace Gothic.VR.Adapters.Player
                 return;
             _landing = landing;
             _landedTime = Time.time;
+        }
+
+        /// <summary>
+        /// AI_PlayAni on the hero. Only animations that move the whole body - and what follows them - take him over.
+        /// </summary>
+        private void OnHeroAnimationRequested(string animation)
+        {
+            if (_animator == null || !_animator.IsValid || !_animator.HasAnimation(animation))
+            {
+                Logger.Log($"[VRHeroBody] Script animation {animation}: no body or not in its model", LogCat.VR);
+                return;
+            }
+
+            var isFollowing = _downReason == DownReason.Script || _scriptAnimations.Count > 0;
+            if (isFollowing || IsWholeBodyAnimation(animation))
+                _scriptAnimations.Enqueue(animation);
+        }
+
+        private bool IsWholeBodyAnimation(string animation)
+        {
+            return _animationService.TryGetRootHeightOffsets(animation, _animator.MdsBase, _animator.MdsOverlay,
+                       out var first, out var last) &&
+                   Mathf.Max(Mathf.Abs(first), Mathf.Abs(last)) >= _minScriptRootHeight;
         }
 
         private void OnLoadGameStart()
@@ -265,8 +312,10 @@ namespace Gothic.VR.Adapters.Player
                 Time.time - _landedTime >= _landing.Value.StandUpStart)
                 _landing = null;
             // A lying landing lies down in either heroFallMode - "blink" is for knocked out, dead, asleep.
-            var isLandingOnly = !isDown && (_landing.HasValue || _downReason == DownReason.Landing);
-            if ((_vrPlayerService.HeroFallMode != VrHeroFallMode.MoveWithBody && !isLandingOnly) || _body == null ||
+            // A script's animation neither: it's what the script shows.
+            var isInAnyMode = !isDown && (_landing.HasValue || _scriptAnimations.Count > 0 ||
+                                          _downReason is DownReason.Landing or DownReason.Script);
+            if ((_vrPlayerService.HeroFallMode != VrHeroFallMode.MoveWithBody && !isInAnyMode) || _body == null ||
                 _animator == null || !_animator.IsValid || _headBone == null || standingScale <= 0f)
             {
                 EndDown();
@@ -275,7 +324,7 @@ namespace Gothic.VR.Adapters.Player
 
             if (_downReason == DownReason.None)
             {
-                if (!isDown && !_landing.HasValue)
+                if (!isDown && !_landing.HasValue && _scriptAnimations.Count == 0)
                     return false;
                 StartDown(head, standingScale, feetY);
             }
@@ -288,14 +337,20 @@ namespace Gothic.VR.Adapters.Player
                 SetDownReason(DownReason.Dead);
             }
             // Knocked out while asleep (the hit woke him), while getting up or lying after a fall.
-            else if (!_isDead && _isKnockedOut && (_isRising || _downReason is DownReason.Asleep or DownReason.Landing))
+            else if (!_isDead && _isKnockedOut &&
+                     (_isRising || _downReason is DownReason.Asleep or DownReason.Landing or DownReason.Script))
                 LieDown(DownReason.Knockout);
             else if (!isDown && _downReason == DownReason.Landing && !_isRising)
                 UpdateLanding();
-            else if (!_isDead && !_isKnockedOut && _isAsleep && _isRising)
+            else if (!_isDead && !_isKnockedOut && _isAsleep && (_isRising || _downReason == DownReason.Script))
                 LieDown(DownReason.Asleep);
             else if (!isDown && !_isRising && _downReason is DownReason.Knockout or DownReason.Asleep)
                 GetUp();
+            else if (_downReason == DownReason.Script && UpdateScriptAnimations())
+            {
+                EndDown();
+                return false;
+            }
 
             if (_downAnimation != null && _animator.IsDone(_downAnimation) && _downAnimations.Count > 0)
             {
@@ -327,12 +382,16 @@ namespace Gothic.VR.Adapters.Player
                     lowestY = Mathf.Min(lowestY, bone.position.y);
             }
             var headPosition = _headBone.position;
-            bodyTransform.position += new Vector3(head.position.x - headPosition.x,
-                lowestY < float.MaxValue ? feetY + _downFloorMargin * scale - lowestY : 0f,
+            var floorOffset = lowestY < float.MaxValue ? feetY + _downFloorMargin * scale - lowestY : 0f;
+            // A script's animation can lift him off the floor: the floor below his first, standing pose counts.
+            if (_downReason == DownReason.Script)
+                floorOffset = _scriptFloorOffset ??= floorOffset;
+            bodyTransform.position += new Vector3(head.position.x - headPosition.x, floorOffset,
                 head.position.z - headPosition.z);
 
             // The eyes go with the animated head, relative to where they were when he fell (StartDown).
             var eyeHeight = _headBone.position.y + _neckBelowEyes * scale - feetY;
+            _eyeHeight = eyeHeight;
             if (_downStartEyeHeight < 0f)
                 _downStartEyeHeight = eyeHeight;
             if (IsRigAlive() && IsCameraOnBody())
@@ -357,6 +416,51 @@ namespace Gothic.VR.Adapters.Player
                 return;
             GetUp();
             Logger.Log($"[VRHeroBody] Lying landing - getting up ({_landing.Value.Pose.StandUp})", LogCat.VR);
+        }
+
+        /// <summary>
+        /// Plays the script's animations in turn. True once the last one is over: it ended standing, or nothing
+        /// followed for _maxScriptHoldSeconds.
+        /// </summary>
+        private bool UpdateScriptAnimations()
+        {
+            var isLooping = _downAnimation != null && _animationService
+                .GetTrack(_downAnimation, _animator.MdsBase, _animator.MdsOverlay)?.IsLooping == true;
+            if (_downAnimation != null && !isLooping && !_animator.IsDone(_downAnimation))
+                return false;
+
+            if (_scriptAnimations.Count > 0)
+            {
+                PlayNextScriptAnimation();
+                return false;
+            }
+
+            if (_scriptHoldTime < 0f)
+                _scriptHoldTime = Time.time;
+            return Mathf.Abs(_eyeHeight - _downStartEyeHeight) < _standingEyeTolerance ||
+                   Time.time - _scriptHoldTime >= _maxScriptHoldSeconds;
+        }
+
+        private void PlayNextScriptAnimation()
+        {
+            _scriptHoldTime = -1f;
+            SetDownAnimations(_scriptAnimations.Dequeue());
+            Logger.Log($"[VRHeroBody] Script animation {_downAnimation} - the view goes with the head", LogCat.VR);
+        }
+
+        /// <summary>
+        /// The hero stays where he is while a script moves his body, and cutscene cameras leave him the view.
+        /// </summary>
+        private void SetScriptPose(bool isScriptPose)
+        {
+            if (_vrPlayerService.IsHeroScriptPose == isScriptPose)
+                return;
+
+            _vrPlayerService.IsHeroScriptPose = isScriptPose;
+            if (isScriptPose)
+                _contextInteractionService.LockPlayer(PlayerLocks.ScriptAnimation, PlayerControls.InPlace);
+            else
+                _contextInteractionService.UnlockPlayer(PlayerLocks.ScriptAnimation);
         }
 
         /// <summary>
@@ -449,7 +553,15 @@ namespace Gothic.VR.Adapters.Player
             var reason = _isDead ? DownReason.Dead
                 : _isKnockedOut ? DownReason.Knockout
                 : _isAsleep ? DownReason.Asleep
-                : DownReason.Landing;
+                : _landing.HasValue ? DownReason.Landing
+                : DownReason.Script;
+            if (reason == DownReason.Script)
+            {
+                SetDownReason(reason);
+                PlayNextScriptAnimation();
+                return;
+            }
+
             if (reason == DownReason.Dead && _landing.HasValue)
             {
                 // Killed by the fall: he lands on his face or back and stays there.
@@ -492,6 +604,10 @@ namespace Gothic.VR.Adapters.Player
             _isRising = false;
             if (reason != DownReason.Landing)
                 _landing = null;
+            if (reason != DownReason.Script)
+                _scriptAnimations.Clear();
+            _scriptFloorOffset = null;
+            SetScriptPose(reason == DownReason.Script);
         }
 
         private VrHeroDownAnimations GetAnimations(DownReason reason)
@@ -526,11 +642,11 @@ namespace Gothic.VR.Adapters.Player
         private void EndDown()
         {
             _landing = null;
+            _scriptAnimations.Clear();
             if (_downReason == DownReason.None)
                 return;
 
-            _downReason = DownReason.None;
-            _isRising = false;
+            SetDownReason(DownReason.None);
             SetBodyShown(true);
             SetHandsThroughFloor(false);
             _vrPlayerService.IsHeroBodyDown = false;

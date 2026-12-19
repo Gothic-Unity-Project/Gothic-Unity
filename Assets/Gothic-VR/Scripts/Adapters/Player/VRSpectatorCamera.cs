@@ -4,6 +4,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Models.Config;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Vobs;
 using Gothic.VR.Services.Context;
 using Reflex.Attributes;
 using UnityEngine;
@@ -11,6 +12,8 @@ using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Adapters.Player
 {
+    // Copies the VR camera after a cutscene camera moved the view (VrCutsceneView).
+    [DefaultExecutionOrder(CutsceneCameraService.AfterViewOrder)]
     public class VRSpectatorCamera : MonoBehaviour
     {
         [Inject] private readonly ConfigService _configService;

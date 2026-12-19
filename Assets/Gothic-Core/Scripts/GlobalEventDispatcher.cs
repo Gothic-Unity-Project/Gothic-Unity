@@ -93,6 +93,18 @@ namespace Gothic.Core
         /// </summary>
         public static readonly UnityEvent VideoPlaybackFinished = new();
 
+        /// <summary>
+        /// One of the world's cutscene cameras (zCCSCamera) starts / ends (CutsceneCameraService). string = its name.
+        /// </summary>
+        public static readonly UnityEvent<string> CutsceneCameraStarted = new();
+        public static readonly UnityEvent<string> CutsceneCameraEnded = new();
+
+        /// <summary>
+        /// A script wants the hero to play an animation (AI_PlayAni on him). string = its name. The VR hero has no
+        /// AnimationSystem: his VR body plays those that move the whole body (VrHeroDownPose).
+        /// </summary>
+        public static readonly UnityEvent<string> HeroAnimationRequested = new();
+
         
         // Fight events
 

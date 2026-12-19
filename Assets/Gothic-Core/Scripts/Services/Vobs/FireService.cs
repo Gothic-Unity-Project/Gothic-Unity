@@ -34,6 +34,7 @@ namespace Gothic.Core.Services.Vobs
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
 
         private const float _checkSeconds = 1f;
 
@@ -214,8 +215,9 @@ namespace Gothic.Core.Services.Vobs
         private static bool IsRoutineLit(FireContainer fire, int routineState) =>
             fire.IsAlwaysLit || routineState != 0;
 
-        private static Vector3? GetCameraPosition() =>
-            Camera.main != null ? Camera.main.transform.position : null;
+        private Vector3? GetCameraPosition() =>
+            _cutsceneCameraService.ViewPosition ??
+            (Camera.main != null ? Camera.main.transform.position : (Vector3?)null);
 
         private void OnLoadingSceneLoaded()
         {
