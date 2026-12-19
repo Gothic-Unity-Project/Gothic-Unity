@@ -1,5 +1,6 @@
 using Gothic.VR.Interaction.Models;
 using UnityEngine;
+using Feel = Gothic.VR.VRConstants.Melee.Weight;
 
 namespace Gothic.VR.Interaction.Simulation
 {
@@ -11,16 +12,6 @@ namespace Gothic.VR.Interaction.Simulation
     /// </summary>
     public class VrHeldItemWeight
     {
-        // Degrees the weight can turn the item out of the hand - about what a wrist bends.
-        private const float _maxTilt = 35f;
-
-        // The hand only shows the weight a little, it stays the player's: pulled the way the item hangs (m per m the
-        // item's direction is off, and the most) and turned with it (a share of the tilt, and the most in degrees).
-        private const float _handPullShare = 0.06f;
-        private const float _maxHandPull = 0.03f;
-        private const float _handTiltShare = 0.3f;
-        private const float _maxHandTilt = 10f;
-
         // Degrees of tilt from which the hand is shown on the item's grip instead of at the controller.
         private const float _minShownTilt = 0.5f;
 
@@ -145,7 +136,8 @@ namespace Gothic.VR.Interaction.Simulation
                 _simulation.Regrip(_itemRotation * _centerDirection, target, gripPosition, deltaTime);
             _hasGrip = true;
 
-            var direction = _simulation.Step(_weight, target, lever, gripPosition, _maxTilt, IsHeldStill, deltaTime);
+            var direction = _simulation.Step(_weight, target, lever, gripPosition, Feel.MaxTilt, IsHeldStill,
+                deltaTime);
             _itemRotation = Quaternion.FromToRotation(target, direction) * handRotation;
             Tilt = Quaternion.Inverse(handRotation) * _itemRotation;
         }
@@ -193,7 +185,8 @@ namespace Gothic.VR.Interaction.Simulation
 
         private Vector3 GetPull(Quaternion tilt)
         {
-            return Vector3.ClampMagnitude((tilt * _centerDirection - _centerDirection) * _handPullShare, _maxHandPull);
+            var pull = (tilt * _centerDirection - _centerDirection) * Feel.HandPullShare;
+            return Vector3.ClampMagnitude(pull, Feel.MaxHandPull);
         }
 
         /// <summary>
@@ -223,7 +216,8 @@ namespace Gothic.VR.Interaction.Simulation
             if (angle < _minShownTilt)
                 return itemRotation;
 
-            var handTilt = Quaternion.Slerp(Quaternion.identity, Tilt, Mathf.Min(_handTiltShare, _maxHandTilt / angle));
+            var share = Mathf.Min(Feel.HandTiltShare, Feel.MaxHandTilt / angle);
+            var handTilt = Quaternion.Slerp(Quaternion.identity, Tilt, share);
             return itemRotation * Quaternion.Inverse(Tilt) * handTilt;
         }
 

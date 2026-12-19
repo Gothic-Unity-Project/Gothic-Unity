@@ -251,6 +251,38 @@ namespace Gothic.VR
             // Stab finish: meters back out of the body (against the tip) / sideways that let go.
             public const float StabMaxPullBackDistance = 0.15f;
             public const float StabMaxSidewaysDistance = 0.25f;
+
+            /// <summary>
+            /// How a held weapon's weight feels (VrHeldItemWeight, VrItemWeightSimulation). The solver's own limits
+            /// stay in those classes.
+            /// </summary>
+            public static class Weight
+            {
+                // Degrees the weight can turn the item out of the hand - about what a wrist bends.
+                public const float MaxTilt = 35f;
+
+                // The hand only shows the weight a little, it stays the player's: pulled the way the item hangs (m per
+                // m the item's direction is off, and the most) and turned with it (a share of the tilt, and the most
+                // in degrees).
+                public const float HandPullShare = 0.06f;
+                public const float MaxHandPull = 0.03f;
+                public const float HandTiltShare = 0.3f;
+                public const float MaxHandTilt = 10f;
+
+                // How fast (1/s) what is left of the way to the hand is closed while the hand is strong enough.
+                public const float FollowRate = 25f;
+                // The share of the hand's torque that is always left to brake: the item still comes to rest.
+                public const float MinBrakeShare = 0.15f;
+                // The hand always holds at least this share of the item's own pull, so it never just dangles.
+                public const float MinHoldShare = 0.5f;
+                // How much of the hand's acceleration the item feels. The tracked hand has no weight in it: all of it
+                // made the head lash around.
+                public const float InertiaShare = 0.5f;
+                // Seconds the hand's acceleration is measured over (tracking jitter is no acceleration), and the most
+                // (m/s2) the item feels of it.
+                public const float AccelerationSeconds = 0.04f;
+                public const float MaxGripAcceleration = 40f;
+            }
         }
 
         /// <summary>

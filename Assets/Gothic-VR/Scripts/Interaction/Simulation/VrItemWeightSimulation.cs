@@ -1,5 +1,6 @@
 using Gothic.VR.Interaction.Models;
 using UnityEngine;
+using Feel = Gothic.VR.VRConstants.Melee.Weight;
 
 namespace Gothic.VR.Interaction.Simulation
 {
@@ -17,17 +18,6 @@ namespace Gothic.VR.Interaction.Simulation
         // Long frames are simulated in parts of at most this many seconds.
         private const float _maxPart = 0.01f;
         private const int _maxParts = 12;
-        // How fast (1/s) what is left of the way to the hand is closed while the hand is strong enough.
-        private const float _followRate = 25f;
-        // The share of the hand's torque that is always left to brake: the item still comes to rest.
-        private const float _minBrakeShare = 0.15f;
-        // The hand always holds at least this share of the item's own pull, so it never just dangles.
-        private const float _minHoldShare = 0.5f;
-        // How much of the hand's acceleration the item feels. The tracked hand has no weight in it: all of it made the
-        // head lash around. Measured over _accelerationSeconds, tracking jitter is no acceleration.
-        private const float _inertiaShare = 0.5f;
-        private const float _accelerationSeconds = 0.04f;
-        private const float _maxGripAcceleration = 40f;
         // Below this distance (m) between grip and center of mass there is nothing to swing.
         private const float _minLever = 0.02f;
 
@@ -128,9 +118,9 @@ namespace Gothic.VR.Interaction.Simulation
                 return Vector3.zero;
             }
 
-            var acceleration = (velocity - _gripVelocity) / Mathf.Max(_accelerationSeconds, deltaTime);
+            var acceleration = (velocity - _gripVelocity) / Mathf.Max(Feel.AccelerationSeconds, deltaTime);
             _gripVelocity += acceleration * deltaTime;
-            return Vector3.ClampMagnitude(acceleration, _maxGripAcceleration);
+            return Vector3.ClampMagnitude(acceleration, Feel.MaxGripAcceleration);
         }
 
         private void Turn(in VrItemWeight weight, Vector3 target, float lever, Vector3 gripAcceleration,
@@ -140,10 +130,10 @@ namespace Gothic.VR.Interaction.Simulation
             var leverMass = weight.Mass * lever;
 
             // Gravity and the hand's own movement pull at the center of mass.
-            var pull = Physics.gravity.magnitude * Vector3.down - gripAcceleration * _inertiaShare;
+            var pull = Physics.gravity.magnitude * Vector3.down - gripAcceleration * Feel.InertiaShare;
             var pullAcceleration = Vector3.Cross(_direction, pull) * (leverMass / inertia);
 
-            var handTorque = Mathf.Max(weight.HandTorque, _minHoldShare * leverMass * Physics.gravity.magnitude);
+            var handTorque = Mathf.Max(weight.HandTorque, Feel.MinHoldShare * leverMass * Physics.gravity.magnitude);
             var maxAcceleration = handTorque / inertia;
 
             // As fast towards the hand as it can still be stopped there: with what the hand has left against the pull.
@@ -155,8 +145,8 @@ namespace Gothic.VR.Interaction.Simulation
             {
                 var axis = turn / angle;
                 var brake = Mathf.Max(maxAcceleration - Vector3.Dot(pullAcceleration, axis),
-                    _minBrakeShare * maxAcceleration);
-                wanted += axis * Mathf.Min(_followRate * angle, Mathf.Sqrt(2f * brake * angle));
+                    Feel.MinBrakeShare * maxAcceleration);
+                wanted += axis * Mathf.Min(Feel.FollowRate * angle, Mathf.Sqrt(2f * brake * angle));
             }
 
             var handAcceleration = Vector3.ClampMagnitude(
