@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using Gothic.Core;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -58,7 +59,11 @@ namespace Gothic.VR.Adapters.Player
         private Vector3 _cameraPosition;
         private float _cameraYaw;
 
+        // The player's own things that came along with the view: hands, pointer rays, backpack, holsters.
+        private readonly List<Renderer> _hiddenRenderers = new();
+
         private bool _isTrackingSpaceMoved;
+        private bool _isRestoring;
         private Vector3 _savedLocalPosition;
         private Quaternion _savedLocalRotation;
 
@@ -81,6 +86,8 @@ namespace Gothic.VR.Adapters.Player
         private void OnDisable()
         {
             RestoreTrackingSpace();
+            // Unity stops the coroutine with the component.
+            _isRestoring = false;
             if (_isFading && _isOwnFade)
                 _rig.Fade(0f, _fadeSpeed);
             _isFading = false;
@@ -116,6 +123,42 @@ namespace Gothic.VR.Adapters.Player
 
             if (_isAtCamera)
                 MoveTrackingSpace();
+            else if (_vrPlayerService.IsHeroScriptPose)
+                TiltTrackingSpace();
+        }
+
+        /// <summary>
+        /// Through the hero's eyes while a script's animation bends his head back or down (VRPlayerService
+        /// .HeroScriptViewTilt, off by default: a view that tilts by itself makes many players sick).
+        /// </summary>
+        private void TiltTrackingSpace()
+        {
+            var pitch = _vrPlayerService.HeroScriptLookPitch * _vrPlayerService.HeroScriptViewTilt;
+            if (Mathf.Abs(pitch) < 0.1f)
+                return;
+
+            var head = _rig.Camera.transform;
+            var right = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(head.forward, Vector3.up)).normalized;
+            SaveTrackingSpace();
+            _rig.TrackingSpace.RotateAround(head.position, right, -pitch);
+        }
+
+        private void SaveTrackingSpace()
+        {
+            var trackingSpace = _rig.TrackingSpace;
+            _savedLocalPosition = trackingSpace.localPosition;
+            _savedLocalRotation = trackingSpace.localRotation;
+            _isTrackingSpaceMoved = true;
+            StartRestoring();
+        }
+
+        private void StartRestoring()
+        {
+            if (_isRestoring)
+                return;
+
+            _isRestoring = true;
+            StartCoroutine(RestoreAfterRendering());
         }
 
         private bool IsCameraWanted()
@@ -175,6 +218,8 @@ namespace Gothic.VR.Adapters.Player
                 ? "[VrCutsceneView] The view is at the cutscene camera"
                 : "[VrCutsceneView] The view is back at the hero", LogCat.VR);
 
+            _vrPlayerService.IsViewAtCutsceneCamera = isAtCamera;
+            SetPlayerHidden(isAtCamera);
             if (!isAtCamera)
             {
                 _cutsceneCameraService.ViewPosition = null;
@@ -186,7 +231,37 @@ namespace Gothic.VR.Adapters.Player
             _startHeadPosition = trackingSpace.InverseTransformPoint(head.position);
             _startHeadYaw = GetYaw(Quaternion.Inverse(trackingSpace.rotation) * head.forward, 0f);
             _cameraYaw = GetYaw(head.forward, 0f);
-            StartCoroutine(RestoreAfterRendering());
+            StartRestoring();
+        }
+
+        /// <summary>
+        /// Nothing of the player is in the shot. forceRenderingOff leaves Renderer.enabled to its owners, who keep
+        /// switching it (pointer rays every frame).
+        /// </summary>
+        private void SetPlayerHidden(bool isHidden)
+        {
+            if (isHidden)
+            {
+                var head = _rig.Camera.transform;
+                foreach (var playerRenderer in _rig.TrackingSpace.GetComponentsInChildren<Renderer>(true))
+                {
+                    // At the head: the screen fade and veils. Particles: the weather's rain.
+                    if (playerRenderer is ParticleSystemRenderer || playerRenderer.transform.IsChildOf(head) ||
+                        playerRenderer.forceRenderingOff)
+                        continue;
+
+                    playerRenderer.forceRenderingOff = true;
+                    _hiddenRenderers.Add(playerRenderer);
+                }
+                return;
+            }
+
+            foreach (var playerRenderer in _hiddenRenderers)
+            {
+                if (playerRenderer != null)
+                    playerRenderer.forceRenderingOff = false;
+            }
+            _hiddenRenderers.Clear();
         }
 
         private void MoveTrackingSpace()
@@ -199,9 +274,7 @@ namespace Gothic.VR.Adapters.Player
             }
 
             var trackingSpace = _rig.TrackingSpace;
-            _savedLocalPosition = trackingSpace.localPosition;
-            _savedLocalRotation = trackingSpace.localRotation;
-            _isTrackingSpaceMoved = true;
+            SaveTrackingSpace();
 
             var rotation = Quaternion.Euler(0f, _cameraYaw - _startHeadYaw, 0f);
             var startHeadOffset = rotation * Vector3.Scale(trackingSpace.lossyScale, _startHeadPosition);
@@ -220,11 +293,12 @@ namespace Gothic.VR.Adapters.Player
 
         private IEnumerator RestoreAfterRendering()
         {
-            while (_isAtCamera)
+            while (_isAtCamera || _vrPlayerService.IsHeroScriptPose)
             {
                 yield return _endOfFrame;
                 RestoreTrackingSpace();
             }
+            _isRestoring = false;
         }
 
         private static float GetYaw(Vector3 direction, float fallback)

@@ -11,7 +11,7 @@ namespace Gothic.VR.Adapters.Player
     /// The VR hero body's legs and torso play the hero's Gothic animations (idle, walk, run, backwards, strafe,
     /// turn, fall) - sampled from the baked tracks of AnimationService on the main thread. No AnimationSystem: that one
     /// belongs to an NPC (root motion, events, physics capsule). The arms (clavicles down) are left out, they belong to
-    /// the IK; the head is hidden anyway. Simple crossfade: the newest track blends in over the older ones.
+    /// the IK - except while the body plays a scene (IsAnimatingArms); the head is hidden anyway. Simple crossfade: the newest track blends in over the older ones.
     /// </summary>
     public class VRHeroBodyAnimator
     {
@@ -21,15 +21,24 @@ namespace Gothic.VR.Adapters.Player
         private readonly AnimationService _animationService;
         private readonly string _mdsBase;
         private readonly string _mdsOverlay;
-        // mdh node index -> bone of the body (null = not animated: arms, missing bones).
+        // mdh node index -> bone of the body (null = missing).
         private readonly Transform[] _nodeBones;
         private readonly int _rootNodeIndex;
+        // The arms' nodes with their rest pose, where the IK starts from.
+        private readonly Dictionary<int, ArmRest> _armRests = new();
+        private bool _isAnimatingArms;
         private readonly List<Layer> _layers = new();
         private Layer _overlay;
         private float _overlayTargetWeight;
         private const float _overlayBlendTime = 1.5f;
 
         public bool IsValid => _nodeBones != null;
+
+        /// <summary>
+        /// How far the animations hold the whole body above (+) or below (-) its standing height right now, at model scale
+        /// 1 (m). The bones don't show it: the body placement decides the height.
+        /// </summary>
+        public float RootHeight { get; private set; }
 
         // The sound events (*eventSFX, *eventSFXGrnd) the body's animations pass -
         // its steps on the ground, the swim strokes. Only of the animation that leads (weight >= half): while two
@@ -40,6 +49,35 @@ namespace Gothic.VR.Adapters.Player
         public string MdsOverlay => OverlayOverride ?? _mdsOverlay;
         // A timed overlay of the hero (speed potion: HUMANS_SPRINT.MDS) - its animations come first while it's set.
         public string OverlayOverride;
+
+        private struct ArmRest
+        {
+            public Transform Bone;
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public Vector3 Scale;
+        }
+
+        /// <summary>
+        /// The arms play the animation too, at their normal length (cutscenes: the body is seen from outside, or a script
+        /// moves it). Otherwise they belong to the IK, which gets them back in their rest pose.
+        /// </summary>
+        public bool IsAnimatingArms
+        {
+            get => _isAnimatingArms;
+            set
+            {
+                if (_isAnimatingArms == value)
+                    return;
+
+                _isAnimatingArms = value;
+                foreach (var rest in _armRests.Values)
+                {
+                    rest.Bone.SetLocalPositionAndRotation(rest.Position, rest.Rotation);
+                    rest.Bone.localScale = rest.Scale;
+                }
+            }
+        }
 
         private class Layer
         {
@@ -69,9 +107,14 @@ namespace Gothic.VR.Adapters.Player
             {
                 var path = skeleton.Paths[node];
                 var boneName = path.Substring(path.LastIndexOf('/') + 1).ToUpperInvariant();
-                if (IsArmBone(boneName) || !bones.TryGetValue(boneName, out var bone))
+                if (!bones.TryGetValue(boneName, out var bone))
                     continue;
                 _nodeBones[node] = bone;
+                if (IsArmBone(boneName))
+                    _armRests[node] = new ArmRest
+                    {
+                        Bone = bone, Position = bone.localPosition, Rotation = bone.localRotation, Scale = bone.localScale
+                    };
             }
         }
 
@@ -273,7 +316,7 @@ namespace Gothic.VR.Adapters.Player
                 if (node < 0 || node >= _nodeBones.Length)
                     continue;
                 var boneTransform = _nodeBones[node];
-                if (boneTransform == null)
+                if (boneTransform == null || (!_isAnimatingArms && _armRests.ContainsKey(node)))
                     continue;
 
                 var rotation = Quaternion.Slerp(track.Rotations[frameA * track.BoneCount + bone],
@@ -282,12 +325,16 @@ namespace Gothic.VR.Adapters.Player
                     ? rotation
                     : Quaternion.Slerp(boneTransform.localRotation, rotation, weight);
 
-                // The root's height is taken over by the body placement (neck under the goggles).
-                if (node == _rootNodeIndex)
-                    continue;
-
                 var position = Vector3.Lerp(track.Positions[frameA * track.BoneCount + bone],
                     track.Positions[frameB * track.BoneCount + bone], t);
+
+                // The root's height is taken over by the body placement (neck under the goggles).
+                if (node == _rootNodeIndex)
+                {
+                    RootHeight = Mathf.Lerp(RootHeight, position.y, weight);
+                    continue;
+                }
+
                 boneTransform.localPosition = weight >= 1f
                     ? position
                     : Vector3.Lerp(boneTransform.localPosition, position, weight);

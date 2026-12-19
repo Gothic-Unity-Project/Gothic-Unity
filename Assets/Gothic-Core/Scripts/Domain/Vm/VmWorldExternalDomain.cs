@@ -43,6 +43,7 @@ namespace Gothic.Core.Domain.Vm
         [Inject] private readonly NpcService _npcService;
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly VobService _vobService;
+        [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
         [Inject] private readonly MobRoutineService _mobRoutineService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly RoomService _roomService;
@@ -128,7 +129,10 @@ namespace Gothic.Core.Domain.Vm
                                       "Wld_InsertItem (or is gone) - no effect.", LogCat.Vob);
                 return;
             }
-            _particleService.PlayVisualFx(effect, originGo.transform.position, originGo.transform);
+            var follow = (origin as NpcInstance).IsHero(_gameStateService.GothicVm)
+                ? _cutsceneCameraService.GetHeroEffectOrigin(originGo.transform)
+                : originGo.transform;
+            _particleService.PlayVisualFx(effect, follow.position, follow);
         }
 
         /// <summary>
