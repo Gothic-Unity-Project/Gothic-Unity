@@ -310,7 +310,7 @@ namespace Gothic.Core.Manager
         }
 
         /// <summary>
-        /// The hero by instance, not by C_NPC.id == 0 - monsters don't set an id either (0). Speaker id 0 marks the hero
+        /// The hero by instance, not by C_NPC.id == 0 - any script can set that. Speaker id 0 marks the hero
         /// in Output/OutputSvm, others get a non-zero one.
         /// </summary>
         public void ExtAiOutputSvmOverlay(NpcInstance npc, NpcInstance target, string svmName)
@@ -364,7 +364,7 @@ namespace Gothic.Core.Manager
         }
 
         /// <summary>
-        /// The hero by his instance, not by C_NPC.id 0 - monsters have no id either: G2's undead dragon "was the hero",
+        /// The hero by his instance, not by C_NPC.id 0: when monsters had it too, G2's undead dragon "was the hero" and
         /// his lines went to the hero's queue, which never runs (found on BoroBongo's branch).
         /// </summary>
         private bool IsHero(NpcInstance npc)
