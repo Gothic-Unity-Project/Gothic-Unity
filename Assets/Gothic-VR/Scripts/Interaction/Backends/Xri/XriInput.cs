@@ -163,8 +163,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
             var action = _trackingStates[(int)side] ??= Actions?.FindAction(
                 side == VrHandSide.Left ? _leftTrackingActionPath : _rightTrackingActionPath);
-            // Nothing bound (no such controller feature): it can't be lost.
-            return action?.activeControl == null ||
+            // No such control on the controller: nothing says it is lost. Not activeControl - fully lost the state is 0,
+            // which counts as not used.
+            return action == null || action.controls.Count == 0 ||
                    ((InputTrackingState)action.ReadValue<int>() & InputTrackingState.Position) != 0;
         }
 
