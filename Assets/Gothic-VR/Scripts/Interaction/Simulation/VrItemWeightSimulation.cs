@@ -7,8 +7,9 @@ namespace Gothic.VR.Interaction.Simulation
     /// <summary>
     /// How a held item hangs in the hand by its weight: the grip stays in the hand, the direction from the grip to the
     /// item's center of mass is turned towards where the hand wants it - with no more than the hand's torque, against
-    /// gravity and the item's own momentum. A well balanced sword is simply there. A heavy axe head sinks fast, is
-    /// lifted slowly, stays behind a fast swing and goes on when the hand stops.
+    /// gravity and the item's own momentum. A hand strong enough for the item (VrItemWeight: hold plus swing) simply
+    /// has it there; a too weak one lets it sink, lifts it slowly, stays behind a fast swing and it goes on when the
+    /// hand stops.
     /// In a space that moves with the player (the rig's tracking space, y up): walking and turning don't swing it.
     /// Stepped once per rendered frame, like the hand is tracked: measured per physics step (50 Hz) a steady hand came in
     /// jerks of one or two frames. No allocations. Owned by VrHeldItemWeight.
@@ -126,15 +127,19 @@ namespace Gothic.VR.Interaction.Simulation
         private void Turn(in VrItemWeight weight, Vector3 target, float lever, Vector3 gripAcceleration,
             Vector3 targetVelocity, float deltaTime)
         {
-            // Unit mass: the hand's torque is a multiple of the item's pull (HoldFactor), so the mass cancels out.
+            // Unit mass: the hand's torque is a hold against the item's pull plus a swing on its inertia, so the mass
+            // cancels out.
             var inertia = lever * lever + weight.Spread * weight.Spread;
+            var gravityTorque = Physics.gravity.magnitude * lever;
 
             // Gravity and the hand's own movement pull at the center of mass.
             var pull = Physics.gravity.magnitude * Vector3.down - gripAcceleration * Feel.InertiaShare;
             var pullAcceleration = Vector3.Cross(_direction, pull) * (lever / inertia);
 
-            var handTorque = weight.HoldFactor * lever * Physics.gravity.magnitude;
+            var handTorque = weight.HoldTorque * gravityTorque + inertia * weight.SwingAcceleration;
             var maxAcceleration = handTorque / inertia;
+            // A hand weaker than the pull lets the item sag to where it holds it, without bobbing around there.
+            var damping = Feel.WeakHandDamping * Mathf.Clamp01(1f - handTorque / gravityTorque);
 
             // As fast towards the hand as it can still be stopped there: with what the hand has left against the pull.
             // target is where the hand was when this part began - its movement since then is targetVelocity.
@@ -152,6 +157,8 @@ namespace Gothic.VR.Interaction.Simulation
             var handAcceleration = Vector3.ClampMagnitude(
                 (wanted - _angularVelocity) / deltaTime - pullAcceleration, maxAcceleration);
             _angularVelocity += (handAcceleration + pullAcceleration) * deltaTime;
+            if (damping > 0f)
+                _angularVelocity *= Mathf.Exp(-damping * deltaTime);
             // Around the item's own axis the hand simply turns it.
             _angularVelocity -= Vector3.Project(_angularVelocity, _direction);
             _direction = GetTurned(_direction, _angularVelocity, deltaTime);

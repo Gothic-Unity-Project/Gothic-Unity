@@ -3,13 +3,15 @@ using UnityEngine;
 namespace Gothic.VR.Interaction.Models
 {
     /// <summary>
-    /// Where a held item's weight sits and how strong the hand holding it is (VrHeldItemWeight.Set). Only default is
-    /// weightless (the item is always exactly in the hand): the constructor keeps HoldFactor above a small minimum.
+    /// Where a held item's weight sits and how strong the hand holding it is (VrHeldItemWeight.Set). The item's mass
+    /// cancels out of the simulation, so it has none: the hand's torque is HoldTorque * g * lever + inertia *
+    /// SwingAcceleration per unit mass. Only default is weightless (the item is always exactly in the hand): the
+    /// constructor keeps HoldTorque above a small minimum.
     /// </summary>
     public readonly struct VrItemWeight
     {
-        // The smallest HoldFactor of a weight that was made: anything constructed weighs something.
-        private const float _minHoldFactor = 0.01f;
+        // The smallest HoldTorque of a weight that was made: anything constructed weighs something.
+        private const float _minHoldTorque = 0.01f;
 
         /// <summary>
         /// In the item's local space.
@@ -22,19 +24,24 @@ namespace Gothic.VR.Interaction.Models
         public readonly float Spread;
 
         /// <summary>
-        /// How strong the hand(s) are: multiples of the torque needed to hold the item level at the current grip
-        /// (1: just holds it level, less: it sinks). The item's mass cancels out of the simulation, so it has none.
-        /// 0 only for default (weightless).
+        /// The hand's hold against gravity in multiples of the item's pull at the current grip (g * lever per unit
+        /// mass): 1 just holds it level, less and it sinks. 0 only for default (weightless).
         /// </summary>
-        public readonly float HoldFactor;
+        public readonly float HoldTorque;
 
-        public bool IsWeightless => HoldFactor <= 0f;
+        /// <summary>
+        /// On top of the hold: how fast (rad/s²) the hand can still turn the item, whatever it is.
+        /// </summary>
+        public readonly float SwingAcceleration;
 
-        public VrItemWeight(Vector3 centerOfMass, float spread, float holdFactor)
+        public bool IsWeightless => HoldTorque <= 0f;
+
+        public VrItemWeight(Vector3 centerOfMass, float spread, float holdTorque, float swingAcceleration = 0f)
         {
             CenterOfMass = centerOfMass;
             Spread = spread;
-            HoldFactor = Mathf.Max(_minHoldFactor, holdFactor);
+            HoldTorque = Mathf.Max(_minHoldTorque, holdTorque);
+            SwingAcceleration = Mathf.Max(0f, swingAcceleration);
         }
     }
 }
