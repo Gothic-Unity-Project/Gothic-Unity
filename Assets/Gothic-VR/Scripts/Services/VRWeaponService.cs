@@ -305,7 +305,14 @@ namespace Gothic.VR.Services
             if (!DrawSoundsActive)
                 return;
 
-            switch ((VmGothicEnums.ItemMaterial)weapon.GetItemInstance()!.Material)
+            var item = weapon.GetItemInstance();
+            if (item == null)
+            {
+                Logger.LogWarning($"No item instance for '{weapon.Go.name}', no draw sound.", LogCat.Audio);
+                return;
+            }
+
+            switch ((VmGothicEnums.ItemMaterial)item.Material)
             {
                  case VmGothicEnums.ItemMaterial.Metal:
                      var clipMetal = _audioService.CreateAudioClip(DaedalusConst.SoundDrawMetal);
@@ -326,7 +333,14 @@ namespace Gothic.VR.Services
             if (!DrawSoundsActive)
                 return;
 
-            switch ((VmGothicEnums.ItemMaterial)weapon.GetItemInstance()!.Material)
+            var item = weapon.GetItemInstance();
+            if (item == null)
+            {
+                Logger.LogWarning($"No item instance for '{weapon.Go.name}', no undraw sound.", LogCat.Audio);
+                return;
+            }
+
+            switch ((VmGothicEnums.ItemMaterial)item.Material)
             {
                 case VmGothicEnums.ItemMaterial.Metal:
                     var clipMetal = _audioService.CreateAudioClip(DaedalusConst.SoundUndrawMetal);
