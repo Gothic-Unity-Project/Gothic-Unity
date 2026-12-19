@@ -552,6 +552,7 @@ namespace Gothic.Core.Adapters.Animations
                 if (_missingAnimationsLogged.Add(animationName))
                     Logger.LogWarning($"Animation {animationName} not found and therefore can't be played.",
                         LogCat.Animation);
+                PlayIdleIfNothingPlays(animationName);
                 return false;
             }
 
@@ -597,6 +598,20 @@ namespace Gothic.Core.Adapters.Animations
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// A fight move stops everything before the next animation (the end of a run). If that one doesn't exist, the NPC
+        /// stood in its rest pose (T-pose) until something else played.
+        /// </summary>
+        private void PlayIdleIfNothingPlays(string missingAnimationName)
+        {
+            if (_trackInstances.Count > 0 || Properties.IsDead)
+                return;
+
+            var idleName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.Idle, NpcData);
+            if (!idleName.EqualsIgnoreCase(missingAnimationName))
+                PlayAnimation(idleName);
         }
 
         private bool IsAlreadyPlaying(AnimationTrack newTrack)

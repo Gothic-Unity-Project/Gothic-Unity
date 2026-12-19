@@ -477,7 +477,7 @@ namespace Gothic.Core.Services.Npc
             {
                 Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} took damage, " +
                            "playing hurt animation", LogCat.Npc);
-                var stumbleSeconds = OnHitChangeAnimation(target);
+                var stumbleSeconds = OnHitChangeAnimation(attacker, target);
                 if (isHeroAttacker)
                     _heroInterruptDomain.OnHeroHit(target, stumbleSeconds);
             }
@@ -788,15 +788,21 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Plays the stumble on top of what runs (HeroInterruptDomain ends an attack). Returns its length in seconds,
-        /// 0 without one.
+        /// The stumble moves the NPC away from the hit (OpenGothic Npc::takeDamage): hit from the front it steps back
+        /// (T_STUMBLEB), from behind it stumbles forward (T_STUMBLE). Always T_STUMBLE, a scavenger hit in its face
+        /// jumped 1.75 m at the hero. Plays on top of what runs (HeroInterruptDomain ends an attack). Returns its
+        /// length in seconds, 0 without one.
         /// </summary>
-        private float OnHitChangeAnimation(NpcContainer target)
+        private float OnHitChangeAnimation(NpcContainer attacker, NpcContainer target)
         {
             if (target.PrefabProps == null || target.PrefabProps.AnimationSystem == null)
                 return 0f;
 
-            var animName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleA, target);
+            var isFromFront = attacker.Go != null && target.Go != null && Vector3.Dot(target.Go.transform.forward,
+                attacker.Go.transform.position - target.Go.transform.position) >= 0f;
+            var animName = _animationService.GetAnimationName(isFromFront
+                ? VmGothicEnums.AnimationType.StumbleB
+                : VmGothicEnums.AnimationType.StumbleA, target);
             var animationSystem = target.PrefabProps.AnimationSystem;
             var stumbleSeconds = animationSystem.PlayAnimation(animName)
                 ? animationSystem.GetAnimationDuration(animName)

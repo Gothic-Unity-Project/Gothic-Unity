@@ -49,6 +49,9 @@ namespace Gothic.Core.Services.Npc
         // Skeleton data (bone paths, rest pose, root node) per model hierarchy.
         private Dictionary<string, AnimationSkeleton> _skeletons = new();
 
+        // Gothic 2's parades (GetParadeAnimationName).
+        private static readonly string[] _paradeNames = { "Parade_0", "Parade_0_A2", "Parade_0_A3" };
+
         [Inject] private readonly ResourceCacheService _resourceCacheService;
 
 
@@ -683,6 +686,24 @@ namespace Gothic.Core.Services.Npc
             return lowerKey.Replace(extension, "");
         }
 
+        /// <summary>
+        /// A parade (OpenGothic AnimationSolver, Anim::AttackBlock): Gothic 2 has up to three that take turns, named with
+        /// a zero (T_1HPARADE_0, _A2, _A3), Gothic 1 one, named with the letter O (T_1HPARADE_O, high). The model
+        /// decides, not the game version: mods bring their own.
+        /// </summary>
+        private string GetParadeAnimationName(string weaponStateString, NpcContainer npc)
+        {
+            var first = UnityEngine.Random.Range(0, _paradeNames.Length);
+            for (var i = 0; i < _paradeNames.Length; i++)
+            {
+                var name = $"t_{weaponStateString}{_paradeNames[(first + i) % _paradeNames.Length]}";
+                if (GetTrack(name, npc.Props.MdsNameBase, npc.Props.MdsNameOverlay) != null)
+                    return name;
+            }
+
+            return $"t_{weaponStateString}Parade_O";
+        }
+
         public string GetAnimationName(VmGothicEnums.AnimationType type, NpcContainer npc, VmGothicEnums.WeaponState? overrideWeaponState = null)
         {
             // The name of the currently active weapon == prefix of animation.
@@ -719,8 +740,7 @@ namespace Gothic.Core.Services.Npc
                 VmGothicEnums.AnimationType.MoveBack => $"S_{weaponStateString}{walkModeString}BL",
                 VmGothicEnums.AnimationType.AttackL => $"t_{weaponStateString}AttackL",
                 VmGothicEnums.AnimationType.AttackR => $"t_{weaponStateString}AttackR",
-                // Parades exist per direction (_O/_U/_L/_R); _O (high) is the default block.
-                VmGothicEnums.AnimationType.AttackBlock => $"t_{weaponStateString}Parade_O",
+                VmGothicEnums.AnimationType.AttackBlock => GetParadeAnimationName(weaponStateString, npc),
                 VmGothicEnums.AnimationType.AttackFinish => $"t_{weaponStateString}SFinish",
                 VmGothicEnums.AnimationType.AimBow => $"S_{weaponStateString}Aim",
                 VmGothicEnums.AnimationType.Fall => "S_FallDn",
