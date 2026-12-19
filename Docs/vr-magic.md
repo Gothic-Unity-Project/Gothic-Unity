@@ -50,7 +50,9 @@ homing values `MaxSwingFactor`, `HandVelocityWindow`, `MinHomingSwingFactor`, `M
 
 A thrown spell (Gothic.ini `throwableSpells`, VISUALFX CAST key with `TARGET` trajectory): the other hand charges with its
 trigger; let go, `VRSpellThrow.Aim` reads the swing and `Throw` sends the hand's effect as a `Projectile`. Its hit
-raises `SpellHit`/`SpellSpreadHit` like a cast.
+raises `SpellHit`/`SpellSpreadHit` like a cast. The swing is the tracked controller's (`VrThrowSwingDomain`), not the
+shown hand's, which can be held back. If the headset lost the controller in the last moment
+(`IVrInput.IsControllerTracked`), there is no swing to read: the spell flies where the hero looks, at full speed.
 
 Lock-on (rune or scroll in a hand, not ring spells, not the simulator; decision record
 `Docs/adr/2026-11-13-vr-magic-lock-on.md`):

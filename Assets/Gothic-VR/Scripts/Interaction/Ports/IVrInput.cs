@@ -70,6 +70,15 @@ namespace Gothic.VR.Interaction.Ports
         Vector3 GetControllerVelocity(VrHandSide side);
 
         /// <summary>
+        /// The headset sees where the controller is. Lost (behind the head, out of the cameras' view), it stays where it
+        /// was last seen, its buttons still work. Default: true, for backends that don't know.
+        /// </summary>
+        bool IsControllerTracked(VrHandSide side)
+        {
+            return true;
+        }
+
+        /// <summary>
         /// Thumbstick position (-1...1 per axis). Turning/moving use it too - read it only while those are locked or
         /// for a deliberate push (e.g. the favorites ring's zoom).
         /// </summary>
