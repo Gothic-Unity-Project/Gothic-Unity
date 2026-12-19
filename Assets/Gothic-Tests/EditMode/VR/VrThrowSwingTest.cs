@@ -62,6 +62,26 @@ namespace Gothic.Tests.EditMode.VR
             Assert.AreEqual(0f, velocity.magnitude, 0.01f);
         }
 
+        /// <summary>
+        /// The other hand, or the same one after a pause, is somewhere else: no swing from one place to the other.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OtherHandOrPause_StartsOver(bool isPause)
+        {
+            var swing = new VrThrowSwingDomain(_window);
+            for (var i = 0; i < 20; i++)
+                swing.Add(i * _frame, Vector3.zero, true);
+            if (!isPause)
+                swing.Clear();
+            var start = 20 * _frame + (isPause ? 1f : 0f);
+            swing.Add(start, Vector3.right, true);
+            swing.Add(start + _frame, Vector3.right, true);
+
+            Assert.IsTrue(swing.TryGetVelocity(out var velocity));
+            Assert.AreEqual(0f, velocity.magnitude, 0.01f);
+        }
+
         [Test]
         public void NothingMeasured_IsNoMovement()
         {

@@ -7,6 +7,7 @@ namespace Gothic.VR.Domain.Player
     /// The swing of a throwing hand: its velocity over the last moment, from where the controller is tracked - not from
     /// the shown hand, which stops at walls. Knows when the swing can't be trusted: the headset lost the controller (a
     /// hand behind the head), it stands still meanwhile and jumps when it is found again.
+    /// Not IVrInput.GetControllerVelocity: that is one moment's, a throw needs the average of the flick at the release.
     /// No Unity objects - the caller feeds it once per frame. Worker of VRSpellThrow.
     /// </summary>
     public class VrThrowSwingDomain
@@ -28,10 +29,22 @@ namespace Gothic.VR.Domain.Player
         /// </summary>
         public void Add(float time, Vector3 position, bool isTracked)
         {
+            // Not measured for a while (no free hand): what was before isn't this swing.
+            if (_samples.Count > 0 && time - _newest.time > _windowSeconds)
+                _samples.Clear();
+
             _newest = (time, position, isTracked);
             _samples.Enqueue(_newest);
             while (_samples.Count > 2 && time - _samples.Peek().time > _windowSeconds)
                 _samples.Dequeue();
+        }
+
+        /// <summary>
+        /// Another hand throws now.
+        /// </summary>
+        public void Clear()
+        {
+            _samples.Clear();
         }
 
         /// <summary>
