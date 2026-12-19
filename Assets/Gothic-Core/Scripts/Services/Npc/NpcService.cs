@@ -312,7 +312,11 @@ namespace Gothic.Core.Services.Npc
             }
             else
             {
-                props.MdmName = data.Body;
+                // No armor (NO_ARMOR) = don't put one on - like the engine, the one he wears stays. New Balance sets the
+                // hero's head this way after the intro: he wore his rags, but stood there naked.
+                var wornArmor = props.EquippedItems.FirstOrDefault(i => i.IsArmor() && !i.IsHelmet());
+                data.Armor = wornArmor?.Index ?? data.Armor;
+                props.MdmName = string.IsNullOrEmpty(wornArmor?.VisualChange) ? data.Body : wornArmor.VisualChange;
             }
 
             GlobalEventDispatcher.NpcVisualBodyChanged.Invoke(data.Npc.GetUserData());
