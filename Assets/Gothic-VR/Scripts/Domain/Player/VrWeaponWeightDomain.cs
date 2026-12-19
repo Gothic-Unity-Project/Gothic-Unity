@@ -113,22 +113,26 @@ namespace Gothic.VR.Domain.Player
 
             var strength = _owner.Vob.GetAttribute((int)NpcAttribute.Strength);
             var required = _weapon.GetRequirement(NpcAttribute.Strength);
-            var torque = GetHandTorque(_handCount, strength, required);
+            var torque = GetHandTorque(_handCount, strength, required, _is2HD);
             Logger.Log($"[VrWeaponWeight] {_weapon.Name}: {_shape.Mass:0.0} kg, held with {torque:0} Nm by {_handCount} " +
                        $"hand(s) (strength {strength}, needs {required})", LogCat.VR);
             _interactable.Weight.Set(new VrItemWeight(_shape.Mass, _shape.CenterOfMass, _shape.Spread, torque));
         }
 
         /// <summary>
-        /// How hard the hero can turn the weapon (Nm, VRConstants.Melee).
+        /// How hard the hero can turn the weapon (Nm, VRConstants.Melee). A two-handed one is made for both hands: one
+        /// hand has only a share of its strength for it. Without that it followed one wrist exactly and was handier than
+        /// in both hands, which have to move together to turn it.
         /// </summary>
-        public static float GetHandTorque(int handCount, int strength, int requiredStrength)
+        public static float GetHandTorque(int handCount, int strength, int requiredStrength, bool isTwoHanded)
         {
             var torque = VRConstants.Melee.HandTorque +
                          VRConstants.Melee.HandTorquePerStrength * Mathf.Max(0, strength);
             if (requiredStrength > strength)
                 torque *= Mathf.Max(VRConstants.Melee.MinStrengthShare, (float)strength / requiredStrength);
-            return handCount > 1 ? torque * VRConstants.Melee.TwoHandsTorqueFactor : torque;
+            if (handCount > 1)
+                return torque * VRConstants.Melee.TwoHandsTorqueFactor;
+            return isTwoHanded ? torque * VRConstants.Melee.TwoHandedInOneHandShare : torque;
         }
 
         /// <summary>

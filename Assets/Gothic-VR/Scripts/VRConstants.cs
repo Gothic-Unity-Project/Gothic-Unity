@@ -235,7 +235,9 @@ namespace Gothic.VR
             // lever. Below the weapon's requirement he has only that share of it, at least MinStrengthShare.
             public const float HandTorque = 14f;
             public const float HandTorquePerStrength = 0.4f;
-            public const float TwoHandsTorqueFactor = 3f;
+            public const float TwoHandsTorqueFactor = 5f;
+            // A two-handed weapon in one hand: the share of the hand's strength that is left for it.
+            public const float TwoHandedInOneHandShare = 0.4f;
             public const float MinStrengthShare = 0.35f;
 
             // Stab finish: hand speed (m/s) along the blade for a stab, and the share of the whole speed along it.
