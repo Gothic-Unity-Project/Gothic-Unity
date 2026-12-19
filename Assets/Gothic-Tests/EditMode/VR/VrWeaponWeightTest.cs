@@ -2,6 +2,7 @@ using System;
 using Gothic.VR.Domain.Player;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Models;
+using Gothic.VR.Interaction.Simulation;
 using Gothic.VR.Models.Vob;
 using NUnit.Framework;
 using UnityEngine;
