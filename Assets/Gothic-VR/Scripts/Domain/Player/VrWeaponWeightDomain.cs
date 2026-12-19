@@ -131,8 +131,9 @@ namespace Gothic.VR.Domain.Player
             var strength = _owner.Vob.GetAttribute((int)NpcAttribute.Strength);
             var required = _weapon.GetRequirement(NpcAttribute.Strength);
             var torque = GetHandTorque(_handCount, strength, required, _is2HD);
-            Logger.Log($"[VrWeaponWeight] {_weapon.Name}: {_shape.Mass:0.0} kg, held with {torque:0} Nm by {_handCount} " +
-                       $"hand(s) (strength {strength}, needs {required})", LogCat.VR);
+            Logger.LogEditor(
+                $"[VrWeaponWeight] {_weapon.Name}: {_shape.Mass:0.0} kg, held with {torque:0} Nm by {_handCount} " +
+                $"hand(s) (strength {strength}, needs {required})", LogCat.VR);
             _interactable.Weight.Set(new VrItemWeight(_shape.Mass, _shape.CenterOfMass, _shape.Spread, torque));
         }
 
