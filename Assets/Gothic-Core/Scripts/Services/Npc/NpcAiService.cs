@@ -498,6 +498,10 @@ namespace Gothic.Core.Services.Npc
         public void ExtAiPlayAni(NpcInstance npc, string name)
         {
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(name), npc.GetUserData()));
+
+            // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it right away.
+            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+                GlobalEventDispatcher.HeroAnimationRequested.Invoke(name);
         }
 
         public void PlayAttackAni(NpcInstance npc, string name, FightAiMove move, NpcInstance moveTarget)

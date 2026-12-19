@@ -18,6 +18,10 @@ namespace Gothic.Core.Models.Context
         // A spell's state on the hero (sleep, freeze) - HeroSpellStateDomain.
         SpellState = 1 << 6,
         // Lying and getting up after a fall flat (a lying landing) - HeroFallService.
-        FallLanding = 1 << 7
+        FallLanding = 1 << 7,
+        // The view is at a cutscene camera - CutsceneCameraService.
+        Cutscene = 1 << 8,
+        // The hero's body plays a script's animation.
+        ScriptAnimation = 1 << 9
     }
 }

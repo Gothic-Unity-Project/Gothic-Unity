@@ -43,6 +43,7 @@ namespace Gothic.Core.Services.Vobs
         [Inject] private readonly SaveGameService _saveGameService;
         [Inject] private readonly WayNetService _wayNetService;
         [Inject] private readonly VobMeshCullingService _vobMeshCullingService;
+        [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
         
         // Supporter class where the whole Init() logic is outsourced for better readability.
         private readonly VobInitializerDomain _initializerDomain = new VobInitializerDomain().Inject();
@@ -124,6 +125,7 @@ namespace Gothic.Core.Services.Vobs
         {
             _gameStateService.VobsInteractable.Clear();
             _gameStateService.ClearNamedVobs();
+            _cutsceneCameraService.ClearWorld();
             _lastInsertedItems.Clear();
             Logger.ResetWarningsOnce(); // "warn once" means once per world
         }
@@ -218,7 +220,10 @@ namespace Gothic.Core.Services.Vobs
         {
             while (true)
             {
-                _objectsToInitQueue.UpdateOrderAroundCamera();
+                if (_cutsceneCameraService.ViewPosition.HasValue)
+                    _objectsToInitQueue.UpdateOrder(_cutsceneCameraService.ViewPosition.Value);
+                else
+                    _objectsToInitQueue.UpdateOrderAroundCamera();
 
                 var initCount = 0;
                 while (_objectsToInitQueue.TryDequeue(out var item))
@@ -325,6 +330,7 @@ namespace Gothic.Core.Services.Vobs
                 _vobTypeParentGOs[type] = newGo;
             }
             
+            _cutsceneCameraService.SetWorldVobs(vobs);
             PreLoadVobs(vobs);
         }
 
@@ -333,6 +339,8 @@ namespace Gothic.Core.Services.Vobs
             foreach (var vob in vobs)
             {
                 PreLoadVob(vob);
+                if (vob is ICutsceneCamera cutsceneCamera)
+                    _cutsceneCameraService.Register(cutsceneCamera);
                 PreLoadVobs(vob.Children);
             }
         }
@@ -816,6 +824,8 @@ namespace Gothic.Core.Services.Vobs
 
         private void DispatchTriggerInternal(string name, string senderName)
         {
+            var isCutsceneCamera = _cutsceneCameraService.Trigger(name);
+
             if (TryGetMovers(name, out var movers))
             {
                 Logger.Log($"[VobService] DispatchTrigger '{name}' -> mover(s) (OnTrigger)", LogCat.Vob);
@@ -845,7 +855,7 @@ namespace Gothic.Core.Services.Vobs
             }
 
             // TriggerScript, MessageFilter, TriggerZone and MoverController can share a name - all of them react.
-            var isDispatched = false;
+            var isDispatched = isCutsceneCamera;
 
             if (TryGetTriggerVob(_gameStateService.VobsTriggerScript, key, out var triggerScript))
             {
@@ -889,6 +899,8 @@ namespace Gothic.Core.Services.Vobs
             if (string.IsNullOrEmpty(name))
                 return;
 
+            var isCutsceneCamera = _cutsceneCameraService.Untrigger(name);
+
             if (TryGetMovers(name, out var movers))
             {
                 Logger.Log($"[VobService] DispatchUntrigger '{name}' -> mover(s) (OnUntrigger)", LogCat.Vob);
@@ -917,7 +929,8 @@ namespace Gothic.Core.Services.Vobs
                 return;
             }
 
-            Logger.LogWarning($"[VobService] DispatchUntrigger: '{name}' - no handler found", LogCat.Vob);
+            if (!isCutsceneCamera)
+                Logger.LogWarning($"[VobService] DispatchUntrigger: '{name}' - no handler found", LogCat.Vob);
         }
 
         /// <summary>
