@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vob;
 using ZenKit.Daedalus;
 using static Gothic.Core.Models.Vm.VmGothicEnums;
@@ -34,6 +35,47 @@ namespace Gothic.Core.Extensions
                 if (value > 0 && attribute >= 0 && attribute < _attributeCount)
                     yield return ((NpcAttribute)attribute, value);
             }
+        }
+
+        /// <summary>
+        /// How far the NPC meets the item's requirements (GetRequirements), 0..1: the lowest current / required value
+        /// over them, 1 when all are met or there is none. The one rule for "met": the damage cap
+        /// (MeleeDamageDomain.IsWeaponRequirementMet, share >= 1 over all) and the VR weapon weight (strength and
+        /// dexterity only) both use it. filter: the attributes that count, null for all - the others count as met.
+        /// attribute, requiredValue: the requirement with the lowest share, requiredValue 0 if none counted.
+        /// </summary>
+        public static float GetRequirementShare(this ItemInstance item, NpcContainer npc,
+            Func<NpcAttribute, bool> filter, out NpcAttribute attribute, out int requiredValue)
+        {
+            attribute = NpcAttribute.Strength;
+            requiredValue = 0;
+            var share = 1f;
+            foreach (var (requiredAttribute, value) in item.GetRequirements())
+            {
+                if (filter != null && !filter(requiredAttribute))
+                    continue;
+
+                var attributeShare = GetAttributeShare(npc.Vob.GetAttribute((int)requiredAttribute), value);
+                if (requiredValue > 0 && attributeShare >= share)
+                    continue;
+
+                share = attributeShare;
+                attribute = requiredAttribute;
+                requiredValue = value;
+            }
+            return share;
+        }
+
+        /// <summary>
+        /// How much of a required value the NPC has, 0..1 (1: met, more doesn't count). No ZenKit types: tests use it
+        /// without ZenKit.
+        /// </summary>
+        public static float GetAttributeShare(int current, int required)
+        {
+            if (required <= 0 || current >= required)
+                return 1f;
+
+            return Math.Max(0, current) / (float)required;
         }
 
         /// <summary>

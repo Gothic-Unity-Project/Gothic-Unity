@@ -1,4 +1,5 @@
 using System;
+using Gothic.Core.Extensions;
 using Gothic.VR.Domain.Player;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Models;
@@ -7,7 +8,6 @@ using Gothic.VR;
 using Gothic.VR.Models.Vob;
 using NUnit.Framework;
 using UnityEngine;
-using ZenKit.Daedalus;
 
 namespace Gothic.Tests.EditMode.VR
 {
@@ -63,11 +63,6 @@ namespace Gothic.Tests.EditMode.VR
                 highest = Mathf.Max(highest, angle);
             }
             return (lowest, highest);
-        }
-
-        private static (NpcAttribute, int)[] Needs(params (NpcAttribute, int)[] requirements)
-        {
-            return requirements;
         }
 
         /// <summary>
@@ -364,54 +359,27 @@ namespace Gothic.Tests.EditMode.VR
         }
 
         [Test]
-        public void RequirementShare_StrengthWeapon()
+        public void AttributeShare_CurrentOfRequired()
         {
-            var needs = Needs((NpcAttribute.Strength, 40));
-            Assert.AreEqual(1f, VrWeaponWeightDomain.GetRequirementShare(needs, 40, 0, out _, out _), 0.0001f);
+            Assert.AreEqual(1f, ItemInstanceExtension.GetAttributeShare(40, 40), 0.0001f);
             // More than needed doesn't make it lighter than met.
-            Assert.AreEqual(1f, VrWeaponWeightDomain.GetRequirementShare(needs, 100, 0, out _, out _), 0.0001f);
-            Assert.AreEqual(0.5f, VrWeaponWeightDomain.GetRequirementShare(needs, 20, 100, out var attribute,
-                out var required), 0.0001f);
-            Assert.AreEqual(NpcAttribute.Strength, attribute);
-            Assert.AreEqual(40, required);
-            // At least the floor.
+            Assert.AreEqual(1f, ItemInstanceExtension.GetAttributeShare(100, 40), 0.0001f);
+            Assert.AreEqual(0.5f, ItemInstanceExtension.GetAttributeShare(20, 40), 0.0001f);
+            Assert.AreEqual(0.6f, ItemInstanceExtension.GetAttributeShare(24, 40), 0.0001f);
+            Assert.AreEqual(0f, ItemInstanceExtension.GetAttributeShare(-5, 40), 0.0001f);
+            // Nothing required: met.
+            Assert.AreEqual(1f, ItemInstanceExtension.GetAttributeShare(0, 0), 0.0001f);
+            // Just below is not met (the damage cap: share >= 1).
+            Assert.Less(ItemInstanceExtension.GetAttributeShare(99, 100), 1f);
+        }
+
+        [Test]
+        public void HoldShare_AtLeastTheFloor()
+        {
+            Assert.AreEqual(1f, VrWeaponWeightDomain.GetHoldShare(1f), 0.0001f);
+            Assert.AreEqual(0.5f, VrWeaponWeightDomain.GetHoldShare(0.5f), 0.0001f);
             Assert.AreEqual(VRConstants.Melee.MinStrengthShare,
-                VrWeaponWeightDomain.GetRequirementShare(needs, 5, 0, out _, out _), 0.0001f);
-        }
-
-        [Test]
-        public void RequirementShare_DexterityWeaponUsesDexterity()
-        {
-            var needs = Needs((NpcAttribute.Dexterity, 60));
-            Assert.AreEqual(1f, VrWeaponWeightDomain.GetRequirementShare(needs, 10, 60, out _, out _), 0.0001f);
-            Assert.AreEqual(0.5f, VrWeaponWeightDomain.GetRequirementShare(needs, 200, 30, out var attribute, out _),
-                0.0001f);
-            Assert.AreEqual(NpcAttribute.Dexterity, attribute);
-        }
-
-        [Test]
-        public void RequirementShare_NoStrengthOrDexterityRequirement_CountsAsMet()
-        {
-            Assert.AreEqual(1f, VrWeaponWeightDomain.GetRequirementShare(Needs(), 0, 0, out _, out var none),
-                0.0001f);
-            Assert.AreEqual(0, none);
-            // G2's mage staff: max mana.
-            var staff = Needs((NpcAttribute.ManaMax, 100));
-            Assert.AreEqual(1f, VrWeaponWeightDomain.GetRequirementShare(staff, 0, 0, out _, out var required),
-                0.0001f);
-            Assert.AreEqual(0, required);
-        }
-
-        [Test]
-        public void RequirementShare_BothRequirements_TakesTheLowerShare()
-        {
-            var needs = Needs((NpcAttribute.Strength, 40), (NpcAttribute.Dexterity, 40));
-            Assert.AreEqual(0.75f, VrWeaponWeightDomain.GetRequirementShare(needs, 30, 36, out var attribute, out _),
-                0.0001f);
-            Assert.AreEqual(NpcAttribute.Strength, attribute);
-            Assert.AreEqual(0.6f, VrWeaponWeightDomain.GetRequirementShare(needs, 40, 24, out attribute, out _),
-                0.0001f);
-            Assert.AreEqual(NpcAttribute.Dexterity, attribute);
+                VrWeaponWeightDomain.GetHoldShare(ItemInstanceExtension.GetAttributeShare(5, 40)), 0.0001f);
         }
 
         /// <summary>

@@ -115,7 +115,8 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
-        /// Does the NPC have the attributes the weapon needs (ItemInstanceExtension.GetRequirements)?
+        /// Does the NPC have the attributes the weapon needs (ItemInstanceExtension.GetRequirementShare over all of
+        /// them, mana too)? If not, requirement/missingAttribute/requiredValue: the one he has the least share of.
         /// </summary>
         public static bool IsWeaponRequirementMet(NpcContainer npc, ItemInstance weapon, out string requirement,
             out int missingAttribute, out int requiredValue)
@@ -123,18 +124,13 @@ namespace Gothic.Core.Domain.Npc
             requirement = null;
             missingAttribute = -1;
             requiredValue = 0;
-            foreach (var (attribute, value) in weapon.GetRequirements())
-            {
-                var current = npc.Vob.GetAttribute((int)attribute);
-                if (current >= value)
-                    continue;
+            if (weapon.GetRequirementShare(npc, null, out var attribute, out var value) >= 1f)
+                return true;
 
-                requirement = $"{attribute} {value} (has {current})";
-                missingAttribute = (int)attribute;
-                requiredValue = value;
-                return false;
-            }
-            return true;
+            requirement = $"{attribute} {value} (has {npc.Vob.GetAttribute((int)attribute)})";
+            missingAttribute = (int)attribute;
+            requiredValue = value;
+            return false;
         }
 
         private int GetMinimalDamage()
