@@ -193,6 +193,11 @@ namespace Gothic.Core.Domain.Npc
             var npcSymbol = Vm.GetSymbolByIndex(npcIndex)!;
             var npcInstance = Vm.AllocInstance<NpcInstance>(npcSymbol);
 
+            // Like the engine (OpenGothic Npc::Npc), an NPC starts with its instance number as id, and its script may set
+            // another one. Only the hero's script sets 0 - mod scripts recognize him by "self.id == 0": with monsters at 0,
+            // New Balance (Gothic 2 mod) killed the hero as soon as a skeleton equipped its sword (EQUIP_KILLHERO).
+            npcInstance.Id = npcIndex;
+
             var userDataObject = new NpcContainer
             {
                 Instance = npcInstance,
@@ -359,7 +364,7 @@ namespace Gothic.Core.Domain.Npc
             var go = new GameObject();
             go.SetParent(RootGo);
 
-            if (npc.Instance.Id > 0)
+            if (npc.Instance.HasScriptId())
                 go.name = $"{npc.Instance.GetName(NpcNameSlot.Slot0)} ({npc.Instance.Id})";
             else
                 go.name = $"{npc.Instance.GetName(NpcNameSlot.Slot0)} ({_monsterIndex++})";

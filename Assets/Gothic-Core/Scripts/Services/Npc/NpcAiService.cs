@@ -1201,7 +1201,7 @@ namespace Gothic.Core.Services.Npc
             var npc1Pos = npc1Go.transform.position;
 
             Vector3 npc2Pos;
-            // The hero's eyes. Not by Id == 0 - monsters have it too, and every monster measured to the hero's head.
+            // The hero's eyes. Not by Id == 0: when monsters had it too, each of them measured to the hero's head.
             if (npc2.IsHero(_gameStateService.GothicVm) && Camera.main != null)
                 npc2Pos = Camera.main.transform.position;
             else if (npc2Go != null)
