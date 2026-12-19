@@ -68,6 +68,7 @@ namespace Gothic.Core
             containerBuilder.AddSingleton(typeof(FrameSkipperService));
             containerBuilder.AddSingleton(typeof(VmExternalService));
             containerBuilder.AddSingleton(typeof(VmService));
+            containerBuilder.AddSingleton(typeof(PluginClockService));
             containerBuilder.AddSingleton(typeof(ContextInteractionService));
             containerBuilder.AddSingleton(typeof(ContextMenuService));
             containerBuilder.AddSingleton(typeof(ContextDialogService));

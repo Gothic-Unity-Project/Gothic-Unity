@@ -129,18 +129,18 @@ namespace Gothic.Core.Services.Npc
                     if (npcElement == null)
                         continue;
 
-                    var npcId = npcElement.Npc.Id;
+                    var hasScriptId = npcElement.Npc.HasScriptId();
                     var monsterId = npcElement.Npc.GetAiVar(_vmService.AIVMMRealId);
 
                     // Do not load NPCs we don't want to have via Debug flags.
-                    if (npcId != 0 && _configService.Dev.SpawnNpcInstances.Value.Any() &&
+                    if (hasScriptId && _configService.Dev.SpawnNpcInstances.Value.Any() &&
                         !_configService.Dev.SpawnNpcInstances.Value.Contains(npcElement.Npc.Id))
                     {
                         continue;
                     }
 
                     // Do not load Monsters we don't want to have via Debug flags.
-                    if (npcId == 0 && monsterId != 0 && _configService.Dev.SpawnMonsterInstances.Value.Any() &&
+                    if (!hasScriptId && monsterId != 0 && _configService.Dev.SpawnMonsterInstances.Value.Any() &&
                         !_configService.Dev.SpawnMonsterInstances.Value.Contains(
                             (DeveloperConfigEnums.MonsterId)monsterId))
                     {
