@@ -56,6 +56,8 @@ namespace Gothic.VR.Adapters.Player
         // The head in the tracking space when the view came to the camera - this pose is the camera's place.
         private Vector3 _startHeadPosition;
         private float _startHeadYaw;
+        // Where the hero looked then, on the ground plane (world).
+        private Vector3 _heroLookDirection;
         private Vector3 _cameraPosition;
         private float _cameraYaw;
 
@@ -228,15 +230,34 @@ namespace Gothic.VR.Adapters.Player
             if (!isAtCamera)
             {
                 _cutsceneCameraService.ViewPosition = null;
+                TurnBackToHeroLookDirection();
                 return;
             }
 
             var trackingSpace = _rig.TrackingSpace;
             var head = _rig.Camera.transform;
+            _heroLookDirection = Vector3.ProjectOnPlane(head.forward, Vector3.up);
             _startHeadPosition = trackingSpace.InverseTransformPoint(head.position);
             _startHeadYaw = GetYaw(Quaternion.Inverse(trackingSpace.rotation) * head.forward, 0f);
             _cameraYaw = GetYaw(head.forward, 0f);
             StartRestoring();
+        }
+
+        /// <summary>
+        /// He looked around during the shot, the hero's body stood still: turned like a snap turn (the screen is black),
+        /// he looks again where the hero does. Otherwise he saw his own body from the front.
+        /// </summary>
+        private void TurnBackToHeroLookDirection()
+        {
+            var head = _rig.Camera.transform;
+            var lookDirection = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+            if (lookDirection.sqrMagnitude < _minHorizontalLook * _minHorizontalLook ||
+                _heroLookDirection.sqrMagnitude < _minHorizontalLook * _minHorizontalLook)
+                return;
+
+            var angle = Vector3.SignedAngle(lookDirection, _heroLookDirection, Vector3.up);
+            _rig.Root.RotateAround(head.position, Vector3.up, angle);
+            Logger.Log($"[VrCutsceneView] Turned back by {angle:F0}° to where the hero looks", LogCat.VR);
         }
 
         /// <summary>
