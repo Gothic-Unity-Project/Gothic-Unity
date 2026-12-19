@@ -22,12 +22,12 @@ namespace Gothic.Tests.EditMode.VR
 
         private static VrItemWeight Sword(int strength)
         {
-            return new VrItemWeight(1.05f, Vector3.zero, 0.15f, VrWeaponWeightDomain.GetHandTorque(1, strength, 22));
+            return new VrItemWeight(1.05f, Vector3.zero, 0.15f, VrWeaponWeightDomain.GetHandTorque(1, strength, 22, false));
         }
 
         private static VrItemWeight Axe(int strength, int hands)
         {
-            return new VrItemWeight(4.05f, Vector3.zero, 0.26f, VrWeaponWeightDomain.GetHandTorque(hands, strength, 40));
+            return new VrItemWeight(4.05f, Vector3.zero, 0.26f, VrWeaponWeightDomain.GetHandTorque(hands, strength, 40, false));
         }
 
         /// <summary>
@@ -266,9 +266,28 @@ namespace Gothic.Tests.EditMode.VR
         [Test]
         public void HandTorque_GrowsWithStrengthAndBothHands()
         {
-            Assert.Greater(VrWeaponWeightDomain.GetHandTorque(1, 60, 40), VrWeaponWeightDomain.GetHandTorque(1, 40, 40));
-            Assert.Greater(VrWeaponWeightDomain.GetHandTorque(1, 40, 40), VrWeaponWeightDomain.GetHandTorque(1, 22, 40));
-            Assert.Greater(VrWeaponWeightDomain.GetHandTorque(2, 22, 40), VrWeaponWeightDomain.GetHandTorque(1, 22, 40));
+            var enough = VrWeaponWeightDomain.GetHandTorque(1, 40, 40, false);
+            var tooWeak = VrWeaponWeightDomain.GetHandTorque(1, 22, 40, false);
+            Assert.Greater(VrWeaponWeightDomain.GetHandTorque(1, 60, 40, false), enough);
+            Assert.Greater(enough, tooWeak);
+            Assert.Greater(VrWeaponWeightDomain.GetHandTorque(2, 22, 40, false), tooWeak);
+        }
+
+        /// <summary>
+        /// A light two-handed sword (Gothic 2, 1.8 kg) and the heaviest axe (6 kg), a strong hero: in one hand a fast
+        /// swing leaves them behind, in both hands they follow.
+        /// </summary>
+        [TestCase(1.8f, 0.27f, 0.34f)]
+        [TestCase(6f, 0.56f, 0.3f)]
+        public void TwoHandedWeapon_IsHandierInBothHands(float mass, float lever, float spread)
+        {
+            var oneHand = new VrItemWeight(mass, Vector3.zero, spread,
+                VrWeaponWeightDomain.GetHandTorque(1, 100, 70, true));
+            var bothHands = new VrItemWeight(mass, Vector3.zero, spread,
+                VrWeaponWeightDomain.GetHandTorque(2, 100, 70, true));
+
+            Assert.Greater(GetLagOfLift(oneHand, lever, 0.3f), 15f);
+            Assert.Less(GetLagOfLift(bothHands, lever, 0.3f), 5f);
         }
 
         [Test]
