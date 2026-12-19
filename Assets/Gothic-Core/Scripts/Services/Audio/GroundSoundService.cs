@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Gothic.Core.Const;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Audio;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.StaticCache;
 using Gothic.Core.Services.Vobs;
@@ -34,6 +35,7 @@ namespace Gothic.Core.Services.Audio
         private const float _groundRayStart = 0.3f;
         private const float _groundRayLength = 1.5f;
         private const float _wadingDepth = 0.15f;
+        private const float _surfaceRayStart = 0.05f;
         private const string _transparentChunkPrefix = "Transparent";
 
         // Per world: texture array index -> material group; per chunk mesh: its triangles and texture indices.
@@ -79,27 +81,50 @@ namespace Gothic.Core.Services.Audio
 
         public string GetSoundName(string baseName, Vector3 feet)
         {
-            return $"{baseName}_{GetMaterial(feet)}";
+            return $"{baseName}_{ToSoundSuffix(GetMaterial(feet))}";
         }
 
-        public string GetMaterial(Vector3 feet)
+        private SurfaceMaterial GetMaterial(Vector3 feet)
         {
             if (_npcWaterService != null &&
                 _npcWaterService.TryGetWaterSurface(feet + Vector3.up * _groundRayStart, out var groundY, out var waterY) &&
                 waterY - groundY >= _wadingDepth && waterY > feet.y)
-                return "WATER";
+                return SurfaceMaterial.Water;
 
             if (Physics.Raycast(feet + Vector3.up * _groundRayStart, Vector3.down, out var hit, _groundRayLength,
                     1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore))
             {
-                var suffix = GetTextureSoundSuffix(hit);
-                if (suffix != null)
-                    return suffix;
-                if (VobService.IsVobCollider(hit.collider))
-                    return "WOOD";
+                var material = GetTextureMaterial(hit) ?? GetVobMaterial(hit.collider);
+                if (material.HasValue)
+                    return material.Value;
             }
 
-            return Domain.Audio.GroundSoundDomain.IsUnderWorldCeiling(feet, VobService.IsVobCollider) ? "STONE" : "EARTH";
+            return Domain.Audio.GroundSoundDomain.IsUnderWorldCeiling(feet, VobService.IsVobCollider)
+                ? SurfaceMaterial.Stone
+                : SurfaceMaterial.Earth;
+        }
+
+        /// <summary>
+        /// What the world sounds like where something touched it (point and the surface's normal): water below a lake's
+        /// surface, else the triangle behind the contact point.
+        /// </summary>
+        public SurfaceMaterial GetSurfaceMaterial(Collider surface, Vector3 point, Vector3 normal)
+        {
+            if (_npcWaterService != null && _npcWaterService.TryGetWaterSurface(point, out _, out var waterY) &&
+                waterY > point.y)
+                return SurfaceMaterial.Water;
+
+            var ray = new Ray(point + normal * _surfaceRayStart, -normal);
+            var material = surface.Raycast(ray, out var hit, _surfaceRayStart * 2f) ? GetTextureMaterial(hit) : null;
+            return material ?? GetVobMaterial(surface) ?? SurfaceMaterial.Undefined;
+        }
+
+        /// <summary>
+        /// A VOB whose texture tells nothing is wood.
+        /// </summary>
+        private SurfaceMaterial? GetVobMaterial(Collider collider)
+        {
+            return VobService.IsVobCollider(collider) ? SurfaceMaterial.Wood : (SurfaceMaterial?)null;
         }
 
         /// <summary>
@@ -108,7 +133,7 @@ namespace Gothic.Core.Services.Audio
         /// plays RUN_UNDEF (stone) on grass too - it is guessed from the texture's
         /// name (OWODFLGRASSMI: grass = earth, MOWOBARREL01: wood).
         /// </summary>
-        private string GetTextureSoundSuffix(RaycastHit hit)
+        private SurfaceMaterial? GetTextureMaterial(RaycastHit hit)
         {
             if (hit.collider is not MeshCollider meshCollider || meshCollider.sharedMesh == null ||
                 hit.triangleIndex < 0)
@@ -142,35 +167,36 @@ namespace Gothic.Core.Services.Audio
 
             var groups = isTransparent ? _transparentGroups : _opaqueGroups;
             if (groups.TryGetValue(textureIndex, out var group) && group != MaterialGroup.Undefined)
-                return ToSoundSuffix(group);
-            return GuessSoundSuffix(texture);
+                return ToSurfaceMaterial(group);
+            return GuessMaterial(texture);
         }
 
         // German and English parts of Gothic's texture names.
-        private static readonly (string Suffix, string[] Parts)[] _textureGuesses =
+        private static readonly (SurfaceMaterial Material, string[] Parts)[] _textureGuesses =
         {
-            ("WATER", new[] { "WATER", "WASSER", "WAT_" }),
-            ("WOOD", new[] { "WOOD", "HOLZ", "PLANK", "BRETT", "BARREL", "FASS", "BOARD", "BALKEN", "WO_", "MOWO" }),
-            ("METAL", new[] { "METAL", "EISEN", "IRON", "STAHL" }),
-            ("SAND", new[] { "SAND", "BEACH", "STRAND" }),
-            ("EARTH", new[] { "GRASS", "GRAS", "EARTH", "ERDE", "MUD", "SCHLAMM", "MOOS", "MOSS", "LEAF", "BLATT",
-                "DIRT", "DRECK", "WEG", "PATH", "FOREST", "WALD", "GROUND", "BODEN" }),
-            ("STONE", new[] { "STONE", "STEIN", "ROCK", "FELS", "WALL", "MAUER", "BRICK", "CAVE", "HOEHLE", "TILE",
-                "MARBLE", "MARMOR" })
+            (SurfaceMaterial.Water, new[] { "WATER", "WASSER", "WAT_" }),
+            (SurfaceMaterial.Wood, new[] { "WOOD", "HOLZ", "PLANK", "BRETT", "BARREL", "FASS", "BOARD", "BALKEN", "WO_",
+                "MOWO" }),
+            (SurfaceMaterial.Metal, new[] { "METAL", "EISEN", "IRON", "STAHL" }),
+            (SurfaceMaterial.Sand, new[] { "SAND", "BEACH", "STRAND" }),
+            (SurfaceMaterial.Earth, new[] { "GRASS", "GRAS", "EARTH", "ERDE", "MUD", "SCHLAMM", "MOOS", "MOSS", "LEAF",
+                "BLATT", "DIRT", "DRECK", "WEG", "PATH", "FOREST", "WALD", "GROUND", "BODEN" }),
+            (SurfaceMaterial.Stone, new[] { "STONE", "STEIN", "ROCK", "FELS", "WALL", "MAUER", "BRICK", "CAVE",
+                "HOEHLE", "TILE", "MARBLE", "MARMOR" })
         };
 
-        private static string GuessSoundSuffix(string texture)
+        private static SurfaceMaterial GuessMaterial(string texture)
         {
             var name = texture.ToUpperInvariant();
-            foreach (var (suffix, parts) in _textureGuesses)
+            foreach (var (material, parts) in _textureGuesses)
             {
                 foreach (var part in parts)
                 {
                     if (name.Contains(part))
-                        return suffix;
+                        return material;
                 }
             }
-            return "UNDEF";
+            return SurfaceMaterial.Undefined;
         }
 
         private void EnsureGroups()
@@ -224,19 +250,33 @@ namespace Gothic.Core.Services.Audio
             return groups;
         }
 
-        /// <summary>
-        /// The engine's names of the material groups (C_SFX Run_Earth, Run_Wood, ...).
-        /// </summary>
-        private static string ToSoundSuffix(MaterialGroup group)
+        private static SurfaceMaterial ToSurfaceMaterial(MaterialGroup group)
         {
             return group switch
             {
-                MaterialGroup.Metal => "METAL",
-                MaterialGroup.Stone => "STONE",
-                MaterialGroup.Wood => "WOOD",
-                MaterialGroup.Water => "WATER",
-                MaterialGroup.Earth => "EARTH",
-                MaterialGroup.Snow => "EARTH",
+                MaterialGroup.Metal => SurfaceMaterial.Metal,
+                MaterialGroup.Stone => SurfaceMaterial.Stone,
+                MaterialGroup.Wood => SurfaceMaterial.Wood,
+                MaterialGroup.Water => SurfaceMaterial.Water,
+                MaterialGroup.Earth => SurfaceMaterial.Earth,
+                MaterialGroup.Snow => SurfaceMaterial.Earth,
+                _ => SurfaceMaterial.Undefined
+            };
+        }
+
+        /// <summary>
+        /// The engine's names of the ground sounds (C_SFX Run_Earth, Run_Wood, ...).
+        /// </summary>
+        private static string ToSoundSuffix(SurfaceMaterial material)
+        {
+            return material switch
+            {
+                SurfaceMaterial.Metal => "METAL",
+                SurfaceMaterial.Stone => "STONE",
+                SurfaceMaterial.Wood => "WOOD",
+                SurfaceMaterial.Water => "WATER",
+                SurfaceMaterial.Earth => "EARTH",
+                SurfaceMaterial.Sand => "SAND",
                 _ => "UNDEF"
             };
         }

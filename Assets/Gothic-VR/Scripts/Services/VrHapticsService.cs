@@ -4,6 +4,7 @@ using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
 using Reflex.Attributes;
@@ -44,9 +45,7 @@ namespace Gothic.VR.Services
         public VrHapticsService()
         {
             // Fight
-            GlobalEventDispatcher.FightWindowAttack.AddListener(OnFightWindowAttack);
-            GlobalEventDispatcher.FightWindowCombo.AddListener(OnFightWindowCombo);
-            GlobalEventDispatcher.FightWindowComboFailed.AddListener(OnFightWindowComboFailed);
+            GlobalEventDispatcher.HeroWeaponAttackStarted.AddListener(OnHeroWeaponAttackStarted);
             GlobalEventDispatcher.HeroBlockStarted.AddListener(OnHeroBlockStarted);
             GlobalEventDispatcher.HeroBlockedHit.AddListener(OnHeroBlockedHit);
             GlobalEventDispatcher.FistSwung.AddListener(OnFistSwung);
@@ -77,13 +76,14 @@ namespace Gothic.VR.Services
 
             // Gothic's camera shake
             GlobalEventDispatcher.VisualFxEarthquake.AddListener(OnVisualFxEarthquake);
+
+            GlobalEventDispatcher.MeleeHitLanded.AddListener(OnMeleeHitLanded);
+            GlobalEventDispatcher.HeroGrabbedUnusableWeapon.AddListener(OnHeroGrabbedUnusableWeapon);
         }
 
         public void Dispose()
         {
-            GlobalEventDispatcher.FightWindowAttack.RemoveListener(OnFightWindowAttack);
-            GlobalEventDispatcher.FightWindowCombo.RemoveListener(OnFightWindowCombo);
-            GlobalEventDispatcher.FightWindowComboFailed.RemoveListener(OnFightWindowComboFailed);
+            GlobalEventDispatcher.HeroWeaponAttackStarted.RemoveListener(OnHeroWeaponAttackStarted);
             GlobalEventDispatcher.HeroBlockStarted.RemoveListener(OnHeroBlockStarted);
             GlobalEventDispatcher.HeroBlockedHit.RemoveListener(OnHeroBlockedHit);
             GlobalEventDispatcher.FistSwung.RemoveListener(OnFistSwung);
@@ -108,28 +108,37 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.LedgeClimbRefused.RemoveListener(OnLedgeClimbRefused);
 
             GlobalEventDispatcher.VisualFxEarthquake.RemoveListener(OnVisualFxEarthquake);
+            GlobalEventDispatcher.MeleeHitLanded.RemoveListener(OnMeleeHitLanded);
+            GlobalEventDispatcher.HeroGrabbedUnusableWeapon.RemoveListener(OnHeroGrabbedUnusableWeapon);
             if (_earthquakeRumble != null)
                 _unityMonoService.StopCoroutine(_earthquakeRumble);
         }
 
-        // Attack can happen now
-        private void OnFightWindowAttack(NpcContainer combatant) => AttackVibration(combatant, VrHapticPreset.Success);
+        // The swing is an attack now: a soft tick, so a hit (OnMeleeHitLanded) feels apart from a miss.
+        private void OnHeroWeaponAttackStarted(NpcContainer attacker, VobContainer weapon) =>
+            WeaponVibration(_vrWeaponService.GetHandSideOfWeapon(weapon), VrHapticPreset.Swing);
 
-        // Now you can start another attack
-        private void OnFightWindowCombo(NpcContainer combatant) => AttackVibration(combatant, VrHapticPreset.Info);
+        /// <summary>
+        /// The hero's weapon hit landed: strong for a full hit, weaker for Gothic's weak one (G2's near miss, a weapon
+        /// without its requirements). In the hand holding the weapon that hit - fists pulse through FistPunchLanded,
+        /// NPCs' hits not at all.
+        /// </summary>
+        private void OnMeleeHitLanded(NpcContainer attacker, NpcContainer target, MeleeHit hit)
+        {
+            var preset = hit.IsFullHit ? VrHapticPreset.Hit : VrHapticPreset.GlancingHit;
+            WeaponVibration(_vrWeaponService.GetHandSideOfWeapon(hit.Strike.HeldWeapon), preset);
+        }
 
-        // Attack window passed
-        private void OnFightWindowComboFailed(NpcContainer combatant) =>
-            AttackVibration(combatant, VrHapticPreset.Error);
+        private void OnHeroGrabbedUnusableWeapon(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Error);
 
         // Blocking holds the weapon with both hands
         private void OnHeroBlockStarted() => BothHandsVibration(VrHapticPreset.Info);
 
         private void OnHeroBlockedHit(NpcContainer attacker) => BothHandsVibration(VrHapticPreset.Warning);
 
-        private void OnFistSwung(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.FistSwing);
+        private void OnFistSwung(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Swing);
 
-        private void OnFistPunchLanded(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.FistHit);
+        private void OnFistPunchLanded(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Hit);
 
         private void OnStabStuck(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Info);
 
@@ -184,12 +193,11 @@ namespace Gothic.VR.Services
             Vibrate(handSide, VrHapticPreset.Contact, amplitude);
         }
 
-        private void AttackVibration(NpcContainer combatant, VrHapticPreset preset)
+        /// <summary>
+        /// The hand(s) holding the weapon - None (an NPC's weapon, a fist) vibrates nothing.
+        /// </summary>
+        private void WeaponVibration(GlobalEventDispatcher.HandSide handSide, VrHapticPreset preset)
         {
-            // Resolve which hand holds the weapon for this combatant.
-            // For NPCs attacking the player, we don't vibrate — only when it's the player's own attack.
-            var handSide = _vrWeaponService.GetHandSideForCombatant(combatant);
-
             if (handSide == GlobalEventDispatcher.HandSide.Both)
             {
                 BothHandsVibration(preset);

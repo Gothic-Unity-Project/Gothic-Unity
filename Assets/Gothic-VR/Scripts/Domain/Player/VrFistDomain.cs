@@ -197,7 +197,7 @@ namespace Gothic.VR.Domain.Player
             _lastPunchTime[side] = Time.time;
             GlobalEventDispatcher.FistPunchLanded.Invoke((int)side);
             Logger.Log($"[VRFist] {side} punch at {speed:F1} m/s → {targetName}", LogCat.Fight);
-            GlobalEventDispatcher.FightHit.Invoke(hero, target, position, null);
+            GlobalEventDispatcher.FightHit.Invoke(hero, target, position, default);
         }
     }
 }

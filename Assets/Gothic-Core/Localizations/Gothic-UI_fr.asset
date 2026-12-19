@@ -496,6 +496,42 @@ MonoBehaviour:
       (mode Marvin) utilis\xE9es"
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: "Coup pr\xE9cipit\xE9"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: "Un coup avant que l'arme soit pr\xEAte frappe faiblement (d\xE9sact.
+      : rien)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457690439680
+    m_Localized: Parade directionnelle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Localized: "La parade ne couvre que l\xE0 o\xF9 tu regardes (d\xE9sact. : tous
+      les c\xF4t\xE9s)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Localized: "Arr\xEAt \xE0 l'impact"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Localized: "La lame s'arr\xEAte un instant \xE0 l'impact (d\xE9sact. : elle
+      traverse)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Localized: Poids de l'arme
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Localized: "Les armes lourdes tirent vers le bas, moins avec plus de force
+      (d\xE9sact. : sans poids)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

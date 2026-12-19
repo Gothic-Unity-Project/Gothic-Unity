@@ -599,6 +599,14 @@ MonoBehaviour:
     m_Key: achievements.tiers
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Key: menuitem.recoverySwing.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Key: menuitem.recoverySwing.description
+    m_Metadata:
+      m_Items: []
   - m_Id: 200716578993856512
     m_Key: chronicle.tab
     m_Metadata:
@@ -613,6 +621,30 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 200716579010633730
     m_Key: chronicle.newer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457690439680
+    m_Key: menuitem.directionalBlock.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Key: menuitem.directionalBlock.description
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Key: menuitem.hitStop.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Key: menuitem.hitStop.description
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Key: menuitem.weaponWeight.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Key: menuitem.weaponWeight.description
     m_Metadata:
       m_Items: []
   m_Metadata:

@@ -202,6 +202,12 @@ namespace Gothic.Core.Domain.Npc
 
                 candidate.Vob.AttitudeTemp = candidate.Vob.Attitude;
 
+                // A downed NPC (knocked out by someone else while it fought the hero) wakes up calm too, but keeps its
+                // queue: clearing it took the lying animations (ZS_Unconscious's T_STAND_2_WOUNDED, S_WOUNDED) - it
+                // stood while still unconscious. Its weapon was dropped when it went down.
+                if (candidate.IsDown())
+                    continue;
+
                 // Like the engine, the fight ends the moment the hero is down. The NPC's running chase/attack kept
                 // its queue busy for seconds, so ZS_Attack_Loop never saw C_NpcIsDown(hero) - a citizen ran in
                 // circles and attacked again once the hero stood up. Cleared, the loop ends the fight right away.

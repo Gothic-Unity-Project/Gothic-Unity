@@ -16,6 +16,11 @@ namespace Gothic.Core.Const
         // The knocked out hero stands up again after this time.
         public const float HeroKnockoutRecoverySeconds = 10f;
 
+        // Meters above an NPC's feet where a hit or a weapon clash happens: OpenGothic's Npc::centerPosition (feet
+        // plus the pose's root height, about 1 m for a human) is the point of both addWeaponHitEffect and the
+        // block effect.
+        public const float NpcCenterHeight = 1f;
+
         // TODO - G1 only. G2 has different attack actions!
         public static class AttackActions
         {

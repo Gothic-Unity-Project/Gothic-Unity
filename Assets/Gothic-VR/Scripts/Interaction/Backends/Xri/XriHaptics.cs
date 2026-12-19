@@ -36,11 +36,14 @@ namespace Gothic.VR.Interaction.Backends.Xri
             // Touch
             (0.25f, 0.04f, 0f),
 
-            // FistSwing
+            // Swing
             (0.25f, 0.05f, 0f),
 
-            // FistHit
-            (0.8f, 0.12f, 0f)
+            // Hit
+            (0.8f, 0.12f, 0f),
+
+            // GlancingHit
+            (0.45f, 0.07f, 0f)
         };
 
         private readonly XriInput _input;

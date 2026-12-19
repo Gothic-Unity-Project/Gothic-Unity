@@ -502,6 +502,42 @@ MonoBehaviour:
       dle libosti\n{1}: pou\u017Eity cheaty (re\u017Eim Marvin)"
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: "Ukvapen\xFD \xFAder"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: "\xDAder d\u0159\xEDv, ne\u017E je zbra\u0148 p\u0159ipraven\xE1,
+      zas\xE1hne slab\u011B (vyp.: nic)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457690439680
+    m_Localized: "Sm\u011Brov\xE9 blokov\xE1n\xED"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Localized: "Blok kryje jen sm\u011Br, kam se d\xEDv\xE1\u0161 (vyp.: v\u0161echny
+      strany)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Localized: "Zastaven\xED \u010Depele"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Localized: "\u010Cepel se p\u0159i z\xE1sahu na okam\u017Eik zastav\xED (vyp.:
+      projde)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Localized: "V\xE1ha zbran\u011B"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Localized: "T\u011B\u017Ek\xE9 zbran\u011B t\xE1hnou dol\u016F, s v\u011Bt\u0161\xED
+      silou m\xE9n\u011B (vyp.: nic nev\xE1\u017E\xED)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

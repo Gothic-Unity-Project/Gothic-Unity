@@ -28,24 +28,27 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly PlayerService _playerService;
 
         private int? _minimalDamage;
-        // The hero swung a weapon without its requirements (CalculateMeleeDamage) - the hit does 1.
-        private bool _isRequirementCapped;
 
 
         /// <summary>
-        /// The hit takes the target's hit points. Returns true if they are gone - the caller decides: knocked out or
-        /// dead. A spell or projectile passes its damage (damageOverride) - only the protection of its type
-        /// (overrideProtectionIndex) is taken off. heroWeapon: the weapon of the hero's melee hit (FightHit), null for
-        /// fists - NPCs hit with their equipped weapon.
+        /// The hit takes the target's hit points. IsDown: they are gone - the caller decides: knocked out or dead.
+        /// IsFullHit: a melee hit with Gothic's roll won and the weapon's requirements met (VR feels it apart from the
+        /// weak one); a spell's or projectile's hit counts as full. A spell or projectile passes its damage
+        /// (damageOverride) - only the protection of its type (overrideProtectionIndex) is taken off. heroWeapon: the
+        /// weapon of the hero's melee hit (FightHit), null for fists - NPCs hit with their equipped weapon.
+        /// isForcedWeak: Gothic's weak hit whatever the roll (VR: a swing while the weapon recovered, MeleeStrike).
         /// </summary>
-        public bool ApplyHit(NpcContainer attacker, NpcContainer target, int? damageOverride = null,
-            int overrideProtectionIndex = (int)DamageType.Fire, ItemInstance heroWeapon = null)
+        public (bool IsDown, bool IsFullHit) ApplyHit(NpcContainer attacker, NpcContainer target,
+            int? damageOverride = null, int overrideProtectionIndex = (int)DamageType.Fire,
+            ItemInstance heroWeapon = null, bool isForcedWeak = false)
         {
             var hitPoints = target.Vob.GetAttribute((int)NpcAttribute.HitPoints);
             var maxHP = target.Vob.GetAttribute((int)NpcAttribute.HitPointsMax);
 
             int damage;
             bool isImmune;
+            var isFullHit = true;
+            var isRequirementCapped = false;
             if (damageOverride.HasValue)
             {
                 // FIXME: spells use their own damage type (overrideProtectionIndex stays Fire for them).
@@ -55,7 +58,11 @@ namespace Gothic.Core.Domain.Npc
             }
             else
             {
-                damage = CalculateMeleeDamage(attacker, target, heroWeapon, out isImmune);
+                var melee = CalculateMeleeDamage(attacker, target, heroWeapon, isForcedWeak);
+                damage = melee.Damage;
+                isImmune = melee.IsImmune;
+                isRequirementCapped = melee.IsRequirementCapped;
+                isFullHit = melee.IsRollSuccess && !isRequirementCapped;
             }
 
             // Like the engine, a hit never does less than NPC_MINIMAL_DAMAGE (Balancing.d, G1: 1) unless the target is
@@ -65,9 +72,8 @@ namespace Gothic.Core.Domain.Npc
                 damage = Mathf.Max(damage, GetMinimalDamage());
 
             // 1 also against the minimal damage (Mroczne Tajemnice: 5).
-            if (_isRequirementCapped && !isImmune)
+            if (isRequirementCapped && !isImmune)
                 damage = 1;
-            _isRequirementCapped = false;
 
             var isTargetHero = target.Instance.IsHero(_gameStateService.GothicVm);
             // NPC_FLAG_IMMORTAL: take no damage, but combat still plays out normally. Marvin's god mode for the hero
@@ -90,7 +96,7 @@ namespace Gothic.Core.Domain.Npc
             // Health bars follow via GlobalEventDispatcher.NpcAttributeChanged.
             _npcService.SetAttribute(target, NpcAttribute.HitPoints, hitPoints);
 
-            return hitPoints <= 0;
+            return (hitPoints <= 0, isFullHit);
         }
 
         /// <summary>
@@ -109,7 +115,8 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
-        /// C_ITEM.cond_atr[]/cond_value[]: the attributes a weapon needs (G1/G2: strength or dexterity).
+        /// Does the NPC have the attributes the weapon needs (ItemInstanceExtension.GetRequirementShare over all of
+        /// them, mana too)? If not, requirement/missingAttribute/requiredValue: the one he has the least share of.
         /// </summary>
         public static bool IsWeaponRequirementMet(NpcContainer npc, ItemInstance weapon, out string requirement,
             out int missingAttribute, out int requiredValue)
@@ -117,21 +124,13 @@ namespace Gothic.Core.Domain.Npc
             requirement = null;
             missingAttribute = -1;
             requiredValue = 0;
-            foreach (ItemConditionSlot slot in System.Enum.GetValues(typeof(ItemConditionSlot)))
-            {
-                var attribute = weapon.GetCondAtr(slot);
-                var value = weapon.GetCondValue(slot);
-                if (value <= 0 || attribute < 0 || attribute >= 8)
-                    continue;
-                if (npc.Vob.GetAttribute(attribute) >= value)
-                    continue;
+            if (weapon.GetRequirementShare(npc, null, out var attribute, out var value) >= 1f)
+                return true;
 
-                requirement = $"{(NpcAttribute)attribute} {value} (has {npc.Vob.GetAttribute(attribute)})";
-                missingAttribute = attribute;
-                requiredValue = value;
-                return false;
-            }
-            return true;
+            requirement = $"{attribute} {value} (has {npc.Vob.GetAttribute((int)attribute)})";
+            missingAttribute = (int)attribute;
+            requiredValue = value;
+            return false;
         }
 
         private int GetMinimalDamage()
@@ -149,8 +148,8 @@ namespace Gothic.Core.Domain.Npc
         /// The hero's weapon is the one the hit carries (FightHit: the one in his VR hand) - it isn't equipped in VR,
         /// he hit with his strength alone (an NPC in heavy armor took 30 instead of 80). Swung without its requirements
         /// (cond_atr/cond_value, e.g. 50 strength), every hit does only 1 damage.
-        private int CalculateMeleeDamage(NpcContainer attacker, NpcContainer target, ItemInstance heroWeapon,
-            out bool isImmune)
+        private (int Damage, bool IsImmune, bool IsRollSuccess, bool IsRequirementCapped) CalculateMeleeDamage(
+            NpcContainer attacker, NpcContainer target, ItemInstance heroWeapon, bool isForcedWeak)
         {
             var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
             // The hero: the hit's weapon decides, not his FightMode - in VR one hand can punch while the other holds a
@@ -170,7 +169,8 @@ namespace Gothic.Core.Domain.Npc
             var isTwoHanded = weapon != null && ((VmGothicEnums.ItemFlags)weapon.Flags &
                 (VmGothicEnums.ItemFlags.Item2HdSwd | VmGothicEnums.ItemFlags.Item2HdAxe)) != 0;
             var diceRoll = Random.Range(0, 100);
-            var isRollSuccess = _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
+            var isRollSuccess = !isForcedWeak &&
+                                _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
             var strength = attacker.Vob.GetAttribute((int)NpcAttribute.Strength);
 
             var damage = target.ApplyProtection(mask, (type, protection) =>
@@ -178,7 +178,9 @@ namespace Gothic.Core.Domain.Npc
                 var typeDamage = attacker.Instance.GetDamage((DamageType)type) +
                                  (weapon != null ? weapon.GetDamage((DamageType)type) + weapon.DamageTotal : 0);
                 return _meleeDamageRule.TypeDamage(strength, typeDamage, protection, isRollSuccess);
-            }, out isImmune);
+            }, out var isImmune);
+
+            var isRequirementCapped = false;
 
             if (isHeroAttacker && weapon != null && !IsWeaponRequirementMet(attacker, weapon, out var requirement, out _,
                     out _))
@@ -186,7 +188,7 @@ namespace Gothic.Core.Domain.Npc
                 Logger.Log($"[FightService] The hero lacks {requirement} for '{weapon.Name}' - {damage} damage capped " +
                            "to 1", LogCat.Fight);
                 damage = Mathf.Min(damage, 1);
-                _isRequirementCapped = true;
+                isRequirementCapped = true;
             }
 
             Logger.Log($"[FightService.MeleeDamage] {attacker.Instance.GetName(NpcNameSlot.Slot0)} -> " +
@@ -195,7 +197,7 @@ namespace Gothic.Core.Domain.Npc
                        $"strength {strength}, {_meleeDamageRule.GetRollResultName(isRollSuccess)} " +
                        $"(dice {diceRoll}) = {damage}" +
                        $"{(isImmune ? " (immune)" : "")}", LogCat.Fight);
-            return damage;
+            return (damage, isImmune, isRollSuccess, isRequirementCapped);
         }
     }
 }

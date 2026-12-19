@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vob;
 using ZenKit.Daedalus;
 using static Gothic.Core.Models.Vm.VmGothicEnums;
@@ -14,6 +16,80 @@ namespace Gothic.Core.Extensions
         // C_ITEM.wear: WEAR_TORSO = 1, WEAR_HEAD = 2
         private const int _wearHead = 2;
 
+        // NpcAttribute's count - a condition on anything else is no requirement.
+        private const int _attributeCount = 8;
+
+        private static readonly ItemConditionSlot[] _conditionSlots =
+            (ItemConditionSlot[])Enum.GetValues(typeof(ItemConditionSlot));
+
+        /// <summary>
+        /// C_ITEM.cond_atr[]/cond_value[]: the attributes the item needs and how much of each (weapons: strength or
+        /// dexterity). Empty slots are left out.
+        /// </summary>
+        public static IEnumerable<(NpcAttribute Attribute, int Value)> GetRequirements(this ItemInstance item)
+        {
+            foreach (var slot in _conditionSlots)
+            {
+                var attribute = item.GetCondAtr(slot);
+                var value = item.GetCondValue(slot);
+                if (value > 0 && attribute >= 0 && attribute < _attributeCount)
+                    yield return ((NpcAttribute)attribute, value);
+            }
+        }
+
+        /// <summary>
+        /// How far the NPC meets the item's requirements (GetRequirements), 0..1: the lowest current / required value
+        /// over them, 1 when all are met or there is none. The one rule for "met": the damage cap
+        /// (MeleeDamageDomain.IsWeaponRequirementMet, share >= 1 over all) and the VR weapon weight (strength and
+        /// dexterity only) both use it. filter: the attributes that count, null for all - the others count as met.
+        /// attribute, requiredValue: the requirement with the lowest share, requiredValue 0 if none counted.
+        /// </summary>
+        public static float GetRequirementShare(this ItemInstance item, NpcContainer npc,
+            Func<NpcAttribute, bool> filter, out NpcAttribute attribute, out int requiredValue)
+        {
+            attribute = NpcAttribute.Strength;
+            requiredValue = 0;
+            var share = 1f;
+            foreach (var (requiredAttribute, value) in item.GetRequirements())
+            {
+                if (filter != null && !filter(requiredAttribute))
+                    continue;
+
+                var attributeShare = GetAttributeShare(npc.Vob.GetAttribute((int)requiredAttribute), value);
+                if (requiredValue > 0 && attributeShare >= share)
+                    continue;
+
+                share = attributeShare;
+                attribute = requiredAttribute;
+                requiredValue = value;
+            }
+            return share;
+        }
+
+        /// <summary>
+        /// How much of a required value the NPC has, 0..1 (1: met, more doesn't count). No ZenKit types: tests use it
+        /// without ZenKit.
+        /// </summary>
+        public static float GetAttributeShare(int current, int required)
+        {
+            if (required <= 0 || current >= required)
+                return 1f;
+
+            return Math.Max(0, current) / (float)required;
+        }
+
+        /// <summary>
+        /// How much of the attribute the item needs, 0 if it doesn't ask for it.
+        /// </summary>
+        public static int GetRequirement(this ItemInstance item, NpcAttribute attribute)
+        {
+            foreach (var (requiredAttribute, value) in item.GetRequirements())
+            {
+                if (requiredAttribute == attribute)
+                    return value;
+            }
+            return 0;
+        }
 
         /// <summary>
         /// A melee weapon (ITEM_KAT_NF: swords, axes, clubs) - what can be swung, blocked with and stabbed. The one

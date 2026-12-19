@@ -6,6 +6,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Npc;
 using MyBox;
@@ -351,7 +352,7 @@ namespace Gothic.Core.Services.Meshes
             UnityEngine.Object.Destroy(flightGo, _npcSpellFadeSeconds);
         }
 
-        private void EmitBlood(NpcContainer _, NpcContainer target, Vector3 position)
+        private void EmitBlood(NpcContainer _, NpcContainer target, MeleeHit hit)
         {
             if (target == null || target.Instance == null)
                 return;
@@ -366,7 +367,7 @@ namespace Gothic.Core.Services.Meshes
                 emitter = _defaultBloodEmitter;
 
             // Create particle effect at the hit position
-            var bloodGo = _meshService.CreateVobPfx(emitter, position, Quaternion.identity, parent: target.Go,
+            var bloodGo = _meshService.CreateVobPfx(emitter, hit.Position, Quaternion.identity, parent: target.Go,
                 destroyAfterPlay: true);
             if (bloodGo == null)
                 return;

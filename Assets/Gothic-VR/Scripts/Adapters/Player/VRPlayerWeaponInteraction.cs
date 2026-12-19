@@ -46,8 +46,6 @@ namespace Gothic.VR.Adapters.Player
         [SerializeField] private float _minTipPath = 0.35f;
         [Tooltip("Seconds the tip path is measured over (max 0.4).")]
         [SerializeField] private float _pathWindow = 0.2f;
-        [Tooltip("Share of the tip speed a combo has to drop below before speeding up again (0.1 = 10 %).")]
-        [SerializeField] private float _weaponVelocityDropPercentage = 0.1f;
 
         private IVrRig _rig;
 
@@ -139,39 +137,10 @@ namespace Gothic.VR.Adapters.Player
                 ThrustSpeed = _thrustSpeed,
                 MinTimeOver = _minTimeOver,
                 MinTipPath = _minTipPath,
-                PathWindow = _pathWindow,
-                WeaponVelocityDropPercentage = _weaponVelocityDropPercentage
+                PathWindow = _pathWindow
             };
         }
 
-        private void OnDrawGizmos()
-        {
-            // DEBUG - Drawing colliders of weapons in hand to see if they are overlapping with each other.
-            // if (_rightHandPlayerWeaponFightHandler == null)
-            //     return;
-            //
-            // foreach (var weaponCollider in _rightHandWeapon.Go.GetComponentsInChildren<Collider>())
-            // {
-            //     switch (weaponCollider)
-            //     {
-            //         case BoxCollider boxCollider:
-            //             _rightHandPlayerWeaponFightHandler.CalculateBoxColliderOverlap(boxCollider, out var point, out var size, out var rotation);
-            //
-            //             Gizmos.color = Color.blue;
-            //             Gizmos.DrawCube(point, rotation * size);
-            //
-            //             break;
-            //         case CapsuleCollider capsuleCollider:
-            //             _rightHandPlayerWeaponFightHandler.CalculateCapsuleOverlap(capsuleCollider, out var point0, out var point1, out var radius);
-            //             Gizmos.color = Color.red;
-            //             Gizmos.DrawWireSphere(point0, radius);
-            //             Gizmos.DrawWireSphere(point1, radius);
-            //
-            //             break;
-            //     }
-            // }
-        }
-        
         public IEnumerable<object> CollectMarvinInspectorProperties()
         {
             return new List<object>
@@ -248,12 +217,7 @@ namespace Gothic.VR.Adapters.Player
                     "Path window (s)",
                     () => _pathWindow,
                     value => _pathWindow = value,
-                    0.05f, VrSwingSampler.MaxPathWindow),
-                new MarvinProperty<float>(
-                    "Combo drop percentage",
-                    () => _weaponVelocityDropPercentage,
-                    value => _weaponVelocityDropPercentage = value,
-                    0.05f, 0.5f)
+                    0.05f, VrSwingSampler.MaxPathWindow)
             };
         }
     }

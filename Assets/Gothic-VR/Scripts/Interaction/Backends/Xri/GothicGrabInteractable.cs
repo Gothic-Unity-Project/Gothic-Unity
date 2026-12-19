@@ -46,7 +46,12 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private RigidbodyInterpolation _interpolationBeforeGrab;
         private bool _isInterpolationOverridden;
         private bool _isSocketDetach;
+        // DropWithoutThrow: the coming Detach leaves the item still.
+        private bool _isThrowSkipped;
         private bool _isTwoHandTransformerMissingLogged;
+        private XriHeldWeightDriver _weightDriver;
+        // Lazy: XRI may select or release the item before its Awake ran.
+        private XriHeldWeightDriver WeightDriver => _weightDriver ??= new XriHeldWeightDriver(this);
 
         // A hand this close (m) to the item's colliders grabs it when distance grabs are off.
         private const float _nearGrabDistance = 0.25f;
@@ -228,16 +233,24 @@ namespace Gothic.VR.Interaction.Backends.Xri
         public override void ProcessInteractable(XRInteractionUpdateOrder.UpdatePhase updatePhase)
         {
             // The socket's VobLoader holds the item. Late is kept: it finishes a detach after the socket released it.
-            if (IsSocketed && updatePhase != XRInteractionUpdateOrder.UpdatePhase.Late)
+            var isSocketed = IsSocketed;
+            if (isSocketed && updatePhase != XRInteractionUpdateOrder.UpdatePhase.Late)
+                return;
+
+            // The held item's weight and hit-stop, around XRI's processing of the phase.
+            if (!WeightDriver.BeforeProcess(updatePhase, isSocketed))
                 return;
 
             base.ProcessInteractable(updatePhase);
+            WeightDriver.AfterProcess(updatePhase);
         }
 
         protected override void OnSelectEntering(SelectEnterEventArgs args)
         {
             if (args.interactorObject is not XriSocketBridge)
                 ReleaseFromSockets();
+            // A drop that was refused doesn't take away the next throw.
+            _isThrowSkipped = false;
 
             // Before base: XRGrabInteractable.Grab() stores isKinematic, which it restores on drop.
             if (_bridge != null)
@@ -251,6 +264,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
             base.OnSelectEntered(args);
             if (interactorsSelecting.Count > 1)
                 UseTwoHandTransformer();
+            else if (args.interactorObject is not XriSocketBridge)
+                WeightDriver.Begin(args.interactorObject);
         }
 
         /// <summary>
@@ -320,6 +335,16 @@ namespace Gothic.VR.Interaction.Backends.Xri
             base.OnSelectExiting(args);
         }
 
+        protected override void OnSelectExited(SelectExitEventArgs args)
+        {
+            base.OnSelectExited(args);
+            if (isSelected)
+                return;
+
+            // After the Released listeners (raised in base): whatever they set, the next grab starts weightless.
+            WeightDriver.End();
+        }
+
         protected override void Grab()
         {
             if (!IsSocketed)
@@ -334,8 +359,24 @@ namespace Gothic.VR.Interaction.Backends.Xri
             unparentTransformOnGrab = isUnparenting;
         }
 
+        /// <summary>
+        /// Lets go from every grabber without a throw: the item falls from where it is, still (XriInteractableBridge.
+        /// Drop). XRI computes the throw on the release and applies it in Detach, late in the same frame.
+        /// </summary>
+        internal void DropWithoutThrow()
+        {
+            if (!isSelected || interactionManager == null)
+                return;
+
+            _isThrowSkipped = true;
+            interactionManager.CancelInteractableSelection((IXRSelectInteractable)this);
+        }
+
         protected override void Detach()
         {
+            var isThrowSkipped = _isThrowSkipped;
+            _isThrowSkipped = false;
+
             // No throw out of a socket (and no warning for kinematic items).
             if (_isSocketDetach)
             {
@@ -346,6 +387,14 @@ namespace Gothic.VR.Interaction.Backends.Xri
             // Kinematic leaves (doors, chest lids: VrHinge swings them on itself) aren't thrown either.
             if (TryGetComponent<Rigidbody>(out var body) && body.isKinematic)
                 return;
+
+            // Velocity tracking moved the item with the hand's speed - it keeps none of it.
+            if (isThrowSkipped)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                return;
+            }
 
             base.Detach();
         }

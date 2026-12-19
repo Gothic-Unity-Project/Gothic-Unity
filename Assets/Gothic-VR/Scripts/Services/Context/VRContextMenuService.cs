@@ -128,6 +128,10 @@ namespace Gothic.VR.Services.Context
                 (CreateToggleLabel(gameMenu, "HERO_BLOCK", "heroBlock"),
                     CreateToggleChoice(gameMenu, "HERO_BLOCK", VRConstants.IniNames.HeroBlock,
                         VRConstants.HeroBlockDefaultValue)),
+                // Off = a block covers every side.
+                (CreateToggleLabel(gameMenu, "DIRECTIONAL_BLOCK", "directionalBlock"),
+                    CreateToggleChoice(gameMenu, "DIRECTIONAL_BLOCK", VRConstants.IniNames.DirectionalBlock,
+                        VRConstants.DirectionalBlockDefaultValue)),
                 // Core's option (footsteps play in Flat too), stored in Gothic's [SOUND] section.
                 (CreateToggleLabel(gameMenu, "FOOTSTEP_SOUNDS", "footstepSounds"),
                     CreateToggleChoice(gameMenu, "FOOTSTEP_SOUNDS", Constants.IniNames.FootstepSounds,
@@ -150,6 +154,18 @@ namespace Gothic.VR.Services.Context
             rows.Add((CreateToggleLabel(gameMenu, "STAB_FINISH", "stabFinish"),
                 CreateToggleChoice(gameMenu, "STAB_FINISH", VRConstants.IniNames.StabFinish,
                     VRConstants.StabFinishDefaultValue)));
+            // Off = a swing while the weapon recovers from the last attack does nothing.
+            rows.Add((CreateToggleLabel(gameMenu, "RECOVERY_SWING", "recoverySwing"),
+                CreateToggleChoice(gameMenu, "RECOVERY_SWING", VRConstants.IniNames.RecoverySwing,
+                    VRConstants.RecoverySwingDefaultValue)));
+            // Off = the blade goes through a body without stopping.
+            rows.Add((CreateToggleLabel(gameMenu, "HIT_STOP", "hitStop"),
+                CreateToggleChoice(gameMenu, "HIT_STOP", VRConstants.IniNames.HitStop,
+                    VRConstants.HitStopDefaultValue)));
+            // Off = weapons are weightless in the hand.
+            rows.Add((CreateToggleLabel(gameMenu, "WEAPON_WEIGHT", "weaponWeight"),
+                CreateToggleChoice(gameMenu, "WEAPON_WEIGHT", VRConstants.IniNames.WeaponWeight,
+                    VRConstants.WeaponWeightDefaultValue)));
             // Off = a crossbow reloads by itself.
             rows.Add((CreateToggleLabel(gameMenu, "CROSSBOW_RELOAD", "crossbowReload"),
                 CreateToggleChoice(gameMenu, "CROSSBOW_RELOAD", VRConstants.IniNames.CrossbowReload,

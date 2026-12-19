@@ -493,6 +493,40 @@ MonoBehaviour:
       trucos (modo Marvin)'
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: Golpe apresurado
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: "Un golpe antes de que el arma est\xE9 lista da d\xE9bil (desact.:
+      nada)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457690439680
+    m_Localized: Bloqueo direccional
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Localized: 'El bloqueo solo cubre hacia donde miras (desact.: todos los lados)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Localized: Parada al golpear
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Localized: 'La hoja se detiene un instante al golpear (desact.: atraviesa)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Localized: Peso del arma
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Localized: "Las armas pesadas tiran hacia abajo, menos con m\xE1s fuerza (desact.:
+      sin peso)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
