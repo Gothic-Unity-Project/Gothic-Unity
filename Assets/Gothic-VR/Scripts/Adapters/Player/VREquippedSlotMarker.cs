@@ -1,4 +1,5 @@
 using Gothic.Core.Logging;
+using Gothic.VR.Interaction.Components;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -12,9 +13,6 @@ namespace Gothic.VR.Adapters.Player
     /// </summary>
     public class VREquippedSlotMarker : MonoBehaviour
     {
-        // The ring of "VR Socket Slot.prefab": its mesh lies in its local XY plane.
-        private const string _ringName = "Ring";
-
         private static bool _isRingMissingLogged;
 
         [Tooltip("Side of the quad as a share of the ring's outer diameter. 0.62: its corners touch the inside of the " +
@@ -29,20 +27,19 @@ namespace Gothic.VR.Adapters.Player
             GetComponent<MeshRenderer>().sharedMaterial = material;
             transform.SetParent(slot, false);
 
-            var ring = slot.Find(_ringName);
-            var mesh = ring != null && ring.TryGetComponent(out MeshFilter meshFilter) ? meshFilter.sharedMesh : null;
-            if (mesh == null)
+            var feedback = slot.GetComponentInChildren<VrSocketHoverFeedback>(true);
+            if (feedback == null || !feedback.TryGetRestingRing(out var ringPose, out var diameter))
             {
                 if (!_isRingMissingLogged)
-                    Logger.LogWarning($"[VREquippedSlotMarker] {slot.name} has no {_ringName} with a mesh - no " +
-                                      "equipped marker there.", LogCat.VR);
+                    Logger.LogWarning($"[VREquippedSlotMarker] {slot.name} has no ring ({nameof(VrSocketHoverFeedback)})" +
+                                      " - no equipped marker there.", LogCat.VR);
                 _isRingMissingLogged = true;
                 gameObject.SetActive(false);
                 return;
             }
 
-            transform.SetLocalPositionAndRotation(ring.localPosition, ring.localRotation);
-            transform.localScale = ring.localScale * (mesh.bounds.size.x * _ringShare);
+            transform.SetLocalPositionAndRotation(ringPose.position, ringPose.rotation);
+            transform.localScale = Vector3.one * (diameter * _ringShare);
         }
     }
 }
