@@ -4,6 +4,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Domain.Meshes;
 using Gothic.Core.Logging;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Vobs;
 using Gothic.Core.Extensions;
 using JetBrains.Annotations;
 using Reflex.Attributes;
@@ -16,6 +17,7 @@ namespace Gothic.Core.Services.World
     public class StationaryLightsService
     {
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
 
         private readonly WorldLightmapDomain _lightmapDomain = new WorldLightmapDomain().Inject();
         // Cached shadows of every pooled lamp/fire in reach (PC): drawn once, not every frame like URP's shadow lights.
@@ -833,7 +835,7 @@ namespace Gothic.Core.Services.World
             var cam = Camera.main;
             if (cam == null)
                 return;
-            var camPos = cam.transform.position;
+            var camPos = _cutsceneCameraService.ViewPosition ?? cam.transform.position;
             // The cache follows the option and the quality level (High) also while the camera stands still.
             if (IsShadowCacheWanted() != _shadowCache.IsEnabled)
                 isDirty = true;

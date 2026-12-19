@@ -336,6 +336,9 @@ namespace Gothic.Core.Models.Config
         [Separator("WIP - Not production ready", true)]
         public bool EnableDecalVisuals;
         public bool EnableParticleEffects;
+        [Tooltip("Cutscene cameras (zCCSCamera: Wld_SendTrigger, trigger lists) take over the view until they end, " +
+                 "and AI_PlayAni on the hero moves his VR body and eyes (needs EnableVrHeroBody).")]
+        public bool EnableCutsceneCameras;
 
     }
 }

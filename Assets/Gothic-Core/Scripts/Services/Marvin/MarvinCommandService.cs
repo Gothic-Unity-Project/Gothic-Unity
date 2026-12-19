@@ -5,6 +5,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Models.Marvin;
 using Gothic.Core.Extensions;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Vobs;
 using Reflex.Attributes;
 using ZenKit;
 using Logger = Gothic.Core.Logging.Logger;
@@ -19,6 +20,7 @@ namespace Gothic.Core.Services.Marvin
     {
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
 
         private const int _maxRecentCommands = 5;
         private const int _maxAmount = 999;
@@ -28,6 +30,7 @@ namespace Gothic.Core.Services.Marvin
 
         private MarvinCommandParserDomain _parser;
         private MarvinClosedSetValue _waypointValue;
+        private MarvinClosedSetValue _cutsceneCameraValue;
         private MarvinClosedSetValue _guildValue;
         // Items with an optional amount, NPCs without (an NPC name asked for an amount on the keyboard).
         private MarvinClosedSetValue _itemValue;
@@ -39,7 +42,11 @@ namespace Gothic.Core.Services.Marvin
         public MarvinCommandService()
         {
             // New world: other waypoints. New VM (load game): other symbols.
-            GlobalEventDispatcher.WorldSceneLoaded.AddListener(() => _waypointValue?.Invalidate());
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(() =>
+            {
+                _waypointValue?.Invalidate();
+                _cutsceneCameraValue?.Invalidate();
+            });
             GlobalEventDispatcher.LoadGameStart.AddListener(InvalidateVmCandidates);
         }
 
@@ -144,6 +151,8 @@ namespace Gothic.Core.Services.Marvin
         {
             _waypointValue = new MarvinClosedSetValue("<WAYPOINT>",
                 () => new MarvinPrefixIndex(_gameStateService.WayPoints.Keys));
+            _cutsceneCameraValue = new MarvinClosedSetValue("<CAMERA>",
+                () => new MarvinPrefixIndex(_cutsceneCameraService.CameraNames));
             _guildValue = new MarvinClosedSetValue("<GUILD>", CreateGuildIndex);
             _itemValue = new MarvinClosedSetValue("<ITEM>", () => CreateInstanceIndex("C_Item"));
             _npcValue = new MarvinClosedSetValue("<NPC>", () => CreateInstanceIndex("C_NPC"));
@@ -176,6 +185,14 @@ namespace Gothic.Core.Services.Marvin
                 .Add(new MarvinNumberValue("<HOUR>", 0, 23))
                 .Add(new MarvinNumberValue("<MINUTE>", 0, 59))
                 .Runs(values => _cheatDomain.SetTime(int.Parse(values[0]), int.Parse(values[1])));
+
+            var cutscene = root.Add("cutscene");
+            cutscene.Add("camera").Describe("Play a cutscene camera of this world")
+                .Add(_cutsceneCameraValue).Runs(values => _cutsceneCameraService.Trigger(values[0]));
+            cutscene.Add("end").Describe("End the playing cutscene camera")
+                .Runs(_ => _cutsceneCameraService.EndCurrent());
+            cutscene.Add("wakeup").Describe("The hero falls down and gets up, seen through his eyes")
+                .Runs(_ => _cheatDomain.PlayHeroWakeUp());
 
             return root;
         }

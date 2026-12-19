@@ -229,6 +229,9 @@ namespace Gothic.VR.Services.Context
             // The hero's walk/run/sneak state, his footsteps and the speed potion's faster movement.
             _player.gameObject.AddComponent<VRHeroMovement>();
 
+            // Cutscene cameras (DeveloperConfig.EnableCutsceneCameras) take over the view.
+            _player.gameObject.AddComponent<VrCutsceneView>();
+
             // His jumps and falls: BS_JUMP/BS_FALL, fall damage, the deep landing (HeroFallService).
             _player.gameObject.AddComponent<VrHeroJumpFall>();
 

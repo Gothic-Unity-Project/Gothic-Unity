@@ -382,6 +382,12 @@ namespace Gothic.VR.Services
         /// </summary>
         public bool IsHeroBodyDown { get; set; }
 
+        /// <summary>
+        /// The VR hero body plays a script's animation (AI_PlayAni on the hero) and the view goes with its head -
+        /// cutscene cameras leave the view there (VrCutsceneView).
+        /// </summary>
+        public bool IsHeroScriptPose { get; set; }
+
         public GameObject GrabbedItemLeft;
         public GameObject GrabbedItemRight;
 
