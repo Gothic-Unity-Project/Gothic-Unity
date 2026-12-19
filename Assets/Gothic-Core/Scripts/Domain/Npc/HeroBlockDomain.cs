@@ -1,3 +1,4 @@
+using Gothic.Core.Domain.Fight;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Extensions;

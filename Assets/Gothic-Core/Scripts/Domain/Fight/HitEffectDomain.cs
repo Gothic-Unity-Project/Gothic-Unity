@@ -12,7 +12,7 @@ using UnityEngine;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
 
-namespace Gothic.Core.Domain.Npc
+namespace Gothic.Core.Domain.Fight
 {
     /// <summary>
     /// The sound and particles where two things meet in a fight, like the engine (OpenGothic World::addHitEffect):

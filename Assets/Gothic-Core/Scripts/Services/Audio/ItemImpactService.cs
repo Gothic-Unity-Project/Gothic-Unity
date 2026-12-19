@@ -1,4 +1,4 @@
-using Gothic.Core.Domain.Npc;
+using Gothic.Core.Domain.Fight;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
