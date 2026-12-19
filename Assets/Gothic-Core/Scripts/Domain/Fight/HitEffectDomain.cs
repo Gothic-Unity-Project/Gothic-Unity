@@ -1,3 +1,4 @@
+using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -28,9 +29,6 @@ namespace Gothic.Core.Domain.Fight
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly MeshService _meshService;
 
-        // The engine's centerPosition: the upper body above the feet.
-        private const float _centerHeight = 1f;
-
         /// <summary>
         /// A melee hit landed (OpenGothic World::addWeaponHitEffect): the attacker's weapon material against the
         /// receiver's armor - vanilla has sounds for metal and wood armor only, everything else is flesh (FL). Without
@@ -52,7 +50,7 @@ namespace Gothic.Core.Domain.Fight
             var weapon = heroWeapon.IsMeleeWeapon() ? heroWeapon : GetReadiedMeleeWeapon(attacker);
             var position = contactPoint ??
                            (attacker.Go.transform.position + target.Go.transform.position) * 0.5f +
-                           Vector3.up * _centerHeight;
+                           Vector3.up * Constants.Fight.NpcCenterHeight;
 
             if (weapon != null)
                 Play("IAM", GetMaterialTag(weapon.Material), to, position);
