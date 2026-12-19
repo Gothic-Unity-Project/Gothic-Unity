@@ -35,10 +35,17 @@ namespace Gothic.Core.Services.Vobs
         // Cameras that wait for an untrigger (G2 Irdorath, 3-10 s) must not hold the player forever if it never comes.
         private const float _maxSecondsWithoutUntrigger = 60f;
 
+        // From here on the hero is out of the picture: his effects belong to the shot (see GetHeroEffectOrigin).
+        private const float _heroEffectMinDistance = 15f;
+        // Effects start at the hero's feet - at the camera as far below the view.
+        private const float _headHeight = 1.7f;
+
         private readonly Dictionary<string, ICutsceneCamera> _cameras = new();
         private List<IVirtualObject> _worldVobs = new();
         private CutsceneCameraShot _shot;
         private float _time;
+        private Vector3? _viewPosition;
+        private Transform _effectOrigin;
 
         public bool IsPlaying => _shot != null;
 
@@ -48,7 +55,35 @@ namespace Gothic.Core.Services.Vobs
         /// Where the player's view is while it's away from the hero (set by the platform), null = at his head. Lights,
         /// fires and the VOBs to build next are picked around it.
         /// </summary>
-        public Vector3? ViewPosition { get; set; }
+        public Vector3? ViewPosition
+        {
+            get => _viewPosition;
+            set
+            {
+                _viewPosition = value;
+                if (value.HasValue && _effectOrigin != null)
+                    _effectOrigin.position = value.Value + Vector3.down * _headHeight;
+            }
+        }
+
+        /// <summary>
+        /// Where an effect on the hero plays. Scripts put a cutscene's rain on the hero (New Balance's intro: the camera
+        /// circles Xardas' tower, the hero stands inside) - it goes with a camera that is far away from him. When the
+        /// shot ends, it stays where the camera was until it's over.
+        /// </summary>
+        public Transform GetHeroEffectOrigin(Transform hero)
+        {
+            if (!_viewPosition.HasValue ||
+                Vector3.Distance(_viewPosition.Value, hero.position) < _heroEffectMinDistance)
+                return hero;
+
+            if (_effectOrigin == null)
+            {
+                _effectOrigin = new GameObject("CutsceneCamera-Effects").transform;
+                ViewPosition = _viewPosition;
+            }
+            return _effectOrigin;
+        }
 
         /// <summary>
         /// The world is left: its cameras are gone.

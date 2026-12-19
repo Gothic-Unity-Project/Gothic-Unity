@@ -95,6 +95,9 @@ namespace Gothic.VR.Adapters.Player
         private readonly Queue<string> _scriptAnimations = new();
         private float _scriptHoldTime = -1f;
         private float? _scriptFloorOffset;
+        private float _scriptStartRootHeight;
+        // The head before the script moved it: its turn since then takes the eyes along.
+        private Quaternion _scriptStartHeadRotation = Quaternion.identity;
         private float _eyeHeight;
         private bool _isMenuOpen;
         private bool _isEnabled = true;
@@ -370,6 +373,8 @@ namespace Gothic.VR.Adapters.Player
             bodyTransform.localScale = Vector3.one * scale;
             bodyTransform.SetPositionAndRotation(new Vector3(head.position.x, feetY, head.position.z),
                 Quaternion.LookRotation(_downForward));
+            // What a script shows is his whole body, the player's hands don't belong to it.
+            _animator.IsAnimatingArms = _downReason == DownReason.Script;
             _animator.Update(Time.deltaTime);
 
             if (_bodyBones == null || _bodyBones.Length == 0 || _bodyBones[0] == null)
@@ -381,16 +386,31 @@ namespace Gothic.VR.Adapters.Player
                 if (bone != null && bone != bodyTransform)
                     lowestY = Mathf.Min(lowestY, bone.position.y);
             }
-            var headPosition = _headBone.position;
             var floorOffset = lowestY < float.MaxValue ? feetY + _downFloorMargin * scale - lowestY : 0f;
-            // A script's animation can lift him off the floor: the floor below his first, standing pose counts.
+            // From the neck to the eyes.
+            var toEyes = Vector3.up * (_neckBelowEyes * scale);
             if (_downReason == DownReason.Script)
-                floorOffset = _scriptFloorOffset ??= floorOffset;
-            bodyTransform.position += new Vector3(head.position.x - headPosition.x, floorOffset,
-                head.position.z - headPosition.z);
+            {
+                // A script's animation can lift him off the floor: the floor below his first, standing pose counts, from
+                // there he goes up and down like the animation.
+                if (_scriptFloorOffset == null)
+                {
+                    _scriptFloorOffset = floorOffset;
+                    _scriptStartRootHeight = _animator.RootHeight;
+                }
+                floorOffset = _scriptFloorOffset.Value + (_animator.RootHeight - _scriptStartRootHeight) * scale;
+
+                // Bent back or lying, the eyes aren't above the neck - the view was inside the chest.
+                var headTurn = _headBone.rotation * Quaternion.Inverse(_scriptStartHeadRotation);
+                toEyes = headTurn * toEyes;
+                _vrPlayerService.HeroScriptLookPitch =
+                    Mathf.Asin(Mathf.Clamp((headTurn * _downForward).y, -1f, 1f)) * Mathf.Rad2Deg;
+            }
+            var eyes = _headBone.position + toEyes;
+            bodyTransform.position += new Vector3(head.position.x - eyes.x, floorOffset, head.position.z - eyes.z);
 
             // The eyes go with the animated head, relative to where they were when he fell (StartDown).
-            var eyeHeight = _headBone.position.y + _neckBelowEyes * scale - feetY;
+            var eyeHeight = _headBone.position.y + toEyes.y - feetY;
             _eyeHeight = eyeHeight;
             if (_downStartEyeHeight < 0f)
                 _downStartEyeHeight = eyeHeight;
@@ -399,7 +419,7 @@ namespace Gothic.VR.Adapters.Player
                                      Mathf.Max(eyeHeight, _minDownEyeHeight) - _downStartEyeHeight;
 
             // Dead, the arms stay in the death pose - reaching for the controllers, the player moved his own corpse.
-            if (_downReason != DownReason.Dead)
+            if (_downReason is not (DownReason.Dead or DownReason.Script))
                 _solveArms();
             // ...and the corpse goes while the menu is open: lying in front of the low camera, it was in the way.
             SetBodyShown(_downReason != DownReason.Dead || !_isMenuOpen);
@@ -457,6 +477,7 @@ namespace Gothic.VR.Adapters.Player
                 return;
 
             _vrPlayerService.IsHeroScriptPose = isScriptPose;
+            _vrPlayerService.HeroScriptLookPitch = 0f;
             if (isScriptPose)
                 _contextInteractionService.LockPlayer(PlayerLocks.ScriptAnimation, PlayerControls.InPlace);
             else
@@ -546,6 +567,7 @@ namespace Gothic.VR.Adapters.Player
 
             _downBaseCameraOffset = IsRigAlive() ? _rig.CameraYOffset : 0f;
             _downStartEyeHeight = _headBone.position.y + _neckBelowEyes * standingScale - feetY;
+            _scriptStartHeadRotation = _headBone.rotation;
             _bodyBones = null;
             SetHandsThroughFloor(true);
             _vrPlayerService.IsHeroBodyDown = true;

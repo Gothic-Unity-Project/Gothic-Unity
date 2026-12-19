@@ -52,6 +52,7 @@ namespace Gothic.VR.Adapters.Player
         // stride steps are off then (they stay the fallback for a body without animations), VRSwimDive sounds the
         // swimming.
         public static bool IsBodySounding { get; private set; }
+        private const string _standingAnimation = "S_RUN";
         private const float _bodySoundVolume = 1f;
         private AudioSource _bodySoundSource;
 
@@ -109,6 +110,10 @@ namespace Gothic.VR.Adapters.Player
         private VrHeroKneel _kneel;
         // The crouch button's camera height: the eyes of the sneak or kneel pose (VrHeroCrouchHeight).
         private VrHeroCrouchHeight _crouchHeight;
+
+        // The head, seen by the camera only in a cutscene.
+        private readonly List<MeshRenderer> _shadowHeadRenderers = new();
+        private bool _isSeenFromOutside;
 
         private SkinnedMeshRenderer _bodyRenderer;
 
@@ -221,7 +226,8 @@ namespace Gothic.VR.Adapters.Player
                 if (bodyRenderer != null && bodyRenderer.enabled != isVisible)
                     bodyRenderer.enabled = isVisible;
             }
-            SetHeroHandsShown(isVisible && _hands.IsOptionOn && _handMeshes.Count > 0);
+            var isSeenFromOutside = isVisible && _vrPlayerService.IsViewAtCutsceneCamera;
+            SetHeroHandsShown(isVisible && (_hands.IsOptionOn || isSeenFromOutside) && _handMeshes.Count > 0);
             _hands.SetArmsOnTop(isVisible && _hands.AreShown && _uiOnTopService != null &&
                                 _uiOnTopService.AreHandsOnTop, _armRenderers);
             if (!isVisible)
@@ -239,6 +245,19 @@ namespace Gothic.VR.Adapters.Player
             var feetY = rig.Root.position.y;
             if (_downPose.UpdateDown(head, feetY, _standingScale, rig))
             {
+                SetSeenFromOutside(false);
+                UpdateShadowHead();
+                _kneel.Reset();
+                return;
+            }
+
+            SetSeenFromOutside(isSeenFromOutside);
+            _animator.IsAnimatingArms = isSeenFromOutside;
+            if (isSeenFromOutside)
+            {
+                // Where he stood, at ease: the player's head and hands only move the view meanwhile.
+                _animator.Play(_standingAnimation);
+                _animator.Update(Time.deltaTime);
                 UpdateShadowHead();
             {
                 _kneel.Reset();
@@ -308,7 +327,26 @@ namespace Gothic.VR.Adapters.Player
                 headRenderer.enabled = false;
                 _renderers.Remove(headRenderer);
                 _renderers.Add(copyRenderer);
+                _shadowHeadRenderers.Add(copyRenderer);
             }
+        }
+
+        /// <summary>
+        /// Seen by a cutscene camera he needs his head, through his own eyes it would be in the way.
+        /// </summary>
+        private void SetSeenFromOutside(bool isSeen)
+        {
+            if (_isSeenFromOutside == isSeen)
+                return;
+
+            _isSeenFromOutside = isSeen;
+            foreach (var headRenderer in _shadowHeadRenderers)
+            {
+                if (headRenderer != null)
+                    headRenderer.shadowCastingMode = isSeen ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
+            }
+            if (_headBone != null)
+                _headBone.localScale = Vector3.one * (isSeen ? 1f : _hiddenBoneScale);
         }
 
         private void UpdateShadowHead()
@@ -407,6 +445,9 @@ namespace Gothic.VR.Adapters.Player
             _handMeshes.Clear();
             _armRenderers.Clear();
             _renderers.Clear();
+            _shadowHeadRenderers.Clear();
+            // The new body starts without its head (SetSeenFromOutside shows it again).
+            _isSeenFromOutside = false;
             _bodyRenderer = null;
             _crouchHeight.Clear();
             _kneel.Reset();
