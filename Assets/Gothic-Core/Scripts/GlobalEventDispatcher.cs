@@ -98,6 +98,8 @@ namespace Gothic.Core
         /// </summary>
         public static readonly UnityEvent<string> CutsceneCameraStarted = new();
         public static readonly UnityEvent<string> CutsceneCameraEnded = new();
+        // After CutsceneCameraEnded: the player skipped it.
+        public static readonly UnityEvent<string> CutsceneCameraSkipped = new();
 
         /// <summary>
         /// A script wants the hero to play an animation (AI_PlayAni on him). string = its name. The VR hero has no

@@ -21,6 +21,7 @@ namespace Gothic.Core.Services.Vm
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly UnityMonoService _unityMonoService;
         [Inject] private readonly VmService _vmService;
+        [Inject] private readonly AudioService _audioService;
 
         private Coroutine _clock;
 
@@ -29,6 +30,7 @@ namespace Gothic.Core.Services.Vm
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(StartClock);
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(StopClock);
             GlobalEventDispatcher.UnloadGameStart.AddListener(StopClock);
+            GlobalEventDispatcher.CutsceneCameraSkipped.AddListener(OnCutsceneCameraSkipped);
         }
 
         private void StartClock()
@@ -49,6 +51,23 @@ namespace Gothic.Core.Services.Vm
 
             _unityMonoService.StopCoroutine(_clock);
             _clock = null;
+        }
+
+        /// <summary>
+        /// The prologue counts on without its camera: the player would wait up to a minute in front of a silent Xardas.
+        /// </summary>
+        private void OnCutsceneCameraSkipped(string cameraName)
+        {
+            if (_clock == null)
+                return;
+
+            var counter = _gameStateService.GothicVm.GetSymbolByName(PluginClockDomain.PrologueCounter);
+            if (counter == null || counter.GetInt(0) >= PluginClockDomain.LastPrologueStep)
+                return;
+
+            Logger.Log($"[PluginClock] Prologue skipped at step {counter.GetInt(0)}", LogCat.ZenKit);
+            counter.SetInt(PluginClockDomain.LastPrologueStep, 0);
+            _audioService.StopSounds2D();
         }
 
         private IEnumerator RunClock()
