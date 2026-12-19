@@ -314,17 +314,17 @@ namespace Gothic.VR.Services
 
             switch ((VmGothicEnums.ItemMaterial)item.Material)
             {
-                 case VmGothicEnums.ItemMaterial.Metal:
-                     var clipMetal = _audioService.CreateAudioClip(DaedalusConst.SoundDrawMetal);
-                     _vrSfxPlayer.Play(clipMetal, weapon.Go.transform.position);
-                     break;
-                 case VmGothicEnums.ItemMaterial.Wood:
-                     var clipWood = _audioService.CreateAudioClip(DaedalusConst.SoundDrawWood);
-                     _vrSfxPlayer.Play(clipWood, weapon.Go.transform.position);
-                     break;
-                 // All others will be ignored as they're e.g., a bow.
-                 default:
-                     break;
+                case VmGothicEnums.ItemMaterial.Metal:
+                    var clipMetal = _audioService.CreateAudioClip(DaedalusConst.SoundDrawMetal);
+                    _vrSfxPlayer.Play(clipMetal, weapon.Go.transform.position);
+                    break;
+                case VmGothicEnums.ItemMaterial.Wood:
+                    var clipWood = _audioService.CreateAudioClip(DaedalusConst.SoundDrawWood);
+                    _vrSfxPlayer.Play(clipWood, weapon.Go.transform.position);
+                    break;
+                // All others will be ignored as they're e.g., a bow.
+                default:
+                    break;
             }
         }
 
