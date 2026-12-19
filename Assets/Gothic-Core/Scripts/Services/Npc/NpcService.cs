@@ -652,8 +652,32 @@ namespace Gothic.Core.Services.Npc
         public void ExtApplyOverlayMds(NpcInstance npc, string overlayName)
         {
             var props = npc.GetUserData().Props;
+            // Applied again, it's the newest one - not there twice: one removal ends it.
+            props.MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlayName));
+            props.MdsScriptOverlays.Add(overlayName);
             props.MdsNameOverlay = overlayName;
             props.MdsNameRoutineOverlay = overlayName;
+        }
+
+        /// <summary>
+        /// The overlay applied before it - or the model's own animations - are used again. With a weapon drawn, its
+        /// combat overlay stays until it's put away (DrawWeapon, UndrawWeapon).
+        /// </summary>
+        public void ExtRemoveOverlayMds(NpcInstance npc, string overlayName)
+        {
+            var props = npc?.GetUserData()?.Props;
+            // Scripts remove overlays just in case (New Balance: every weapon on equip).
+            if (props == null || props.MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlayName)) == 0)
+                return;
+
+            var isCombatOverlay = !string.Equals(props.MdsNameOverlay, props.MdsNameRoutineOverlay,
+                StringComparison.OrdinalIgnoreCase);
+            props.MdsNameRoutineOverlay = props.MdsScriptOverlays.LastOrDefault();
+            if (!isCombatOverlay)
+                props.MdsNameOverlay = props.MdsNameRoutineOverlay;
+
+            Logger.Log($"[NpcService] {npc.GetName(NpcNameSlot.Slot0)}: overlay {overlayName} removed, now " +
+                       $"{props.MdsNameOverlay ?? "none"}", LogCat.Npc);
         }
 
         public void ExtNpcSetToFistMode(NpcInstance npc)
