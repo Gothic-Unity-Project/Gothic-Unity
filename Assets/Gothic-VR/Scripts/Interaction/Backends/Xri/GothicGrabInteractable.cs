@@ -1,7 +1,5 @@
 using Gothic.Core.Logging;
 using Gothic.VR.Interaction.Components;
-using Gothic.VR.Interaction.Ports;
-using Gothic.VR.Interaction.Simulation;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -51,7 +49,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
         // DropWithoutThrow: the coming Detach leaves the item still.
         private bool _isThrowSkipped;
         private bool _isTwoHandTransformerMissingLogged;
-        private static bool _isRigMissingLogged;
+        private XriHeldWeightDriver _weightDriver;
+        // Lazy: XRI may select or release the item before its Awake ran.
+        private XriHeldWeightDriver WeightDriver => _weightDriver ??= new XriHeldWeightDriver(this);
 
         // A hand this close (m) to the item's colliders grabs it when distance grabs are off.
         private const float _nearGrabDistance = 0.25f;
@@ -233,70 +233,16 @@ namespace Gothic.VR.Interaction.Backends.Xri
         public override void ProcessInteractable(XRInteractionUpdateOrder.UpdatePhase updatePhase)
         {
             // The socket's VobLoader holds the item. Late is kept: it finishes a detach after the socket released it.
-            if (IsSocketed && updatePhase != XRInteractionUpdateOrder.UpdatePhase.Late)
+            var isSocketed = IsSocketed;
+            if (isSocketed && updatePhase != XRInteractionUpdateOrder.UpdatePhase.Late)
                 return;
 
-            // Held still (a hit-stop, VrHeldItemWeight.HoldStill): the physics step doesn't track the hand, the item
-            // stays where it is.
-            if (updatePhase == XRInteractionUpdateOrder.UpdatePhase.Fixed && isSelected && IsHeldStill() &&
-                TryGetComponent<Rigidbody>(out var body) && !body.isKinematic)
-            {
-                body.linearVelocity = Vector3.zero;
-                body.angularVelocity = Vector3.zero;
-                GetWeight()?.HoldBody();
+            // The held item's weight and hit-stop, around XRI's processing of the phase.
+            if (!WeightDriver.BeforeProcess(updatePhase, isSocketed))
                 return;
-            }
-
-            var weight = GetWeight();
-            if (weight == null)
-            {
-                base.ProcessInteractable(updatePhase);
-                return;
-            }
-
-            if (updatePhase == XRInteractionUpdateOrder.UpdatePhase.Fixed)
-            {
-                // The physics moves the item to where its weight lets it hang. The hand's pose stays the target, the next
-                // frame's transformers start from it.
-                var handPose = GetTargetPose();
-                SetTargetPose(weight.TurnBody(handPose));
-                base.ProcessInteractable(updatePhase);
-                SetTargetPose(handPose);
-                return;
-            }
 
             base.ProcessInteractable(updatePhase);
-            if (updatePhase == XRInteractionUpdateOrder.UpdatePhase.Dynamic)
-                weight.Step(GetTargetPose(), GetGripLocalPosition(), transform.lossyScale, Time.deltaTime);
-        }
-
-        /// <summary>
-        /// The weight of the item in the hand, null if it has none right now.
-        /// </summary>
-        private VrHeldItemWeight GetWeight()
-        {
-            if (!isSelected || IsSocketed || movementType != MovementType.VelocityTracking)
-                return null;
-
-            _vrInteractable ??= GetComponent<VrInteractable>();
-            return _vrInteractable == null || _vrInteractable.Weight.IsWeightless ? null : _vrInteractable.Weight;
-        }
-
-        private bool IsHeldStill()
-        {
-            _vrInteractable ??= GetComponent<VrInteractable>();
-            return _vrInteractable != null && _vrInteractable.Weight.IsHeldStill;
-        }
-
-        /// <summary>
-        /// Where the item is held, in its local space: the hand's grip, with two hands the middle between both.
-        /// </summary>
-        private Vector3 GetGripLocalPosition()
-        {
-            var sum = Vector3.zero;
-            foreach (var interactor in interactorsSelecting)
-                sum += transform.InverseTransformPoint(GetAttachTransform(interactor).position);
-            return sum / Mathf.Max(1, interactorsSelecting.Count);
+            WeightDriver.AfterProcess(updatePhase);
         }
 
         protected override void OnSelectEntering(SelectEnterEventArgs args)
@@ -319,7 +265,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             if (interactorsSelecting.Count > 1)
                 UseTwoHandTransformer();
             else if (args.interactorObject is not XriSocketBridge)
-                BeginWeight(args.interactorObject);
+                WeightDriver.Begin(args.interactorObject);
         }
 
         /// <summary>
@@ -396,28 +342,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
                 return;
 
             // After the Released listeners (raised in base): whatever they set, the next grab starts weightless.
-            _vrInteractable ??= GetComponent<VrInteractable>();
-            if (_vrInteractable != null)
-                _vrInteractable.Weight.End();
-        }
-
-        /// <summary>
-        /// The item hangs in the player's tracking space: walking, turning and teleports don't swing it.
-        /// </summary>
-        private void BeginWeight(IXRSelectInteractor hand)
-        {
-            _vrInteractable ??= GetComponent<VrInteractable>();
-            if (_vrInteractable == null)
-                return;
-
-            var space = hand.transform.GetComponentInParent<IVrRig>()?.TrackingSpace;
-            if (space == null && !_isRigMissingLogged)
-            {
-                _isRigMissingLogged = true;
-                Logger.LogWarning($"[XRI] {name}: no {nameof(IVrRig)} above {hand.transform.name} - walking swings the " +
-                                  "held item's weight.", LogCat.VR);
-            }
-            _vrInteractable.Weight.Begin(space);
+            WeightDriver.End();
         }
 
         protected override void Grab()
