@@ -18,13 +18,14 @@ namespace Gothic.VR.Domain.Player
     /// How a held melee weapon feels in the hand, owned by VrWeaponAttackDomain: the mass and damping of its body by
     /// type and hands, its weight (Immersion option weaponWeight) and the hit-stop. How heavy a weapon is comes from
     /// its requirement against the hero's attribute (ItemInstanceExtension.GetRequirementShare), where the weight sits
-    /// from its mesh (VrWeaponShape).
+    /// from its pre-cached colliders (VrWeaponShape).
     /// </summary>
     public class VrWeaponWeightDomain
     {
-        // A mesh's shape never changes: integrated once per session, not on every grab (meshes of a left world are
-        // dropped when the next one is added).
-        private static readonly Dictionary<Mesh, VrWeaponShape> _shapesByMesh = new();
+        // Reused on every grab.
+        private readonly List<Collider> _colliders = new();
+        private readonly List<VrWeaponShape.Part> _parts = new();
+        private readonly List<Vector3> _vertices = new();
 
         // Only strength and dexterity make a weapon heavy: mana (G2's mage staff) and anything else count as met.
         private static readonly Func<NpcAttribute, bool> _isStrengthOrDexterity =
@@ -55,28 +56,86 @@ namespace Gothic.VR.Domain.Player
 
         private VrWeaponShape GetShape()
         {
-            var meshFilter = _interactable != null ? _interactable.GetComponentInChildren<MeshFilter>() : null;
-            var mesh = meshFilter != null ? meshFilter.sharedMesh : null;
-            if (mesh == null || !mesh.isReadable)
-            {
-                Logger.LogWarning($"[VrWeaponWeight] {_weapon.Name} has no readable mesh - it is weightless.", LogCat.VR);
+            if (_interactable == null)
                 return default;
+
+            _colliders.Clear();
+            _parts.Clear();
+            _interactable.GetComponentsInChildren(false, _colliders);
+            var toLocal = _interactable.transform.worldToLocalMatrix;
+            foreach (var collider in _colliders)
+            {
+                // Only the physics body: triggers are no mass.
+                if (collider.enabled && !collider.isTrigger)
+                    AddPart(collider, toLocal * collider.transform.localToWorldMatrix);
             }
 
-            if (_shapesByMesh.TryGetValue(mesh, out var cached))
-                return cached;
-
-            var shape = VrWeaponShape.FromMesh(mesh,
-                _interactable.transform.worldToLocalMatrix * meshFilter.transform.localToWorldMatrix);
-            // Destroyed meshes of a previous world (Unity null).
-            var destroyed = new List<Mesh>();
-            foreach (var key in _shapesByMesh.Keys)
-                if (key == null)
-                    destroyed.Add(key);
-            foreach (var key in destroyed)
-                _shapesByMesh.Remove(key);
-            _shapesByMesh[mesh] = shape;
+            var shape = VrWeaponShape.FromParts(_parts);
+            if (!shape.IsValid)
+                Logger.LogWarning($"[VrWeaponWeight] {_weapon.Name} has no collider - it is weightless.", LogCat.VR);
             return shape;
+        }
+
+        /// <summary>
+        /// toLocal: the collider's space to the interactable's.
+        /// </summary>
+        private void AddPart(Collider collider, Matrix4x4 toLocal)
+        {
+            var scale = toLocal.lossyScale;
+            switch (collider)
+            {
+                case BoxCollider box:
+                    var size = Vector3.Scale(box.size, scale);
+                    _parts.Add(new VrWeaponShape.Part(toLocal.MultiplyPoint3x4(box.center), size,
+                        Mathf.Abs(size.x * size.y * size.z)));
+                    break;
+                case SphereCollider sphere:
+                    var radius = sphere.radius * Mathf.Max(scale.x, scale.y, scale.z);
+                    _parts.Add(new VrWeaponShape.Part(toLocal.MultiplyPoint3x4(sphere.center),
+                        Vector3.one * (radius * 2f), 4f / 3f * Mathf.PI * radius * radius * radius));
+                    break;
+                case CapsuleCollider capsule:
+                    var axis = capsule.direction;
+                    var thickness = capsule.radius * Mathf.Max(scale[(axis + 1) % 3], scale[(axis + 2) % 3]);
+                    var height = Mathf.Max(capsule.height * scale[axis], thickness * 2f);
+                    var extent = Vector3.one * (thickness * 2f);
+                    extent[axis] = height;
+                    _parts.Add(new VrWeaponShape.Part(toLocal.MultiplyPoint3x4(capsule.center), extent,
+                        Mathf.PI * thickness * thickness * (height - thickness * 2f) +
+                        4f / 3f * Mathf.PI * thickness * thickness * thickness));
+                    break;
+                case MeshCollider { sharedMesh: not null } meshCollider:
+                    AddMeshPart(meshCollider.sharedMesh, toLocal);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// The pre-cached oriented boxes are 8 corner convex meshes (VobItemColliderBuilder): their edges are the
+        /// box's size. Any other mesh counts as its bounds.
+        /// </summary>
+        private void AddMeshPart(Mesh mesh, Matrix4x4 toLocal)
+        {
+            Vector3 center;
+            Vector3 size;
+            if (mesh.isReadable && mesh.vertexCount == 8)
+            {
+                mesh.GetVertices(_vertices);
+                var origin = toLocal.MultiplyPoint3x4(_vertices[0]);
+                center = Vector3.zero;
+                foreach (var vertex in _vertices)
+                    center += toLocal.MultiplyPoint3x4(vertex) / 8f;
+                size = new Vector3((toLocal.MultiplyPoint3x4(_vertices[1]) - origin).magnitude,
+                    (toLocal.MultiplyPoint3x4(_vertices[2]) - origin).magnitude,
+                    (toLocal.MultiplyPoint3x4(_vertices[4]) - origin).magnitude);
+            }
+            else
+            {
+                center = toLocal.MultiplyPoint3x4(mesh.bounds.center);
+                size = Vector3.Scale(mesh.bounds.size, toLocal.lossyScale);
+            }
+
+            _parts.Add(new VrWeaponShape.Part(center, size, Mathf.Abs(size.x * size.y * size.z)));
         }
 
         public void Stop()
