@@ -226,7 +226,7 @@ namespace Gothic.VR.Adapters
             {
                 if (socket == null || !socket.IsOccupied)
                     continue;
-                var heldRoot = socket.Held.transform.parent.gameObject;
+                var heldRoot = socket.HeldRoot;
                 socket.ForceRelease();
                 Destroy(heldRoot);
             }
@@ -466,7 +466,7 @@ namespace Gothic.VR.Adapters
                 if (!socket.IsOccupied)
                     continue;
 
-                var heldRoot = socket.Held.transform.parent.gameObject;
+                var heldRoot = socket.HeldRoot;
                 socket.ForceRelease();
                 heldRoot.SetActive(false);
                 StartCoroutine(DestroyNextFrame(heldRoot));

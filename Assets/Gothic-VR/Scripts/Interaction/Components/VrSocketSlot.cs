@@ -123,6 +123,7 @@ namespace Gothic.VR.Interaction.Components
         public VrInteractable Held => _held;
         public Transform Transform => transform;
         public bool IsOccupied => _held != null;
+        public GameObject HeldRoot => _heldRoot != null ? _heldRoot.gameObject : null;
         public bool IsShoulder => _isShoulder;
         public VrInteractable LinkedInteractable => _linkedInteractable;
         public bool IsHovered => _hovered.Count > 0;

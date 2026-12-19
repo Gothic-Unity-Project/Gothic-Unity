@@ -940,11 +940,13 @@ namespace Gothic.VR.Adapters.Player
                 if (!socket.IsOccupied)
                     continue;
 
-                // Destroy VobLoader GO after releasing it from slot (proper event handling)
-                var heldRoot = socket.Held.transform.parent.gameObject;
+                // Destroy VobLoader GO after releasing it from slot (proper event handling). Not the held item's parent:
+                // without its VobLoader that is the slot itself - the put-into slot was destroyed with the item and the
+                // backpack took nothing anymore.
+                var heldRoot = socket.HeldRoot;
                 // RefillSockets created it through VobService.CreateItem (VobCache) - every refresh (vacuum, loot, NPC
                 // inventory events) left a destroyed container in the cache.
-                var heldContainer = socket.Held.transform.GetComponentInParent<VobLoader>(true)?.Container;
+                var heldContainer = heldRoot.TryGetComponent(out VobLoader heldLoader) ? heldLoader.Container : null;
                 if (heldContainer != null)
                     _vobService.UntrackVobFromCache(heldContainer);
                 _refreshRemovals.Add(socket.Held);

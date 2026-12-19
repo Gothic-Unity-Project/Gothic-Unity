@@ -103,4 +103,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c93ec96be049a344a5bfcd57102f309, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Gothic.VR::Gothic.VR.Adapters.Player.VREquippedSlotMarker
-  _worldSize: 0.105
+  _ringShare: 0.62

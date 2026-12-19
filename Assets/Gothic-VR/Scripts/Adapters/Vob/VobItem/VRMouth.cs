@@ -296,6 +296,13 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
             yield return new WaitForSeconds(destroyDelay);
 
+            // Gone while chewing (put into the backpack, world change): nothing left to consume.
+            if (go == null)
+            {
+                _objectsInDestroyGracePeriod.Remove(go);
+                yield break;
+            }
+
             CallOnState(go);
 
             _objectsInDestroyGracePeriod.Remove(go);

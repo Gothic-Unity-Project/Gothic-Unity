@@ -13,6 +13,12 @@ namespace Gothic.VR.Interaction.Ports
         bool IsOccupied { get; }
 
         /// <summary>
+        /// The held item as a whole: what hangs in the socket and is destroyed with it (its VobLoader, or the interactable
+        /// itself without one). null when empty - read it before ForceRelease().
+        /// </summary>
+        GameObject HeldRoot { get; }
+
+        /// <summary>
         /// True for over-the-shoulder sockets (the backpack and the right shoulder holster).
         /// </summary>
         bool IsShoulder { get; }

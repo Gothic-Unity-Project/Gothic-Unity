@@ -1,29 +1,45 @@
+using Gothic.Core.Logging;
+using Gothic.VR.Interaction.Components;
 using UnityEngine;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Adapters.Player
 {
     /// <summary>
     /// Vanilla equipped-slot background quad ("EquippedLabel.prefab"). Knows how it sits inside a slot ring, so the
-    /// backpack and the NPC loot share one rule.
+    /// backpack and the NPC loot share one rule: it lies in the slot's ring and fills it like the item does, whatever
+    /// way the ring is turned, however big it is and whatever a mod's texture looks like. Everything is in the slot's
+    /// own space - the backpack changes its size between the shoulder and the hand.
     /// </summary>
     public class VREquippedSlotMarker : MonoBehaviour
     {
-        [Tooltip("Diameter of the quad in world space. Fills the inside of the slot ring (VR Socket Slot: ring " +
-                 "radius 0.06 in the local XY plane).")]
-        [SerializeField] private float _worldSize = 0.105f;
+        private static bool _isRingMissingLogged;
+
+        [Tooltip("Side of the quad as a share of the ring's outer diameter. 0.62: its corners touch the inside of the " +
+                 "ring - in the backpack that is exactly the size items are scaled to.")]
+        [SerializeField] private float _ringShare = 0.62f;
 
         /// <summary>
-        /// Centers the quad in the parent slot, keeping its world size independent of the parent's scale.
-        /// Transparent queue: the opaque item in the same plane stays in front.
+        /// Puts the quad into the slot's ring. Transparent queue: the opaque item in the same plane stays in front.
         /// </summary>
-        public void Place(Transform parent, Material material)
+        public void Place(Transform slot, Material material)
         {
             GetComponent<MeshRenderer>().sharedMaterial = material;
-            transform.SetParent(parent, false);
-            transform.localPosition = Vector3.zero;
-            transform.localRotation = Quaternion.identity;
-            var parentScale = Mathf.Max(0.0001f, parent.lossyScale.x);
-            transform.localScale = Vector3.one * (_worldSize / parentScale);
+            transform.SetParent(slot, false);
+
+            var feedback = slot.GetComponentInChildren<VrSocketHoverFeedback>(true);
+            if (feedback == null || !feedback.TryGetRestingRing(out var ringPose, out var diameter))
+            {
+                if (!_isRingMissingLogged)
+                    Logger.LogWarning($"[VREquippedSlotMarker] {slot.name} has no ring ({nameof(VrSocketHoverFeedback)})" +
+                                      " - no equipped marker there.", LogCat.VR);
+                _isRingMissingLogged = true;
+                gameObject.SetActive(false);
+                return;
+            }
+
+            transform.SetLocalPositionAndRotation(ringPose.position, ringPose.rotation);
+            transform.localScale = Vector3.one * (diameter * _ringShare);
         }
     }
 }
