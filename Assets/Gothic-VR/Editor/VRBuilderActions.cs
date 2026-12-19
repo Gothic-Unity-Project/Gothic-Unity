@@ -62,6 +62,15 @@ namespace Gothic.VR.Editor
             if (EditorUserBuildSettings.activeBuildTarget == buildTarget)
                 return true;
 
+            // Nobody starts it again there: without an error code it looked like a build.
+            if (Application.isBatchMode)
+            {
+                Debug.LogError($"Start Unity with -buildTarget {buildTarget}: the platform is " +
+                               $"{EditorUserBuildSettings.activeBuildTarget}.");
+                EditorApplication.Exit(1);
+                return false;
+            }
+
             EditorUserBuildSettings.SwitchActiveBuildTarget(buildTargetGroup, buildTarget);
             Debug.LogWarning($"Switched the platform to {buildTarget}. Wait for the compilation to finish " +
                              "and start the build again.");
