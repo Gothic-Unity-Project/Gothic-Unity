@@ -511,7 +511,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         {
             Logger.LogWarning($"[AttackPlayAni] {NpcInstance.GetName(NpcNameSlot.Slot0)}: hero ran away — giving up " +
                               $"after {_chase.ChaseSeconds:F1}s", LogCat.Fight);
-            PrefabProps.AnimationSystem.StopAllAnimations();
+            PrefabProps.AnimationSystem.StopAllAndStand();
             Props.AnimationQueue.Clear();
             Props.CurrentLoopState = LoopState.End;
             IsFinishedFlag = true;
@@ -711,7 +711,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             }
             else
             {
-                PrefabProps.AnimationSystem.StopAllAnimations();
+                PrefabProps.AnimationSystem.StopAllAndStand();
             }
             IsFinishedFlag = true;
         }

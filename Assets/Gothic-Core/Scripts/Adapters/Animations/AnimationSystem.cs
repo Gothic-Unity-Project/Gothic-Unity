@@ -601,8 +601,8 @@ namespace Gothic.Core.Adapters.Animations
         }
 
         /// <summary>
-        /// A fight move stops everything before the next animation (the end of a run). If that one doesn't exist, the NPC
-        /// stood in its rest pose (T-pose) until something else played.
+        /// A missing animation after everything stopped (StopAllAnimations) must not leave the NPC in its rest pose
+        /// (T-pose).
         /// </summary>
         private void PlayIdleIfNothingPlays(string missingAnimationName)
         {
@@ -1016,6 +1016,18 @@ namespace Gothic.Core.Adapters.Animations
         public void StopAllAnimations()
         {
             DisableObject();
+        }
+
+        /// <summary>
+        /// Everything ends and the NPC stands: for a move or state that ends before the next one is known. With
+        /// StopAllAnimations() alone nothing played until the next animation - during an AI_Wait or a fight move that
+        /// only waits he stood in his rest pose (T-pose). Culling, death and falls want exactly that empty state.
+        /// </summary>
+        public void StopAllAndStand()
+        {
+            StopAllAnimations();
+            if (!Properties.IsDead)
+                PlayIdleAnimation();
         }
 
         /// <summary>

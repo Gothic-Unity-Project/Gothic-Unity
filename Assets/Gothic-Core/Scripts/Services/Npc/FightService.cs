@@ -798,15 +798,20 @@ namespace Gothic.Core.Services.Npc
             if (target.PrefabProps == null || target.PrefabProps.AnimationSystem == null)
                 return 0f;
 
-            var isFromFront = attacker.Go != null && target.Go != null && Vector3.Dot(target.Go.transform.forward,
-                attacker.Go.transform.position - target.Go.transform.position) >= 0f;
+            var isFromFront = attacker.Go != null && target.Go != null && Attack.IsInAngle(target.Go.transform,
+                attacker.Go.transform.position, FightConst.FrontHitAngle);
+            // A model without the step back still shows that it was hit.
+            var animationSystem = target.PrefabProps.AnimationSystem;
             var animName = _animationService.GetAnimationName(isFromFront
                 ? VmGothicEnums.AnimationType.StumbleB
                 : VmGothicEnums.AnimationType.StumbleA, target);
-            var animationSystem = target.PrefabProps.AnimationSystem;
-            var stumbleSeconds = animationSystem.PlayAnimation(animName)
-                ? animationSystem.GetAnimationDuration(animName)
-                : 0f;
+            var isPlaying = animationSystem.PlayAnimation(animName);
+            if (!isPlaying && isFromFront)
+            {
+                animName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleA, target);
+                isPlaying = animationSystem.PlayAnimation(animName);
+            }
+            var stumbleSeconds = isPlaying ? animationSystem.GetAnimationDuration(animName) : 0f;
 
             // The stumble may push the NPC over an edge - the sleeping fall check has to see it.
             _npcJumpFallFactory.Wake(target);

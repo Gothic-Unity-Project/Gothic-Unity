@@ -704,6 +704,10 @@ namespace Gothic.Core.Services.Npc
             return $"t_{weaponStateString}Parade_O";
         }
 
+        /// <summary>
+        /// The animation of a type for the NPC's weapon and walk mode. AttackBlock is one of Gothic 2's parades by chance -
+        /// ask once and keep the name.
+        /// </summary>
         public string GetAnimationName(VmGothicEnums.AnimationType type, NpcContainer npc, VmGothicEnums.WeaponState? overrideWeaponState = null)
         {
             // The name of the currently active weapon == prefix of animation.
