@@ -50,14 +50,6 @@ namespace Gothic.Core.Const
             public const float VideoBrightnessDefaultValue = 0.5f;
         }
 
-        public static class Fight
-        {
-            // Meters above an NPC's feet where a hit or a weapon clash happens: OpenGothic's Npc::centerPosition (feet
-            // plus the pose's root height, about 1 m for a human) is the point of both addWeaponHitEffect and the
-            // block effect.
-            public const float NpcCenterHeight = 1f;
-        }
-
         public static class Items
         {
             // The engine swaps a lit torch (ITEM_TORCH) for this instance - its visual holds the fire and light.
