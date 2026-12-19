@@ -224,13 +224,15 @@ namespace Gothic.VR
             public const float WeakHitStopSeconds = 0.04f;
             public const float HitStopBlendSeconds = 0.06f;
 
-            // Weapon weight (VrWeaponWeightDomain.GetHoldFactor), a step at the weapon's requirement, in multiples of
-            // the torque needed to hold it level (VrItemWeight.HoldFactor). Met: HoldFactorMet - Gothic's weapons weigh
-            // nothing (C_ITEM.weight 0), a met one follows a fast swing (a sword within 0.25 s), an axe with its head
-            // far out lags a few degrees. Below it the hand has the hero's share of the requirement of what holding it
-            // level takes, at least MinStrengthShare: it sinks. Two hands have a lever: TwoHandsHoldFactor times as
-            // much.
-            public const float HoldFactorMet = 8f;
+            // Weapon weight (VrWeaponWeightDomain.GetHandStrength): a hero who meets the requirement holds the weapon
+            // against gravity and can still swing it at RefSwingAcceleration (rad/s²: 120 degrees in 0.25 s, speeding
+            // up and braking, about 4 * 2.1 / 0.25²) times SwingMargin - whatever the weapon, a faster swing lags.
+            // Below it the hold is his share of the requirement (at least MinStrengthShare, under 1 it sinks); the
+            // swing fades out from the requirement down to SwingBlendStartShare. Two hands have a lever:
+            // TwoHandsHoldFactor times as much.
+            public const float RefSwingAcceleration = 134f;
+            public const float SwingMargin = 1.2f;
+            public const float SwingBlendStartShare = 0.8f;
             public const float TwoHandsHoldFactor = 5f;
             // A two-handed weapon in one hand: the share of the hand's strength that is left for it.
             public const float TwoHandedInOneHandShare = 0.4f;
@@ -269,6 +271,9 @@ namespace Gothic.VR
                 public const float FollowRate = 25f;
                 // The share of the hand's torque that is always left to brake: the item still comes to rest.
                 public const float MinBrakeShare = 0.15f;
+                // 1/s the item's swing is damped while the hand is weaker than its pull, faded in by how much weaker:
+                // it sags to where the hand holds it instead of bobbing around that by up to 30 degrees.
+                public const float WeakHandDamping = 50f;
                 // How much of the hand's acceleration the item feels. The tracked hand has no weight in it: all of it
                 // made the head lash around.
                 public const float InertiaShare = 0.5f;

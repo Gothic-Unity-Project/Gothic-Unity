@@ -128,12 +128,12 @@ namespace Gothic.VR.Domain.Player
             var dexterity = _owner.Vob.GetAttribute((int)NpcAttribute.Dexterity);
             var share = GetRequirementShare(_weapon.GetRequirements(), strength, dexterity, out var attribute,
                 out var required);
-            var holdFactor = GetHoldFactor(_handCount, share, _is2HD);
+            var (hold, swing) = GetHandStrength(_handCount, share, _is2HD);
             Logger.LogEditor(
-                $"[VrWeaponWeight] {_weapon.Name}: hold x{holdFactor:0.00} by {_handCount} hand(s) " +
+                $"[VrWeaponWeight] {_weapon.Name}: hold x{hold:0.00}, swing {swing:0} rad/s² by {_handCount} hand(s) " +
                 (required > 0 ? $"({attribute} {_owner.Vob.GetAttribute((int)attribute)}, needs {required})" :
                     "(no strength/dexterity requirement)"), LogCat.VR);
-            _interactable.Weight.Set(new VrItemWeight(_shape.CenterOfMass, _shape.Spread, holdFactor));
+            _interactable.Weight.Set(new VrItemWeight(_shape.CenterOfMass, _shape.Spread, hold, swing));
         }
 
         /// <summary>
@@ -168,18 +168,24 @@ namespace Gothic.VR.Domain.Player
         }
 
         /// <summary>
-        /// How strong the hero's hand(s) are for the weapon (VrItemWeight.HoldFactor), a step at its requirement:
-        /// met (requirementShare 1, GetRequirementShare) VRConstants.Melee.HoldFactorMet - it follows; below it the
-        /// share of what holding it level takes - it sinks. Both hands TwoHandsHoldFactor times that. A two-handed
-        /// weapon is made for both hands: one hand has only a share of its strength for it. Without that it followed
-        /// one wrist exactly and was handier than in both hands, which have to move together to turn it.
+        /// How strong the hero's hand(s) are for the weapon (VrItemWeight): holdTorque - his share of the requirement
+        /// (GetRequirementShare, 1 when met) of what holding it level takes, below 1 it sinks; swingAcceleration -
+        /// VRConstants.Melee.RefSwingAcceleration * SwingMargin when met, faded out down to SwingBlendStartShare: a
+        /// met weapon follows a fast swing whatever it is, just below the requirement it gets slow, then sinks. Both
+        /// hands TwoHandsHoldFactor times that. A two-handed weapon is made for both hands: one hand has only a share
+        /// of its strength for it. Without that it followed one wrist exactly and was handier than in both hands,
+        /// which have to move together to turn it.
         /// </summary>
-        public static float GetHoldFactor(int handCount, float requirementShare, bool isTwoHanded)
+        public static (float HoldTorque, float SwingAcceleration) GetHandStrength(int handCount,
+            float requirementShare, bool isTwoHanded)
         {
-            var holdFactor = requirementShare >= 1f ? VRConstants.Melee.HoldFactorMet : requirementShare;
-            if (handCount > 1)
-                return holdFactor * VRConstants.Melee.TwoHandsHoldFactor;
-            return isTwoHanded ? holdFactor * VRConstants.Melee.TwoHandedInOneHandShare : holdFactor;
+            var swingShare = Mathf.Clamp01((requirementShare - VRConstants.Melee.SwingBlendStartShare) /
+                                           (1f - VRConstants.Melee.SwingBlendStartShare));
+            var swing = VRConstants.Melee.RefSwingAcceleration * VRConstants.Melee.SwingMargin * swingShare;
+            var hands = handCount > 1
+                ? VRConstants.Melee.TwoHandsHoldFactor
+                : isTwoHanded ? VRConstants.Melee.TwoHandedInOneHandShare : 1f;
+            return (requirementShare * hands, swing * hands);
         }
 
         /// <summary>

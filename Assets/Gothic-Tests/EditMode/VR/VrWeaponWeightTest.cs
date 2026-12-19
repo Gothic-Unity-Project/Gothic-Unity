@@ -26,8 +26,7 @@ namespace Gothic.Tests.EditMode.VR
 
         private static VrItemWeight Sword(float requirementShare)
         {
-            return new VrItemWeight(Vector3.zero, 0.15f,
-                VrWeaponWeightDomain.GetHoldFactor(1, requirementShare, false));
+            return Weight(0.15f, 1, requirementShare, false);
         }
 
         /// <summary>
@@ -35,8 +34,35 @@ namespace Gothic.Tests.EditMode.VR
         /// </summary>
         private static VrItemWeight Axe(float requirementShare, int hands, bool isTwoHanded = false)
         {
-            return new VrItemWeight(Vector3.zero, 0.26f,
-                VrWeaponWeightDomain.GetHoldFactor(hands, requirementShare, isTwoHanded));
+            return Weight(0.26f, hands, requirementShare, isTwoHanded);
+        }
+
+        private static VrItemWeight Weight(float spread, int hands, float requirementShare, bool isTwoHanded)
+        {
+            var (hold, swing) = VrWeaponWeightDomain.GetHandStrength(hands, requirementShare, isTwoHanded);
+            return new VrItemWeight(Vector3.zero, spread, hold, swing);
+        }
+
+        /// <summary>
+        /// The hand at rest, level: the lowest and highest angle in the last seconds of it.
+        /// </summary>
+        private static (float Lowest, float Highest) GetRestRange(VrItemWeight weight, float lever, float seconds,
+            float lastSeconds)
+        {
+            var simulation = new VrItemWeightSimulation();
+            var hand = GetDirection(0f);
+            var lowest = float.MaxValue;
+            var highest = float.MinValue;
+            for (var time = 0f; time <= seconds; time += _headsetFrame)
+            {
+                var direction = simulation.Step(weight, hand, lever, Vector3.zero, _maxTilt, false, _headsetFrame);
+                if (time < seconds - lastSeconds)
+                    continue;
+                var angle = Mathf.Asin(Mathf.Clamp(direction.y, -1f, 1f)) * Mathf.Rad2Deg;
+                lowest = Mathf.Min(lowest, angle);
+                highest = Mathf.Max(highest, angle);
+            }
+            return (lowest, highest);
         }
 
         private static (NpcAttribute, int)[] Needs(params (NpcAttribute, int)[] requirements)
@@ -75,23 +101,24 @@ namespace Gothic.Tests.EditMode.VR
         }
 
         [Test]
-        public void MetSword_StaysInTheHand()
+        public void MetSwordAndAxe_FollowTheReferenceSwingAlike()
         {
-            Assert.Less(GetLagOfLift(Sword(1f), _swordLever, 0.25f), 3f);
-        }
-
-        [Test]
-        public void MetAxe_LagsOnlyALittleInAFastSwing()
-        {
+            var sword = GetLagOfLift(Sword(1f), _swordLever, 0.25f);
             var axe = GetLagOfLift(Axe(1f, 1), _axeLever, 0.25f);
-            Assert.Less(axe, 10f);
-            // Its head far out: a bit more than a sword.
-            Assert.Greater(axe, GetLagOfLift(Sword(1f), _swordLever, 0.25f));
-            Assert.Less(GetLagOfLift(Axe(1f, 1), _axeLever, 0.5f), 1f);
+            Assert.Less(sword, 3f);
+            Assert.Less(axe, 3f);
+            Assert.AreEqual(sword, axe, 1.5f);
         }
 
         [Test]
-        public void HalfTheRequirementInOneHand_Sinks()
+        public void FasterSwing_LagsBoth()
+        {
+            Assert.Greater(GetLagOfLift(Sword(1f), _swordLever, 0.15f), 15f);
+            Assert.Greater(GetLagOfLift(Axe(1f, 1), _axeLever, 0.15f), 15f);
+        }
+
+        [Test]
+        public void HalfTheRequirementInOneHand_SinksToTheTiltLimit()
         {
             Run(Axe(0.5f, 1), _axeLever, _ => 0f, 3f, out var axe);
             Assert.AreEqual(-_maxTilt, axe, 1f);
@@ -100,30 +127,29 @@ namespace Gothic.Tests.EditMode.VR
         }
 
         [Test]
-        public void JustBelowTheRequirement_SagsALittle()
+        public void JustBelowTheRequirement_IsLevelButSlow()
         {
-            // The hand holds 95 % of its pull: it sags (and bobs, nothing damps it), never past MaxTilt.
-            var simulation = new VrItemWeightSimulation();
-            var hand = GetDirection(0f);
-            var lowest = 0f;
-            var sum = 0f;
-            var frames = 0;
-            for (var i = 0; i < 72 * 6; i++)
+            Run(Axe(0.9f, 1), _axeLever, _ => 0f, 3f, out var angle);
+            Assert.AreEqual(0f, angle, 1f);
+            Assert.Greater(GetLagOfLift(Axe(0.9f, 1), _axeLever, 0.25f),
+                GetLagOfLift(Axe(1f, 1), _axeLever, 0.25f) + 10f);
+            // A slow lift it still follows.
+            Assert.Less(GetLagOfLift(Axe(0.9f, 1), _axeLever, 1f), 3f);
+        }
+
+        [Test]
+        public void SlightlyTooWeak_DoesNotBob()
+        {
+            var level = GetRestRange(Axe(0.95f, 1), _axeLever, 6f, 3f);
+            Assert.Less(level.Highest - level.Lowest, 3f);
+            // A hand just weaker than the pull (95 % of it): sags to where it holds it, without bobbing around there.
+            foreach (var lever in new[] { _swordLever, _axeLever })
             {
-                var direction = simulation.Step(Sword(0.95f), hand, _swordLever, Vector3.zero, _maxTilt, false,
-                    _headsetFrame);
-                if (i < 72 * 3)
-                    continue;
-                var angle = Mathf.Asin(direction.y) * Mathf.Rad2Deg;
-                lowest = Mathf.Min(lowest, angle);
-                sum += angle;
-                frames++;
+                var (lowest, highest) = GetRestRange(new VrItemWeight(Vector3.zero, 0.2f, 0.95f), lever, 6f, 3f);
+                Assert.Less(highest - lowest, 3f);
+                Assert.Less(highest, -5f);
+                Assert.GreaterOrEqual(lowest, -_maxTilt - 0.1f);
             }
-            Assert.Less(lowest, -5f);
-            Assert.GreaterOrEqual(lowest, -_maxTilt - 0.1f);
-            Assert.Greater(sum / frames, -_maxTilt + 5f);
-            // Met: it follows at once.
-            Assert.Less(GetLagOfLift(Sword(1f), _swordLever, 0.25f), 3f);
         }
 
         [Test]
@@ -139,9 +165,10 @@ namespace Gothic.Tests.EditMode.VR
         {
             var weight = Axe(VRConstants.Melee.MinStrengthShare, 1, true);
             Assert.AreEqual(VRConstants.Melee.MinStrengthShare * VRConstants.Melee.TwoHandedInOneHandShare,
-                weight.HoldFactor, 0.0001f);
+                weight.HoldTorque, 0.0001f);
+            Assert.AreEqual(0f, weight.SwingAcceleration, 0.0001f);
             Run(weight, _axeLever, _ => 0f, 3f, out var angle);
-            Assert.GreaterOrEqual(angle, -_maxTilt - 0.1f);
+            Assert.AreEqual(-_maxTilt, angle, 1f);
             Assert.LessOrEqual(GetLagOfLift(weight, _axeLever, 0.25f), _maxTilt + 0.1f);
         }
 
@@ -313,20 +340,27 @@ namespace Gothic.Tests.EditMode.VR
         }
 
         [Test]
-        public void HoldFactor_StepsAtTheRequirement()
+        public void HandStrength_FadesInTowardsTheRequirement()
         {
-            var met = VrWeaponWeightDomain.GetHoldFactor(1, 1f, false);
-            var half = VrWeaponWeightDomain.GetHoldFactor(1, 0.5f, false);
-            Assert.AreEqual(VRConstants.Melee.HoldFactorMet, met, 0.0001f);
-            // Below: the share of what holding it level takes.
-            Assert.AreEqual(0.5f, half, 0.0001f);
-            Assert.AreEqual(0.95f, VrWeaponWeightDomain.GetHoldFactor(1, 0.95f, false), 0.0001f);
-            Assert.AreEqual(half * VRConstants.Melee.TwoHandsHoldFactor,
-                VrWeaponWeightDomain.GetHoldFactor(2, 0.5f, false), 0.0001f);
-            Assert.AreEqual(met * VRConstants.Melee.TwoHandsHoldFactor,
-                VrWeaponWeightDomain.GetHoldFactor(2, 1f, true), 0.0001f);
-            Assert.AreEqual(met * VRConstants.Melee.TwoHandedInOneHandShare,
-                VrWeaponWeightDomain.GetHoldFactor(1, 1f, true), 0.0001f);
+            var swing = VRConstants.Melee.RefSwingAcceleration * VRConstants.Melee.SwingMargin;
+            var met = VrWeaponWeightDomain.GetHandStrength(1, 1f, false);
+            Assert.AreEqual(1f, met.HoldTorque, 0.0001f);
+            Assert.AreEqual(swing, met.SwingAcceleration, 0.0001f);
+            // Continuous: just below the requirement almost the same.
+            var almost = VrWeaponWeightDomain.GetHandStrength(1, 0.999f, false);
+            Assert.AreEqual(met.HoldTorque, almost.HoldTorque, 0.002f);
+            Assert.AreEqual(met.SwingAcceleration, almost.SwingAcceleration, swing * 0.01f);
+            Assert.AreEqual(swing * 0.5f, VrWeaponWeightDomain.GetHandStrength(1, 0.9f, false).SwingAcceleration,
+                0.0001f);
+            var half = VrWeaponWeightDomain.GetHandStrength(1, 0.5f, false);
+            Assert.AreEqual(0.5f, half.HoldTorque, 0.0001f);
+            Assert.AreEqual(0f, half.SwingAcceleration, 0.0001f);
+            var twoHands = VrWeaponWeightDomain.GetHandStrength(2, 1f, true);
+            Assert.AreEqual(VRConstants.Melee.TwoHandsHoldFactor, twoHands.HoldTorque, 0.0001f);
+            Assert.AreEqual(swing * VRConstants.Melee.TwoHandsHoldFactor, twoHands.SwingAcceleration, 0.0001f);
+            var oneHand = VrWeaponWeightDomain.GetHandStrength(1, 1f, true);
+            Assert.AreEqual(VRConstants.Melee.TwoHandedInOneHandShare, oneHand.HoldTorque, 0.0001f);
+            Assert.AreEqual(swing * VRConstants.Melee.TwoHandedInOneHandShare, oneHand.SwingAcceleration, 0.0001f);
         }
 
         [Test]
@@ -388,8 +422,8 @@ namespace Gothic.Tests.EditMode.VR
         [TestCase(0.56f, 0.3f)]
         public void TwoHandedWeapon_IsHandierInBothHands(float lever, float spread)
         {
-            var oneHand = new VrItemWeight(Vector3.zero, spread, VrWeaponWeightDomain.GetHoldFactor(1, 1f, true));
-            var bothHands = new VrItemWeight(Vector3.zero, spread, VrWeaponWeightDomain.GetHoldFactor(2, 1f, true));
+            var oneHand = Weight(spread, 1, 1f, true);
+            var bothHands = Weight(spread, 2, 1f, true);
 
             Assert.Greater(GetLagOfLift(oneHand, lever, 0.3f), 15f);
             Assert.Less(GetLagOfLift(bothHands, lever, 0.3f), 5f);
