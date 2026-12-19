@@ -680,8 +680,10 @@ namespace Gothic.Core.Services.Npc
             if (!isCombatOverlay)
                 props.MdsNameOverlay = props.MdsNameRoutineOverlay;
 
-            Logger.Log($"[NpcService] {npc.GetName(NpcNameSlot.Slot0)}: overlay {overlayName} removed, now " +
-                       $"{props.MdsNameOverlay ?? "none"}", LogCat.Npc);
+            // NPCs change them all the time (weapon skills) - of interest is how the player moves.
+            if (npc.IsHero(_gameStateService.GothicVm))
+                Logger.Log($"[NpcService] Hero: overlay {overlayName} removed, now {props.MdsNameOverlay ?? "none"}",
+                    LogCat.Npc);
         }
 
         public void ExtNpcSetToFistMode(NpcInstance npc)
