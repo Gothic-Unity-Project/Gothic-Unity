@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -20,6 +21,10 @@ namespace Gothic.VR.Domain.Player
     /// </summary>
     public class VrWeaponWeightDomain
     {
+        // A mesh's shape never changes: integrated once per session, not on every grab (meshes of a left world are
+        // dropped when the next one is added).
+        private static readonly Dictionary<Mesh, VrWeaponShape> _shapesByMesh = new();
+
         [Inject] private readonly ConfigService _configService;
 
         private ItemInstance _weapon;
@@ -53,13 +58,25 @@ namespace Gothic.VR.Domain.Player
                 return default;
             }
 
+            if (_shapesByMesh.TryGetValue(mesh, out var cached))
+                return cached;
+
             // Gothic calls axes wood too (their sound, MAT_WOOD) - but one with an edge has a steel head. Only a blunt
             // one is a club or a staff.
             var isWood = (VmGothicEnums.ItemMaterial)_weapon.Material == VmGothicEnums.ItemMaterial.Wood &&
                          (_weapon.DamageType & (1 << (int)DamageType.Edge)) == 0;
             var density = isWood ? VRConstants.Melee.WoodDensity : VRConstants.Melee.MetalDensity;
-            return VrWeaponShape.FromMesh(mesh,
+            var shape = VrWeaponShape.FromMesh(mesh,
                 _interactable.transform.worldToLocalMatrix * meshFilter.transform.localToWorldMatrix, density);
+            // Destroyed meshes of a previous world (Unity null).
+            var destroyed = new List<Mesh>();
+            foreach (var key in _shapesByMesh.Keys)
+                if (key == null)
+                    destroyed.Add(key);
+            foreach (var key in destroyed)
+                _shapesByMesh.Remove(key);
+            _shapesByMesh[mesh] = shape;
+            return shape;
         }
 
         public void Stop()
