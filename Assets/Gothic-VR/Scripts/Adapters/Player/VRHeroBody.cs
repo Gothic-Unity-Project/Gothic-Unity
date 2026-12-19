@@ -218,6 +218,8 @@ namespace Gothic.VR.Adapters.Player
                 EnsureBody(hero);
             if (_body == null)
                 return;
+            if (_animator != null)
+                _animator.ScriptOverlay = hero.Props.MdsNameOverlay;
 
             // Hidden while the hero is transformed (VRSpellTransformService) - the transformation's puppet is the body then.
             var isVisible = !_vrSpellTransformService.IsTransformed;
