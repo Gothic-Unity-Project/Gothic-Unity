@@ -171,7 +171,10 @@ namespace Gothic.VR.Interaction.Components
         /// The item's weight in the hand: the grip stays in it, gravity and the item's momentum turn the item around it as
         /// far as the hand isn't strong enough. Also its hit-stop (HoldStill).
         /// </summary>
-        public VrHeldItemWeight Weight { get; } = new();
+        public VrHeldItemWeight Weight => _weight ??= new VrHeldItemWeight();
+
+        // Created on first use: of all the items in the world at most two are held.
+        private VrHeldItemWeight _weight;
 
         /// <summary>
         /// Re-collects the colliders (call after meshes/colliders were added at runtime).
