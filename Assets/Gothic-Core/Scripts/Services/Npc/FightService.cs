@@ -471,7 +471,7 @@ namespace Gothic.Core.Services.Npc
             {
                 Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} took damage, " +
                            "playing hurt animation", LogCat.Npc);
-                OnHitChangeAnimation(target);
+                OnHitChangeAnimation(attacker, target);
             }
             OnHitPlaySound(target);
         }
@@ -779,14 +779,25 @@ namespace Gothic.Core.Services.Npc
                 source.PlayOneShot(clip);
         }
 
-        private void OnHitChangeAnimation(NpcContainer target)
+        /// <summary>
+        /// The stumble moves the NPC away from the hit (OpenGothic Npc::takeDamage): hit from the front it steps back
+        /// (T_STUMBLEB), from behind it stumbles forward (T_STUMBLE). Always T_STUMBLE, a scavenger hit in its face
+        /// jumped 1.75 m at the hero.
+        /// </summary>
+        private void OnHitChangeAnimation(NpcContainer attacker, NpcContainer target)
         {
             if (target.PrefabProps == null || target.PrefabProps.AnimationSystem == null)
                 return;
 
             // Play hurt on top of whatever is currently running — don't interrupt the current action.
-            var animName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleA, target);
-            target.PrefabProps.AnimationSystem.PlayAnimation(animName);
+            var isFromFront = attacker.Go != null && target.Go != null && Attack.IsInAngle(target.Go.transform,
+                attacker.Go.transform.position, FightConst.FrontHitAngle);
+            // A model without the step back still shows that it was hit.
+            var animationSystem = target.PrefabProps.AnimationSystem;
+            if (!isFromFront || !animationSystem.PlayAnimation(
+                    _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleB, target)))
+                animationSystem.PlayAnimation(
+                    _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleA, target));
 
             // The stumble may push the NPC over an edge - the sleeping fall check has to see it.
             _npcJumpFallFactory.Wake(target);
