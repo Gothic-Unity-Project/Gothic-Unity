@@ -5,6 +5,7 @@ using Gothic.VR.Interaction.Ports;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using UnityEngine.XR;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Interaction.Backends.Xri
@@ -46,7 +47,11 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private readonly InputAction[] _gothicActions = new InputAction[_gothicActionNames.Length];
         private const string _leftThumbstickActionPath = "XRI Left/Thumbstick";
         private const string _rightThumbstickActionPath = "XRI Right/Thumbstick";
+        // The same state XRI's TrackedPoseDriver moves the controllers by.
+        private const string _leftTrackingActionPath = "XRI Left/Tracking State";
+        private const string _rightTrackingActionPath = "XRI Right/Tracking State";
         private readonly InputAction[] _thumbsticks = new InputAction[2];
+        private readonly InputAction[] _trackingStates = new InputAction[2];
 
         // Simulator only: velocity from the controller's position change, as simulated devices have no velocity.
         private readonly Vector3[] _simulatedVelocities = new Vector3[2];
@@ -149,6 +154,19 @@ namespace Gothic.VR.Interaction.Backends.Xri
             var action = _thumbsticks[(int)side] ??= Actions?.FindAction(
                 side == VrHandSide.Left ? _leftThumbstickActionPath : _rightThumbstickActionPath);
             return action == null ? Vector2.zero : action.ReadValue<Vector2>();
+        }
+
+        public bool IsControllerTracked(VrHandSide side)
+        {
+            if (IsSimulator)
+                return true;
+
+            var action = _trackingStates[(int)side] ??= Actions?.FindAction(
+                side == VrHandSide.Left ? _leftTrackingActionPath : _rightTrackingActionPath);
+            // No such control on the controller: nothing says it is lost. Not activeControl - fully lost the state is 0,
+            // which counts as not used.
+            return action == null || action.controls.Count == 0 ||
+                   ((InputTrackingState)action.ReadValue<int>() & InputTrackingState.Position) != 0;
         }
 
         public Vector3 GetControllerVelocity(VrHandSide side)

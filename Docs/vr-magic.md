@@ -13,7 +13,8 @@ Why it's built this way: Docs/adr/2026-11-03-vr-magic.md. Melee and ranged are i
 | `VRVobItem` (VR adapter) | adds `VRRuneCaster` to a grabbed rune/scroll (and to the favorites ring's invisible rune, `RingHand`) |
 | `VRRuneCaster` (VR adapter) | one readied rune/scroll: the trigger as cast key, the Daedalus protocol (`Spell_ProcessMana`, `Spell_ProcessMana_Release`, `Spell_Cast_<name>`), mana ticks, the cast's effect (`SpellHit`), scroll use-up, the charge state machine of throwable spells |
 | `VRSpellFx` (worker of the caster) | what a spell looks and sounds like: the effect in the hand, charging effects and light at the body, cast effects and light, collision effects, invest/cast sounds, the Light spell |
-| `VRSpellThrow` (worker of the caster) | throwable spells: hand velocity, the swing's direction/speed/gravity/homing, the flying `Projectile` and its hits |
+| `VRSpellThrow` (worker of the caster) | throwable spells: the swing's direction/speed/gravity/homing, the flying `Projectile` and its hits |
+| `VrThrowSwingDomain` (VR domain, worker of `VRSpellThrow`) | the throwing controller's velocity over the last 0.1 s, and whether it was lost meanwhile |
 | `VrSpellLockDomain` (VR domain, worker of `VRPlayerService`) | lock-on for throwable spells held in a hand: the rune hand's trigger locks the NPC it points at, keeps it while held, breaks it (down, out of `VRSpellThrow.Range`, out of sight); ticked by the caster via `VRPlayerService.TickSpellLock` |
 | `VRTelekinesisSpell` (worker of the caster) | Telekinesis: trigger 1 extends the distance grab, trigger 2 pulls (no Daedalus, no mana) |
 | `VRChainLightning` (VR adapter) | G1's chain lightning while invested |
@@ -50,7 +51,9 @@ homing values `MaxSwingFactor`, `HandVelocityWindow`, `MinHomingSwingFactor`, `M
 
 A thrown spell (Gothic.ini `throwableSpells`, VISUALFX CAST key with `TARGET` trajectory): the other hand charges with its
 trigger; let go, `VRSpellThrow.Aim` reads the swing and `Throw` sends the hand's effect as a `Projectile`. Its hit
-raises `SpellHit`/`SpellSpreadHit` like a cast.
+raises `SpellHit`/`SpellSpreadHit` like a cast. The swing is the tracked controller's (`VrThrowSwingDomain`), not the
+shown hand's, which can be held back. If the headset lost the controller in the last moment
+(`IVrInput.IsControllerTracked`), there is no swing to read: the spell flies where the hero looks, at full speed.
 
 Lock-on (rune or scroll in a hand, not ring spells, not the simulator; decision record
 `Docs/adr/2026-11-13-vr-magic-lock-on.md`):

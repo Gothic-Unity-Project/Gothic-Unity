@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
 using Gothic.Core;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
@@ -9,7 +7,9 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Meshes;
 using Gothic.Core.Services.Npc;
+using Gothic.VR.Domain.Player;
 using Gothic.VR.Interaction.Models;
+using Gothic.VR.Interaction.Ports;
 using Gothic.VR.Services;
 using Reflex.Attributes;
 using UnityEngine;
@@ -26,6 +26,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
     public class VRSpellThrow
     {
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly IVrInput _vrInput;
         [Inject] private readonly NpcService _npcService;
         [Inject] private readonly MeshService _meshService;
         [Inject] private readonly VmCacheService _vmCacheService;
@@ -35,8 +36,10 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private readonly string _mfxName;
         private readonly int _spellId;
         private readonly VRSpellFx _fx;
-        private readonly Queue<(float time, Vector3 position)> _handSamples = new();
-        // Cached on first use: the rig's head (simulator throw direction).
+        // The hand TrackHand measured last.
+        private VrHandSide _handSide = VrHandSide.Right;
+        private readonly VrThrowSwingDomain _swing = new(VRConstants.Magic.HandVelocityWindow);
+        // Cached on first use: the rig's head (throw direction without a swing).
         private Transform _head;
 
         // What the swing of the last throw gives the projectile.
@@ -91,16 +94,29 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             return isThrowable ? castKey : null;
         }
 
+        /// <summary>
+        /// Every frame: the swing of the tracked controller. The shown hand is the physical one - held back by something
+        /// it stood still and the spell fell at the hero's feet, however he swung.
+        /// </summary>
         public void TrackHand(VrHandSide handSide)
         {
-            var handGo = _vrPlayerService.GetHandModelGo(handSide);
-            if (handGo == null)
+            var controller = GetController(handSide);
+            if (controller == null)
                 return;
 
-            _handSamples.Enqueue((Time.time, handGo.transform.position));
-            while (_handSamples.Count > 2 &&
-                   Time.time - _handSamples.Peek().time > VRConstants.Magic.HandVelocityWindow)
-                _handSamples.Dequeue();
+            if (handSide != _handSide)
+                _swing.Clear();
+            _handSide = handSide;
+            _swing.Add(Time.time, _vrPlayerService.Rig.TrackingSpace.InverseTransformPoint(controller.position),
+                _vrInput.IsControllerTracked(handSide));
+        }
+
+        private Transform GetController(VrHandSide handSide)
+        {
+            var rig = _vrPlayerService.Rig;
+            if (rig == null || rig.TrackingSpace == null)
+                return null;
+            return handSide == VrHandSide.Left ? rig.LeftHand : rig.RightHand;
         }
 
         /// <summary>
@@ -108,19 +124,21 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         /// direction, speed and how straight it flies. A full swing flies straight like in Gothic, half a swing arcs,
         /// no swing drops it from the hand. Only a real throw homes on NPCs and hit targets (and then ignores the
         /// gravity). Before it flew where the camera looked, slowly but straight, even without moving the hand.
-        /// The simulator can't swing: where you look, at full speed.
+        /// The simulator can't swing: where you look, at full speed. The same when the headset lost the controller: the
+        /// hand stands still then, the spell fell down like a firework.
         /// lockedTarget (VrSpellLockDomain): the spell starts toward it, doesn't fall and homes in; the swing only sets
         /// the speed, at least MinLockedSwingFactor so a gentle release still arrives.
         /// </summary>
         public Vector3 Aim(GameObject handGo, bool isWasd, NpcContainer lockedTarget)
         {
             Vector3 direction;
+            var hasSwing = TryGetHandVelocity(out var handVelocity) && !isWasd;
+            if (!hasSwing && !isWasd)
+                Logger.Log("[VRSpellThrow] The headset lost the throwing controller - full throw where the hero looks" +
+                           GetHandState(handGo), LogCat.VR);
             if (lockedTarget?.Go != null)
             {
-                var swingFactor = isWasd
-                    ? 1f
-                    : Mathf.Clamp(GetHandVelocity().magnitude / VRConstants.Magic.SpellThrowFullSwingSpeed, 0f,
-                        VRConstants.Magic.MaxSwingFactor);
+                var swingFactor = hasSwing ? GetSwingFactor(handVelocity) : 1f;
                 direction = (lockedTarget.GetAimPoint() - handGo.transform.position).normalized;
                 _speedFactor = Mathf.Max(swingFactor, VRConstants.Magic.MinLockedSwingFactor);
                 _gravityScale = 0f;
@@ -128,11 +146,9 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 Logger.Log($"[VRSpellThrow] Locked throw at {lockedTarget.Instance.GetName(NpcNameSlot.Slot0)}: " +
                            $"swing {swingFactor:F2}, speed factor {_speedFactor:F2}", LogCat.VR);
             }
-            else if (!isWasd)
+            else if (hasSwing)
             {
-                var handVelocity = GetHandVelocity();
-                var swingFactor = Mathf.Clamp(handVelocity.magnitude / VRConstants.Magic.SpellThrowFullSwingSpeed, 0f,
-                    VRConstants.Magic.MaxSwingFactor);
+                var swingFactor = GetSwingFactor(handVelocity);
                 direction = handVelocity.magnitude >= VRConstants.Magic.MinThrowDirectionSpeed
                     ? handVelocity.normalized
                     : Vector3.down;
@@ -140,7 +156,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 _gravityScale = Mathf.Clamp01(1f - swingFactor);
                 _isHoming = swingFactor >= VRConstants.Magic.MinHomingSwingFactor;
                 Logger.Log($"[VRSpellThrow] Throw: hand {handVelocity.magnitude:F1} m/s, swing {swingFactor:F2}, " +
-                           $"gravity {_gravityScale:F2}, homing {_isHoming}", LogCat.VR);
+                           $"gravity {_gravityScale:F2}, homing {_isHoming}{GetHandState(handGo)}", LogCat.VR);
             }
             else
             {
@@ -251,15 +267,35 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                        $"homing={homingTarget?.Instance?.GetName(NpcNameSlot.Slot0) ?? "none"}", LogCat.VR);
         }
 
-        private Vector3 GetHandVelocity()
+        /// <summary>
+        /// World velocity of the throwing controller without the hero's own movement. false: the headset lost it.
+        /// </summary>
+        private bool TryGetHandVelocity(out Vector3 velocity)
         {
-            if (_handSamples.Count < 2)
-                return Vector3.zero;
+            if (!_swing.TryGetVelocity(out velocity))
+                return false;
 
-            var oldest = _handSamples.Peek();
-            var newest = _handSamples.Last();
-            var deltaTime = newest.time - oldest.time;
-            return deltaTime > 0f ? (newest.position - oldest.position) / deltaTime : Vector3.zero;
+            var trackingSpace = _vrPlayerService.Rig?.TrackingSpace;
+            if (trackingSpace != null)
+                velocity = trackingSpace.rotation * velocity;
+            return true;
+        }
+
+        private static float GetSwingFactor(Vector3 handVelocity)
+        {
+            return Mathf.Clamp(handVelocity.magnitude / VRConstants.Magic.SpellThrowFullSwingSpeed, 0f,
+                VRConstants.Magic.MaxSwingFactor);
+        }
+
+        /// <summary>
+        /// For the log: is the shown hand held back somewhere away from the controller?
+        /// </summary>
+        private string GetHandState(GameObject handGo)
+        {
+            var controller = GetController(_handSide);
+            return controller == null
+                ? ""
+                : $", shown hand {Vector3.Distance(handGo.transform.position, controller.position):F2} m off the controller";
         }
 
         /// <summary>
