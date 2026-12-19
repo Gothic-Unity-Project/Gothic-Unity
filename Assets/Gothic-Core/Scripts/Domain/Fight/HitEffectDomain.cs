@@ -50,7 +50,7 @@ namespace Gothic.Core.Domain.Fight
             var weapon = heroWeapon.IsMeleeWeapon() ? heroWeapon : GetReadiedMeleeWeapon(attacker);
             var position = contactPoint ??
                            (attacker.Go.transform.position + target.Go.transform.position) * 0.5f +
-                           Vector3.up * Constants.Fight.NpcCenterHeight;
+                           Vector3.up * FightConst.NpcCenterHeight;
 
             if (weapon != null)
                 Play("IAM", GetMaterialTag(weapon.Material), to, position);

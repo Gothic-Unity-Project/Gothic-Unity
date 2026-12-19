@@ -114,7 +114,7 @@ namespace Gothic.Core.Domain.Npc
                 return;
             }
 
-            var position = target.Go.transform.position + Vector3.up * Constants.Fight.NpcCenterHeight +
+            var position = target.Go.transform.position + Vector3.up * FightConst.NpcCenterHeight +
                            (attacker.Go.transform.position - target.Go.transform.position).normalized * 0.4f;
             _hitEffectDomain.PlayWeaponBlock(attackerMaterial, defenderMaterial, position);
         }
