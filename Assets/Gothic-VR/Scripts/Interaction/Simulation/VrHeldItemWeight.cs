@@ -1,7 +1,7 @@
 using Gothic.VR.Interaction.Models;
 using UnityEngine;
 
-namespace Gothic.VR.Interaction.Components
+namespace Gothic.VR.Interaction.Simulation
 {
     /// <summary>
     /// The weight of a held item in the hand (VrInteractable.Weight): what it weighs (Set, decided by the game), how it

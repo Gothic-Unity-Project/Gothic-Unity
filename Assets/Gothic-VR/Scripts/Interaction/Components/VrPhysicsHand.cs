@@ -4,6 +4,7 @@ using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
+using Gothic.VR.Interaction.Simulation;
 using Gothic.Core.Extensions;
 using UnityEngine;
 using UnityEngine.SceneManagement;

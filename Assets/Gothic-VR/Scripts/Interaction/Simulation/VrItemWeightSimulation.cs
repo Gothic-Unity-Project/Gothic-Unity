@@ -1,7 +1,7 @@
 using Gothic.VR.Interaction.Models;
 using UnityEngine;
 
-namespace Gothic.VR.Interaction.Components
+namespace Gothic.VR.Interaction.Simulation
 {
     /// <summary>
     /// How a held item hangs in the hand by its weight: the grip stays in the hand, the direction from the grip to the
