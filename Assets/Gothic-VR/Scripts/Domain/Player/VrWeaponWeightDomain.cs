@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -16,14 +17,18 @@ namespace Gothic.VR.Domain.Player
     /// <summary>
     /// How a held melee weapon feels in the hand, owned by VrWeaponAttackDomain: the mass and damping of its body by
     /// type and hands, its weight (Immersion option weaponWeight) and the hit-stop. How heavy a weapon is comes from
-    /// its requirement against the hero's attribute (GetRequirementShare), where the weight sits from its mesh
-    /// (VrWeaponShape).
+    /// its requirement against the hero's attribute (ItemInstanceExtension.GetRequirementShare), where the weight sits
+    /// from its mesh (VrWeaponShape).
     /// </summary>
     public class VrWeaponWeightDomain
     {
         // A mesh's shape never changes: integrated once per session, not on every grab (meshes of a left world are
         // dropped when the next one is added).
         private static readonly Dictionary<Mesh, VrWeaponShape> _shapesByMesh = new();
+
+        // Only strength and dexterity make a weapon heavy: mana (G2's mage staff) and anything else count as met.
+        private static readonly Func<NpcAttribute, bool> _isStrengthOrDexterity =
+            attribute => attribute == NpcAttribute.Strength || attribute == NpcAttribute.Dexterity;
 
         [Inject] private readonly ConfigService _configService;
 
@@ -124,10 +129,8 @@ namespace Gothic.VR.Domain.Player
                 return;
             }
 
-            var strength = _owner.Vob.GetAttribute((int)NpcAttribute.Strength);
-            var dexterity = _owner.Vob.GetAttribute((int)NpcAttribute.Dexterity);
-            var share = GetRequirementShare(_weapon.GetRequirements(), strength, dexterity, out var attribute,
-                out var required);
+            var share = GetHoldShare(_weapon.GetRequirementShare(_owner, _isStrengthOrDexterity, out var attribute,
+                out var required));
             var (hold, swing) = GetHandStrength(_handCount, share, _is2HD);
             Logger.LogEditor(
                 $"[VrWeaponWeight] {_weapon.Name}: hold x{hold:0.00}, swing {swing:0} rad/s² by {_handCount} hand(s) " +
@@ -137,39 +140,17 @@ namespace Gothic.VR.Domain.Player
         }
 
         /// <summary>
-        /// How much of the weapon's requirement the hero has (0..1): the lowest attribute / value over its Strength and
-        /// Dexterity requirements (ItemInstanceExtension.GetRequirements, the same as
-        /// MeleeDamageDomain.IsWeaponRequirementMet), at least VRConstants.Melee.MinStrengthShare. A weapon without one
-        /// (mana for a mage staff, other attributes, nothing) counts as met: 1 - Core still caps its damage when
-        /// another requirement isn't met. attribute and requiredValue: the requirement that decided, requiredValue 0 if
-        /// none.
+        /// The hero's share of the weapon's strength/dexterity requirement (ItemInstanceExtension.GetRequirementShare,
+        /// the rule of Core's damage cap) as the weapon feels it: at least VRConstants.Melee.MinStrengthShare.
         /// </summary>
-        public static float GetRequirementShare(IEnumerable<(NpcAttribute Attribute, int Value)> requirements,
-            int strength, int dexterity, out NpcAttribute attribute, out int requiredValue)
+        public static float GetHoldShare(float requirementShare)
         {
-            attribute = NpcAttribute.Strength;
-            requiredValue = 0;
-            var share = 1f;
-            foreach (var (requiredAttribute, value) in requirements)
-            {
-                if (requiredAttribute != NpcAttribute.Strength && requiredAttribute != NpcAttribute.Dexterity)
-                    continue;
-
-                var current = requiredAttribute == NpcAttribute.Strength ? strength : dexterity;
-                var attributeShare = Mathf.Min(1f, Mathf.Max(0, current) / (float)value);
-                if (requiredValue > 0 && attributeShare >= share)
-                    continue;
-
-                share = attributeShare;
-                attribute = requiredAttribute;
-                requiredValue = value;
-            }
-            return Mathf.Max(VRConstants.Melee.MinStrengthShare, share);
+            return Mathf.Max(VRConstants.Melee.MinStrengthShare, requirementShare);
         }
 
         /// <summary>
         /// How strong the hero's hand(s) are for the weapon (VrItemWeight): holdTorque - his share of the requirement
-        /// (GetRequirementShare, 1 when met) of what holding it level takes, below 1 it sinks; swingAcceleration -
+        /// (GetHoldShare, 1 when met) of what holding it level takes, below 1 it sinks; swingAcceleration -
         /// VRConstants.Melee.RefSwingAcceleration * SwingMargin when met, faded out down to SwingBlendStartShare: a
         /// met weapon follows a fast swing whatever it is, just below the requirement it gets slow, then sinks. Both
         /// hands TwoHandsHoldFactor times that. A two-handed weapon is made for both hands: one hand has only a share
