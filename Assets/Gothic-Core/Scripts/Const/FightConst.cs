@@ -69,6 +69,8 @@ namespace Gothic.Core.Const
         // OpenGothic FightAlgo: isInFocusAngle 30 degrees, isInJumpBackAngle 90 degrees.
         public const float FocusAngle = 30f;
         public const float JumpBackAngle = 90f;
+        // A hit from within this angle comes from the front (OpenGothic takeDamage: lastHitType) - the stumble steps back.
+        public const float FrontHitAngle = 90f;
         // The hero's facing in VR is his head, which turns more than a body - a bit more room than the engine's 30.
         public const float HeroFocusAngle = 45f;
 

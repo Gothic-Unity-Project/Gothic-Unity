@@ -790,12 +790,14 @@ namespace Gothic.Core.Services.Npc
                 return;
 
             // Play hurt on top of whatever is currently running — don't interrupt the current action.
-            var isFromFront = attacker.Go != null && target.Go != null && Vector3.Dot(target.Go.transform.forward,
-                attacker.Go.transform.position - target.Go.transform.position) >= 0f;
-            var animName = _animationService.GetAnimationName(isFromFront
-                ? VmGothicEnums.AnimationType.StumbleB
-                : VmGothicEnums.AnimationType.StumbleA, target);
-            target.PrefabProps.AnimationSystem.PlayAnimation(animName);
+            var isFromFront = attacker.Go != null && target.Go != null && Attack.IsInAngle(target.Go.transform,
+                attacker.Go.transform.position, FightConst.FrontHitAngle);
+            // A model without the step back still shows that it was hit.
+            var animationSystem = target.PrefabProps.AnimationSystem;
+            if (!isFromFront || !animationSystem.PlayAnimation(
+                    _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleB, target)))
+                animationSystem.PlayAnimation(
+                    _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleA, target));
 
             // The stumble may push the NPC over an edge - the sleeping fall check has to see it.
             _npcJumpFallFactory.Wake(target);
