@@ -20,7 +20,6 @@ namespace Gothic.VR.Adapters.Player
 
         private readonly AnimationService _animationService;
         private readonly string _mdsBase;
-        private readonly string _mdsOverlay;
         // mdh node index -> bone of the body (null = missing).
         private readonly Transform[] _nodeBones;
         private readonly int _rootNodeIndex;
@@ -46,7 +45,9 @@ namespace Gothic.VR.Adapters.Player
         public event Action<IEventSoundEffect> SoundEvent;
         private const float _soundEventMinWeight = 0.5f;
         public string MdsBase => _mdsBase;
-        public string MdsOverlay => OverlayOverride ?? _mdsOverlay;
+        public string MdsOverlay => OverlayOverride ?? ScriptOverlay;
+        // The hero's overlay from the scripts (NpcProperties.MdsNameOverlay) - they can change it at any time.
+        public string ScriptOverlay;
         // A timed overlay of the hero (speed potion: HUMANS_SPRINT.MDS) - its animations come first while it's set.
         public string OverlayOverride;
 
@@ -95,7 +96,7 @@ namespace Gothic.VR.Adapters.Player
         {
             _animationService = animationService;
             _mdsBase = mdsBase;
-            _mdsOverlay = mdsOverlay;
+            ScriptOverlay = mdsOverlay;
 
             var skeleton = animationService.GetSkeleton(mdsBase);
             if (skeleton == null)
