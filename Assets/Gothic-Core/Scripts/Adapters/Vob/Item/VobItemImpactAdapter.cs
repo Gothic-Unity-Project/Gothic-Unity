@@ -1,8 +1,10 @@
 using Gothic.Core.Const;
+using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Audio;
 using Reflex.Attributes;
 using UnityEngine;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Adapters.Vob.Item
 {
@@ -14,13 +16,28 @@ namespace Gothic.Core.Adapters.Vob.Item
     {
         [Inject] private readonly ItemImpactService _itemImpactService;
 
+        private static bool _warnedMissingService;
+
         private VobContainer _container;
         private float _nextImpactTime;
 
         private void OnCollisionEnter(Collision collision)
         {
-            if (_itemImpactService == null || Time.time < _nextImpactTime ||
-                collision.collider.gameObject.layer != Constants.DefaultLayer || collision.contactCount == 0)
+            if (_itemImpactService == null)
+            {
+                if (!_warnedMissingService)
+                {
+                    _warnedMissingService = true;
+                    Logger.LogWarning($"{name} has no ItemImpactService injected " +
+                                      "(missing SceneScope/self-inspector), its impact sounds are silent",
+                        LogCat.Audio);
+                }
+
+                return;
+            }
+
+            if (Time.time < _nextImpactTime || collision.collider.gameObject.layer != Constants.DefaultLayer ||
+                collision.contactCount == 0)
                 return;
 
             _container ??= GetComponentInParent<VobLoader>()?.Container;
