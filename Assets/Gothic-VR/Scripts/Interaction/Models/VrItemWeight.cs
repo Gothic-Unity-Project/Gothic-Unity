@@ -3,15 +3,13 @@ using UnityEngine;
 namespace Gothic.VR.Interaction.Models
 {
     /// <summary>
-    /// What a held item weighs and how strong the hand holding it is (VrHeldItemWeight.Set). default: weightless,
-    /// the item is always exactly in the hand.
+    /// Where a held item's weight sits and how strong the hand holding it is (VrHeldItemWeight.Set). Only default is
+    /// weightless (the item is always exactly in the hand): the constructor keeps HoldFactor above a small minimum.
     /// </summary>
     public readonly struct VrItemWeight
     {
-        /// <summary>
-        /// kg, 0: weightless.
-        /// </summary>
-        public readonly float Mass;
+        // The smallest HoldFactor of a weight that was made: anything constructed weighs something.
+        private const float _minHoldFactor = 0.01f;
 
         /// <summary>
         /// In the item's local space.
@@ -24,18 +22,19 @@ namespace Gothic.VR.Interaction.Models
         public readonly float Spread;
 
         /// <summary>
-        /// The most the hand(s) can turn the item with (Nm).
+        /// How strong the hand(s) are: multiples of the torque needed to hold the item level at the current grip
+        /// (1: just holds it level, less: it sinks). The item's mass cancels out of the simulation, so it has none.
+        /// 0 only for default (weightless).
         /// </summary>
-        public readonly float HandTorque;
+        public readonly float HoldFactor;
 
-        public bool IsWeightless => Mass <= 0f;
+        public bool IsWeightless => HoldFactor <= 0f;
 
-        public VrItemWeight(float mass, Vector3 centerOfMass, float spread, float handTorque)
+        public VrItemWeight(Vector3 centerOfMass, float spread, float holdFactor)
         {
-            Mass = mass;
             CenterOfMass = centerOfMass;
             Spread = spread;
-            HandTorque = handTorque;
+            HoldFactor = Mathf.Max(_minHoldFactor, holdFactor);
         }
     }
 }

@@ -126,14 +126,14 @@ namespace Gothic.VR.Interaction.Simulation
         private void Turn(in VrItemWeight weight, Vector3 target, float lever, Vector3 gripAcceleration,
             Vector3 targetVelocity, float deltaTime)
         {
-            var inertia = weight.Mass * (lever * lever + weight.Spread * weight.Spread);
-            var leverMass = weight.Mass * lever;
+            // Unit mass: the hand's torque is a multiple of the item's pull (HoldFactor), so the mass cancels out.
+            var inertia = lever * lever + weight.Spread * weight.Spread;
 
             // Gravity and the hand's own movement pull at the center of mass.
             var pull = Physics.gravity.magnitude * Vector3.down - gripAcceleration * Feel.InertiaShare;
-            var pullAcceleration = Vector3.Cross(_direction, pull) * (leverMass / inertia);
+            var pullAcceleration = Vector3.Cross(_direction, pull) * (lever / inertia);
 
-            var handTorque = Mathf.Max(weight.HandTorque, Feel.MinHoldShare * leverMass * Physics.gravity.magnitude);
+            var handTorque = weight.HoldFactor * lever * Physics.gravity.magnitude;
             var maxAcceleration = handTorque / inertia;
 
             // As fast towards the hand as it can still be stopped there: with what the hand has left against the pull.

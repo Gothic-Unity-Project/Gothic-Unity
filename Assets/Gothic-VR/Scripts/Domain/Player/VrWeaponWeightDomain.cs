@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
-using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Config;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Models;
@@ -16,8 +15,9 @@ namespace Gothic.VR.Domain.Player
 {
     /// <summary>
     /// How a held melee weapon feels in the hand, owned by VrWeaponAttackDomain: the mass and damping of its body by
-    /// type and hands, its weight by its shape against the hero's strength (Immersion option weaponWeight) and the
-    /// hit-stop.
+    /// type and hands, its weight (Immersion option weaponWeight) and the hit-stop. How heavy a weapon is comes from
+    /// its requirement against the hero's attribute (GetRequirementShare), where the weight sits from its mesh
+    /// (VrWeaponShape).
     /// </summary>
     public class VrWeaponWeightDomain
     {
@@ -61,13 +61,8 @@ namespace Gothic.VR.Domain.Player
             if (_shapesByMesh.TryGetValue(mesh, out var cached))
                 return cached;
 
-            // Gothic calls axes wood too (their sound, MAT_WOOD) - but one with an edge has a steel head. Only a blunt
-            // one is a club or a staff.
-            var isWood = (VmGothicEnums.ItemMaterial)_weapon.Material == VmGothicEnums.ItemMaterial.Wood &&
-                         (_weapon.DamageType & (1 << (int)DamageType.Edge)) == 0;
-            var density = isWood ? VRConstants.Melee.WoodDensity : VRConstants.Melee.MetalDensity;
             var shape = VrWeaponShape.FromMesh(mesh,
-                _interactable.transform.worldToLocalMatrix * meshFilter.transform.localToWorldMatrix, density);
+                _interactable.transform.worldToLocalMatrix * meshFilter.transform.localToWorldMatrix);
             // Destroyed meshes of a previous world (Unity null).
             var destroyed = new List<Mesh>();
             foreach (var key in _shapesByMesh.Keys)
@@ -113,14 +108,15 @@ namespace Gothic.VR.Domain.Player
         }
 
         /// <summary>
-        /// The weapon's weight in the hand: when its hands, the hero's strength or the option weaponWeight change.
+        /// The weapon's weight in the hand: when its hands, the hero's strength or dexterity or the option weaponWeight
+        /// change.
         /// </summary>
         public void UpdateWeight()
         {
             if (_interactable == null)
                 return;
 
-            var isOn = _handCount > 0 && _owner != null && _shape.Mass > 0f && _configService.IsGothicOptionOn(
+            var isOn = _handCount > 0 && _owner != null && _shape.IsValid && _configService.IsGothicOptionOn(
                 VRConstants.IniNames.WeaponWeight, VRConstants.WeaponWeightDefaultValue == 1);
             if (!isOn)
             {
@@ -129,28 +125,61 @@ namespace Gothic.VR.Domain.Player
             }
 
             var strength = _owner.Vob.GetAttribute((int)NpcAttribute.Strength);
-            var required = _weapon.GetRequirement(NpcAttribute.Strength);
-            var torque = GetHandTorque(_handCount, strength, required, _is2HD);
+            var dexterity = _owner.Vob.GetAttribute((int)NpcAttribute.Dexterity);
+            var share = GetRequirementShare(_weapon.GetRequirements(), strength, dexterity, out var attribute,
+                out var required);
+            var holdFactor = GetHoldFactor(_handCount, share, _is2HD);
             Logger.LogEditor(
-                $"[VrWeaponWeight] {_weapon.Name}: {_shape.Mass:0.0} kg, held with {torque:0} Nm by {_handCount} " +
-                $"hand(s) (strength {strength}, needs {required})", LogCat.VR);
-            _interactable.Weight.Set(new VrItemWeight(_shape.Mass, _shape.CenterOfMass, _shape.Spread, torque));
+                $"[VrWeaponWeight] {_weapon.Name}: hold x{holdFactor:0.00} by {_handCount} hand(s) " +
+                (required > 0 ? $"({attribute} {_owner.Vob.GetAttribute((int)attribute)}, needs {required})" :
+                    "(no strength/dexterity requirement)"), LogCat.VR);
+            _interactable.Weight.Set(new VrItemWeight(_shape.CenterOfMass, _shape.Spread, holdFactor));
         }
 
         /// <summary>
-        /// How hard the hero can turn the weapon (Nm, VRConstants.Melee). A two-handed one is made for both hands: one
-        /// hand has only a share of its strength for it. Without that it followed one wrist exactly and was handier than
-        /// in both hands, which have to move together to turn it.
+        /// How much of the weapon's requirement the hero has (0..1): the lowest attribute / value over its Strength and
+        /// Dexterity requirements (ItemInstanceExtension.GetRequirements, the same as
+        /// MeleeDamageDomain.IsWeaponRequirementMet), at least VRConstants.Melee.MinStrengthShare. A weapon without one
+        /// (mana for a mage staff, other attributes, nothing) counts as met: 1 - Core still caps its damage when
+        /// another requirement isn't met. attribute and requiredValue: the requirement that decided, requiredValue 0 if
+        /// none.
         /// </summary>
-        public static float GetHandTorque(int handCount, int strength, int requiredStrength, bool isTwoHanded)
+        public static float GetRequirementShare(IEnumerable<(NpcAttribute Attribute, int Value)> requirements,
+            int strength, int dexterity, out NpcAttribute attribute, out int requiredValue)
         {
-            var torque = VRConstants.Melee.HandTorque +
-                         VRConstants.Melee.HandTorquePerStrength * Mathf.Max(0, strength);
-            if (requiredStrength > strength)
-                torque *= Mathf.Max(VRConstants.Melee.MinStrengthShare, (float)strength / requiredStrength);
+            attribute = NpcAttribute.Strength;
+            requiredValue = 0;
+            var share = 1f;
+            foreach (var (requiredAttribute, value) in requirements)
+            {
+                if (requiredAttribute != NpcAttribute.Strength && requiredAttribute != NpcAttribute.Dexterity)
+                    continue;
+
+                var current = requiredAttribute == NpcAttribute.Strength ? strength : dexterity;
+                var attributeShare = Mathf.Min(1f, Mathf.Max(0, current) / (float)value);
+                if (requiredValue > 0 && attributeShare >= share)
+                    continue;
+
+                share = attributeShare;
+                attribute = requiredAttribute;
+                requiredValue = value;
+            }
+            return Mathf.Max(VRConstants.Melee.MinStrengthShare, share);
+        }
+
+        /// <summary>
+        /// How strong the hero's hand(s) are for the weapon (VrItemWeight.HoldFactor), a step at its requirement:
+        /// met (requirementShare 1, GetRequirementShare) VRConstants.Melee.HoldFactorMet - it follows; below it the
+        /// share of what holding it level takes - it sinks. Both hands TwoHandsHoldFactor times that. A two-handed
+        /// weapon is made for both hands: one hand has only a share of its strength for it. Without that it followed
+        /// one wrist exactly and was handier than in both hands, which have to move together to turn it.
+        /// </summary>
+        public static float GetHoldFactor(int handCount, float requirementShare, bool isTwoHanded)
+        {
+            var holdFactor = requirementShare >= 1f ? VRConstants.Melee.HoldFactorMet : requirementShare;
             if (handCount > 1)
-                return torque * VRConstants.Melee.TwoHandsTorqueFactor;
-            return isTwoHanded ? torque * VRConstants.Melee.TwoHandedInOneHandShare : torque;
+                return holdFactor * VRConstants.Melee.TwoHandsHoldFactor;
+            return isTwoHanded ? holdFactor * VRConstants.Melee.TwoHandedInOneHandShare : holdFactor;
         }
 
         /// <summary>
