@@ -82,6 +82,14 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                     _npcService.GetHeroGameObject().GetComponent<AudioSource>().PlayOneShot(audioClip);
 
                 PrintDialog(block);
+
+                // He is spoken to by the hero: looks at him again after a trialogue's lines to others.
+                if (PrefabProps.AnimationHeadHandler != null)
+                    PrefabProps.AnimationHeadHandler.ChangeDialogLookAt(
+                        _npcService.GetHeroContainer().PrefabProps.Head);
+
+                // His body is only seen by a cutscene camera.
+                GlobalEventDispatcher.HeroAnimationRequested.Invoke(GetRandomGesture());
             }
             // NPC
             else
@@ -89,9 +97,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 // Overlay SVMs (Bool0=true) fire over existing animations — skip gesture and head morph.
                 if (!Action.Bool0)
                 {
-                    var gestureCount = GetDialogGestureCount();
-                    var randomId = Random.Range(1, gestureCount + 1);
-                    _randomDialogAnimationName = $"T_DIALOGGESTURE_{randomId:00}";
+                    _randomDialogAnimationName = GetRandomGesture();
                     PrefabProps.AnimationSystem.PlayAnimation(_randomDialogAnimationName);
                     PrefabProps.AnimationSystem.PlayHeadAnimation(HeadMorph.HeadMorphType.Viseme);
                 }
@@ -155,6 +161,11 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 _npcService.GetHeroContainer().PrefabProps.NpcSubtitles.ShowSubtitles(text);
             else
                 PrefabProps.NpcSubtitles.ShowSubtitles(text);
+        }
+
+        private string GetRandomGesture()
+        {
+            return $"T_DIALOGGESTURE_{Random.Range(1, GetDialogGestureCount() + 1):00}";
         }
 
         /// <summary>

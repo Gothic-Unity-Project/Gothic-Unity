@@ -157,10 +157,20 @@ namespace Gothic.Core.Domain.Npc
             if (next == _speaker)
                 return;
 
+            // The dialog partner looks at whom he hands over to, also when he answers him - not at the hero all the time.
+            if (_speaker == _partner)
+                Enqueue(_partner, new RunCallback(_partner, () => LookAt(_partner, next)));
+
             var hold = Hold(_speaker);
             var session = _session;
             Enqueue(next, new TrialogueWait(next, hold, () => session.IsOver));
             _speaker = next;
+        }
+
+        private static void LookAt(NpcContainer npc, NpcContainer target)
+        {
+            if (npc?.PrefabProps?.AnimationHeadHandler != null && target.PrefabProps?.Head != null)
+                npc.PrefabProps.AnimationHeadHandler.ChangeDialogLookAt(target.PrefabProps.Head);
         }
 
         private TrialogueHold Hold(NpcContainer npc)
