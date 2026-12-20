@@ -152,11 +152,34 @@ namespace Gothic.Core.Domain.Vm
             if (script == null || script.End < 0 || script.While < 0 && script.Repeat < 0)
                 return unchanged;
 
+            SkipEmptyConditions(dat, script);
+
             var skipped = new List<int>();
             var jumps = new List<Jump>();
             var loops = FindLoops(dat, script, jumps, skipped);
             var count = loops.Count + jumps.Count;
             return count == 0 ? unchanged : new Result(Write(dat, script, loops, jumps), count, skipped);
+        }
+
+        /// <summary>
+        /// "if (x = 5)" instead of "==": the assignment leaves nothing on the stack. Gothic reads 0 there and skips the
+        /// block, ZenKit runs it (a gate guard's leftover line in Dolina Zombie). The conditional jump becomes a plain
+        /// one, both have the same size.
+        /// </summary>
+        private static void SkipEmptyConditions(byte[] dat, Script script)
+        {
+            byte last = 0;
+            var position = script.CodeStart;
+            var end = script.CodeStart + script.CodeSize;
+            while (position < end)
+            {
+                var operation = dat[position];
+                if (operation == _opJumpIfZero && last == _opAssign)
+                    dat[position] = _opJump;
+
+                last = operation;
+                position += SizeOf(operation);
+            }
         }
 
         private static Script Parse(byte[] dat)
