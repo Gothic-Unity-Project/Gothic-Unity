@@ -1,9 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Creator;
@@ -24,18 +26,20 @@ namespace Gothic.Core.Domain.Vm
     /// common Ikarus patterns (alloc → ptr-to-inst → field access, math, string ops,
     /// config reads, dynamic calls) work without modification.
     ///
-    /// Known limitations (require ZenKit C# API extensions not yet available):
-    ///   - Loop control: repeat/while/mem_goto need unsafe_jump + PC access → stubbed with LogWarning
-    ///   - _@ / MEM_GetIntAddress: needs pop_reference from the VM stack → stubbed with LogWarning
-    ///   - LOCALS: needs current PC to find the calling function symbol → NOP
-    ///   - Byte-level field addressing in MemoryInstance: per-field Dictionary instead of byte array
+    /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>.
+    ///
+    /// Known limitations:
+    ///   - MEM_Goto (labels as numbers): not implemented
+    ///   - LOCALS (recursive functions): a function calling itself overwrites its variables
+    ///   - Machine code the scripts build (ASM_*, CALL_*): never runs, the functions using it are replaced one by one
     /// </summary>
     public class VmIkarusLeGoDomain
     {
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly UnityMonoService _unityMonoService;
 
-        private VirtualMemory _memory;
+        private VmVirtualMemory _memory;
         private VmLeGoFrameFunctionsDomain _frameFunctions;
 
         // HookEngine*: engine address -> the Daedalus functions scripts hooked there (registered, not run yet).
@@ -51,6 +55,12 @@ namespace Gothic.Core.Domain.Vm
         private const int _maxStackTraces = 3;
         private int _stackTraceCount;
 
+        private const int _maxReportedAddresses = 256;
+        private int _reportedAddressCount;
+
+        // One per game: a new VM (another game, a mod) replaces the old one.
+        private static VmIkarusLeGoDomain _running;
+
 
         public VmIkarusLeGoDomain()
         {
@@ -59,7 +69,7 @@ namespace Gothic.Core.Domain.Vm
 
         public void Init()
         {
-            _memory = new VirtualMemory();
+            _memory = new VmVirtualMemory(ReportEngineAccess);
             _guard = new VmExternalGuard(_gameStateService.GothicVm, () => _gameStateService.Encoding);
 
             SetupCoreFunctions();
@@ -73,6 +83,42 @@ namespace Gothic.Core.Domain.Vm
             SetupTrialogeFunctions();
             SetupFrameFunctions();
             SetupKmLibFunctions();
+            StartLoopGuard();
+        }
+
+        /// <summary>
+        /// The compiled loops count their rounds (IkarusLoopCompiler). Start again every frame: only a loop that never ends
+        /// gets to the limit.
+        /// </summary>
+        private void StartLoopGuard()
+        {
+            _running = this;
+            var counter = _gameStateService.GothicVm.GetSymbolByName(IkarusLoopCompiler.CounterSymbol);
+            if (counter != null)
+                _unityMonoService.StartCoroutine(GuardLoops(counter));
+        }
+
+        private IEnumerator GuardLoops(DaedalusSymbol counter)
+        {
+            while (_running == this)
+            {
+                if (counter.GetInt(0) >= IkarusLoopCompiler.MaxRounds)
+                    LogWarningLimited($"[Ikarus] A script loop was left after {IkarusLoopCompiler.MaxRounds} rounds - " +
+                                      "it never ended.", LogCat.ZenKit);
+                counter.SetInt(0, 0);
+                yield return null;
+            }
+        }
+
+        private void ReportEngineAccess(int address, int size)
+        {
+            if (_reportedAddressCount >= _maxReportedAddresses)
+                return;
+            // Engine addresses are read again and again - each one is logged once.
+            if (Logger.LogWarningOnce($"Ikarus.VMem.0x{address:X}",
+                    $"[Ikarus] Virtual memory access out of range: 0x{address:X} ({size} bytes) - logged once per address.",
+                    LogCat.ZenKit))
+                _reportedAddressCount++;
         }
 
         /// <summary>
@@ -179,7 +225,11 @@ namespace Gothic.Core.Domain.Vm
                 return _memory.Alloc(amount);
             });
 
-            vm.OverrideFunction<int>("MEM_Free", address => _memory.Free(address));
+            vm.OverrideFunction<int>("MEM_Free", address =>
+            {
+                if (!_memory.Free(address))
+                    LogWarningLimited($"[Ikarus] MEM_Free(0x{address:X}): address not found in virtual heap.", LogCat.ZenKit);
+            });
 
             // oldSize is part of the Ikarus signature but unused in our allocator
             vm.OverrideFunction<int, int, int, int>("MEM_Realloc", (address, _, newSize) =>
@@ -195,6 +245,14 @@ namespace Gothic.Core.Domain.Vm
 
             vm.OverrideFunction<string, int>("MEM_ReadString", address =>
                 _memory.ReadString(address));
+
+            SafeOverride<int, string>("MEM_WriteString", (address, value) => _memory.WriteString(address, value));
+            SafeOverride<int, int>("MEM_ReadByte", address => _memory.ReadByte(address));
+            SafeOverride<int, int>("MEM_WriteByte", (address, value) => _memory.WriteByte(address, value));
+            SafeOverride<int, int>("MEM_Clear", (address, size) => _memory.Clear(address, size));
+            SafeOverride<int, int, int>("MEM_SwapBytes", (first, second, size) => _memory.SwapBytes(first, second, size));
+            // LeGo's hash tables: a CRC32 of the key in the original, any spread of the keys does
+            SafeOverride<int, int>("HASH", key => key & int.MaxValue);
 
             // Static array: read / write a symbol's array element by index offset
             vm.OverrideFunction<int, int, int>("MEM_ReadStatArr", (symId, index) =>
@@ -219,39 +277,44 @@ namespace Gothic.Core.Domain.Vm
                 sym.SetInt(value, (ushort)index);
             });
 
-            // _@ / MEM_GetIntAddress — get address of a Daedalus variable.
-            // Requires pop_reference() from the native VM stack (not in C# API).
-            // Consume the pushed parameter to keep the VM stack balanced.
-            vm.OverrideFunction<int, int>("_@", _ =>
+            SetupVariableAddresses();
+        }
+
+        /// <summary>
+        /// DeveloperConfig.EnableIkarusMemory: _@(variable) is an address that reads and writes the variable. The Chronicles
+        /// Of Myrtana hand every quest's state over like that: LOG_SetStatus(_@(MIS_Q101), ...). 0 otherwise.
+        /// </summary>
+        private void SetupVariableAddresses()
+        {
+            foreach (var name in new[] { "_@", "MEM_GetIntAddress" })
+                OverrideAddressOf<int>(name);
+            foreach (var name in new[] { "_@s", "MEM_GetStringAddress", "STR_GetAddress" })
+                OverrideAddressOf<string>(name);
+            foreach (var name in new[] { "_@f", "MEM_GetFloatAddress" })
+                OverrideAddressOf<float>(name);
+        }
+
+        private void OverrideAddressOf<T>(string name)
+        {
+            var vm = _gameStateService.GothicVm;
+            if (!_configService.Dev.EnableIkarusMemory)
             {
-                WarnOnce("_@", "_@() / MEM_GetIntAddress() — variable address not supported (needs pop_reference).");
-                return 0;
-            });
-            // The string and float variants take a string / float - popped as int they broke the VM stack.
-            SafeOverride<int, string>("_@s", _ =>
+                SafeOverride<int, T>(name, _ =>
+                {
+                    WarnOnce(name, $"{name}() — variable address not supported (DeveloperConfig.EnableIkarusMemory).");
+                    return 0;
+                });
+                return;
+            }
+
+            if (!vm.HasSignature(name, typeof(int), typeof(T)))
+                return;
+
+            // Declared with one parameter, but taken off the stack here: the variable, not its value.
+            _guard.OverrideFunction(name, () =>
             {
-                WarnOnce("_@s", "_@s() / MEM_GetStringAddress() — not supported.");
-                return 0;
-            });
-            SafeOverride<int, float>("_@f", _ =>
-            {
-                WarnOnce("_@f", "_@f() / MEM_GetFloatAddress() — not supported.");
-                return 0;
-            });
-            SafeOverride<int, int>("MEM_GetIntAddress", _ =>
-            {
-                WarnOnce("MEM_GetIntAddress", "MEM_GetIntAddress() — not supported.");
-                return 0;
-            });
-            SafeOverride<int, string>("MEM_GetStringAddress", _ =>
-            {
-                WarnOnce("MEM_GetStringAddress", "MEM_GetStringAddress() — not supported.");
-                return 0;
-            });
-            SafeOverride<int, float>("MEM_GetFloatAddress", _ =>
-            {
-                WarnOnce("MEM_GetFloatAddress", "MEM_GetFloatAddress() — not supported.");
-                return 0;
+                var symbol = vm.PopReference(out var element, out var owner);
+                return symbol == null ? 0 : _memory.AddressOf(symbol, element, owner);
             });
         }
 
@@ -264,25 +327,12 @@ namespace Gothic.Core.Domain.Vm
         {
             var vm = _guard;
 
-            // MEM_PtrToInst / _^ — convert a fake address to a transient Daedalus instance
-            vm.OverrideFunction<DaedalusInstance, int>("MEM_PtrToInst", address =>
-                address == 0 ? null : DaedalusInstance.CreateTransient(new MemoryInstance(address, _memory)));
-            vm.OverrideFunction<DaedalusInstance, int>("_^", address =>
-                address == 0 ? null : DaedalusInstance.CreateTransient(new MemoryInstance(address, _memory)));
+            // MEM_PtrToInst / _^ — a script class over the memory at an address
+            vm.OverrideFunction<DaedalusInstance, int>("MEM_PtrToInst", address => _memory.InstanceAt(address));
+            vm.OverrideFunction<DaedalusInstance, int>("_^", address => _memory.InstanceAt(address));
 
-            // MEM_InstToPtr — return the fake address associated with an instance symbol
-            vm.OverrideFunction<int, int>("MEM_InstToPtr", symId =>
-            {
-                if (_instancePtrMap.TryGetValue(symId, out var existing))
-                    return existing;
-                // Allocate a stable address so round-trips remain consistent
-                var addr = _memory.Alloc(4);
-                _instancePtrMap[symId] = addr;
-                return addr;
-            });
+            vm.OverrideFunction<int, int>("MEM_InstToPtr", GetInstanceAddress);
 
-            // MEM_AssignInst — record the address mapping for a symbol; full write-back into
-            // the symbol's native instance slot requires unsafe ZenKit API access.
             vm.OverrideFunction<int, int>("MEM_AssignInst", (symId, address) =>
             {
                 var sym = _gameStateService.GothicVm.GetSymbolByIndex(symId);
@@ -292,7 +342,13 @@ namespace Gothic.Core.Domain.Vm
                     return;
                 }
                 _instancePtrMap[symId] = address;
+                if (address != 0)
+                    sym.SetInstance(_memory.InstanceAt(address));
             });
+
+            // LeGo's create(instance): memory of the class' size with the instance's constructor run on it
+            SafeOverride<int, int>("create", CreateInstance);
+            SafeOverride<int, int>("sizeof", symId => (int)(GetClass(symId)?.ClassSize ?? 0));
 
             // DeveloperConfig.EnableIkarusFuncCalls: a "var func" parameter is the function's symbol index - no need for
             // Ikarus' stack reading, which fails here. The Chronicles Of Myrtana's quest event manager calls every
@@ -347,9 +403,11 @@ namespace Gothic.Core.Domain.Vm
 
             // Raw stack push/pop. MEMINT_StackPushInt ("return val" - the value stays on the stack), MEMINT_PopString
             // and MEM_Pop*Result (a bare return of what is on the stack) are plain Daedalus that runs as is in our VM -
-            // no override. Pushing an instance or a variable needs engine memory: take the argument, push nothing.
-            SafeOverride<int>("memint_stackpushinst", _ =>
-                WarnOnce("memint_stackpushinst", "memint_stackpushinst — raw instance push not supported."));
+            // no override. Pushing a variable by its address isn't possible: take the argument, push nothing.
+            // An override's return value stays on the stack.
+            if (vm.GetSymbolByName("MEMINT_STACKPUSHINST") is { Type: DaedalusDataType.Function, Size: 1 })
+                vm.OverrideFunction<DaedalusInstance, int>("MEMINT_STACKPUSHINST", symId =>
+                    _gameStateService.GothicVm.GetSymbolByIndex(symId)?.GetInstance());
             SafeOverride<int>("memint_stackpushvar", _ =>
                 WarnOnce("memint_stackpushvar", "memint_stackpushvar — raw variable push not supported."));
         }
@@ -422,6 +480,18 @@ namespace Gothic.Core.Domain.Vm
             });
 
             vm.OverrideFunction<string, string>("STR_Upper", str => str.ToUpperInvariant());
+
+            // These fill a string by its address or call the engine - both don't work in scripts here
+            SafeOverride<int, string, string>("STR_Compare", (first, second) =>
+                Math.Sign(string.CompareOrdinal(first, second)));
+            SafeOverride<string, int>("STR_FromChar", address => _memory.ReadString(address));
+            SafeOverride<int, string, string>("STR_SplitCount", (text, separator) =>
+                separator.Length == 1 ? text.Split(separator[0]).Length : 0);
+            SafeOverride<string, string, string, int>("STR_Split", (text, separator, index) =>
+            {
+                var parts = separator.Length == 1 ? text.Split(separator[0]) : Array.Empty<string>();
+                return index >= 0 && index < parts.Length ? parts[index] : string.Empty;
+            });
 
             // SB_TOSTRING — LeGo StringBuilder: _SB_CURRENT holds a pointer to a {ptr, len, cap} struct
             SafeOverride<string>("SB_TOSTRING", () =>
@@ -654,6 +724,51 @@ namespace Gothic.Core.Domain.Vm
                 functions.RemoveAll(f => f.EqualsIgnoreCase(function));
         }
 
+
+        /// <summary>
+        /// The address behind an instance variable: the memory it was made from. NPCs, items, ... of the game have none
+        /// in scripts' memory - each variable gets a stable one, what scripts read there is 0.
+        /// </summary>
+        private int GetInstanceAddress(int symbolIndex)
+        {
+            var instance = _gameStateService.GothicVm.GetSymbolByIndex(symbolIndex)?.GetInstance();
+            var classSymbol = GetClass(symbolIndex);
+            if (instance != null && classSymbol != null &&
+                _gameStateService.GothicVm.GetSymbolByIndex(classSymbol.Index + 1) is { IsMember: true } firstField &&
+                _memory.TryGetAddress(instance, firstField, out var address))
+                return address;
+
+            if (!_instancePtrMap.TryGetValue(symbolIndex, out address))
+                _instancePtrMap[symbolIndex] = address = _memory.Alloc(4);
+            return address;
+        }
+
+        private int CreateInstance(int symbolIndex)
+        {
+            var vm = _gameStateService.GothicVm;
+            var symbol = vm.GetSymbolByIndex(symbolIndex);
+            var classSymbol = GetClass(symbolIndex);
+            if (symbol is not { Type: DaedalusDataType.Instance } || classSymbol == null)
+            {
+                LogWarningLimited($"[LeGo] create(#{symbolIndex}): no instance.", LogCat.ZenKit);
+                return 0;
+            }
+
+            var address = _memory.Alloc((int)classSymbol.ClassSize);
+            symbol.SetInstance(_memory.InstanceAt(address));
+            if (vm.GetInstruction(symbol.Address).Opcode != DaedalusOpcode.Rsr) // An empty constructor is just the return
+                vm.Call(symbolIndex);
+            return address;
+        }
+
+        private DaedalusSymbol GetClass(int symbolIndex)
+        {
+            var vm = _gameStateService.GothicVm;
+            var symbol = vm.GetSymbolByIndex(symbolIndex);
+            while (symbol != null && symbol.Type != DaedalusDataType.Class)
+                symbol = symbol.Parent < 0 ? null : vm.GetSymbolByIndex(symbol.Parent);
+            return symbol;
+        }
 
         private void SetupFuncCallFunctions()
         {
@@ -938,163 +1053,18 @@ namespace Gothic.Core.Domain.Vm
             _guard.OverrideFunction(name, (TP0 p0) => handler(p0));
         }
 
-
-        // =====================================================================
-        // VirtualMemory — fake 32-bit heap for Ikarus alloc/read/write patterns
-        // Addresses start at 0x1000_0000 to stay clear of symbol indices.
-        // =====================================================================
-
-        private sealed class VirtualMemory
+        private void SafeOverride<TR, TP0, TP1>(string name, Func<TP0, TP1, TR> handler)
         {
-            private const int _baseAddress = 0x1000_0000;
-
-            private int _nextAddress = _baseAddress;
-            private readonly Dictionary<int, byte[]> _heap = new();
-
-            private const int _maxReportedAddresses = 256;
-            private int _reportedAddressCount;
-
-            /// <summary>Allocates <paramref name="size"/> bytes and returns the fake address.</summary>
-            public int Alloc(int size)
-            {
-                if (size <= 0)
-                    return 0;
-                var aligned = (size + 3) & ~3;
-                var address = _nextAddress;
-                _heap[address] = new byte[aligned];
-                _nextAddress += aligned;
-                return address;
-            }
-
-            public void Free(int address)
-            {
-                if (!_heap.Remove(address))
-                    LogWarningLimited($"[Ikarus] MEM_Free(0x{address:X}): address not found in virtual heap.", LogCat.ZenKit);
-            }
-
-            public int Realloc(int address, int newSize)
-            {
-                if (newSize <= 0)
-                {
-                    Free(address);
-                    return 0;
-                }
-                var newAddr = Alloc(newSize);
-                if (_heap.TryGetValue(address, out var old))
-                {
-                    Buffer.BlockCopy(old, 0, _heap[newAddr], 0, Math.Min(old.Length, newSize));
-                    _heap.Remove(address);
-                }
-                return newAddr;
-            }
-
-            public int ReadInt(int address)
-            {
-                var (block, offset) = Resolve(address, 4);
-                return block == null ? 0 : BitConverter.ToInt32(block, offset);
-            }
-
-            public void WriteInt(int address, int value)
-            {
-                var (block, offset) = Resolve(address, 4);
-                if (block == null)
-                    return;
-                var bytes = BitConverter.GetBytes(value);
-                Buffer.BlockCopy(bytes, 0, block, offset, 4);
-            }
-
-            public void CopyBytes(int src, int dst, int size)
-            {
-                for (var i = 0; i < size; i++)
-                {
-                    var (srcBlock, srcOff) = Resolve(src + i, 1);
-                    var (dstBlock, dstOff) = Resolve(dst + i, 1);
-                    if (srcBlock != null && dstBlock != null)
-                        dstBlock[dstOff] = srcBlock[srcOff];
-                }
-            }
-
-            public string ReadString(int address)
-            {
-                var (block, offset) = Resolve(address, 1);
-                if (block == null)
-                    return string.Empty;
-                var end = offset;
-                while (end < block.Length && block[end] != 0)
-                    end++;
-                return Encoding.GetEncoding(1252).GetString(block, offset, end - offset);
-            }
-
-            /// <summary>Reads <paramref name="length"/> raw bytes as a Windows-1252 string.</summary>
-            public string ReadBytes(int address, int length)
-            {
-                var (block, offset) = Resolve(address, length);
-                if (block == null)
-                    return string.Empty;
-                return Encoding.GetEncoding(1252).GetString(block, offset, Math.Min(length, block.Length - offset));
-            }
-
-            private (byte[] block, int offset) Resolve(int address, int requiredBytes)
-            {
-                foreach (var kv in _heap)
-                {
-                    if (address >= kv.Key && address + requiredBytes <= kv.Key + kv.Value.Length)
-                        return (kv.Value, address - kv.Key);
-                }
-                // Engine addresses (no heap of ours) are read again and again - each one is logged once.
-                if (_reportedAddressCount < _maxReportedAddresses && Logger.LogWarningOnce(
-                        $"Ikarus.VMem.0x{address:X}", $"[Ikarus] Virtual memory access out of range: 0x{address:X} " +
-                                                      $"({requiredBytes} bytes) - logged once per address.",
-                        LogCat.ZenKit))
-                    _reportedAddressCount++;
-                return (null, 0);
-            }
+            if (!_gameStateService.GothicVm.HasSignature(name, typeof(TR), typeof(TP0), typeof(TP1)))
+                return;
+            _guard.OverrideFunction(name, (TP0 p0, TP1 p1) => handler(p0, p1));
         }
 
-
-        // =====================================================================
-        // MemoryInstance — IDaedalusTransientInstance backed by per-field dictionaries
-        //
-        // When a script calls MEM_PtrToInst(addr) and then accesses fields on the
-        // returned instance, our Get/Set callbacks fire with the member DaedalusSymbol
-        // and array index. The dictionaries are the authoritative storage.
-        //
-        // We intentionally do NOT mirror values into the virtual heap via sym.Address,
-        // because sym.Address is the symbol's Daedalus bytecode position — a large value
-        // completely unrelated to the byte offset of the field within the struct
-        // (that would be sym.offset_as_member() in C++, which is not exposed in the C# API).
-        // =====================================================================
-
-        private sealed class MemoryInstance : IDaedalusTransientInstance
+        private void SafeOverride<TR, TP0, TP1, TP2>(string name, Func<TP0, TP1, TP2, TR> handler)
         {
-            private readonly int _baseAddress;
-
-            private readonly Dictionary<(string, ushort), int> _ints = new();
-            private readonly Dictionary<(string, ushort), float> _floats = new();
-            private readonly Dictionary<(string, ushort), string> _strings = new();
-
-            public MemoryInstance(int baseAddress, VirtualMemory _)
-            {
-                _baseAddress = baseAddress;
-            }
-
-            public int GetInt(DaedalusSymbol sym, ushort idx) =>
-                _ints.TryGetValue((sym.Name, idx), out var v) ? v : 0;
-
-            public void SetInt(DaedalusSymbol sym, ushort idx, int val) =>
-                _ints[(sym.Name, idx)] = val;
-
-            public float GetFloat(DaedalusSymbol sym, ushort idx) =>
-                _floats.TryGetValue((sym.Name, idx), out var v) ? v : 0f;
-
-            public void SetFloat(DaedalusSymbol sym, ushort idx, float val) =>
-                _floats[(sym.Name, idx)] = val;
-
-            public string GetString(DaedalusSymbol sym, ushort idx) =>
-                _strings.TryGetValue((sym.Name, idx), out var v) ? v : string.Empty;
-
-            public void SetString(DaedalusSymbol sym, ushort idx, string val) =>
-                _strings[(sym.Name, idx)] = val;
+            if (!_gameStateService.GothicVm.HasSignature(name, typeof(TR), typeof(TP0), typeof(TP1), typeof(TP2)))
+                return;
+            _guard.OverrideFunction(name, (TP0 p0, TP1 p1, TP2 p2) => handler(p0, p1, p2));
         }
     }
 }

@@ -303,8 +303,9 @@ namespace Gothic.Core.Services.Caches
         /// <b>always create a new VM</b>. You most likely need to use the prepared VM instances in
         /// <see cref="GameStateService"/> instead.
         /// </summary>
+        /// <param name="prepare">Changes the compiled scripts before the VM reads them.</param>
         [CanBeNull]
-        public DaedalusVm TryGetDaedalusVm([NotNull] string key)
+        public DaedalusVm TryGetDaedalusVm([NotNull] string key, Func<byte[], byte[]> prepare = null)
         {
             // NOTE(lmichaelis): These are not cached, since they contain internal state
             //                   which should not be shared.
@@ -317,6 +318,8 @@ namespace Gothic.Core.Services.Caches
 
             try
             {
+                if (prepare != null && Vfs.Find(fileName) is { } file)
+                    return new DaedalusVm(new Read(prepare(file.Buffer.Bytes)), flags);
                 return new DaedalusVm(Vfs, fileName, flags);
             }
             catch (Exception e)
