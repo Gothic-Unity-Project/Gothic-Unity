@@ -14,6 +14,7 @@ using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Models.UI;
+using Gothic.Core.Models.Vm;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit;
@@ -100,6 +101,7 @@ namespace Gothic.Core.Domain.Vm
             SetupConfigFunctions();
             SetupDiagnosticFunctions();
             SetupHookEngineFunctions();
+            SetupVisualFunctions();
             SetupTrialogeFunctions();
             SetupFrameFunctions();
             SetupKmLibFunctions();
@@ -1017,6 +1019,42 @@ namespace Gothic.Core.Domain.Vm
             return symbolIndex;
         }
 
+
+        /// <summary>
+        /// Npc_ChangeArmor, Npc_ChangeFace (Chronicles): they read the NPC's body out of the engine's memory (oCNpc) to call
+        /// Mdl_SetVisualBody with it. The exception ended the whole quest event manager - Jorn never talked again.
+        /// AIVAR[48], the armor B_RefreshAtInsert puts on again, stays empty: our NPCs keep theirs.
+        /// </summary>
+        private void SetupVisualFunctions()
+        {
+            SafeOverride<NpcInstance, int>("NPC_CHANGEARMOR", (npc, armor) => ChangeBody(npc, body =>
+            {
+                body.Armor = armor;
+                return body;
+            }));
+            SafeOverride<NpcInstance, int>("NPC_CHANGEFACE", (npc, headTexture) => ChangeBody(npc, body =>
+            {
+                body.HeadTexNr = headTexture;
+                // 0 takes the armor off in the script's call, but the engine keeps it - like no armor given.
+                body.Armor = -1;
+                return body;
+            }));
+        }
+
+        private static void ChangeBody(NpcInstance npc, Func<ExtSetVisualBodyData, ExtSetVisualBodyData> change)
+        {
+            var props = npc?.GetUserData()?.Props;
+            if (props == null)
+            {
+                Logger.LogWarning("[Ikarus] Armor or face of an NPC that isn't in the world not changed.", LogCat.ZenKit);
+                return;
+            }
+
+            var body = change(props.BodyData);
+            body.Npc = npc;
+            // Resolved when called - injected, these services closed a DI cycle through VmExternalService.
+            ReflexProjectInstaller.DIContainer.Resolve<NpcService>().ExtSetVisualBody(body);
+        }
 
         // ─────────────────────────────────────────────────────────────
         // Trialoge (LeGo multi-NPC dialogue system)
