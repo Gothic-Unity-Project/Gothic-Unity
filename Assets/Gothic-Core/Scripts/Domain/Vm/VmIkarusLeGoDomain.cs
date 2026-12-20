@@ -11,6 +11,7 @@ using Gothic.Core.Services.Config;
 using Gothic.Core.Creator;
 using Gothic.Core.Services.Context;
 using Reflex.Attributes;
+using UnityEngine;
 using ZenKit;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
@@ -61,8 +62,7 @@ namespace Gothic.Core.Domain.Vm
         private const int _maxReportedAddresses = 256;
         private int _reportedAddressCount;
 
-        // One per game: a new VM (another game, a mod) replaces the old one.
-        private static VmIkarusLeGoDomain _running;
+        private readonly List<Coroutine> _coroutines = new();
 
 
         public VmIkarusLeGoDomain()
@@ -93,20 +93,31 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
+        /// The scripts are replaced (another game start, a save, a mod): nothing of them may go on.
+        /// </summary>
+        public void Stop()
+        {
+            foreach (var coroutine in _coroutines)
+                _unityMonoService.StopCoroutine(coroutine);
+            _coroutines.Clear();
+
+            _frameFunctions?.Stop();
+        }
+
+        /// <summary>
         /// The compiled loops count their rounds (IkarusLoopCompiler). Start again every frame: only a loop that never ends
         /// gets to the limit.
         /// </summary>
         private void StartLoopGuard()
         {
-            _running = this;
             var counter = _gameStateService.GothicVm.GetSymbolByName(IkarusLoopCompiler.CounterSymbol);
             if (counter != null)
-                _unityMonoService.StartCoroutine(GuardLoops(counter));
+                _coroutines.Add(_unityMonoService.StartCoroutine(GuardLoops(counter)));
         }
 
         private IEnumerator GuardLoops(DaedalusSymbol counter)
         {
-            while (_running == this)
+            while (true)
             {
                 if (counter.GetInt(0) >= IkarusLoopCompiler.MaxRounds)
                     LogWarningLimited($"[Ikarus] A script loop was left after {IkarusLoopCompiler.MaxRounds} rounds - " +

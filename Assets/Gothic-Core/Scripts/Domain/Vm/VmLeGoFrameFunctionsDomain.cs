@@ -48,8 +48,7 @@ namespace Gothic.Core.Domain.Vm
         private readonly List<FrameFunction> _functions = new();
         private double _realTime;
         private double _gameTime;
-        // One per game: a new VM (another game, a mod) replaces the old schedule.
-        private static VmLeGoFrameFunctionsDomain _running;
+        private Coroutine _coroutine;
         private bool _isWorldRunning;
 
         public VmLeGoFrameFunctionsDomain()
@@ -64,15 +63,18 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         public void Init()
         {
-            _running?.Stop();
-            _running = this;
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldSceneLoaded);
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(OnLoadingSceneLoaded);
-            _unityMonoService.StartCoroutine(Run());
+            _coroutine = _unityMonoService.StartCoroutine(Run());
         }
 
-        private void Stop()
+        /// <summary>
+        /// The scripts are replaced: their schedule ends with them.
+        /// </summary>
+        public void Stop()
         {
+            _unityMonoService.StopCoroutine(_coroutine);
+            Clear();
             GlobalEventDispatcher.WorldSceneLoaded.RemoveListener(OnWorldSceneLoaded);
             GlobalEventDispatcher.LoadingSceneLoaded.RemoveListener(OnLoadingSceneLoaded);
         }
@@ -93,7 +95,7 @@ namespace Gothic.Core.Domain.Vm
 
         private IEnumerator Run()
         {
-            while (_running == this)
+            while (true)
             {
                 // Game time stops while the game is paused (Time.timeScale 0: menus, videos).
                 if (_isWorldRunning)
