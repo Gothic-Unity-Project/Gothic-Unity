@@ -515,6 +515,14 @@ namespace Gothic.Core.Services.Npc
             var action = new RunCallback(container, () =>
             {
                 var vm = _gameStateService.GothicVm;
+                // The Chronicles Of Myrtana queue moods of a face like that.
+                if (LeGoScriptCall.TryGetFaceAnimation(vm, call, out var face, out var name, out var intensity,
+                        out var holdTime))
+                {
+                    ReflexProjectInstaller.DIContainer.Resolve<NpcLookService>()
+                        .ExtMdlStartFaceAni(face, name, intensity, holdTime);
+                    return;
+                }
                 using (new VmGlobalsScope(vm, npc, vm.GlobalHero, null))
                     LeGoScriptCall.Run(vm, call);
             });
