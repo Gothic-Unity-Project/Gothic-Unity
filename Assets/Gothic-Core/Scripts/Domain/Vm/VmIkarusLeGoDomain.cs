@@ -161,6 +161,20 @@ namespace Gothic.Core.Domain.Vm
             }
         }
 
+        /// <summary>
+        /// LeGo puts the objects behind its handles (PermMem) into a file next to the savegame, written from an engine
+        /// hook - we have none. "No file" (0) is LeGo's own way to start with empty ones. Told it was open, it read
+        /// lines forever when a savegame was loaded. What gets lost: buffs running out later (timed potions), texts and
+        /// bars on the screen, names the player gave (The Chronicles Of Myrtana: wine, dog).
+        /// </summary>
+        private int OpenLeGoSave()
+        {
+            // The Chronicles' handle of those names: it would point to another object now.
+            _gameStateService.GothicVm.GetSymbolByName("PERSISTENTSTRINGSHANDLE")?.SetInt(0, 0);
+            Logger.Log("[LeGo] Savegame loaded without LeGo's own objects (buffs, screen texts).", LogCat.ZenKit);
+            return 0;
+        }
+
         private void ReportEngineAccess(int address, int size)
         {
             if (_reportedAddressCount >= _maxReportedAddresses)
@@ -311,6 +325,7 @@ namespace Gothic.Core.Domain.Vm
             SafeOverride<int>("TimerGT", () => (int)(UnityEngine.Time.timeAsDouble * 1000));
             // LeGo's hash tables: a CRC32 of the key in the original, any spread of the keys does
             SafeOverride<int, int>("HASH", key => key & int.MaxValue);
+            SafeOverride<int, string>("BR_OPENFILE", _ => OpenLeGoSave());
 
             // Elements of a script array. The array is handed over as a variable, not as its value: it's taken off the
             // stack here, below the parameters.
