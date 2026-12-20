@@ -500,9 +500,51 @@ namespace Gothic.Core.Services.World
             ApplyTint(renderers, light.Value);
         }
 
+        /// <summary>
+        /// A lamp: is it in a room made of VOBs?
+        /// </summary>
+        public void CheckEnclosedLamp(StationaryLight lamp)
+        {
+            if (lamp.IsOutdoor)
+                _enclosedLight.Add(lamp.gameObject);
+        }
+
         private void ApplyEnclosedLight(GameObject vobGo, Color light)
         {
+            if (vobGo.TryGetComponent<StationaryLight>(out var lamp))
+            {
+                lamp.IsOutdoor = false;
+                lamp.Intensity = 1f;
+                lamp.Refresh(GetWallsWithoutCollider(vobGo.transform.position, lamp.Range));
+                return;
+            }
+
             ApplyTint(vobGo.GetComponentsInChildren<Renderer>(true), light);
+        }
+
+        // A room's visible walls can be one large mesh without a collider, next to invisible ones for the collision.
+        private const float _minWallMeshSize = 6f;
+        private const float _wallMeshesMaxAge = 2f;
+        private readonly List<MeshRenderer> _wallMeshes = new();
+        private float _wallMeshesTime = float.MinValue;
+
+        private IEnumerable<MeshRenderer> GetWallsWithoutCollider(Vector3 position, float range)
+        {
+            // Lamps are checked in bursts: one look at the scene for all of them.
+            if (Time.time - _wallMeshesTime > _wallMeshesMaxAge)
+            {
+                _wallMeshesTime = Time.time;
+                _wallMeshes.Clear();
+                foreach (var renderer in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                    if (renderer.bounds.size.magnitude > _minWallMeshSize && !IsWorldChunk(renderer) &&
+                        !renderer.TryGetComponent<Collider>(out _) && renderer.sharedMaterial != null &&
+                        renderer.sharedMaterial.HasProperty(StationaryLight.StationaryLightCountShaderId))
+                        _wallMeshes.Add(renderer);
+            }
+
+            foreach (var renderer in _wallMeshes)
+                if (renderer != null && renderer.bounds.SqrDistance(position) < range * range)
+                    yield return renderer;
         }
 
         private void ApplyTint(Renderer[] renderers, Color light)
