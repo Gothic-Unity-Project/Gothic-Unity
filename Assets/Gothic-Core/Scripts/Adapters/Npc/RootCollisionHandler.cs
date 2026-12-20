@@ -48,7 +48,7 @@ namespace Gothic.Core.Adapters.Npc
         private void Update()
         {
             // Apply physics based position change to root.
-            Go.transform.localPosition += transform.localPosition;
+            Go.transform.localPosition += Vector3.Scale(transform.localPosition, Go.transform.localScale);
 
             // Empty physics based diff. Next frame physics will be recalculated.
             transform.localPosition = Vector3.zero;
