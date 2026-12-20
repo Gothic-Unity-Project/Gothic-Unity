@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using Gothic.Core.Logging;
 using ZenKit;
+using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Vm
@@ -18,6 +19,35 @@ namespace Gothic.Core.Domain.Vm
         public static bool IsCall(string animation)
         {
             return animation.StartsWith(_prefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// "CALL NSII npc S_SMILE 1 -1 function": Mdl_StartFaceAni, an external - the VM can't call those by index.
+        /// </summary>
+        public static bool TryGetFaceAnimation(DaedalusVm vm, string animation, out NpcInstance npc, out string name,
+            out int intensity, out int holdTime)
+        {
+            npc = null;
+            name = null;
+            intensity = 0;
+            holdTime = 0;
+
+            var parts = animation.Split(' ');
+            if (parts.Length != 7 || !parts[1].Equals("NSII", StringComparison.OrdinalIgnoreCase) ||
+                !TryGetInt(parts[2], out var npcIndex) || !TryGetInt(parts[4], out intensity) ||
+                !TryGetInt(parts[5], out holdTime) || !TryGetInt(parts[6], out var function) ||
+                !string.Equals(vm.GetSymbolByIndex(function)?.Name, "MDL_STARTFACEANI",
+                    StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            name = parts[3];
+            npc = vm.GetSymbolByIndex(npcIndex)?.GetInstance() as NpcInstance;
+            return npc != null;
+        }
+
+        private static bool TryGetInt(string text, out int value)
+        {
+            return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
         }
 
         public static void Run(DaedalusVm vm, string animation)
