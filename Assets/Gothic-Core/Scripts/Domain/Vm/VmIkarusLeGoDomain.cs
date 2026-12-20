@@ -14,6 +14,7 @@ using Gothic.Core.Creator;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
+using Gothic.Core.Services.World;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.UI;
 using Gothic.Core.Models.Vm;
@@ -86,6 +87,10 @@ namespace Gothic.Core.Domain.Vm
 
         private readonly List<Coroutine> _coroutines = new();
 
+        // Gothic 1's oCZoneMusic::s_herostatus and the zone playing.
+        private const int _heroMusicStatusAddress = 9299208;
+        private const int _musicZoneAddress = 9299212;
+
         // The Chronicles Of Myrtana's AIV_ArmorRefresh: the armor Npc_ChangeArmor put on.
         private const int _armorRefreshAiVar = 48;
 
@@ -124,6 +129,9 @@ namespace Gothic.Core.Domain.Vm
             SetupTrialogeFunctions(isSearchingMovers);
             SetupFrameFunctions();
             SetupKmLibFunctions();
+            SetupCMusicFunctions();
+            SafeOverride<int, int, int, int>("SETSKYSTATEPRESETLIGHT", (state, red, green, blue) =>
+                ReflexProjectInstaller.DIContainer.Resolve<SkyService>().SetStateLight(state, red, green, blue));
             StartLoopGuard();
         }
 
@@ -299,6 +307,40 @@ namespace Gothic.Core.Domain.Vm
             Logger.AreStackTracesOff = _gameStateService.GothicVm.GetSymbolByName("KMLIB_INITIALIZEGAMESTART") != null;
             foreach (var name in new[] { "KMLIB_INITIALIZEMENU", "KMLIB_INITIALIZEGAMESTART", "KMLIB_INITIALIZEALWAYS" })
                 SafeOverride(name, () => { });
+        }
+
+
+        /// <summary>
+        /// "CMusic" (Dolina Zombie, Gothic 1 mod): scripts pick OGG files by place, time and fight and play them with
+        /// their own CMusic.dll. They read the music zone and the hero's situation from the engine's memory.
+        /// </summary>
+        private void SetupCMusicFunctions()
+        {
+            if (_gameStateService.GothicVm.GetSymbolByName("CMUSIC_PLAY") == null)
+                return;
+
+            // Resolved when called: injected, the service closes a DI cycle through VmExternalService.
+            SafeOverride("CMUSIC_INIT", () => { });
+            SafeOverride("CMUSIC_TIDY", () => { });
+            SafeOverride<string>("CMUSIC_SETFOLDER", _ => { });
+            SafeOverride<string, int, int>("CMUSIC_PLAY", (file, _, isInstant) =>
+                ReflexProjectInstaller.DIContainer.Resolve<AudioService>().PlayScriptMusic(file, isInstant != 0));
+            SafeOverride<int>("CMUSIC_SETVOLUME", volume =>
+                ReflexProjectInstaller.DIContainer.Resolve<AudioService>()
+                    .SetScriptMusicVolume(BitConverter.Int32BitsToSingle(volume)));
+            _coroutines.Add(_unityMonoService.StartCoroutine(PublishMusicState()));
+        }
+
+        private IEnumerator PublishMusicState()
+        {
+            var audioService = ReflexProjectInstaller.DIContainer.Resolve<AudioService>();
+            while (true)
+            {
+                var (zone, situation) = audioService.GetScriptMusicState();
+                _memory.WriteInt(_heroMusicStatusAddress, situation);
+                _memory.WriteInt(_musicZoneAddress, zone);
+                yield return null;
+            }
         }
 
 
@@ -1305,6 +1347,13 @@ namespace Gothic.Core.Domain.Vm
             if (!_gameStateService.GothicVm.HasSignature(name, null, typeof(TP0), typeof(TP1), typeof(TP2)))
                 return;
             _guard.OverrideFunction<TP0, TP1, TP2>(name, (p0, p1, p2) => handler(p0, p1, p2));
+        }
+
+        private void SafeOverride<TP0, TP1, TP2, TP3>(string name, Action<TP0, TP1, TP2, TP3> handler)
+        {
+            if (!_gameStateService.GothicVm.HasSignature(name, null, typeof(TP0), typeof(TP1), typeof(TP2), typeof(TP3)))
+                return;
+            _guard.OverrideFunction<TP0, TP1, TP2, TP3>(name, (p0, p1, p2, p3) => handler(p0, p1, p2, p3));
         }
 
         private void SafeOverride<TR>(string name, Func<TR> handler)
