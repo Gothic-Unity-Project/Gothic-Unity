@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Gothic.Core.Adapters.UI.LoadingBars;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Creator;
+using Gothic.Core.Domain.Inventory;
 using Gothic.Core.Domain.Culling;
 using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Const;
@@ -570,8 +571,7 @@ namespace Gothic.Core.Services.Vobs
         /// </summary>
         public int ExtMobHasItems(string mobName, int itemInstance)
         {
-            if (mobName.IsNullOrEmpty() || !_gameStateService.VobsContainer.TryGetValue(mobName.ToUpperInvariant(),
-                    out var container))
+            if (!TryGetNamedContainer(mobName, out var container))
             {
                 Logger.LogWarningOnce($"MobHasItems.{mobName}",
                     $"Mob_HasItems: no chest named '{mobName}' in this world - answering 0.", LogCat.Vob);
@@ -585,9 +585,39 @@ namespace Gothic.Core.Services.Vobs
                 return 0;
             }
 
-            return container.VobAs<IContainer>().Contents.UnpackItems()
+            return container.Contents.UnpackItems()
                 .Where(i => i.Name.EqualsIgnoreCase(itemName))
                 .Sum(i => i.Amount);
+        }
+
+        /// <summary>
+        /// Mob_CreateItems: puts items into the chest of that name. They're saved with its contents.
+        /// </summary>
+        public void ExtMobCreateItems(string mobName, int itemInstance, int amount)
+        {
+            // Chests of a restored world have their contents already (INIT_* scripts run again).
+            if (_saveGameService.IsRunningInitScriptsOfRestoredWorld || amount <= 0)
+                return;
+
+            var itemName = _gameStateService.GothicVm.GetSymbolByIndex(itemInstance)?.Name;
+            if (itemName == null || !TryGetNamedContainer(mobName, out var container))
+            {
+                Logger.LogWarning($"Mob_CreateItems: no chest '{mobName}' in this world or no item {itemInstance} " +
+                                  $"({itemName}) - nothing added.", LogCat.Vob);
+                return;
+            }
+
+            new ContainerInventoryOwner(container).Add(itemName, amount);
+            Logger.Log($"Mob_CreateItems: {amount}x {itemName} into '{mobName}'.", LogCat.Vob);
+        }
+
+        private bool TryGetNamedContainer(string mobName, out IContainer container)
+        {
+            container = null;
+            if (!mobName.IsNullOrEmpty() &&
+                _gameStateService.VobsContainer.TryGetValue(mobName.ToUpperInvariant(), out var vobContainer))
+                container = vobContainer.VobAs<IContainer>();
+            return container != null;
         }
 
         public void ExtWldInsertItem(int itemInstance, string spawnPoint)
