@@ -365,6 +365,7 @@ namespace Gothic.VR.Adapters.Player
             {
                 _body.transform.GetPositionAndRotation(out _outsidePosition, out _outsideRotation);
                 _outsideRootPosition = _rig.Root.position;
+                _animator?.ClearOverlay();
             }
             foreach (var headRenderer in _shadowHeadRenderers)
             {
