@@ -79,6 +79,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                     _npcService.GetHeroGameObject().GetComponent<AudioSource>().PlayOneShot(audioClip);
 
                 PrintDialog(block);
+                GlobalEventDispatcher.HeroLineStarted.Invoke(_audioPlaySeconds);
             }
             // NPC
             else
@@ -194,6 +195,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             {
                 _npcService.GetHeroGameObject().GetComponent<AudioSource>().Stop();
                 _npcService.GetHeroContainer().PrefabProps.NpcSubtitles?.HideSubtitles();
+                GlobalEventDispatcher.HeroLineEnded.Invoke();
             }
             // NPC
             else
@@ -232,6 +234,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 if (_isHeroSpeaking)
                 {
                     _npcService.GetHeroContainer().PrefabProps.NpcSubtitles.HideSubtitles();
+                    GlobalEventDispatcher.HeroLineEnded.Invoke();
                 }
                 // NPC
                 else
