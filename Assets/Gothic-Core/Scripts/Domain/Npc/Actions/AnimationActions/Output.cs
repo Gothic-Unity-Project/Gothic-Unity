@@ -65,6 +65,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             }
             // FIXME - CutsceneLibrary.Blocks is uncached and will re-read all elements each time we call it! Cache and reuse!
             var block = cutsceneLibrary?.GetBlock(OutputName);
+            // ZenKit gives a neighbour for a name that isn't there: a bloodfly (SVM_0_DieEnemy) said a citizen's line.
+            if (block != null && !block.Name.EqualsIgnoreCase(OutputName))
+                block = null;
 
             if (audioClip == null)
                 Logger.LogWarning($"AudioClip >{OutputName}< not found. Using text-length fallback.", LogCat.Dialog);
