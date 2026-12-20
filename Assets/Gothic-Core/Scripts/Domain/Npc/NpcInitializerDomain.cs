@@ -279,8 +279,11 @@ namespace Gothic.Core.Domain.Npc
         {
             loading.SetPhase(nameof(WorldLoadingBarHandler.ProgressType.Npc), _tmpWldInsertNpcData.Count);
 
-            foreach ((NpcContainer npc, string spawnPoint) element in _tmpWldInsertNpcData)
+            // By index: an NPC's script can insert more NPCs while they are created (Dolina Zombie, Gothic 1 mod).
+            for (var i = 0; i < _tmpWldInsertNpcData.Count; i++)
             {
+                var element = _tmpWldInsertNpcData[i];
+
                 // Update the progress bar and check if we need to wait for the next frame now (As some conditions skip -continue- end of loop and would skip check)
                 loading.Tick();
                 await _frameSkipperService.TrySkipToNextFrame();
