@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 
 namespace Gothic.Core.Domain.Vm
@@ -23,7 +22,9 @@ namespace Gothic.Core.Domain.Vm
     /// engine memory we don't have - leaves after <see cref="MaxRounds"/> instead of freezing the game.
     ///
     /// LeGo's create(instance) runs an instance's constructor on memory it allocated. The VM runs a constructor on the
-    /// instance used last - the ones handed to create/new get a "use this instance" in front.
+    /// instance used last and can't be called from outside: the ones handed to create/new get a function that says "use
+    /// this instance" and goes on there (<see cref="GetConstructorFunction"/>). So do all of the mod's own classes: their
+    /// index can come out of a variable (The Chronicles Of Myrtana's 244 recipes).
     ///
     /// "_@(instance)" hands over the instance's symbol index, "_@(variable)" the variable itself. An override can't tell
     /// them apart - the first kind calls MEM_InstToPtr instead.
@@ -55,12 +56,18 @@ namespace Gothic.Core.Domain.Vm
         private const int _typeFloat = 1;
         private const int _typeInt = 2;
         private const int _typeString = 3;
+        private const int _typeClass = 4;
         private const int _typeFunction = 5;
         private const int _typeInstance = 7;
 
         private const int _flagConst = 1;
         private const int _flagReturn = 2;
         private const int _flagMember = 4;
+
+        private static readonly HashSet<string> _engineClasses = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "C_NPC", "C_ITEM", "C_INFO", "C_MISSION", "C_SVM", "C_SPELL", "C_FOCUS", "C_GILVALUES", "C_ITEMREACT"
+        };
 
         public readonly struct Result
         {
@@ -106,6 +113,9 @@ namespace Gothic.Core.Domain.Vm
             /// <summary>Instance symbol -> where its constructor's address stands in the file.</summary>
             public readonly Dictionary<int, int> Constructors = new();
             public readonly HashSet<int> Created = new();
+            public int[] Parents;
+            /// <summary>Classes of the mod itself, the engine makes no instances of them.</summary>
+            public readonly HashSet<int> OwnClasses = new();
             /// <summary>Calls of _@ with an instance.</summary>
             public readonly List<int> InstanceAddresses = new();
         }
@@ -125,6 +135,14 @@ namespace Gothic.Core.Domain.Vm
             public int End;
             public readonly List<int> Breaks = new();
             public readonly List<int> Continues = new();
+        }
+
+        /// <summary>
+        /// The function that runs an instance's constructor. Not there if the constructor is empty.
+        /// </summary>
+        public static string GetConstructorFunction(int instanceSymbol)
+        {
+            return $"GOTHICUNITY_CREATE_{instanceSymbol}";
         }
 
         public static Result Compile(byte[] dat)
@@ -148,6 +166,7 @@ namespace Gothic.Core.Domain.Vm
             script.SymbolCount = BitConverter.ToInt32(dat, position);
             position += 4 + 4 * script.SymbolCount; // Sort table
 
+            script.Parents = new int[script.SymbolCount];
             for (var i = 0; i < script.SymbolCount; i++)
             {
                 var name = string.Empty;
@@ -182,7 +201,10 @@ namespace Gothic.Core.Domain.Vm
                         position += 4;
                     }
                 }
-                position += 4; // Parent
+                script.Parents[i] = BitConverter.ToInt32(dat, position);
+                position += 4;
+                if (type == _typeClass && !_engineClasses.Contains(name))
+                    script.OwnClasses.Add(i);
 
                 if (type is _typeFunction or 6 or _typeInstance && (flags & _flagConst) != 0)
                     script.Starts.Add(value);
@@ -216,6 +238,18 @@ namespace Gothic.Core.Domain.Vm
             script.CodeSize = BitConverter.ToInt32(dat, position);
             script.CodeStart = position + 4;
             return script;
+        }
+
+        private static bool IsOfOwnClass(Script script, int symbol)
+        {
+            // Over at most a prototype
+            for (var i = 0; i < 4 && symbol >= 0 && symbol < script.SymbolCount; i++)
+            {
+                if (script.OwnClasses.Contains(symbol))
+                    return true;
+                symbol = script.Parents[symbol];
+            }
+            return false;
         }
 
         private static List<Loop> FindLoops(byte[] dat, Script script, List<Jump> jumps, List<int> skipped)
@@ -491,7 +525,10 @@ namespace Gothic.Core.Domain.Vm
                 foreach (var address in script.InstanceAddresses)
                     Patch(address, _opCall, script.InstanceToPointer);
 
-            var constructors = new Dictionary<int, int>(); // Position in the file -> new address
+            var constructors = new Dictionary<int, int>(); // Instance symbol -> address of its constructor function
+            foreach (var symbol in script.Constructors.Keys)
+                if (IsOfOwnClass(script, symbol))
+                    script.Created.Add(symbol);
             foreach (var symbol in script.Created)
             {
                 if (!script.Constructors.TryGetValue(symbol, out var position))
@@ -500,7 +537,7 @@ namespace Gothic.Core.Domain.Vm
                 if (address < 0 || address >= script.CodeSize || dat[script.CodeStart + address] == _opReturn)
                     continue;
 
-                constructors[position] = Here();
+                constructors[symbol] = Here();
                 Emit(_opSetInstance, symbol);
                 Emit(_opJump, address);
             }
@@ -515,16 +552,11 @@ namespace Gothic.Core.Domain.Vm
             var writer = new BinaryWriter(result);
 
             writer.Write(dat[0]);
-            writer.Write(script.SymbolCount + 1);
+            writer.Write(script.SymbolCount + 1 + constructors.Count);
             writer.Write(dat, 5, 4 * script.SymbolCount);
-            writer.Write(script.SymbolCount);
+            for (var i = 0; i <= constructors.Count; i++)
+                writer.Write(script.SymbolCount + i);
             var symbols = 5 + 4 * script.SymbolCount;
-            foreach (var constructor in constructors.OrderBy(c => c.Key))
-            {
-                writer.Write(dat, symbols, constructor.Key - symbols);
-                writer.Write(constructor.Value);
-                symbols = constructor.Key + 4;
-            }
             writer.Write(dat, symbols, script.SymbolsEnd - symbols);
 
             // var int GOTHICUNITY_LOOPS[255];
@@ -536,6 +568,19 @@ namespace Gothic.Core.Domain.Vm
             for (var i = 0; i < 5 + elements; i++)
                 writer.Write(0);
             writer.Write(-1);
+
+            // func void GOTHICUNITY_CREATE_n()
+            foreach (var constructor in constructors)
+            {
+                writer.Write(1);
+                writer.Write(Encoding.ASCII.GetBytes(GetConstructorFunction(constructor.Key) + "\n"));
+                writer.Write(0);
+                writer.Write((_typeFunction << 12) | (_flagConst << 16));
+                for (var i = 0; i < 5; i++)
+                    writer.Write(0);
+                writer.Write(constructor.Value);
+                writer.Write(-1);
+            }
 
             writer.Write(code.Length + addedCode.Length);
             writer.Write(code);
