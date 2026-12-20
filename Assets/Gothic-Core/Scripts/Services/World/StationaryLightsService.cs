@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Meshes;
+using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Logging;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Vobs;
 using Gothic.Core.Extensions;
 using JetBrains.Annotations;
 using Reflex.Attributes;
@@ -23,6 +25,8 @@ namespace Gothic.Core.Services.World
         private readonly List<LightShadowCacheDomain.Candidate> _cacheCandidates = new();
         private readonly Dictionary<int, StationaryLight> _cacheLights = new();
         private readonly List<int> _cacheChangedKeys = new();
+
+        private readonly EnclosedVobLightDomain _enclosedLight;
 
         /// <summary>
         /// Same as MAX_TOTAL_STATIONARY_LIGHTS in StationaryLighting.hlsl (1023 = Unity's cap, mobile 512). The global
@@ -316,6 +320,8 @@ namespace Gothic.Core.Services.World
 
         public StationaryLightsService()
         {
+            _enclosedLight = new EnclosedVobLightDomain(ApplyEnclosedLight, ApplyEnclosedWallLight, IsWorldChunk)
+                .Inject();
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(ClearWorldLightmaps);
             GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(ClearWorldLightmaps);
             GlobalEventDispatcher.PlayerPrefUpdated.AddListener((key, _) =>
@@ -462,6 +468,7 @@ namespace Gothic.Core.Services.World
             if (_lightmapCells.Count == 0)
             {
                 LogVobWorldLightSkip(vobGo, "no light mapped cells in this world");
+                _enclosedLight.Add(vobGo);
                 return;
             }
 
@@ -475,12 +482,104 @@ namespace Gothic.Core.Services.World
             foreach (var renderer in renderers)
                 bounds.Encapsulate(renderer.bounds);
 
+            // Like the engine's VOB light (the ground polygon's light): only a VOB standing on light mapped ground takes
+            // it. Abuyin's carpets in Khorinis lie on the vertex lit street under a house's light mapped overhang - the
+            // nearest cells (up to 8 m, also above) were the overhang's black lightmap, the carpets turned black.
+            if (!_isMostlyLightmapped && !HasLightmappedFloor(bounds))
+            {
+                LogVobWorldLightSkip(vobGo, "not standing on light mapped ground");
+                _enclosedLight.Add(vobGo);
+                return;
+            }
+
             var light = SampleWorldLight(bounds);
             LogVobWorldLight(vobGo, bounds, light);
             if (!light.HasValue)
                 return;
 
-            var tint = new Vector4(light.Value.r, light.Value.g, light.Value.b, 1f);
+            ApplyTint(renderers, light.Value);
+        }
+
+        /// <summary>
+        /// A lamp: is it in a room made of VOBs?
+        /// </summary>
+        public void CheckEnclosedLamp(StationaryLight lamp)
+        {
+            if (lamp.IsOutdoor)
+                _enclosedLight.Add(lamp.gameObject);
+        }
+
+        private void ApplyEnclosedLight(GameObject vobGo, Color light)
+        {
+            if (vobGo.TryGetComponent<StationaryLight>(out var lamp))
+            {
+                lamp.IsOutdoor = false;
+                lamp.Intensity = 1f;
+                // Slots take the linear color without the Unity light's intensity: both get the same, weaker one.
+                var color = ToLampLight(lamp.Color) * _enclosedLampStrength;
+                color.a = 1f;
+                lamp.Color = color;
+                lamp.RuntimeLinearColor = color.linear;
+                lamp.Refresh(GetWallsWithoutCollider(vobGo.transform.position, lamp.Range));
+                return;
+            }
+
+            ApplyTint(vobGo.GetComponentsInChildren<Renderer>(true), light);
+        }
+
+        private readonly Renderer[] _enclosedWall = new Renderer[1];
+
+        private void ApplyEnclosedWallLight(MeshRenderer wall, Color light)
+        {
+            _enclosedWall[0] = wall;
+            ApplyTint(_enclosedWall, light);
+            Logger.Log($"[VobWorldLight] {wall.name} is a room made of VOBs", LogCat.Vob);
+        }
+
+        private const float _enclosedLampStrength = 0.85f;
+        private const float _lampWarmth = 0.75f;
+        private static readonly Color _warmLight = new(1f, 0.78f, 0.5f);
+
+        /// <summary>
+        /// Gothic adds its light colors as they are, we add them linear: a flame's orange (233, 68, 0) gets almost pure
+        /// red that way. Under the bright sky nobody sees it, in a dim room everything turned red. The stronger the
+        /// color, the closer it comes to a warm lamp light - dim grey fill lights stay.
+        /// </summary>
+        private static Color ToLampLight(Color color)
+        {
+            Color.RGBToHSV(color, out _, out var saturation, out var value);
+            var warm = _warmLight * value;
+            return Color.Lerp(color, warm, _lampWarmth * saturation);
+        }
+
+        // A room's visible walls can be one large mesh without a collider, next to invisible ones for the collision.
+        private const float _minWallMeshSize = 6f;
+        private const float _wallMeshesMaxAge = 2f;
+        private readonly List<MeshRenderer> _wallMeshes = new();
+        private float _wallMeshesTime = float.MinValue;
+
+        private IEnumerable<MeshRenderer> GetWallsWithoutCollider(Vector3 position, float range)
+        {
+            // Lamps are checked in bursts: one look at the scene for all of them.
+            if (Time.time - _wallMeshesTime > _wallMeshesMaxAge)
+            {
+                _wallMeshesTime = Time.time;
+                _wallMeshes.Clear();
+                foreach (var renderer in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                    if (renderer.bounds.size.magnitude > _minWallMeshSize && !IsWorldChunk(renderer) &&
+                        !renderer.TryGetComponent<Collider>(out _) && renderer.sharedMaterial != null &&
+                        renderer.sharedMaterial.HasProperty(StationaryLight.StationaryLightCountShaderId))
+                        _wallMeshes.Add(renderer);
+            }
+
+            foreach (var renderer in _wallMeshes)
+                if (renderer != null && renderer.bounds.SqrDistance(position) < range * range)
+                    yield return renderer;
+        }
+
+        private void ApplyTint(Renderer[] renderers, Color light)
+        {
+            var tint = new Vector4(light.r, light.g, light.b, 1f);
             foreach (var renderer in renderers)
             {
                 if (renderer is MeshRenderer meshRenderer && IsWorldChunk(meshRenderer))
@@ -550,6 +649,22 @@ namespace Gothic.Core.Services.World
         /// The average lightmap light of the light mapped cells around the bounds' center and bottom (3x3x3 cells each),
         /// null if there are none - outdoors the sun lights the VOB.
         /// </summary>
+        /// <summary>
+        /// A light mapped cell right under the VOB's bottom (its own 2 m cell or a neighbor, the floor level or one below).
+        /// </summary>
+        private bool HasLightmappedFloor(Bounds bounds)
+        {
+            var bottom = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+            for (var x = -1; x <= 1; x++)
+            for (var y = -1; y <= 0; y++)
+            for (var z = -1; z <= 1; z++)
+            {
+                if (_lightmapCells.ContainsKey(ToCell(bottom + new Vector3(x, y, z) * _cellSize)))
+                    return true;
+            }
+            return false;
+        }
+
         public Color? SampleWorldLight(Bounds bounds)
         {
             // Ring by ring (2 m cells) up to _vobLightMaxRings - a bridge over a chasm has its walls a few meters away.
