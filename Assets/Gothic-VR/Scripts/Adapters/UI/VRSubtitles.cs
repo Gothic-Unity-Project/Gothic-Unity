@@ -1,4 +1,5 @@
 ﻿using Gothic.Core.Adapters.Npc;
+using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Npc;
@@ -16,7 +17,7 @@ namespace Gothic.VR.Adapters.UI
     /// Multiple subtitles can be shown at once.
     /// e.g. NPCs do ambient talks and Hero is talking to another NPC in parallel.
     /// We therefore attach this component to each NPC prefab separately.
-    /// While the view is at a cutscene camera nothing is drawn here: the line is in front of it (VrCutsceneSubtitles).
+    /// While the view is at a cutscene camera, or the hero talks to himself, nothing is drawn here: the line is in front of it (VrCutsceneSubtitles).
     /// </summary>
     public class VRSubtitles : BasePlayerBehaviour, INpcSubtitles
     {
@@ -24,6 +25,7 @@ namespace Gothic.VR.Adapters.UI
         [Inject] private readonly FontService _fontService;
         [Inject] private readonly NpcService _npcService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly DialogService _dialogService;
 
         // Hero has different behaviour for NpcInstance handling within Awake() function.
         [SerializeField] private bool _isHero;
@@ -109,7 +111,8 @@ namespace Gothic.VR.Adapters.UI
         private void UpdateCanvas()
         {
             if (_canvas != null)
-                _canvas.enabled = !_vrPlayerService.IsViewAtCutsceneCamera;
+                _canvas.enabled = !_vrPlayerService.IsViewAtCutsceneCamera &&
+                                  !(_isHero && _dialogService.IsHeroInMonologue);
         }
 
         private void OnDestroy()

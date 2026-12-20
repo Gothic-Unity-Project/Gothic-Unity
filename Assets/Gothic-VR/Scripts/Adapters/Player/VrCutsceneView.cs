@@ -73,6 +73,7 @@ namespace Gothic.VR.Adapters.Player
         private bool _isPlayerHidden;
 
         private VrCutsceneSubtitles _subtitles;
+        private bool _isMonologueShown;
         private TMP_Text _skipHint;
         private VRUiOnTop _uiOnTop;
         private float _skipHintStartTime;
@@ -138,8 +139,12 @@ namespace Gothic.VR.Adapters.Player
         private void Update()
         {
             if (!_isAtCamera)
+            {
+                UpdateMonologue();
                 return;
+            }
 
+            _isMonologueShown = false;
             var talker = _dialogService.GetTalking();
             _subtitles.Update(talker);
             if (!_cutsceneCameraService.IsPlaying)
@@ -161,6 +166,22 @@ namespace Gothic.VR.Adapters.Player
                 _dialogService.SkipCurrentDialogLine(talker.Props);
             else if (canSkip)
                 _cutsceneCameraService.Skip();
+        }
+
+        /// <summary>
+        /// What the hero says to himself stands in front of the view like a cutscene's lines: there is nobody to look at.
+        /// </summary>
+        private void UpdateMonologue()
+        {
+            var isTalking = _dialogService.IsHeroInMonologue;
+            if (isTalking != _isMonologueShown)
+            {
+                _isMonologueShown = isTalking;
+                SetSubtitlesShown(isTalking);
+            }
+
+            if (isTalking)
+                _subtitles.Update(null);
         }
 
         /// <summary>
