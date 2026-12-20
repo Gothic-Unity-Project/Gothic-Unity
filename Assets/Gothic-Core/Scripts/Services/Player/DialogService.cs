@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core.Adapters.Properties;
 using Gothic.Core.Domain.Dialog;
+using Gothic.Core.Domain.Npc;
 using Gothic.Core.Domain.Npc.Actions;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Domain.Vm;
@@ -51,6 +52,11 @@ namespace Gothic.Core.Manager
         public bool IsBusy => _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning;
 
         private readonly DialogHeroHoldDomain _heroHoldDomain = new DialogHeroHoldDomain().Inject();
+
+        /// <summary>
+        /// A dialog with more than one NPC (LeGo).
+        /// </summary>
+        public TrialogueDomain Trialogue { get; } = new TrialogueDomain().Inject();
 
         /// <summary>
         /// TextToSpeech toggle. So that the hero isn't repeating what we said already.
@@ -587,6 +593,7 @@ namespace Gothic.Core.Manager
         /// </summary>
         public void SkipCurrentDialogLine(NpcProperties props)
         {
+            props = Trialogue.GetTalking()?.Props ?? props;
 
             if (props.CurrentAction.GetType() == typeof(Output))
             {
@@ -596,6 +603,7 @@ namespace Gothic.Core.Manager
 
         public void StopDialog(NpcContainer npc)
         {
+            Trialogue.Abort();
             // The dialog is over: its choices must not come back with the trade's end.
             _tradeService.End(isResumingDialog: false);
             _gameStateService.Dialogs.CurrentInstance = null;
@@ -672,6 +680,8 @@ namespace Gothic.Core.Manager
                 Logger.LogError($"Dialog function threw an exception - dialog may be incomplete: {ex}",
                     LogCat.Dialog);
             }
+
+            Trialogue.ReturnToPartner();
 
             // After the function: the variables it set (Kapitel, MIS_*) are seen now (DialogInfoTold came before).
             GlobalEventDispatcher.DialogInfoFinished.Invoke(information);

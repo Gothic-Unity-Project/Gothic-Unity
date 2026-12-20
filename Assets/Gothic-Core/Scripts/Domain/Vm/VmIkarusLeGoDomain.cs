@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -10,6 +11,8 @@ using Gothic.Core.Services;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Creator;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Npc;
+using Gothic.Core.Services.Vobs;
 using Reflex.Attributes;
 using ZenKit;
 using ZenKit.Daedalus;
@@ -102,6 +105,22 @@ namespace Gothic.Core.Domain.Vm
             var counter = _gameStateService.GothicVm.GetSymbolByName(IkarusLoopCompiler.CounterSymbol);
             if (counter != null)
                 _unityMonoService.StartCoroutine(GuardLoops(counter));
+            // The Chronicles Of Myrtana draw a black picture over the screen, this is how black it is (0..255).
+            if (_gameStateService.GothicVm.GetSymbolByName("FADESCREENCURRA") is { Type: DaedalusDataType.Int } fade)
+                _unityMonoService.StartCoroutine(PublishFade(fade));
+        }
+
+        private IEnumerator PublishFade(DaedalusSymbol fade)
+        {
+            var last = 0;
+            while (_running == this)
+            {
+                var value = fade.GetInt(0);
+                if (value != last)
+                    GlobalEventDispatcher.ScriptFadeChanged.Invoke(Math.Clamp(value, 0, 255) / 255f);
+                last = value;
+                yield return null;
+            }
         }
 
         private IEnumerator GuardLoops(DaedalusSymbol counter)
@@ -969,14 +988,33 @@ namespace Gothic.Core.Domain.Vm
 
         private void SetupTrialogeFunctions()
         {
-            SafeOverride<NpcInstance>("TRIA_Invite", npc =>
-                LogWarningLimited($"[LeGo] TRIA_Invite({npc?.GetName(NpcNameSlot.Slot0) ?? "null"}) — not yet implemented.", LogCat.ZenKit));
+            // Resolved when called, see below.
+            SafeOverride<NpcInstance, int>("EquipWeapon", (npc, item) =>
+                ReflexProjectInstaller.DIContainer.Resolve<NpcInventoryService>().ExtEquipItem(npc, item));
+            if (HasParameters("CHANGEVOBCOLLISION", 5))
+                _gameStateService.GothicVm.OverrideFunction<string, int, int, int, int>("CHANGEVOBCOLLISION",
+                    (name, _, collStatic, collDynamic, isVisible) =>
+                        ReflexProjectInstaller.DIContainer.Resolve<VobService>().Visibility
+                            .SetState(name, collStatic != 0 || collDynamic != 0, isVisible != 0));
+            // Pointers to engine objects: none. Scripts that read one get zeros.
+            SafeOverride<int, string>("MEM_SearchVobByName", name =>
+            {
+                WarnOnce($"SearchVob {name}", $"MEM_SearchVobByName({name}): no engine objects - null.");
+                return 0;
+            });
 
-            SafeOverride("TRIA_Start", () =>
-                LogWarningLimited("[LeGo] TRIA_Start() — not yet implemented.", LogCat.ZenKit));
+            // Resolved when called - injected, the dialogs closed a DI cycle through VmExternalService.
+            static TrialogueDomain Trialogue() =>
+                ReflexProjectInstaller.DIContainer.Resolve<DialogService>().Trialogue;
 
-            SafeOverride<NpcInstance>("TRIA_Next", npc =>
-                LogWarningLimited($"[LeGo] TRIA_Next({npc?.GetName(NpcNameSlot.Slot0) ?? "null"}) — not yet implemented.", LogCat.ZenKit));
+            SafeOverride<NpcInstance>("TRIA_Invite", npc => Trialogue().Invite(npc));
+            SafeOverride("TRIA_Start", () => Trialogue().Start(true));
+            SafeOverride<int>("TRIA_StartExt", isTurning => Trialogue().Start(isTurning != 0));
+            SafeOverride<NpcInstance>("TRIA_Next", npc => Trialogue().Next(npc));
+            SafeOverride("TRIA_Finish", () => Trialogue().Finish());
+            // The speakers wait for each other by themselves (TrialogueWait)
+            SafeOverride("TRIA_Wait", () => { });
+            SafeOverride("TRIA_Barrier", () => { });
         }
 
 

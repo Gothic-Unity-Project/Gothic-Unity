@@ -215,6 +215,11 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer> HitPointsDepleted = new();
 
         /// <summary>
+        /// A script darkens the screen (LeGo mods' own fades between scenes): 0 = clear, 1 = black. Every change.
+        /// </summary>
+        public static readonly UnityEvent<float> ScriptFadeChanged = new();
+
+        /// <summary>
         /// NpcContainer - the hero, who just got knocked out (BodyState is already BsUnconscious). He lies for
         /// FightConst.HeroKnockoutRecoverySeconds. The VR knockout view (veil, heartbeat) listens to it.
         /// </summary>
