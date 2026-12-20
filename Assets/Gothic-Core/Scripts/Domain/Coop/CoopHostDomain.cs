@@ -56,6 +56,13 @@ namespace Gothic.Core.Domain.Coop
         private bool _isSaving;
         private bool _isRetryScheduled;
 
+        // Once every _statsInterval: what was sent.
+        private const float _statsInterval = 10f;
+        private float _nextStatsTime;
+        private int _posesSent;
+        private int _animationsSent;
+        private int _linesSent;
+
         public CoopHostDomain()
         {
             _sendToLive = SendToLive;
@@ -219,6 +226,16 @@ namespace Gothic.Core.Domain.Coop
             _avatarDomain.Tick(_sendToLive);
 
             var now = Time.unscaledTime;
+            if (now >= _nextStatsTime)
+            {
+                _nextStatsTime = now + _statsInterval;
+                Logger.Log($"[Coop] Last {_statsInterval:F0} s sent: {_posesSent} NPC positions, {_animationsSent} " +
+                           $"animations, {_linesSent} lines.", LogCat.Coop);
+                _posesSent = 0;
+                _animationsSent = 0;
+                _linesSent = 0;
+            }
+
             if (now < _nextPoseTime)
                 return;
 
@@ -263,6 +280,7 @@ namespace Gothic.Core.Domain.Coop
                 CoopWire.PutPosition(writer, position);
                 writer.Put(yaw);
                 count++;
+                _posesSent++;
 
                 if (writer.Length >= _maxPoseBytes)
                 {
@@ -315,6 +333,7 @@ namespace Gothic.Core.Domain.Coop
             writer.Put(id);
             writer.Put(animationName);
             SendToLive(writer, true);
+            _animationsSent++;
         }
 
         private void OnLineStarted(NpcContainer npc, string lineName, bool isHero)
@@ -331,6 +350,7 @@ namespace Gothic.Core.Domain.Coop
             writer.Put(id);
             writer.Put(lineName);
             SendToLive(writer, true);
+            _linesSent++;
         }
 
         private void OnDialogChoicesShown(NpcContainer npc, List<string> choices)
