@@ -321,7 +321,8 @@ namespace Gothic.Core.Services.World
 
         public StationaryLightsService()
         {
-            _enclosedLight = new EnclosedVobLightDomain(ApplyEnclosedLight, IsWorldChunk).Inject();
+            _enclosedLight = new EnclosedVobLightDomain(ApplyEnclosedLight, ApplyEnclosedWallLight, IsWorldChunk)
+                .Inject();
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(ClearWorldLightmaps);
             GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(ClearWorldLightmaps);
             GlobalEventDispatcher.PlayerPrefUpdated.AddListener((key, _) =>
@@ -515,11 +516,41 @@ namespace Gothic.Core.Services.World
             {
                 lamp.IsOutdoor = false;
                 lamp.Intensity = 1f;
+                // Slots take the linear color without the Unity light's intensity: both get the same, weaker one.
+                var color = ToLampLight(lamp.Color) * _enclosedLampStrength;
+                color.a = 1f;
+                lamp.Color = color;
+                lamp.RuntimeLinearColor = color.linear;
                 lamp.Refresh(GetWallsWithoutCollider(vobGo.transform.position, lamp.Range));
                 return;
             }
 
             ApplyTint(vobGo.GetComponentsInChildren<Renderer>(true), light);
+        }
+
+        private readonly Renderer[] _enclosedWall = new Renderer[1];
+
+        private void ApplyEnclosedWallLight(MeshRenderer wall, Color light)
+        {
+            _enclosedWall[0] = wall;
+            ApplyTint(_enclosedWall, light);
+            Logger.Log($"[VobWorldLight] {wall.name} is a room made of VOBs", LogCat.Vob);
+        }
+
+        private const float _enclosedLampStrength = 0.85f;
+        private const float _lampWarmth = 0.75f;
+        private static readonly Color _warmLight = new(1f, 0.78f, 0.5f);
+
+        /// <summary>
+        /// Gothic adds its light colors as they are, we add them linear: a flame's orange (233, 68, 0) gets almost pure
+        /// red that way. Under the bright sky nobody sees it, in a dim room everything turned red. The stronger the
+        /// color, the closer it comes to a warm lamp light - dim grey fill lights stay.
+        /// </summary>
+        private static Color ToLampLight(Color color)
+        {
+            Color.RGBToHSV(color, out _, out var saturation, out var value);
+            var warm = _warmLight * value;
+            return Color.Lerp(color, warm, _lampWarmth * saturation);
         }
 
         // A room's visible walls can be one large mesh without a collider, next to invisible ones for the collision.
