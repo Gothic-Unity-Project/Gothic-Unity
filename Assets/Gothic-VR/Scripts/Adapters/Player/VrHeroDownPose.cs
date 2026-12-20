@@ -569,6 +569,7 @@ namespace Gothic.VR.Adapters.Player
             _downStartEyeHeight = _headBone.position.y + _neckBelowEyes * standingScale - feetY;
             _scriptStartHeadRotation = _headBone.rotation;
             _bodyBones = null;
+            _animator.ClearOverlay();
             SetHandsThroughFloor(true);
             _vrPlayerService.IsHeroBodyDown = true;
 

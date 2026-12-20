@@ -273,6 +273,15 @@ namespace Gothic.VR.Adapters.Player
             _overlayTargetWeight = track != null ? Mathf.Clamp01(weight) : 0f;
         }
 
+        /// <summary>
+        /// Off at once: somebody else poses the body now. The crawl went on over the hero getting up on a beach.
+        /// </summary>
+        public void ClearOverlay()
+        {
+            _overlay = null;
+            _overlayTargetWeight = 0f;
+        }
+
         private void UpdateOverlay(float deltaTime)
         {
             if (_overlay == null)
