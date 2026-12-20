@@ -21,7 +21,7 @@ namespace Gothic.Core.Services.Coop
     public class CoopNetworkService
     {
         // A different key is refused at the connection request: an older or newer build doesn't speak our messages.
-        public const int ProtocolVersion = 1;
+        public const int ProtocolVersion = 2;
         private const string _connectionKey = "GothicUnityCoop";
 
         [Inject] private readonly UnityMonoService _unityMonoService;
