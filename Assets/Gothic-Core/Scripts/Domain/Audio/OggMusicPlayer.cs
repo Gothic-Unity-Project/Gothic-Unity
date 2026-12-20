@@ -46,6 +46,17 @@ namespace Gothic.Core.Domain.Audio
 
         public string CurrentName { get; private set; }
 
+        /// <summary>
+        /// 0..1 on top of the music volume, e.g. quieter while somebody talks.
+        /// </summary>
+        public float Volume
+        {
+            get => _volume;
+            set => _volume = Math.Clamp(value, 0f, 1f);
+        }
+
+        private volatile float _volume = 1f;
+
         public void Play(byte[] ogg, string name, int loopOffsetMs, int fadeInMs, int fadeOutMs)
         {
             CurrentName = name;
@@ -74,8 +85,8 @@ namespace Gothic.Core.Domain.Audio
             }
 
             Array.Clear(data, 0, data.Length);
-            Mix(_current, data);
-            Mix(_fadingOut, data);
+            Mix(_current, data, _volume);
+            Mix(_fadingOut, data, _volume);
             if (_fadingOut is { IsFinished: true })
             {
                 _fadingOut.Reader?.Dispose();
@@ -119,7 +130,7 @@ namespace Gothic.Core.Domain.Audio
             return (int)((long)ms * _outputRate / 1000);
         }
 
-        private static void Mix(Voice voice, float[] data)
+        private static void Mix(Voice voice, float[] data, float volume)
         {
             if (voice == null || voice.IsFinished)
                 return;
@@ -139,8 +150,8 @@ namespace Gothic.Core.Domain.Audio
                     return;
                 }
 
-                data[i] += left * voice.Gain;
-                data[i + 1] += right * voice.Gain;
+                data[i] += left * voice.Gain * volume;
+                data[i + 1] += right * voice.Gain * volume;
                 voice.Position += voice.Step;
             }
         }

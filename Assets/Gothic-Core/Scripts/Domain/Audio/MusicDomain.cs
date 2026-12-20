@@ -47,6 +47,8 @@ namespace Gothic.Core.Domain.Audio
         // But if we ask for numerous seconds and therefore "cache" music way too long, the transition will take place very late which can be heard by gamers.
         private const int _bufferSize = 2048;
         private const int _frequencyRate = 44100;
+        private const int _scriptMusicFadeMs = 2000;
+        private const int _scriptMusicInstantFadeMs = 500;
 
 
         private AudioSource _audioSourceComp;
@@ -72,6 +74,9 @@ namespace Gothic.Core.Domain.Audio
         // DeveloperConfig.EnableKmLibMusic: The Chronicles Of Myrtana's own music system (see PlayKmMusic).
         private KmMusicScriptReader.Data _kmMusic;
         private OggMusicPlayer _oggPlayer;
+        // A mod's scripts pick the music themselves (PlayScriptTrack): the zones' themes are not played.
+        private bool _isScriptMusic;
+        private int _worldCount;
         private Transform _player;
 
 
@@ -191,6 +196,9 @@ namespace Gothic.Core.Domain.Audio
         /// </summary>
         private void PlayInternal()
         {
+            if (_isScriptMusic)
+                return;
+
             if (_kmMusic != null)
             {
                 var kmZone = _currentZone ?? _defaultZone;
@@ -231,7 +239,7 @@ namespace Gothic.Core.Domain.Audio
         private void PlayInternal(string musicInstanceName)
         {
             // Menu and loading screen: KmLib plays nothing there (its menu music is an intro video).
-            if (_kmMusic != null)
+            if (_kmMusic != null || _isScriptMusic)
             {
                 _oggPlayer.Stop(1000);
                 return;
@@ -326,6 +334,51 @@ namespace Gothic.Core.Domain.Audio
             Logger.Log($"[KmMusic] {zoneName} ({(isDay ? "day" : "night")}{(isFight ? ", fight" : "")}) -> " +
                        $"{track.Name} ({track.File}.OGG)", LogCat.Audio);
             _oggPlayer.Play(bytes, track.Name, track.LoopOffsetMs, track.FadeInMs, track.FadeOutMs);
+        }
+
+        /// <summary>
+        /// A mod that plays its own OGG files with a DLL called by its scripts (CMusic.dll, Dolina Zombie): from the first
+        /// one on, the scripts decide what plays.
+        /// </summary>
+        public void PlayScriptTrack(string fileName, bool isInstant)
+        {
+            _oggPlayer ??= new OggMusicPlayer();
+            _isScriptMusic = true;
+            if (fileName.EqualsIgnoreCase(_oggPlayer.CurrentName))
+                return;
+
+            var bytes = _resourceCacheService.Vfs.Find(fileName)?.Buffer.Bytes;
+            if (bytes == null)
+            {
+                Logger.LogWarningOnce($"Music.{fileName}", $"[Music] {fileName} (asked for by the scripts) not found.",
+                    LogCat.Audio);
+                return;
+            }
+
+            Logger.Log($"[Music] The scripts play {fileName}", LogCat.Audio);
+            _oggPlayer.Play(bytes, fileName, 0, isInstant ? 0 : _scriptMusicFadeMs,
+                isInstant ? _scriptMusicInstantFadeMs : _scriptMusicFadeMs);
+        }
+
+        /// <param name="volume">Like Gothic.ini's musicVolume (0..1), which is applied already.</param>
+        public void SetScriptMusicVolume(float volume)
+        {
+            var iniVolume = _configService.Gothic.IniMusicVolume;
+            if (_oggPlayer != null && iniVolume > 0f)
+                _oggPlayer.Volume = volume / iniVolume;
+        }
+
+        /// <summary>
+        /// What such scripts read from the engine: the zone the hero is in (any number, another one per zone and world
+        /// visit, 0 without zones) and the situation (0 = normal, 1 = threatened, 2 = fight).
+        /// </summary>
+        public (int Zone, int Situation) GetScriptMusicState()
+        {
+            if (_currentZone == null && _defaultZone == null)
+                return (0, 0);
+
+            var zone = _zones.FindIndex(z => z.Zone == _currentZone) + 2;
+            return (_worldCount * 1000 + zone, (int)ModeTag);
         }
 
         /// <summary>
@@ -445,7 +498,7 @@ namespace Gothic.Core.Domain.Audio
         /// </summary>
         private void ResetPerformance()
         {
-            if (_kmMusic != null)
+            if (_oggPlayer != null)
                 return;
 
             if (_dxPerformance == null)
@@ -496,6 +549,8 @@ namespace Gothic.Core.Domain.Audio
 
             try
             {
+                // Without a running segment nothing is written: the last buffer droned on and on.
+                Array.Clear(data, 0, data.Length);
                 _dxPerformance.RenderPcm(data, true);
             }
             catch (Exception e)
@@ -512,6 +567,7 @@ namespace Gothic.Core.Domain.Audio
         {
             ClearZones();
             ResetPerformance();
+            _worldCount++;
             TimeTag = time;
             // A fight of the world before is over.
             ModeTag = MusicTagsMode.Standard;
