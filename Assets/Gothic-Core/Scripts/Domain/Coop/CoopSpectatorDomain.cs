@@ -44,6 +44,9 @@ namespace Gothic.Core.Domain.Coop
         private string _nickname;
         private NetPeer _host;
         private bool _isConnectStarted;
+        // A world is loading here: the host's save waits until it runs (two loads at once crash the mesh building).
+        private bool _isLoadingScene;
+        private string _pendingWorldName;
 
         // Once every _statsInterval: what arrived, so a log shows whether the mirror works.
         private const float _statsInterval = 10f;
@@ -89,7 +92,9 @@ namespace Gothic.Core.Domain.Coop
             GlobalEventDispatcher.CoopPeerDisconnected.AddListener(OnDisconnected);
             // The game (and mod) is chosen once the main menu shows - the host checks it's the same.
             GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(Connect);
+            GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(OnLoadingEnded);
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldLoaded);
+            GlobalEventDispatcher.LoadingSceneLoaded.AddListener(() => _isLoadingScene = true);
         }
 
         private void Connect()
@@ -141,6 +146,18 @@ namespace Gothic.Core.Domain.Coop
             if (worldName == null)
                 return;
 
+            if (_isLoadingScene)
+            {
+                Logger.Log("[Coop] A world is loading here - the host's save follows once it runs.", LogCat.Coop);
+                _pendingWorldName = worldName;
+                return;
+            }
+
+            LoadHostSave(worldName);
+        }
+
+        private void LoadHostSave(string worldName)
+        {
             _coopService.IsJoining = true;
             _coopService.IsLive = false;
             _coopService.PuppetTargets.Clear();
@@ -152,10 +169,26 @@ namespace Gothic.Core.Domain.Coop
             }
         }
 
+        private void OnLoadingEnded()
+        {
+            _isLoadingScene = false;
+            if (_pendingWorldName == null)
+                return;
+
+            var worldName = _pendingWorldName;
+            _pendingWorldName = null;
+            LoadHostSave(worldName);
+        }
+
         private void OnWorldLoaded()
         {
             if (!_coopService.IsJoining)
+            {
+                OnLoadingEnded();
                 return;
+            }
+
+            _isLoadingScene = false;
 
             _coopService.IsJoining = false;
             SendToHost(_networkService.Begin(CoopMessageType.Ready), true);
