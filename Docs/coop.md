@@ -73,6 +73,9 @@ the spectator restarts and joins again (fresh save).
 - NPCs culled on the host don't move for the spectator. The host doesn't keep NPCs near the ghost awake.
 - Root motion is off for puppets (`AnimationSystem.IsCoopPuppet`); their rigidbody is kinematic.
 - Dialog and cutscene choices are the host's only: the spectator's box has no click listeners.
+- The spectator should wait in the main menu. If a world loads there when the host's save arrives, the save waits
+  until it runs. Loading it right after the spectator's own world finished once crashed in the world mesh building
+  (native, ZenKit polygons, 2026-12-20) - start the spectator with the main menu on.
 - Not covered: world change, more than one spectator (untested), Flat, fights and hp bars, music.
 
 ## Save/load
