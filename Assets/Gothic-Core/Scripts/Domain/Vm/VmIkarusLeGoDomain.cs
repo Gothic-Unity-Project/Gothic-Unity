@@ -75,7 +75,7 @@ namespace Gothic.Core.Domain.Vm
 
         public void Init()
         {
-            _memory = new VmVirtualMemory(ReportEngineAccess);
+            _memory = new VmVirtualMemory(ReportEngineAccess, () => _gameStateService.Encoding);
             _guard = new VmExternalGuard(_gameStateService.GothicVm, () => _gameStateService.Encoding);
 
             if (_configService.Dev.EnableIkarusMemory)
@@ -294,28 +294,21 @@ namespace Gothic.Core.Domain.Vm
             // LeGo's hash tables: a CRC32 of the key in the original, any spread of the keys does
             SafeOverride<int, int>("HASH", key => key & int.MaxValue);
 
-            // Static array: read / write a symbol's array element by index offset
-            vm.OverrideFunction<int, int, int>("MEM_ReadStatArr", (symId, index) =>
-            {
-                var sym = _gameStateService.GothicVm.GetSymbolByIndex(symId);
-                if (sym == null)
+            // Elements of a script array. The array is handed over as a variable, not as its value: it's taken off the
+            // stack here, below the parameters.
+            if (vm.GetSymbolByName("MEM_READSTATARR") is { Type: DaedalusDataType.Function, Size: 2 })
+                vm.OverrideFunction<int, int>("MEM_READSTATARR", offset =>
                 {
-                    LogWarningLimited($"[Ikarus] MEM_ReadStatArr: symbol {symId} not found.", LogCat.ZenKit);
-                    return 0;
-                }
-                return sym.GetInt((ushort)index);
-            });
-
-            vm.OverrideFunction<int, int, int>("MEM_WriteStatArr", (symId, index, value) =>
-            {
-                var sym = _gameStateService.GothicVm.GetSymbolByIndex(symId);
-                if (sym == null)
+                    var array = _gameStateService.GothicVm.PopReference(out var start, out var owner);
+                    return array == null ? 0 : _memory.ReadInt(_memory.AddressOf(array, start, owner) + 4 * offset);
+                });
+            if (vm.GetSymbolByName("MEM_WRITESTATARR") is { Type: DaedalusDataType.Function, Size: 3 })
+                vm.OverrideFunction<int, int>("MEM_WRITESTATARR", (offset, value) =>
                 {
-                    LogWarningLimited($"[Ikarus] MEM_WriteStatArr: symbol {symId} not found.", LogCat.ZenKit);
-                    return;
-                }
-                sym.SetInt(value, (ushort)index);
-            });
+                    var array = _gameStateService.GothicVm.PopReference(out var start, out var owner);
+                    if (array != null)
+                        _memory.WriteInt(_memory.AddressOf(array, start, owner) + 4 * offset, value);
+                });
 
             SetupVariableAddresses();
         }
