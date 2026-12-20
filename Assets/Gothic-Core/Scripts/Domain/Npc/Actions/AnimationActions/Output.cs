@@ -90,6 +90,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
                 // His body is only seen by a cutscene camera.
                 GlobalEventDispatcher.HeroAnimationRequested.Invoke(GetRandomGesture());
+                GlobalEventDispatcher.HeroLineStarted.Invoke(_audioPlaySeconds);
             }
             // NPC
             else
@@ -208,6 +209,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             {
                 _npcService.GetHeroGameObject().GetComponent<AudioSource>().Stop();
                 _npcService.GetHeroContainer().PrefabProps.NpcSubtitles?.HideSubtitles();
+                GlobalEventDispatcher.HeroLineEnded.Invoke();
             }
             // NPC
             else
@@ -246,6 +248,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 if (_isHeroSpeaking)
                 {
                     _npcService.GetHeroContainer().PrefabProps.NpcSubtitles.HideSubtitles();
+                    GlobalEventDispatcher.HeroLineEnded.Invoke();
                 }
                 // NPC
                 else
