@@ -16,11 +16,15 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private readonly RaycastHit[] _behind = new RaycastHit[10];
 
         /// <summary>
-        /// Takes over from the prefab's caster, with its settings.
+        /// Takes over from the prefab's caster, with its settings. On a child: XRI allows one caster per object.
         /// </summary>
         public static XriSeeThroughCaster Replace(CurveInteractionCaster original)
         {
-            var caster = original.gameObject.AddComponent<XriSeeThroughCaster>();
+            var go = new GameObject(nameof(XriSeeThroughCaster));
+            // Wakes up with its settings.
+            go.SetActive(false);
+            go.transform.SetParent(original.transform, false);
+            var caster = go.AddComponent<XriSeeThroughCaster>();
             caster.castOrigin = original.castOrigin;
             caster.enableStabilization = original.enableStabilization;
             caster.positionStabilization = original.positionStabilization;
@@ -36,6 +40,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
             caster.sphereCastRadius = original.sphereCastRadius;
             caster.coneCastAngle = original.coneCastAngle;
             original.enabled = false;
+            go.SetActive(true);
             return caster;
         }
 
