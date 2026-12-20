@@ -736,6 +736,12 @@ namespace Gothic.Core.Adapters.Npc
                     return;
                 }
 
+                // The hero talks to somebody leaning on a wall or sitting on the ground (AI_PlayAniBS): like the seated,
+                // he stays as he is and only turns his head (ZS_Talk asks for BS_SIT).
+                if (Properties.BodyState == VmGothicEnums.BodyState.BsSit && Vob.NextStateValid &&
+                    Vob.NextStateName.EqualsIgnoreCase("ZS_TALK"))
+                    return;
+
                 Properties.BodyState = VmGothicEnums.BodyState.BsStand;
 
                 PrefabProps.AnimationSystem.StopAllAnimations();
