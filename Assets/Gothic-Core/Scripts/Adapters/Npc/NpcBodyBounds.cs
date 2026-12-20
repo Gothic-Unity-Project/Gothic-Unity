@@ -34,7 +34,7 @@ namespace Gothic.Core.Adapters.Npc
         private float _nextUpdateTime;
         private NpcHitboxColliderAdapter _hitboxAdapter;
         private BoxCollider _hitbox;
-        private bool _isSmall;
+        private float _restHeight;
         private float _feetY;
 
         // The whole body (with arms) in the NPC root's space.
@@ -75,7 +75,7 @@ namespace Gothic.Core.Adapters.Npc
             enabled = true;
 
             UpdateBounds();
-            _isSmall = _body.size.y * transform.lossyScale.y < _smallBodyHeight;
+            _restHeight = _body.size.y;
             _feetY = _body.min.y;
             UpdateHitbox();
             Logger.LogEditor($"[BodyBounds] {transform.parent?.name}: body {_body.min:F2}..{_body.max:F2}, skin " +
@@ -164,7 +164,9 @@ namespace Gothic.Core.Adapters.Npc
 
             var bounds = _body;
             bounds.Expand(_hitboxPadding * 2f);
-            if (_isSmall)
+            // Asked each time: scripts scale an NPC after its body is built.
+            var isSmall = _restHeight * transform.lossyScale.y < _smallBodyHeight;
+            if (isSmall)
                 EnlargeSmallBody(ref bounds);
 
             _hitbox.center = bounds.center;
@@ -173,7 +175,7 @@ namespace Gothic.Core.Adapters.Npc
             var reachTrigger = _hitboxAdapter != null ? _hitboxAdapter.ReachTrigger : null;
             if (reachTrigger == null)
                 return;
-            reachTrigger.enabled = _isSmall;
+            reachTrigger.enabled = isSmall;
             reachTrigger.center = bounds.center;
             reachTrigger.size = bounds.size;
         }
