@@ -29,6 +29,8 @@ namespace Gothic.Core.Services.Npc
 {
     public class NpcAiService
     {
+        private const float _talkHearingDistance = 4f;
+
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly WayNetService _wayNetService;
@@ -285,6 +287,16 @@ namespace Gothic.Core.Services.Npc
             var otherContainer = other?.GetUserData();
             if (otherContainer.IsKnockedOut())
                 return false;
+
+            // B_AssessTalk makes a leaning NPC stand up if he doesn't see the hero. He hears who talks to him from here.
+            var selfContainer = self?.GetUserData();
+            if (_gameStateService.Dialogs.WasPlayerInitiated && !_gameStateService.Dialogs.IsInDialog &&
+                selfContainer?.Go != null && otherContainer?.Go != null &&
+                other.IsHero(_gameStateService.GothicVm) &&
+                selfContainer.Props.BodyState == VmGothicEnums.BodyState.BsSit && !selfContainer.IsUsingMob() &&
+                Vector3.Distance(selfContainer.Go.transform.position, otherContainer.Go.transform.position) <
+                _talkHearingDistance)
+                return true;
 
             // A seated NPC looks the way its body faces - NpcHelperService.CanSeeNpc.
             return _npcHelperService.CanSeeNpc(self, other, freeLOS, fov);
