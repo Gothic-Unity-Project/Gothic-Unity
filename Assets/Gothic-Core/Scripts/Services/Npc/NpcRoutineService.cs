@@ -137,9 +137,20 @@ namespace Gothic.Core.Services.Npc
             npcContainer.Vob.CurrentRoutine = _gameStateService.GothicVm.GetSymbolByIndex(routineIndex)?.Name
                                               ?? string.Empty;
 
-            // We always need to set "self" before executing any Daedalus function.
-            _gameStateService.GothicVm.GlobalSelf = npc;
-            _gameStateService.GothicVm.Call(routineIndex);
+            // We always need to set "self" before executing any Daedalus function. The calling script goes on with its own
+            // "self" afterwards: Chronicles' Jorn sends others away in his dialog, then himself (SELF) - somebody else
+            // got his routine.
+            var vm = _gameStateService.GothicVm;
+            var oldSelf = vm.GlobalSelf;
+            vm.GlobalSelf = npc;
+            try
+            {
+                vm.Call(routineIndex);
+            }
+            finally
+            {
+                vm.GlobalSelf = oldSelf;
+            }
 
             npcContainer.Vob.HasRoutine = npcContainer.Props.Routines.NotNullOrEmpty();
 
