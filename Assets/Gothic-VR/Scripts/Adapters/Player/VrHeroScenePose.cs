@@ -6,6 +6,7 @@ using Gothic.Core.Services.Vobs;
 using Reflex.Attributes;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
+using Random = UnityEngine.Random;
 
 namespace Gothic.VR.Adapters.Player
 {
@@ -19,11 +20,20 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
 
         private const string _standingAnimation = "S_RUN";
+        // The people around him stand with it (their routines). Without it he stood ready to fight, arms away from the body.
+        private const string _relaxedOverlay = "HUMANS_RELAXED.MDS";
+        private static readonly string[] _idleAnimations =
+        {
+            "R_SCRATCHHEAD", "R_SCRATCHLSHOULDER", "R_SCRATCHRSHOULDER", "R_LEGSHAKE", "T_BORINGKICK"
+        };
+        private const float _minIdlePause = 5f;
+        private const float _maxIdlePause = 12f;
 
         // An animation, or the seconds to wait (Animation = null).
         private readonly Queue<(string Animation, float Seconds)> _steps = new();
         private string _animation;
         private float _waitUntil;
+        private float _nextIdleTime;
 
         public void Initialize()
         {
@@ -83,8 +93,33 @@ namespace Gothic.VR.Adapters.Player
             if (_steps.Count == 0 && IsStepDone(animator))
                 _animation = null;
 
+            // An overlay of the scripts knows better how he stands. VrHeroLocomotion sets it anew after the shot.
+            var isRelaxed = string.IsNullOrEmpty(animator.ScriptOverlay);
+            animator.OverlayOverride = isRelaxed ? _relaxedOverlay : null;
+            if (isRelaxed)
+                MoveNowAndThen(animator);
+
             animator.Play(_animation ?? _standingAnimation);
             animator.Update(Time.deltaTime);
+        }
+
+        /// <summary>
+        /// Standing around he scratches himself or shifts his weight, like the NPCs. Never instead of a script's step.
+        /// </summary>
+        private void MoveNowAndThen(VRHeroBodyAnimator animator)
+        {
+            if (_animation != null || Time.time < _waitUntil)
+            {
+                _nextIdleTime = Time.time + Random.Range(_minIdlePause, _maxIdlePause);
+                return;
+            }
+            if (Time.time < _nextIdleTime)
+                return;
+
+            var idle = _idleAnimations[Random.Range(0, _idleAnimations.Length)];
+            if (animator.HasAnimation(idle))
+                _animation = idle;
+            _nextIdleTime = Time.time + Random.Range(_minIdlePause, _maxIdlePause);
         }
 
         private bool IsStepDone(VRHeroBodyAnimator animator)
