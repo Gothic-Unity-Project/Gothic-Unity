@@ -71,6 +71,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             _audioPlaySeconds = audioClip != null ? audioClip.length : Mathf.Max(2f, (block?.Message.Text.Length ?? 30) / 15f);
             Logger.Log($"[Dialog] {(_isHeroSpeaking ? "hero" : NpcInstance.GetName(ZenKit.Daedalus.NpcNameSlot.Slot0))} says '{OutputName}' " +
                        $"({(audioClip != null ? "audio" : "no audio")}, {_audioPlaySeconds:F1} s)", LogCat.Dialog);
+            GlobalEventDispatcher.NpcLineStarted.Invoke(NpcContainer, OutputName, _isHeroSpeaking);
 
             // Hero
             if (_isHeroSpeaking)

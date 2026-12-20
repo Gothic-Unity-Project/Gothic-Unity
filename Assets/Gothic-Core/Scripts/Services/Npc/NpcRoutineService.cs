@@ -19,6 +19,7 @@ namespace Gothic.Core.Services.Npc
     public class NpcRoutineService
     {
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
@@ -38,6 +39,10 @@ namespace Gothic.Core.Services.Npc
         /// </summary>
         private void OnGameTimeMinuteChanged(DateTime now)
         {
+            // Co-op spectator: the host runs this (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return;
+
             RecalculateAllNpcRoutines(endRoutineStates: true);
         }
 

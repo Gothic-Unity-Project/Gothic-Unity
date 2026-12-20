@@ -1,3 +1,4 @@
+using Gothic.Core.Adapters.Coop;
 using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Creator;
@@ -10,6 +11,7 @@ using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Chronicle;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Game;
 using Gothic.Core.Services.Marvin;
@@ -71,6 +73,9 @@ namespace Gothic.Core
             containerBuilder.AddSingleton(typeof(ContextInteractionService));
             containerBuilder.AddSingleton(typeof(ContextMenuService));
             containerBuilder.AddSingleton(typeof(ContextDialogService));
+            containerBuilder.AddSingleton(typeof(ContextCoopService));
+            containerBuilder.AddSingleton(typeof(CoopService));
+            containerBuilder.AddSingleton(typeof(CoopNetworkService));
             containerBuilder.AddSingleton(typeof(ContextTextInputService));
             containerBuilder.AddSingleton(typeof(ContextScreenshotService));
             containerBuilder.AddSingleton(typeof(ContextTradeService));
@@ -128,6 +133,7 @@ namespace Gothic.Core
             containerBuilder.AddSingleton(typeof(NpcJumpFallFactory), typeof(INpcJumpFallFactory));
             containerBuilder.AddSingleton(typeof(NpcBurnEffectFactory), typeof(INpcBurnEffectFactory));
             containerBuilder.AddSingleton(typeof(MobAnimatorFactory), typeof(IMobAnimatorFactory));
+            containerBuilder.AddSingleton(typeof(CoopNpcPresenter), typeof(ICoopNpcPresenter));
 
             // Caches
             containerBuilder.AddSingleton(typeof(ResourceCacheService));

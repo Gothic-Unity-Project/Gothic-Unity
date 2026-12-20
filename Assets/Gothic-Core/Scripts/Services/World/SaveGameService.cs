@@ -89,6 +89,7 @@ namespace Gothic.Core.Services.World
 
 
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly ConfigService _configService;
@@ -121,7 +122,11 @@ namespace Gothic.Core.Services.World
             Slot12 = 12,
             Slot13 = 13,
             Slot14 = 14,
-            Slot15 = 15
+            Slot15 = 15,
+            // Co-op (Docs/coop.md): the host saves here for a joining spectator, the spectator loads its copy. Not in
+            // the save/load menu.
+            CoopHost = 98,
+            CoopSpectator = 99
         }
 
 
@@ -488,7 +493,10 @@ namespace Gothic.Core.Services.World
         public bool CanSave(out string blockReason)
         {
             var hero = _gameStateService.GothicVm.GetHeroContainer();
-            if (hero == null || Save == null || CurrentWorldName == null ||
+            // Co-op spectator: the host saves (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                blockReason = "menuitem.save.blocked.noWorld";
+            else if (hero == null || Save == null || CurrentWorldName == null ||
                 SceneManager.GetSceneByName(Constants.SceneLoading).isLoaded)
                 blockReason = "menuitem.save.blocked.noWorld";
             // All HP loss goes through NpcService.ReduceHitPoints/FightService, so death always runs the transition.
@@ -523,6 +531,14 @@ namespace Gothic.Core.Services.World
         public void RemoveVobFromWorld(IVirtualObject vob)
         {
             CurrentWorldData.Vobs.Remove(vob);
+        }
+
+        /// <summary>
+        /// The VOB is part of the current world (not in a hand, the inventory or a chest). Walks the list - not per frame.
+        /// </summary>
+        public bool IsVobInWorld(IVirtualObject vob)
+        {
+            return CurrentWorldName != null && _worlds.ContainsKey(CurrentWorldName) && CurrentWorldData.Vobs.Contains(vob);
         }
 
         public void AddVobToWorld(IVirtualObject vob)
@@ -597,6 +613,14 @@ namespace Gothic.Core.Services.World
         /// </summary>
         public string SavesFolderPath => Path.GetFullPath(Path.Join(_contextGameVersionService.RootPath,
             $"{_savesFolderName}{_configService.ModCacheSuffix}"));
+
+        /// <summary>
+        /// The slot's folder (it may not exist yet).
+        /// </summary>
+        public string GetSlotFolder(SlotId folderSaveId)
+        {
+            return GetSaveGamePath(folderSaveId);
+        }
 
         private string GetSaveGamePath(SlotId folderSaveId)
         {

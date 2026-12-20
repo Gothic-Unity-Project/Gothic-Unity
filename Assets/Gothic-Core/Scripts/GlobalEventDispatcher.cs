@@ -1,4 +1,5 @@
-﻿using System;
+﻿using System.Collections.Generic;
+using System;
 using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Models.Achievements;
 using Gothic.Core.Models.Container;
@@ -465,5 +466,41 @@ namespace Gothic.Core
         // The Gothic logo in the menu got clicked (not the click completing the Marvin pokes). GameObject is the
         // logo - the VR help panels switch on their own logo only.
         public static readonly UnityEvent<GameObject> GothicLogoClicked = new();
+
+        // Co-op (Docs/coop.md)
+
+        /// <summary>
+        /// An NPC's animation started (AnimationSystem.PlayAnimation). The co-op host sends it to the spectators.
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, string> NpcAnimationPlayed = new();
+
+        /// <summary>
+        /// An NPC's animation was stopped from outside (AnimationSystem.StopAnimation).
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, string> NpcAnimationStopped = new();
+
+        /// <summary>
+        /// An NPC (or the hero: isHero) starts a dialog line (Output, OutputSvm). string = line name (voice file and
+        /// subtitle block).
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, string, bool> NpcLineStarted = new();
+
+        /// <summary>
+        /// The dialog box shows these choices at the NPC (VR dialog), in the order shown from top to bottom.
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, List<string>> DialogChoicesShown = new();
+
+        /// <summary>
+        /// The local player points at this dialog choice (index as in DialogChoicesShown, -1: none).
+        /// </summary>
+        public static readonly UnityEvent<int> DialogChoiceHovered = new();
+
+        public static readonly UnityEvent DialogChoicesHidden = new();
+
+        /// <summary>
+        /// A co-op player connected (int = peer id) or left.
+        /// </summary>
+        public static readonly UnityEvent<int> CoopPeerConnected = new();
+        public static readonly UnityEvent<int> CoopPeerDisconnected = new();
     }
 }
