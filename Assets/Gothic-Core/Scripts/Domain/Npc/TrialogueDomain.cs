@@ -17,6 +17,9 @@ namespace Gothic.Core.Domain.Npc
     /// "self" is the next speaker while the script queues its lines, and the NPCs wait for each other: the one who is done
     /// holds (TrialogueHold), the next one starts when it got there (TrialogueWait).
     ///
+    /// Like LeGo's copy, the last speaker goes on being "self" when the script continues in a choice's function.
+    /// Whoever says a line is looked at by the others (OnLineStarted).
+    ///
     /// Owned by DialogService. A trialogue goes over several choices - it ends with TRIA_Finish or with the dialog.
     /// </summary>
     public class TrialogueDomain
@@ -26,12 +29,19 @@ namespace Gothic.Core.Domain.Npc
         private sealed class Session
         {
             public bool IsOver;
+            // The dialog partner and the invited ones.
+            public List<NpcContainer> Members;
         }
 
         private readonly List<NpcContainer> _invited = new();
+        // The script is in the middle of it.
         private Session _session;
+        // Its lines are being said - longer than _session: TRIA_Finish comes when the last ones are only queued.
+        private Session _playing;
         private NpcContainer _partner;
         private NpcContainer _speaker;
+        // Who spoke last when the script function ended.
+        private NpcContainer _lastSpeaker;
 
         public bool IsRunning => _session != null;
 
@@ -47,24 +57,32 @@ namespace Gothic.Core.Domain.Npc
         /// <param name="isTurning">The invited NPCs turn to the hero.</param>
         public void Start(bool isTurning)
         {
-            _partner = (_gameStateService.GothicVm.GlobalSelf as NpcInstance)?.GetUserData();
-            if (IsRunning || _partner == null)
+            var partner = (_gameStateService.GothicVm.GlobalSelf as NpcInstance)?.GetUserData();
+            if (IsRunning || partner == null)
             {
-                Logger.LogWarning($"[Trialogue] Not started - running: {IsRunning}, partner: {_partner != null}",
+                Logger.LogWarning($"[Trialogue] Not started - running: {IsRunning}, partner: {partner != null}",
                     LogCat.Dialog);
                 return;
             }
 
-            _session = new Session();
+            _partner = partner;
             _speaker = _partner;
+            _lastSpeaker = _partner;
             _invited.Remove(_partner);
+            _session = new Session { Members = new List<NpcContainer>(_invited) { _partner } };
+            _playing = _session;
 
             // Resolved when used: NpcAiService needs the dialogs itself.
             var npcAi = ReflexProjectInstaller.DIContainer.Resolve<NpcAiService>();
             var hero = (NpcInstance)_gameStateService.GothicVm.GlobalHero;
+            var heroHead = hero.GetUserData()?.PrefabProps?.Head;
+            if (HasHeadHandler(_partner))
+                _partner.PrefabProps.AnimationHeadHandler.StartTrialogueLookAt(heroHead);
             foreach (var npc in _invited)
             {
                 npcAi.ExtNpcClearAiQueue(npc.Instance);
+                if (HasHeadHandler(npc))
+                    npc.PrefabProps.AnimationHeadHandler.StartTrialogueLookAt(isTurning ? heroHead : null);
                 npcAi.ExtAiStandUp(npc.Instance);
                 if (npc.Vob.FightMode != 0)
                     npcAi.ExtAiUndrawWeapon(npc.Instance);
@@ -105,7 +123,7 @@ namespace Gothic.Core.Domain.Npc
             _gameStateService.GothicVm.GlobalSelf = _partner.Instance;
 
             var session = _session;
-            Enqueue(_partner, new RunCallback(_partner, () => session.IsOver = true));
+            Enqueue(_partner, new RunCallback(_partner, () => End(session)));
             Reset();
         }
 
@@ -114,8 +132,43 @@ namespace Gothic.Core.Domain.Npc
         /// </summary>
         public void ReturnToPartner()
         {
-            if (IsRunning)
-                PassOn(_partner);
+            if (!IsRunning)
+                return;
+
+            _lastSpeaker = _speaker;
+            PassOn(_partner);
+        }
+
+        /// <summary>
+        /// The next script function (a choice) starts: whoever spoke last is "self" again - Jorn's goodbye
+        /// after "I go with Jorn" has no TRIA_Next of its own.
+        /// </summary>
+        public void ReturnToLastSpeaker()
+        {
+            // A dead one never gets to his lines, the dialog would wait for him forever.
+            if (IsRunning && _lastSpeaker != _partner && !_lastSpeaker.Props.IsDead)
+                Next(_lastSpeaker.Instance);
+        }
+
+        /// <summary>
+        /// A line starts: the others look at the one who talks. He keeps looking at whom he listened to before, or whom
+        /// the script turned him to - to another NPC with his body, too.
+        /// </summary>
+        public void OnLineStarted(NpcContainer speaker, bool isHeroSpeaking)
+        {
+            if (_playing == null || !_playing.Members.Contains(speaker))
+                return;
+
+            var hero = ((NpcInstance)_gameStateService.GothicVm.GlobalHero).GetUserData();
+            var talking = isHeroSpeaking ? hero : speaker;
+            foreach (var member in _playing.Members)
+            {
+                if (member != talking && HasHeadHandler(member))
+                    member.PrefabProps.AnimationHeadHandler.ChangeDialogLookAt(talking.PrefabProps?.Head);
+            }
+
+            if (!isHeroSpeaking && HasHeadHandler(speaker))
+                speaker.PrefabProps.AnimationHeadHandler.TurnBodyInTrialogue(hero.PrefabProps.Head);
         }
 
         /// <summary>
@@ -123,11 +176,11 @@ namespace Gothic.Core.Domain.Npc
         /// </summary>
         public void Abort()
         {
-            if (!IsRunning)
+            if (_playing == null)
                 return;
 
             Logger.Log("[Trialogue] The dialog ended in the middle of it.", LogCat.Dialog);
-            _session.IsOver = true;
+            End(_playing);
             Reset();
         }
 
@@ -145,11 +198,7 @@ namespace Gothic.Core.Domain.Npc
         /// </summary>
         public NpcContainer GetTalking()
         {
-            if (!IsRunning)
-                return null;
-            if (_partner.Props.CurrentAction is Output)
-                return _partner;
-            return _invited.Find(npc => npc.Props.CurrentAction is Output);
+            return _playing?.Members.Find(npc => npc.Props.CurrentAction is Output);
         }
 
         private void PassOn(NpcContainer next)
@@ -157,20 +206,35 @@ namespace Gothic.Core.Domain.Npc
             if (next == _speaker)
                 return;
 
-            // The dialog partner looks at whom he hands over to, also when he answers him - not at the hero all the time.
-            if (_speaker == _partner)
-                Enqueue(_partner, new RunCallback(_partner, () => LookAt(_partner, next)));
-
             var hold = Hold(_speaker);
             var session = _session;
             Enqueue(next, new TrialogueWait(next, hold, () => session.IsOver));
             _speaker = next;
         }
 
-        private static void LookAt(NpcContainer npc, NpcContainer target)
+        /// <summary>
+        /// Everything is said: nobody waits any more, and everybody looks where he wants again.
+        /// </summary>
+        private void End(Session session)
         {
-            if (npc?.PrefabProps?.AnimationHeadHandler != null && target.PrefabProps?.Head != null)
-                npc.PrefabProps.AnimationHeadHandler.ChangeDialogLookAt(target.PrefabProps.Head);
+            session.IsOver = true;
+            if (_playing != session)
+                return;
+
+            foreach (var member in session.Members)
+            {
+                if (HasHeadHandler(member))
+                    member.PrefabProps.AnimationHeadHandler.StopTrialogueLookAt();
+            }
+            _playing = null;
+        }
+
+        /// <summary>
+        /// False for a model without one, or if the NPC isn't in the world any more.
+        /// </summary>
+        private static bool HasHeadHandler(NpcContainer npc)
+        {
+            return npc.PrefabProps != null && npc.PrefabProps.AnimationHeadHandler != null;
         }
 
         private TrialogueHold Hold(NpcContainer npc)
@@ -191,6 +255,7 @@ namespace Gothic.Core.Domain.Npc
             _session = null;
             _partner = null;
             _speaker = null;
+            _lastSpeaker = null;
             _invited.Clear();
         }
 
