@@ -630,6 +630,14 @@ MonoBehaviour:
       Cheats (Marvin-Modus) benutzt'
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: Hastiger Schlag
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: 'Ein Schlag, bevor die Waffe bereit ist, trifft schwach (aus: nichts)'
+    m_Metadata:
+      m_Items: []
   - m_Id: 200716578993856512
     m_Localized: Chronik
     m_Metadata:
@@ -644,6 +652,31 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 200716579010633730
     m_Localized: Neuer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457690439680
+    m_Localized: Gerichteter Block
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Localized: 'Ein Block deckt nur, wohin du schaust (aus: alle Seiten)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Localized: Treffer-Stopp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Localized: 'Die Klinge stoppt kurz, wo sie trifft (aus: sie geht durch)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Localized: Waffengewicht
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Localized: "Schwere Waffen ziehen nach unten, mit mehr St\xE4rke weniger (aus:
+      schwerelos)"
     m_Metadata:
       m_Items: []
   references:

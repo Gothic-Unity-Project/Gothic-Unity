@@ -999,8 +999,6 @@ namespace Gothic.Core.Services.Vobs
             Object.Destroy(container.Go);
         }
 
-        private static readonly int _dropColliderLayer = LayerMask.NameToLayer("TransparentFX");
-
         /// <summary>
         /// Spawns an item VOB at a given world position with physics — used for weapon drops on NPC death/knockout.
         /// </summary>
@@ -1035,26 +1033,22 @@ namespace Gothic.Core.Services.Vobs
             _vobMeshCullingService.AddCullingEntry(container);
             _saveGameService.CurrentWorldData.Vobs.Add(container.Vob);
 
-            // Add a solid BoxCollider so the existing Rigidbody has something to rest on world geometry.
-            // IMPORTANT: do NOT add a second Rigidbody — the oCItem prefab already has one (kinematic by
-            // default). VrWeaponAttackDomain.TryHandle() does GetComponentInChildren<Rigidbody>() to track
-            // weapon velocity; a second root Rigidbody would shadow the prefab's one and break hit detection
-            // for weapons picked directly from the ground.
+            // It falls and lies on the item mesh's own colliders. No collider here: the Rigidbody is on the item below
+            // this loader, the loader stays where it was dropped - a box on it was an invisible obstacle for held weapons
+            // there, long after the item was picked up.
+            // Do NOT add a second Rigidbody either, the oCItem prefab has one (kinematic by default): one on the loader
+            // would be found first (GetComponentInChildren) and break the hit detection of weapons picked up from the
+            // ground.
             if (container.Go != null)
             {
-                // On a child on TransparentFX - it rests on the world
-                // (Default) but neither blocks the hero (Player, Hand) nor stops arrows/bolts. On the loader (Default) an
-                // archer's missed bolts lay in the ground in front of the hero, blocked his way and the next bolts hit
-                // them - they piled up in one spot. Grabbing uses the item mesh's own colliders.
-                var colliderGo = container.Go;
-                colliderGo = new GameObject("DropCollider") { layer = _dropColliderLayer };
-                colliderGo.transform.SetParent(container.Go.transform, false);
-                var col = colliderGo.AddComponent<BoxCollider>();
-                col.size = new Vector3(0.1f, 0.06f, 0.5f);
-                col.center = new Vector3(0f, 0.03f, 0f);
-
                 var rb = container.Go.GetComponentInChildren<Rigidbody>();
-                if (rb != null)
+                if (rb != null && !rb.GetComponentsInChildren<Collider>().Any(c => !c.isTrigger))
+                {
+                    // A mod's item without a usable mesh: nothing to lie on, it would fall through the world forever.
+                    Logger.LogWarning($"[VobService] '{sym.Name}' has no collider - it stays where it was dropped.",
+                        LogCat.Vob);
+                }
+                else if (rb != null)
                 {
                     rb.isKinematic = false;
                     rb.mass = 1f;

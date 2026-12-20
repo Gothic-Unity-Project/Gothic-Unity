@@ -642,6 +642,14 @@ MonoBehaviour:
       (Marvin mode) were used'
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: Hasty swing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: 'A swing before the weapon recovered hits weakly (off: nothing)'
+    m_Metadata:
+      m_Items: []
   - m_Id: 200716578993856512
     m_Localized: Chronicle
     m_Metadata:
@@ -656,6 +664,31 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 200716579010633730
     m_Localized: Newer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457690439680
+    m_Localized: Directional block
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Localized: 'A block covers only what you look at (off: every side)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Localized: Hit stop
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Localized: 'The blade stops for a moment where it hits (off: it passes through)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Localized: Weapon weight
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Localized: 'Heavy weapons pull down and swing on, less with more strength (off:
+      weightless)'
     m_Metadata:
       m_Items: []
   references:

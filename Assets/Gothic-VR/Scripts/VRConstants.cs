@@ -36,8 +36,18 @@ namespace Gothic.VR
             // 1 = both hands on a melee weapon and both triggers held parry like Gothic (VRContextHeroBlockService),
             // 0 = no blocking.
             public const string HeroBlock = "heroBlock";
+            // 1 = a block covers only what the hero looks at (Melee.BlockConeHalfAngle, default), 0 = every side.
+            public const string DirectionalBlock = "directionalBlock";
             // 1 = an unconscious NPC is finished off by a stab kept in the body (default), 0 = by any hit.
             public const string StabFinish = "stabFinish";
+            // 1 = a swing while the weapon recovers from the last attack is a weak attack (Gothic's weak hit, default),
+            // 0 = it does nothing (VrWeaponAttackDomain).
+            public const string RecoverySwing = "recoverySwing";
+            // 1 = the weapon stops for a moment where it hit an NPC (Melee.HitStopSeconds, default), 0 = it doesn't.
+            public const string HitStop = "hitStop";
+            // 1 = a melee weapon has its weight in the hand, easier to hold the stronger the hero is (default),
+            // 0 = weightless.
+            public const string WeaponWeight = "weaponWeight";
             // 1 = a crossbow is reloaded by pulling its string (default), 0 = by itself.
             public const string CrossbowReload = "crossbowReload";
             // 1 = a scroll is used up by its cast like in Gothic (default), 0 = scrolls are cast forever.
@@ -115,7 +125,15 @@ namespace Gothic.VR
 
         public const int HeroBlockDefaultValue = 1;
 
+        public const int DirectionalBlockDefaultValue = 1;
+
         public const int StabFinishDefaultValue = 1;
+
+        public const int RecoverySwingDefaultValue = 1;
+
+        public const int HitStopDefaultValue = 1;
+
+        public const int WeaponWeightDefaultValue = 1;
 
         public const int CrossbowReloadDefaultValue = 1;
 
@@ -182,11 +200,43 @@ namespace Gothic.VR
             // Seconds between tries to find the fist hitbox while it is missing.
             public const float FistHitboxRetrySeconds = 2f;
 
-            // Block: an NPC weapon within this distance (m) of the held weapon touches it.
-            public const float BlockContactDistance = 0.08f;
+            // Seconds a weapon recovers after an attack: Gothic's time until its next side attack can start - the start
+            // of the combo window (DEF_WINDOW) of t_1hAttackL (frame 15) and t_2hAttackL (frame 18) in HUMANS.MDS at
+            // 25 fps. Read once, fixed: weapon skill doesn't change them.
+            public const float OneHandedRecoverySeconds = 0.6f;
+            public const float TwoHandedRecoverySeconds = 0.72f;
 
-            // Block: NPCs further away than this (m) from the hero are not checked.
-            public const float BlockContactRange = 4f;
+            // A blade that touched an NPC this many seconds before its swing counted as one still hits it: a swing is
+            // recognized near its end (VrSwingSampler), the blade can pass through the body before.
+            public const float ContactBeforeSwingSeconds = 0.3f;
+
+            // Seconds without a swing before the next one counts as new: a swing flickering in and out of the
+            // thresholds stays one attack.
+            public const float SwingReArmSeconds = 0.1f;
+
+            // Block: an NPC's hit is blocked while he is within this angle (degrees, to either side) of where the hero
+            // looks. From the sides and behind it hits (option directionalBlock).
+            public const float BlockConeHalfAngle = 60f;
+
+            // Hit-stop: seconds the weapon stays where it hit an NPC (full / weak hit), then the seconds it blends back
+            // into the hand.
+            public const float HitStopSeconds = 0.07f;
+            public const float WeakHitStopSeconds = 0.04f;
+            public const float HitStopBlendSeconds = 0.06f;
+
+            // Weapon weight (VrWeaponWeightDomain.GetHandStrength): a hero who meets the requirement holds the weapon
+            // against gravity and can still swing it at RefSwingAcceleration (rad/s²: 120 degrees in 0.25 s, speeding
+            // up and braking, about 4 * 2.1 / 0.25²) times SwingMargin - whatever the weapon, a faster swing lags.
+            // Below it the hold is his share of the requirement (at least MinStrengthShare, under 1 it sinks); the
+            // swing fades out from the requirement down to SwingBlendStartShare. Two hands have a lever:
+            // TwoHandsHoldFactor times as much.
+            public const float RefSwingAcceleration = 134f;
+            public const float SwingMargin = 1.2f;
+            public const float SwingBlendStartShare = 0.8f;
+            public const float TwoHandsHoldFactor = 5f;
+            // A two-handed weapon in one hand: the share of the hand's strength that is left for it.
+            public const float TwoHandedInOneHandShare = 0.4f;
+            public const float MinStrengthShare = 0.35f;
 
             // Stab finish: hand speed (m/s) along the blade for a stab, and the share of the whole speed along it.
             public const float StabThrustSpeed = 1.2f;
@@ -199,6 +249,39 @@ namespace Gothic.VR
             // Stab finish: meters back out of the body (against the tip) / sideways that let go.
             public const float StabMaxPullBackDistance = 0.15f;
             public const float StabMaxSidewaysDistance = 0.25f;
+
+            /// <summary>
+            /// How a held weapon's weight feels (VrHeldItemWeight, VrItemWeightSimulation). The solver's own limits
+            /// stay in those classes.
+            /// </summary>
+            public static class Weight
+            {
+                // Degrees the weight can turn the item out of the hand - about what a wrist bends.
+                public const float MaxTilt = 35f;
+
+                // The hand only shows the weight a little, it stays the player's: pulled the way the item hangs (m per
+                // m the item's direction is off, and the most) and turned with it (a share of the tilt, and the most
+                // in degrees).
+                public const float HandPullShare = 0.06f;
+                public const float MaxHandPull = 0.03f;
+                public const float HandTiltShare = 0.3f;
+                public const float MaxHandTilt = 10f;
+
+                // How fast (1/s) what is left of the way to the hand is closed while the hand is strong enough.
+                public const float FollowRate = 25f;
+                // The share of the hand's torque that is always left to brake: the item still comes to rest.
+                public const float MinBrakeShare = 0.15f;
+                // 1/s the item's swing is damped while the hand is weaker than its pull, faded in by how much weaker:
+                // it sags to where the hand holds it instead of bobbing around that by up to 30 degrees.
+                public const float WeakHandDamping = 50f;
+                // How much of the hand's acceleration the item feels. The tracked hand has no weight in it: all of it
+                // made the head lash around.
+                public const float InertiaShare = 0.5f;
+                // Seconds the hand's acceleration is measured over (tracking jitter is no acceleration), and the most
+                // (m/s2) the item feels of it.
+                public const float AccelerationSeconds = 0.04f;
+                public const float MaxGripAcceleration = 40f;
+            }
         }
 
         /// <summary>
