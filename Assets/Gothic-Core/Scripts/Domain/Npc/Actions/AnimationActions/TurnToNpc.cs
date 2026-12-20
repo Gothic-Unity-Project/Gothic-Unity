@@ -22,6 +22,18 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         protected override float MaxSeconds => Action.Float0 > 0f ? _fightTurnMaxSeconds : base.MaxSeconds;
 
+        /// <summary>
+        /// Whom the NPC looks at from now on if he is in a dialog.
+        /// </summary>
+        protected virtual Transform DialogLookAt => Action.Instance0?.GetUserData()?.PrefabProps?.Head;
+
+        public override void Start()
+        {
+            if (PrefabProps.AnimationHeadHandler != null)
+                PrefabProps.AnimationHeadHandler.ChangeDialogLookAt(DialogLookAt);
+            base.Start();
+        }
+
         protected override Quaternion GetRotationDirection()
         {
             var destinationTransform = Action.Instance0.GetUserData().Go.transform;

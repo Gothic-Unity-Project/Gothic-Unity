@@ -117,6 +117,9 @@ namespace Gothic.VR.Adapters.Player
         private bool _isSeenFromOutside;
         private Vector3 _outsidePosition;
         private Quaternion _outsideRotation;
+        private Vector3 _outsideRootPosition;
+        // Farther in one frame: a script put the hero somewhere else during the cutscene.
+        private const float _teleportDistance = 0.5f;
 
         private SkinnedMeshRenderer _bodyRenderer;
 
@@ -265,6 +268,7 @@ namespace Gothic.VR.Adapters.Player
             if (isSeenFromOutside)
             {
                 // Where he stood: the player's head, hands and turning only move the view meanwhile.
+                FollowScriptTeleport(rig.Root.position, head);
                 _body.transform.SetPositionAndRotation(_outsidePosition, _outsideRotation);
                 _scenePose.Update(_animator);
                 UpdateShadowHead();
@@ -349,7 +353,10 @@ namespace Gothic.VR.Adapters.Player
 
             _isSeenFromOutside = isSeen;
             if (isSeen)
+            {
                 _body.transform.GetPositionAndRotation(out _outsidePosition, out _outsideRotation);
+                _outsideRootPosition = _rig.Root.position;
+            }
             foreach (var headRenderer in _shadowHeadRenderers)
             {
                 if (headRenderer != null)
@@ -357,6 +364,26 @@ namespace Gothic.VR.Adapters.Player
             }
             if (_headBone != null)
                 _headBone.localScale = Vector3.one * (isSeen ? 1f : _hiddenBoneScale);
+        }
+
+        /// <summary>
+        /// Scripts move the hero between two shots (Chronicles' end of the ship): the body goes along and faces like him.
+        /// Small steps are the fall onto the floor after it.
+        /// </summary>
+        private void FollowScriptTeleport(Vector3 rootPosition, Transform head)
+        {
+            var step = rootPosition - _outsideRootPosition;
+            _outsideRootPosition = rootPosition;
+            _outsidePosition.y += step.y;
+            step.y = 0f;
+            if (step.magnitude < _teleportDistance)
+                return;
+
+            _hasBodyForward = false;
+            var forward = GetBodyForward(head);
+            _outsideRotation = Quaternion.LookRotation(forward);
+            _outsidePosition = new Vector3(head.position.x, _outsidePosition.y, head.position.z) -
+                               forward * (_torsoBackOffset * _standingScale);
         }
 
         private void UpdateShadowHead()

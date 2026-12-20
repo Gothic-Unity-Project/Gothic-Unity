@@ -18,6 +18,7 @@ namespace Gothic.Core.Animations
         // When a quick look (AI_Quicklook) ends by itself - never for the other look-ats.
         private float _scriptTargetEndTime = float.PositiveInfinity;
         private Transform _dialogTarget;
+        private bool _isInDialog;
         // Current head offset against the body's forward direction, eased towards the target angles.
         private float _yaw;
         private float _pitch;
@@ -74,11 +75,26 @@ namespace Gothic.Core.Animations
 
         public void StartDialogLookAt(Transform destinationTransform)
         {
+            _isInDialog = true;
             _dialogTarget = destinationTransform;
+        }
+
+        /// <summary>
+        /// In the middle of a dialog the NPC turns to somebody else (a trialogue), null = away from everybody. Without it
+        /// the dialog turned him back to the hero - AI_TurnAway never ended. Nothing outside of a dialog.
+        /// </summary>
+        public void ChangeDialogLookAt(Transform destinationTransform)
+        {
+            if (!_isInDialog || _dialogTarget == destinationTransform)
+                return;
+
+            _dialogTarget = destinationTransform;
+            StopBodyTurn();
         }
 
         public void StopDialogLookAt()
         {
+            _isInDialog = false;
             _dialogTarget = null;
             StopBodyTurn();
         }
