@@ -29,8 +29,10 @@ namespace Gothic.Core.Domain.Vm
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly UnityMonoService _unityMonoService;
 
-        // A function failing this often in a row is dropped (one broken script must not spam every frame).
+        // A function failing this often in a row is dropped (one broken script must not spam every frame). One scheduled
+        // forever only pauses: without its quest event manager a mod's story stands still.
         private const int _maxFailures = 3;
+        private const double _pauseAfterFailures = 10000.0;
 
         private sealed class FrameFunction
         {
@@ -206,8 +208,16 @@ namespace Gothic.Core.Domain.Vm
                 f.Failures++;
                 Logger.LogWarning($"[LeGo] FrameFunction {f.Name} failed ({f.Failures}/{_maxFailures}): {e.Message}",
                     LogCat.ZenKit);
-                if (f.Failures >= _maxFailures)
+                if (f.Failures < _maxFailures)
+                    return;
+
+                if (f.Cycles != -1)
+                {
                     _functions.Remove(f);
+                    return;
+                }
+                f.Failures = 0;
+                f.Next = (f.IsGameTime ? _gameTime : _realTime) + _pauseAfterFailures;
             }
         }
     }
