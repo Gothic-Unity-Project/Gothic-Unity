@@ -143,6 +143,8 @@ namespace Gothic.Core.Domain
 
         public void LoadGothicVm()
         {
+            _vmExternalService.StopIkarusLeGo();
+
             _gameStateService.GothicVm = _resourceCacheService.TryGetDaedalusVm("GOTHIC",
                 _configService.Dev.EnableIkarusMemory ? CompileIkarusLoops : null);
 
