@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DirectMusic;
+using Gothic.Core.Domain.World;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Caches;
@@ -370,7 +371,33 @@ namespace Gothic.Core.Services.Caches
         [CanBeNull]
         public ZenKit.World TryGetWorld([NotNull] string key)
         {
-            return new ZenKit.World(Vfs, $"{GetPreparedKey(key)}.zen");
+            return LoadWorld($"{GetPreparedKey(key)}.zen", null);
+        }
+
+        /// <summary>
+        /// A world ZenKit can't read is tried again without the NPCs stored in it (WorldNpcFilter).
+        /// </summary>
+        private ZenKit.World LoadWorld(string fileName, GameVersion? version)
+        {
+            try
+            {
+                return version == null
+                    ? new ZenKit.World(Vfs, fileName)
+                    : new ZenKit.World(Vfs, fileName, version.Value);
+            }
+            catch (Exception e)
+            {
+                var data = Vfs.Find(fileName)?.Buffer.Bytes;
+                var npcCount = data == null ? 0 : WorldNpcFilter.HideNpcs(data);
+                if (npcCount == 0)
+                    throw;
+
+                Logger.LogWarning($"[ResourceCacheService] {fileName} not readable ({e.Message}) - trying without " +
+                                  $"the {npcCount} NPCs stored in it.", LogCat.Loading);
+                return version == null
+                    ? new ZenKit.World(new Read(data))
+                    : new ZenKit.World(new Read(data), version.Value);
+            }
         }
 
         /// <summary>
@@ -402,7 +429,7 @@ namespace Gothic.Core.Services.Caches
             }
             else
             {
-                return new ZenKit.World(Vfs, $"{GetPreparedKey(key)}.zen", version);
+                return LoadWorld($"{GetPreparedKey(key)}.zen", version);
             }
         }
 
