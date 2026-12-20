@@ -483,6 +483,8 @@ namespace Gothic.Core.Domain.Vm
                 var next = Here();
                 EmitRound(jump.To, jump.From + 16); // Behind the assignment: three pushes and the operator
                 Patch(jump.From, _opJump, next);
+                // "label = MEM_StackPos.position" reads an engine object we don't have - nobody needs the value now
+                Patch(jump.To - 16, _opJump, jump.To);
             }
 
             if (script.InstanceToPointer >= 0)
