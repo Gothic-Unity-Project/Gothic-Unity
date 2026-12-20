@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Vm;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Vm;
@@ -142,12 +143,30 @@ namespace Gothic.Core.Domain
 
         public void LoadGothicVm()
         {
-            _gameStateService.GothicVm = _resourceCacheService.TryGetDaedalusVm("GOTHIC");
+            _gameStateService.GothicVm = _resourceCacheService.TryGetDaedalusVm("GOTHIC",
+                _configService.Dev.EnableIkarusMemory ? CompileIkarusLoops : null);
 
             _vmExternalService.RegisterExternals();
             LoadIkarusLeGo();
 
             _npcHelperService.Init();
+        }
+
+        private static byte[] CompileIkarusLoops(byte[] scripts)
+        {
+            try
+            {
+                var result = IkarusLoopCompiler.Compile(scripts);
+                if (result.LoopCount > 0)
+                    Logger.Log($"[Ikarus] {result.LoopCount} script loops compiled, {result.SkippedAddresses.Count} " +
+                               "functions skipped.", LogCat.ZenKit);
+                return result.Data;
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"[Ikarus] Script loops not compiled, they run once: {e}", LogCat.ZenKit);
+                return scripts;
+            }
         }
 
         private void LoadIkarusLeGo()
