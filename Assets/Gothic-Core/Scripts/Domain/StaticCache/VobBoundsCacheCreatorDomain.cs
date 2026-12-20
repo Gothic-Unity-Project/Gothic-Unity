@@ -82,7 +82,7 @@ namespace Gothic.Core.Domain.StaticCache
                 }
 
                 Bounds boundingBox;
-                switch (vob.Visual!.Type)
+                switch (vob.Visual?.Type ?? VisualType.Unknown)
                 {
                     case VisualType.Decal:
                         // FIXME - We can easily calculate bbox via position (0,0,0) + radius of decal.

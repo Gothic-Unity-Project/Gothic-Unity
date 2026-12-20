@@ -1,8 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
-using Gothic.Core.Adapters.Vm;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Services;
 using Reflex.Attributes;
 using UnityEngine;
@@ -15,8 +16,8 @@ namespace Gothic.Core.Domain.Vm
     /// DeveloperConfig.EnableLeGoFrameFunctions: LeGo's FrameFunctions in C#. LeGo calls the functions scheduled with
     /// FF_Apply* from a hook in oCGame::Render (_FF_Hook) - we have no engine to hook, so nothing scheduled ever ran:
     /// quest events, cutscenes and movers of LeGo mods (The Chronicles Of Myrtana: 678 schedules, its quest event
-    /// manager included). The FF_* script functions are replaced by externals, the schedule runs every frame from
-    /// LeGoFrameFunctionsAdapter while a world is loaded.
+    /// manager included). The FF_* script functions are replaced by externals, the schedule runs every frame while a world
+    /// is loaded: the scheduled functions reach into NPCs and VOBs.
     ///
     /// Like LeGo: the first call comes after the delay (ms), then every delay; cycles -1 = forever. "GT" functions run on
     /// game time (they wait while the game is paused), the others on real time. "Once" only adds a function that isn't
@@ -26,6 +27,7 @@ namespace Gothic.Core.Domain.Vm
     public class VmLeGoFrameFunctionsDomain
     {
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly UnityMonoService _unityMonoService;
 
         // A function failing this often in a row is dropped (one broken script must not spam every frame).
         private const int _maxFailures = 3;
@@ -46,8 +48,9 @@ namespace Gothic.Core.Domain.Vm
         private readonly List<FrameFunction> _functions = new();
         private double _realTime;
         private double _gameTime;
-        // One per game: a new VM (another game, a mod) replaces the old schedule and its adapter.
-        private static LeGoFrameFunctionsAdapter _adapter;
+        // One per game: a new VM (another game, a mod) replaces the old schedule.
+        private static VmLeGoFrameFunctionsDomain _running;
+        private bool _isWorldRunning;
 
         public VmLeGoFrameFunctionsDomain()
         {
@@ -57,16 +60,46 @@ namespace Gothic.Core.Domain.Vm
         public int Count => _functions.Count;
 
         /// <summary>
-        /// The adapter must exist before the world loads - it starts ticking on WorldSceneLoaded.
+        /// Before the world loads - it starts ticking on WorldSceneLoaded.
         /// </summary>
         public void Init()
         {
-            if (_adapter != null)
-                UnityEngine.Object.Destroy(_adapter.gameObject);
-            var go = new GameObject("_LeGoFrameFunctions");
-            UnityEngine.Object.DontDestroyOnLoad(go);
-            _adapter = go.AddComponent<LeGoFrameFunctionsAdapter>();
-            _adapter.Init(this);
+            _running?.Stop();
+            _running = this;
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldSceneLoaded);
+            GlobalEventDispatcher.LoadingSceneLoaded.AddListener(OnLoadingSceneLoaded);
+            _unityMonoService.StartCoroutine(Run());
+        }
+
+        private void Stop()
+        {
+            GlobalEventDispatcher.WorldSceneLoaded.RemoveListener(OnWorldSceneLoaded);
+            GlobalEventDispatcher.LoadingSceneLoaded.RemoveListener(OnLoadingSceneLoaded);
+        }
+
+        private void OnWorldSceneLoaded()
+        {
+            _isWorldRunning = true;
+        }
+
+        /// <summary>
+        /// A world loads (new game, save, level change): its scripts schedule their functions again in INIT_*.
+        /// </summary>
+        private void OnLoadingSceneLoaded()
+        {
+            _isWorldRunning = false;
+            Clear();
+        }
+
+        private IEnumerator Run()
+        {
+            while (_running == this)
+            {
+                // Game time stops while the game is paused (Time.timeScale 0: menus, videos).
+                if (_isWorldRunning)
+                    Tick(Time.unscaledDeltaTime, Time.deltaTime);
+                yield return null;
+            }
         }
 
         public void Apply(int symbolIndex, int delay, int cycles, bool isGameTime, bool isOnce, bool hasData, int data,
@@ -123,9 +156,9 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// Called every frame by LeGoFrameFunctionsAdapter while a world is loaded.
+        /// Every frame while a world is loaded.
         /// </summary>
-        public void Tick(float realDeltaSeconds, float gameDeltaSeconds)
+        private void Tick(float realDeltaSeconds, float gameDeltaSeconds)
         {
             _realTime += realDeltaSeconds * 1000.0;
             _gameTime += gameDeltaSeconds * 1000.0;
