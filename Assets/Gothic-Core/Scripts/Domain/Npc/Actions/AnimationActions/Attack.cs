@@ -316,7 +316,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             // Like the engine (OpenGothic FightAlgo::isInFocusAngle), a melee fighter's focus on the way to the enemy is
             // only the angle: ZS_Attack sets senses_range to 10 m, but enemies are noticed from 15 m - he drew his
             // weapon and kept turning on the spot (no focus) until the monster came closer.
-            if (!isInWRange && !isRangedWeapon)
+            if (!isInWRange && !isRangedWeapon && _enemy?.GetUserData()?.Go != null)
                 isInFocus = IsInAngle(NpcGo.transform, _enemy.GetUserData().Go.transform.position,
                     FightConst.FocusAngle);
 
