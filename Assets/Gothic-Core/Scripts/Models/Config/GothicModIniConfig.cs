@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 
 namespace Gothic.Core.Models.Config
 {
@@ -30,6 +31,23 @@ namespace Gothic.Core.Models.Config
         public bool UnitySkipMusicPlayback =>
             Convert.ToBoolean(Convert.ToInt16(_config.GetValueOrDefault("unitySkipMusicPlayback", "0")));
 
+
+        /// <summary>
+        /// Time of day a new game starts at ([OPTIONS] force_parameters="-time:23:00", a Gothic.exe parameter), null
+        /// without one. Dolina Zombie (Gothic 1 mod) starts at night.
+        /// </summary>
+        public TimeSpan? StartTime
+        {
+            get
+            {
+                var match = Regex.Match(_config?.GetValueOrDefault("force_parameters", "") ?? "",
+                    @"-time:(\d{1,2}):(\d{1,2})", RegexOptions.IgnoreCase);
+                if (!match.Success)
+                    return null;
+
+                return new TimeSpan(int.Parse(match.Groups[1].Value) % 24, int.Parse(match.Groups[2].Value) % 60, 0);
+            }
+        }
 
         // Language used when auto-detection fails. Mods often rename MOBNAME_CRATE (the probe constant), e.g.
         // G2 Renovation uses 'Skrzynka'. One of: cs, pl, ru, de, en, es, fr, it. Empty = fail the boot.
