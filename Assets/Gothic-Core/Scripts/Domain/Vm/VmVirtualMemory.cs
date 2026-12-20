@@ -10,6 +10,7 @@ namespace Gothic.Core.Domain.Vm
     ///   - Heap (MEM_Alloc): blocks of real bytes. "ptr to instance" puts a script class over them: a field lies at its
     ///     offset in the class, so every instance made from the same pointer sees the same values.
     ///   - Script variables (_@): reading or writing the address reads or writes the variable.
+    ///   - The symbol table (VmSymbolTable): a list of pointers, looked up when read.
     ///   - Anything else is Gothic's own memory, which we don't have. It reads 0 until a script writes there.
     /// A zString is 20 bytes in Gothic. Its text is kept next to the bytes, by address. Scripts read its length and the
     /// pointer to its characters - the characters are copied to the heap when they ask for the pointer.
@@ -18,6 +19,7 @@ namespace Gothic.Core.Domain.Vm
     {
         private const int _heapStart = 0x1000_0000;
         private const int _variablesStart = 0x4000_0000;
+        public const int PointerTableStart = 0x6000_0000;
         private const int _stringSize = 20;
         private const int _stringCharacters = 8;
         private const int _stringLength = 12;
@@ -49,6 +51,9 @@ namespace Gothic.Core.Domain.Vm
         private readonly Dictionary<(int, object), int> _variableAddresses = new();
         private int _nextVariableAddress = _variablesStart;
 
+        private Func<int, int> _getPointer;
+        private int _pointerCount;
+
         // ZenKit keeps every transient instance alive forever: one per address, not one per "ptr to instance".
         private readonly Dictionary<int, DaedalusInstance> _instances = new();
         private int _lastFieldAddress;
@@ -57,6 +62,13 @@ namespace Gothic.Core.Domain.Vm
         public VmVirtualMemory(Action<int, int> reportEngineAccess)
         {
             _reportEngineAccess = reportEngineAccess;
+        }
+
+        /// <param name="getPointer">The pointer at an index of the table.</param>
+        public void SetPointerTable(Func<int, int> getPointer, int count)
+        {
+            _getPointer = getPointer;
+            _pointerCount = count;
         }
 
         public int Alloc(int size)
@@ -114,6 +126,8 @@ namespace Gothic.Core.Domain.Vm
                     _ => variable.Symbol.GetInt(element, variable.Owner)
                 };
 
+            if (address >= PointerTableStart && address - PointerTableStart < _pointerCount * 4L)
+                return _getPointer((address - PointerTableStart) / 4);
             if (_engineValues.TryGetValue(address, out var value))
                 return value;
             _reportEngineAccess(address, 4);
