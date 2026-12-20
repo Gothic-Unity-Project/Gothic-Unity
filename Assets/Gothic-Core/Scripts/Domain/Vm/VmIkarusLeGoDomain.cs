@@ -760,6 +760,9 @@ namespace Gothic.Core.Domain.Vm
                 _memory.TryGetAddress(instance, firstField, out var address))
                 return address;
 
+            if (instance is { Type: DaedalusInstanceType.Item })
+                return _memory.AddressOfItem(instance);
+
             if (!_instancePtrMap.TryGetValue(symbolIndex, out address))
                 _instancePtrMap[symbolIndex] = address = _memory.Alloc(4);
             return address;
@@ -778,8 +781,9 @@ namespace Gothic.Core.Domain.Vm
 
             var address = _memory.Alloc((int)classSymbol.ClassSize);
             symbol.SetInstance(_memory.InstanceAt(address));
-            if (vm.GetInstruction(symbol.Address).Opcode != DaedalusOpcode.Rsr) // An empty constructor is just the return
-                vm.Call(symbolIndex);
+            var constructor = vm.GetSymbolByName(IkarusLoopCompiler.GetConstructorFunction(symbolIndex));
+            if (constructor != null)
+                vm.Call(constructor.Index);
             return address;
         }
 
