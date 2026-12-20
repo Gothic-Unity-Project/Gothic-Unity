@@ -401,15 +401,13 @@ namespace Gothic.Core.Services.World
         /// </summary>
         public void CheckEnclosedLamp(StationaryLight lamp)
         {
-            if (lamp.IsOutdoor)
-                _enclosedLight.Add(lamp.gameObject);
+            _enclosedLight.Add(lamp.gameObject);
         }
 
         private void ApplyEnclosedLight(GameObject vobGo, Color light)
         {
             if (vobGo.TryGetComponent<StationaryLight>(out var lamp))
             {
-                lamp.IsOutdoor = false;
                 lamp.Intensity = 1f;
                 // Slots take the linear color without the Unity light's intensity: both get the same, weaker one.
                 var color = ToLampLight(lamp.Color) * _enclosedLampStrength;
