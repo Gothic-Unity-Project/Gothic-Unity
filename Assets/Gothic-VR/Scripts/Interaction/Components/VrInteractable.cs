@@ -123,6 +123,14 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
+        /// Hands right at the trigger touch this interactable too. Before its Start (Awake of a component next to it).
+        /// </summary>
+        public void SetGrabTrigger(Collider grabTrigger)
+        {
+            GetComponent<XriInteractableBridge>()?.SetGrabTriggers(grabTrigger);
+        }
+
+        /// <summary>
         /// Makes a part of a Gothic model a handle that a hand grabs at runtime (a water pipe's mouthpiece). The grab
         /// holds it without moving it - the game moves it itself, like VrHinge a door - and only a hand right at it
         /// takes it, one hand at a time. The hands grab it by grabTrigger, a trigger collider on go, which a mob's own

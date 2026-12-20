@@ -14,6 +14,12 @@ namespace Gothic.VR.Adapters.Npc
     {
         [SerializeField] BoxCollider HitCollider;
 
+        /// <summary>
+        /// Set by the platform module: where a hand touches a small NPC (NpcBodyBounds sizes it like the hitbox). Off for
+        /// NPCs large enough to be touched at their body.
+        /// </summary>
+        public BoxCollider ReachTrigger { get; set; }
+
         public void SetDimension(Bounds unityBounds)
         {
             HitCollider.center = unityBounds.center;
