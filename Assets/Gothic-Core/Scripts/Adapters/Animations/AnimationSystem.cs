@@ -654,6 +654,11 @@ namespace Gothic.Core.Adapters.Animations
 
         public bool PlayIdleAnimation()
         {
+            // Leaning on a wall, sitting on the ground: the talk's gestures and walk mode end in that pose again.
+            if (Properties.BodyState == VmGothicEnums.BodyState.BsSit && !NpcData.IsUsingMob() &&
+                !string.IsNullOrEmpty(Properties.SeatedPoseAnimation))
+                return PlayAnimation(Properties.SeatedPoseAnimation);
+
             return PlayAnimation(_animationService.GetAnimationName(VmGothicEnums.AnimationType.Idle, NpcData));
         }
 
