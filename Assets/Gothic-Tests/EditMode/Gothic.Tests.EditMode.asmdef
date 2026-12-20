@@ -15,6 +15,7 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
+        "ZenKit.dll",
         "Newtonsoft.Json.dll"
     ],
     "autoReferenced": false,
