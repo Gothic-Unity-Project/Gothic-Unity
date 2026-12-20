@@ -9,7 +9,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
     /// </summary>
     public class LookAtNpc : AbstractAnimationAction
     {
-        private Transform _otherHead => Action.Instance0.GetUserData().PrefabProps.Head.transform;
+        // Null if the other one isn't there (not loaded, or no NPC at all).
+        private Transform _otherHead => Action.Instance0?.GetUserData()?.PrefabProps?.Head?.transform;
 
 
         public LookAtNpc(AnimationAction action, NpcContainer npcContainer) : base(action, npcContainer)
@@ -17,6 +18,12 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         public override void Start()
         {
+            if (_otherHead == null)
+            {
+                IsFinishedFlag = true;
+                return;
+            }
+
             // A quick look turns back by itself - it isn't what the NPC looks at (Npc_GetLookAtTarget).
             if (Action.Float0 > 0f)
             {

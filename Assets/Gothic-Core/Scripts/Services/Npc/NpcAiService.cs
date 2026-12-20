@@ -602,7 +602,13 @@ namespace Gothic.Core.Services.Npc
             var other = (NpcInstance)_gameStateService.GothicVm.GlobalOther;
             var victim = (NpcInstance)_gameStateService.GothicVm.GlobalVictim;
 
-            var container = npc.GetUserData();
+            var container = npc?.GetUserData();
+            if (container == null)
+            {
+                Logger.LogWarningOnce($"StartState.{action}", "[NpcAiService] AI_StartState(" +
+                    $"{_gameStateService.GothicVm.GetSymbolByIndex(action)?.Name}) for nobody - ignored.", LogCat.Ai);
+                return;
+            }
 
             // G2's Spell_Logic_Sleep puts its victim to sleep itself
             // (AI_StartState(other, ZS_MagicSleep)) - the hero runs no states, it was queued and never happened.
@@ -1630,10 +1636,23 @@ namespace Gothic.Core.Services.Npc
                 // expect only humans to warn, but orcs run the human AI - the comrades attacked the orc that called
                 // them. A friendly non-human warner: hand over the threat as the victim, B_AssessWarn takes its human
                 // path.
-                var victim = perception.Type == VmGothicEnums.PerceptionType.AssessWarn &&
-                             IsFriendlyNonHumanWarner(receiver, perception.Victim, perception.Other)
-                    ? perception.Other
-                    : perception.Victim;
+                var victim = perception.Victim;
+                if (perception.Type == VmGothicEnums.PerceptionType.AssessWarn &&
+                    IsFriendlyNonHumanWarner(receiver, perception.Victim, perception.Other))
+                {
+                    // Humans are no orc's comrades. Friends with both sides, they have nobody to fight: Dolina Zombie's
+                    // castle took the threat - their own gate guard - for the one who called, and hunted the hero as an
+                    // intruder.
+                    if (receiver.Instance.Guild <= _gameStateService.GuildSeparatorHuman)
+                    {
+                        if (ExtGetAttitude(receiver.Instance, perception.Other) == VmGothicEnums.Attitude.Friendly)
+                            continue;
+                    }
+                    else
+                    {
+                        victim = perception.Other;
+                    }
+                }
                 // A quiet sound (the hero's steps) has no item: a stale global 'item' near the receiver made G1's
                 // B_AssessQuietSound react to it. VmGlobalsScope keeps the global item when none is given.
                 if (perception.Type == VmGothicEnums.PerceptionType.AssessQuietSound)
