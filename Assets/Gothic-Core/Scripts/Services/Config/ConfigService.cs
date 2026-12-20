@@ -132,8 +132,8 @@ namespace Gothic.Core.Services.Config
 
         /// <summary>
         /// GameSettings.json ModFolders of this game: each game ini of a mod folder's system/ folder, by title. The
-        /// game's own inis copied along with the game (GothicGame.ini, g2_classic.ini) are left out - unless they are
-        /// all the folder has (a mod that changed GothicGame.ini).
+        /// game's own inis copied along with the game (GothicGame.ini, g2_classic.ini) are left out. If they are all
+        /// the folder has, the mod changed GothicGame.ini: only that one is offered.
         /// </summary>
         private void AddModFolderProfiles(GameVersion version, List<ModIniScanner.ModIni> gameInis,
             List<GameProfile> profiles)
@@ -155,6 +155,10 @@ namespace Gothic.Core.Services.Config
                 }
 
                 var modInis = inis.Where(i => !gameInis.Any(g => g.FileName.EqualsIgnoreCase(i.FileName))).ToList();
+                // New Balance (Gothic 2 mod) has only the game's inis, it changed GothicGame.ini: its other one
+                // (g2_classic.ini) starts the folder without the mod.
+                if (modInis.Count == 0)
+                    modInis = inis.Where(i => i.FileName.EqualsIgnoreCase(_vanillaGameIni)).ToList();
                 if (modInis.Count > 0)
                     inis = modInis;
 
