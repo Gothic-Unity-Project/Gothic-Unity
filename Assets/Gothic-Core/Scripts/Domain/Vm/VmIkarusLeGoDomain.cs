@@ -108,6 +108,21 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
+        /// The scripts are replaced (another game start, a save, a mod): nothing of them may go on, or leave its mark on
+        /// the next ones - a save loaded in a black scene would stay black.
+        /// </summary>
+        public void Stop()
+        {
+            foreach (var coroutine in _coroutines)
+                _unityMonoService.StopCoroutine(coroutine);
+            _coroutines.Clear();
+
+            _frameFunctions?.Stop();
+            GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
+            Logger.AreStackTracesOff = false;
+        }
+
+        /// <summary>
         /// The scripts are replaced (another game start, a save, a mod): nothing of them may go on.
         /// </summary>
         public void Stop()
@@ -130,13 +145,13 @@ namespace Gothic.Core.Domain.Vm
                 _coroutines.Add(_unityMonoService.StartCoroutine(GuardLoops(counter)));
             // The Chronicles Of Myrtana draw a black picture over the screen, this is how black it is (0..255).
             if (_gameStateService.GothicVm.GetSymbolByName("FADESCREENCURRA") is { Type: DaedalusDataType.Int } fade)
-                _unityMonoService.StartCoroutine(PublishFade(fade));
+                _coroutines.Add(_unityMonoService.StartCoroutine(PublishFade(fade)));
         }
 
         private IEnumerator PublishFade(DaedalusSymbol fade)
         {
             var last = 0;
-            while (_running == this)
+            while (true)
             {
                 var value = fade.GetInt(0);
                 if (value != last)
