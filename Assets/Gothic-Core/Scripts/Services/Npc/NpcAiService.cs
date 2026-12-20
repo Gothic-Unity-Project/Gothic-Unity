@@ -9,6 +9,7 @@ using Gothic.Core.Creator;
 using Gothic.Core.Domain.Npc.Actions;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Domain.Vm;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
@@ -41,6 +42,7 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly PhysicsService _physicsService;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly AudioService _audioService;
 
         // ExecuteAssessEnemy log de-duplication: the last logged enemy and result per NPC (one log per change).
         private readonly ConditionalWeakTable<NpcInstance, AssessEnemyLog> _lastLoggedAssessEnemy = new();
@@ -552,13 +554,29 @@ namespace Gothic.Core.Services.Npc
                 using (new VmGlobalsScope(vm, npc, vm.GlobalHero, null))
                     LeGoScriptCall.Run(vm, call);
             });
-
-            if (!npc.IsHero(_gameStateService.GothicVm))
-                container.Props.AnimationQueue.Enqueue(action);
-            else if (HeroShipJumpDomain.IsJump(_gameStateService.GothicVm, call))
+            var isHeroJump = npc.IsHero(_gameStateService.GothicVm) &&
+                             HeroShipJumpDomain.IsJump(_gameStateService.GothicVm, call);
+            if (isHeroJump)
                 _heroShipJumpDomain.WaitForJump(container, action.Start);
             else
+                RunOrQueue(npc, action);
+        }
+
+        /// <summary>
+        /// AI_Snd_Play: Snd_Play once it's its turn in the NPC's queue.
+        /// </summary>
+        public void ExtAiSndPlay(NpcInstance npc, string soundName)
+        {
+            RunOrQueue(npc, new RunCallback(npc.GetUserData(), () => _audioService.PlaySound2D(soundName)));
+        }
+
+        // Nobody runs the VR hero's queue - his callbacks run right away.
+        private void RunOrQueue(NpcInstance npc, RunCallback action)
+        {
+            if (npc.IsHero(_gameStateService.GothicVm))
                 action.Start();
+            else
+                npc.GetUserData().Props.AnimationQueue.Enqueue(action);
         }
 
         public void PlayAttackAni(NpcInstance npc, string name, FightAiMove move, NpcInstance moveTarget)
