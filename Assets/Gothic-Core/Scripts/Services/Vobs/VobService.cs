@@ -68,6 +68,10 @@ namespace Gothic.Core.Services.Vobs
         public bool HasPendingVobInits => _objectsToInitQueue.Count > 0;
 
         private int _dispatchTriggerDepth;
+
+        public VobVisibilityDomain Visibility { get; } = new(() => Object
+            .FindObjectsByType<VobLoader>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .Select(loader => loader.Container));
         private const int _maxDispatchTriggerDepth = 8;
 
         // Important: All of them are not culled!
@@ -121,6 +125,7 @@ namespace Gothic.Core.Services.Vobs
         {
             _gameStateService.VobsInteractable.Clear();
             _gameStateService.ClearNamedVobs();
+            Visibility.Clear();
             Logger.ResetWarningsOnce(); // "warn once" means once per world
         }
 
