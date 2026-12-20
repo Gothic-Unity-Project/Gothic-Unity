@@ -82,6 +82,10 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             }
             ApplyStateSheath();
             base.AnimationEnd();
+
+            // Like the draw: the walking sheath plays above the fight idle.
+            if ((VmGothicEnums.WalkMode)Vob.AiHuman.WalkMode != VmGothicEnums.WalkMode.Run)
+                PrefabProps.AnimationSystem.PlayIdleAnimation();
         }
 
         // Reparent weapon mesh + play sound — happens at the DEF_UNDRAWSOUND frame (~25% through animation).
