@@ -177,6 +177,21 @@ namespace Gothic.Core.Manager
             _musicDomain.Play(musicInstanceName);
         }
 
+        public void PlayScriptMusic(string fileName, bool isInstant)
+        {
+            _musicDomain.PlayScriptTrack(fileName, isInstant);
+        }
+
+        public void SetScriptMusicVolume(float volume)
+        {
+            _musicDomain.SetScriptMusicVolume(volume);
+        }
+
+        public (int Zone, int Situation) GetScriptMusicState()
+        {
+            return _musicDomain.GetScriptMusicState();
+        }
+
         private void OnMainMenuLoaded()
         {
             PlayMusic("SYS_MENU");
