@@ -55,6 +55,9 @@ namespace Gothic.Core.Domain.Vm
         private const int _maxStackTraces = 3;
         private int _stackTraceCount;
 
+        private const int _maxNestedCalls = 64;
+        private int _nestedCalls;
+
         private const int _maxReportedAddresses = 256;
         private int _reportedAddressCount;
 
@@ -71,6 +74,9 @@ namespace Gothic.Core.Domain.Vm
         {
             _memory = new VmVirtualMemory(ReportEngineAccess);
             _guard = new VmExternalGuard(_gameStateService.GothicVm, () => _gameStateService.Encoding);
+
+            if (_configService.Dev.EnableIkarusMemory)
+                VmSymbolTable.Create(_gameStateService.GothicVm, _memory);
 
             SetupCoreFunctions();
             SetupMemoryFunctions();
@@ -251,6 +257,10 @@ namespace Gothic.Core.Domain.Vm
             SafeOverride<int, int>("MEM_WriteByte", (address, value) => _memory.WriteByte(address, value));
             SafeOverride<int, int>("MEM_Clear", (address, size) => _memory.Clear(address, size));
             SafeOverride<int, int, int>("MEM_SwapBytes", (first, second, size) => _memory.SwapBytes(first, second, size));
+            // Milliseconds from the system's clock; LeGo's TimerGT stands still while the game is paused
+            SafeOverride<int>("MEM_GetSystemTime", () => (int)(UnityEngine.Time.realtimeSinceStartupAsDouble * 1000));
+            SafeOverride<int>("Timer", () => (int)(UnityEngine.Time.unscaledTimeAsDouble * 1000));
+            SafeOverride<int>("TimerGT", () => (int)(UnityEngine.Time.timeAsDouble * 1000));
             // LeGo's hash tables: a CRC32 of the key in the original, any spread of the keys does
             SafeOverride<int, int>("HASH", key => key & int.MaxValue);
 
@@ -386,7 +396,7 @@ namespace Gothic.Core.Domain.Vm
                     LogWarningLimited($"[Ikarus] MEM_CallByID({symId}): symbol is not callable.", LogCat.ZenKit);
                     return;
                 }
-                _gameStateService.GothicVm.Call(symId);
+                CallNested(sym);
             });
 
             // MEM_CallByPtr — call a Daedalus function by its bytecode address
@@ -398,7 +408,7 @@ namespace Gothic.Core.Domain.Vm
                     LogWarningLimited($"[Ikarus] MEM_CallByPtr(0x{address:X}): no callable symbol at that address.", LogCat.ZenKit);
                     return;
                 }
-                _gameStateService.GothicVm.Call(sym.Index);
+                CallNested(sym);
             });
 
             // Raw stack push/pop. MEMINT_StackPushInt ("return val" - the value stays on the stack), MEMINT_PopString
@@ -802,6 +812,29 @@ namespace Gothic.Core.Domain.Vm
             return symbol is { Type: DaedalusDataType.Function } ? symbol.Address : 0;
         }
 
+        /// <summary>
+        /// A script function called by a script through us. Functions calling each other without an end overflow our
+        /// stack, which ends the whole program (Mono can't go on after that) - stop long before.
+        /// </summary>
+        private void CallNested(DaedalusSymbol function)
+        {
+            if (_nestedCalls >= _maxNestedCalls)
+            {
+                WarnOnce($"Nested {function.Name}", $"{function.Name} is called {_maxNestedCalls} levels deep - stopped.");
+                return;
+            }
+
+            _nestedCalls++;
+            try
+            {
+                _gameStateService.GothicVm.Call(function.Index);
+            }
+            finally
+            {
+                _nestedCalls--;
+            }
+        }
+
         private void CallFunction(int symbolIndex)
         {
             symbolIndex = ResolveFunction(symbolIndex);
@@ -811,7 +844,7 @@ namespace Gothic.Core.Domain.Vm
                 LogWarningLimited($"[Ikarus] MEM_Call(#{symbolIndex}): symbol is not callable.", LogCat.ZenKit);
                 return;
             }
-            _gameStateService.GothicVm.Call(symbolIndex);
+            CallNested(symbol);
         }
 
         /// <summary>
