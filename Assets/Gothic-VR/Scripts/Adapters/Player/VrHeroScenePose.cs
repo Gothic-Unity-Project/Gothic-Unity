@@ -60,7 +60,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// A played animation holds its last frame until the next one, like the engine goes on in its state (S_HEASHOOT).
+        /// An animation holds its last frame until the next one. After the last one he stands like his overlay tells him
+        /// (New Balance's PRE_START.MDS: holding his belly).
         /// </summary>
         public void Update(VRHeroBodyAnimator animator)
         {
@@ -78,6 +79,9 @@ namespace Gothic.VR.Adapters.Player
                 _animation = animation;
                 Logger.Log($"[VRHeroBody] Scene animation {animation}", LogCat.VR);
             }
+
+            if (_steps.Count == 0 && IsStepDone(animator))
+                _animation = null;
 
             animator.Play(_animation ?? _standingAnimation);
             animator.Update(Time.deltaTime);
