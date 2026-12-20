@@ -152,6 +152,11 @@ namespace Gothic.Core.Adapters.Properties
         public VmGothicEnums.BodyState BodyState = VmGothicEnums.BodyState.BsStand;
 
         /// <summary>
+        /// Time.time when his jump from the ship is over (PlayAni.CutsceneJump), see NpcAiService.ExtGetBodyState.
+        /// </summary>
+        public float CutsceneJumpEndTime = float.MinValue;
+
+        /// <summary>
         /// Npc_IsDead(). Like Gothic, it's the death transition (FightService, loading a dead NPC), not HP <= 0:
         /// scripts set HP directly and prepare NPCs with HP 0.
         /// </summary>

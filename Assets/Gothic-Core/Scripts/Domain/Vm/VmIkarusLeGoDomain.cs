@@ -801,7 +801,7 @@ namespace Gothic.Core.Domain.Vm
             if (_configService.Dev.EnableIkarusTeleportNpcToWp)
             {
                 if (HasParameters("TELEPORTNPCTOWP", 2))
-                    _gameStateService.GothicVm.OverrideFunction<NpcInstance, string>("TELEPORTNPCTOWP", TeleportNpcToWp);
+                    SafeOverride<int, string>("TELEPORTNPCTOWP", TeleportNpcToWp);
             }
             else
             {
@@ -811,8 +811,11 @@ namespace Gothic.Core.Domain.Vm
             }
         }
 
-        private void TeleportNpcToWp(NpcInstance npc, string waypointName)
+        /// <param name="npcIndex">The NPC's symbol: the function is declared with "var int npcInstance" and asks
+        /// Hlp_GetNpc itself. Taken as an NpcInstance it was always null - nobody was ever moved.</param>
+        private void TeleportNpcToWp(int npcIndex, string waypointName)
         {
+            var npc = _gameStateService.GothicVm.GetSymbolByIndex(npcIndex)?.GetInstance() as NpcInstance;
             var container = npc?.GetUserData();
             // Resolved when called - injected, these services closed a DI cycle through VmExternalService.
             var waypoint = ReflexProjectInstaller.DIContainer.Resolve<WayNetService>().GetWayNetPoint(waypointName);
@@ -832,6 +835,11 @@ namespace Gothic.Core.Domain.Vm
             else if (container.Go != null)
             {
                 container.Go.transform.SetPositionAndRotation(waypoint.Position, waypoint.Rotation);
+                // A waypoint isn't as high above the floor as the NPC's root: feet in the floor, he fell through it.
+                container.PrefabProps?.AnimationSystem?.SnapToGround();
+                // His next walk starts here (GoToWp), not at the waypoint he was beamed away from.
+                container.Props.CurrentWayPoint = waypoint as Models.Vob.WayNet.WayPoint;
+                Logger.Log($"[Ikarus] TeleportNpcToWp: {npc.GetName(NpcNameSlot.Slot0)} -> {waypointName}", LogCat.ZenKit);
             }
         }
 
