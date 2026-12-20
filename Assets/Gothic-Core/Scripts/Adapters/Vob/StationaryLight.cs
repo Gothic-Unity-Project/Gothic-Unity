@@ -229,12 +229,15 @@ namespace Gothic.Core.Adapters.Vob
         /// for a static world light), this is safe to call repeatedly for a light that moves at
         /// runtime (e.g. a spell effect following the player) so it keeps affecting whatever's nearby.
         /// </summary>
-        public void Refresh()
+        /// <param name="more">Renderers without a collider - the light finds the others by theirs.</param>
+        public void Refresh(IEnumerable<MeshRenderer> more = null)
         {
             OnDisable();
             _affectedRenderers.Clear();
             CachedPosition = transform.position;
             GatherRenderers();
+            if (more != null)
+                _affectedRenderers.AddRange(more);
             OnEnable();
         }
 

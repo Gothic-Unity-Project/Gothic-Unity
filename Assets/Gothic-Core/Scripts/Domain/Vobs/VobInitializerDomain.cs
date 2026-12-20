@@ -663,6 +663,7 @@ namespace Gothic.Core.Domain.Vobs
             // All world lights share the shader slots - the ones closest to the camera get them.
             lightComp.RuntimeLinearColor = lightComp.Color.linear;
             lightComp.Init();
+            _stationaryLightsService.CheckEnclosedLamp(lightComp);
 
             return go;
         }
