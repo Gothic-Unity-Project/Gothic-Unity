@@ -308,7 +308,10 @@ namespace Gothic.Core.Services.Npc
                 }
 
                 _npcInventoryService.EquipItemWithEffects(data.Npc, armorData, deferItemFunctions: true);
-                props.MdmName = armorData.VisualChange;
+                // A hood or helmet given as the armor changes no body (Dolina Zombie's executioner zombies never appeared).
+                props.MdmName = string.IsNullOrEmpty(armorData.VisualChange) || armorData.IsHelmet()
+                    ? data.Body
+                    : armorData.VisualChange;
             }
             else
             {
