@@ -55,10 +55,12 @@ namespace Gothic.Core.Services.World
         /// </summary>
         public void ResetToStartTime()
         {
-            _time = new DateTime(MinTime.Year, MinTime.Month, MinTime.Day, _configService.Dev.StartTimeHour,
-                _configService.Dev.StartTimeMinute, 0);
+            // A mod's own start time (its ini) wins.
+            var startTime = _configService.GothicMod?.StartTime ??
+                            new TimeSpan(_configService.Dev.StartTimeHour, _configService.Dev.StartTimeMinute, 0);
+            _time = MinTime.Date + startTime;
             _secondsInMinute = 0;
-            _minutesInHour = _configService.Dev.StartTimeMinute;
+            _minutesInHour = startTime.Minutes;
         }
 
         private void PreWorldLoaded()

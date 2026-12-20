@@ -36,6 +36,10 @@ namespace Gothic.Core.Services.World
         private float _masterTime;
         private bool _noSky = true;
 
+        // Day light (polyColor) a mod's script gave a sky state (index in the engine's and our order): SetStateLight().
+        private readonly Dictionary<int, Vector3> _scriptLights = new();
+        private bool _isScriptLightChanged;
+
         private List<SkyState> _stateList = new();
 
         // Last interpolated sky polyColor, re-applied by SetShaderProperties() so it doesn't reset the night.
@@ -61,6 +65,8 @@ namespace Gothic.Core.Services.World
         private float _rainWeightAndVolume;
 
         private const int _maxParticleCount = 700;
+        // Day, day 2, evening, three nights, dawn, day 0 (InitSky).
+        private const int _stateCount = 8;
 
         private static readonly int _skyTex1ShaderId = Shader.PropertyToID("_Sky1");
         private static readonly int _skyTex2ShaderId = Shader.PropertyToID("_Sky2");
@@ -164,6 +170,7 @@ namespace Gothic.Core.Services.World
                 CreatePresetState(new SkyState(), state => state.PresetDawn()),
                 CreatePresetState(new SkyState(), state => state.PresetDay0())
             });
+            ApplyScriptLights();
 
 
             // Indoor BSP worlds (Old Mine, Free Mine, Orc Temple, mod caves): the engine's indoor sky controller has no
@@ -174,6 +181,33 @@ namespace Gothic.Core.Services.World
             InitRainState();
 
             Interpolate(new DateTime());
+        }
+
+        /// <summary>
+        /// A mod's script writes the light of a sky state (stateList[i]->polyColor) into the engine's memory: Dolina
+        /// Zombie (Gothic 1 mod) has days at 40% light and black nights. Values 0..255, called every frame.
+        /// </summary>
+        public void SetStateLight(int state, int red, int green, int blue)
+        {
+            var light = new Vector3(red, green, blue);
+            if (state < 0 || state >= _stateCount || (_scriptLights.TryGetValue(state, out var old) && old == light))
+                return;
+
+            if (_scriptLights.Count == 0)
+                Logger.Log("[Sky] The mod's script sets the day light.", LogCat.Vob);
+            _scriptLights[state] = light;
+            ApplyScriptLights();
+        }
+
+        private void ApplyScriptLights()
+        {
+            for (var i = 0; i < _stateList.Count; i++)
+            {
+                if (_scriptLights.TryGetValue(i % _stateCount, out var light))
+                    _stateList[i].PolyColor = light;
+            }
+
+            _isScriptLightChanged = _scriptLights.Count > 0;
         }
 
         private void UpdateStateTexAndFog()
@@ -196,6 +230,18 @@ namespace Gothic.Core.Services.World
             }
 
             var fogColor = new Vector3(colorValues[0], colorValues[1], colorValues[2]);
+
+            // The fog of a mod with its own light: Gothic.ini's day colors are part of its mood.
+            if (_scriptLights.Count > 0)
+            {
+                for (var i = 0; i < _stateList.Count; i++)
+                {
+                    if (i % _stateCount is not (0 or 1 or _stateCount - 1))
+                        continue;
+                    _stateList[i].FogColor = fogColor;
+                    _stateList[i].DomeColor0 = fogColor;
+                }
+            }
 
             foreach (var state in _stateList)
             {
@@ -253,10 +299,11 @@ namespace Gothic.Core.Services.World
             // Calculate how far we are between the two ticks (0.0 to 1.0)
             var lerpFraction = Mathf.Clamp01((_masterTime - startTime) / lerpDuration);
 
-            if (lerpFraction >= 1 && _noSky == false)
+            if (lerpFraction >= 1 && _noSky == false && !_isScriptLightChanged)
             {
                 return; // finished blending
             }
+            _isScriptLightChanged = false;
 
             var oldPolyColor = lastState.PolyColor.ToUnityColor(255) / 255f;
             var newPolyColor = newState.PolyColor.ToUnityColor(255) / 255f;
