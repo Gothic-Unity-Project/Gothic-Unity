@@ -51,6 +51,21 @@ namespace Gothic.VR.Adapters.UI
         private Transform _cameraTransform;
 
         /// <summary>
+        /// Puts a UI created at runtime on top with the materials of another one. Null if there is no other one.
+        /// </summary>
+        public static VRUiOnTop AddTo(GameObject ui, VRUiOnTop template)
+        {
+            if (template == null)
+                return null;
+
+            var onTop = ui.AddComponent<VRUiOnTop>();
+            onTop._backgroundMaterial = template._backgroundMaterial;
+            onTop._textMaterial = template._textMaterial;
+            onTop.Apply();
+            return onTop;
+        }
+
+        /// <summary>
         /// Patches all graphics and meshes below this GameObject which aren't on top (yet/anymore). Call it again after
         /// cloning new elements or replacing their materials.
         /// Texts are wrapped on every call: UIEvents resets the dialog options to the original font in between.
