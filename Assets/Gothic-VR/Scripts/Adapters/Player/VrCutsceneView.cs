@@ -72,6 +72,7 @@ namespace Gothic.VR.Adapters.Player
 
         private bool _isPlayerHidden;
 
+        private VrCutsceneSubtitles _subtitles;
         private TMP_Text _skipHint;
         private VRUiOnTop _uiOnTop;
         private float _skipHintStartTime;
@@ -91,6 +92,8 @@ namespace Gothic.VR.Adapters.Player
         {
             this.Inject();
             _rig = GetComponent<IVrRig>();
+            _subtitles = new VrCutsceneSubtitles().Inject();
+            _subtitles.Initialize();
             GlobalEventDispatcher.CutsceneCameraStarted.AddListener(OnCutsceneCameraStarted);
             GlobalEventDispatcher.MenuOpened.AddListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.AddListener(OnMenuClosed);
@@ -101,6 +104,7 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.CutsceneCameraStarted.RemoveListener(OnCutsceneCameraStarted);
             GlobalEventDispatcher.MenuOpened.RemoveListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.RemoveListener(OnMenuClosed);
+            _subtitles.Dispose();
         }
 
         private void OnDisable()
@@ -133,11 +137,15 @@ namespace Gothic.VR.Adapters.Player
 
         private void Update()
         {
-            if (!_isAtCamera || !_cutsceneCameraService.IsPlaying)
+            if (!_isAtCamera)
+                return;
+
+            var talker = _dialogService.GetTalking();
+            _subtitles.Update(talker);
+            if (!_cutsceneCameraService.IsPlaying)
                 return;
 
             // In a dialog only the line is skipped: the scene goes on from line to line.
-            var talker = _dialogService.GetTalking();
             var canSkip = talker != null || (!_gameStateService.Dialogs.IsInDialog && _cutsceneCameraService.CanSkip);
             if (_skipHint != null)
             {
@@ -162,12 +170,9 @@ namespace Gothic.VR.Adapters.Player
         {
             if (isShown && _skipHint == null)
             {
-                var cinema = GetComponentInChildren<VRPlayer>(true)?.Cinema;
+                var cinema = GetCinema();
                 if (cinema == null)
-                {
-                    Logger.LogWarning("[VrCutsceneView] No cinema on the player - no skip hint.", LogCat.VR);
                     return;
-                }
                 _skipHint = cinema.CreateSkipHint(_rig.Camera.transform);
                 GothicText.Apply(_skipHint);
                 // People in the shot stand between the view and the text.
@@ -181,6 +186,27 @@ namespace Gothic.VR.Adapters.Player
             _skipHint.gameObject.SetActive(isShown);
             if (isShown && _uiOnTop != null)
                 _uiOnTop.Apply();
+        }
+
+        private void SetSubtitlesShown(bool isShown)
+        {
+            if (!isShown)
+            {
+                _subtitles.Hide();
+                return;
+            }
+
+            var cinema = GetCinema();
+            if (cinema != null)
+                _subtitles.Show(cinema, _rig.Camera.transform, GetComponentInChildren<VRUiOnTop>(true));
+        }
+
+        private VRCinema GetCinema()
+        {
+            var cinema = GetComponentInChildren<VRPlayer>(true)?.Cinema;
+            if (cinema == null)
+                Logger.LogWarning("[VrCutsceneView] No cinema on the player - no skip hint, no subtitles.", LogCat.VR);
+            return cinema;
         }
 
         private void LateUpdate()
@@ -299,6 +325,7 @@ namespace Gothic.VR.Adapters.Player
             _vrPlayerService.IsViewAtCutsceneCamera = isAtCamera;
             _skipHintStartTime = Time.unscaledTime;
             SetSkipHintShown(isAtCamera);
+            SetSubtitlesShown(isAtCamera);
             if (!isAtCamera)
             {
                 _cutsceneCameraService.ViewPosition = null;

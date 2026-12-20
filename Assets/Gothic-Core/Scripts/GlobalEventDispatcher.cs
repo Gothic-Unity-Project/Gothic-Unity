@@ -109,6 +109,13 @@ namespace Gothic.Core
         // AI_Wait on the hero (seconds) - between his animations above.
         public static readonly UnityEvent<float> HeroWaitRequested = new();
 
+        /// <summary>
+        /// The subtitles of a speaker (NPC or hero) show a line / show it no more. Raised by the subtitles themselves,
+        /// not while the player turned them off. string = the line.
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, string> SubtitlesShown = new();
+        public static readonly UnityEvent<NpcContainer> SubtitlesHidden = new();
+
         
         // Fight events
 
