@@ -413,7 +413,8 @@ namespace Gothic.Core.Adapters.UI.Menus
         private void OnListItemClicked(int index)
         {
             var realIndex = index + _activeListMenu.CurrentListScrollValue;
-            var text = _activeListMenu.LogTopics[realIndex].Entries.Aggregate((i, j) => i + "\n---\n" + j);
+            var text = _activeListMenu.LogTopics[realIndex].Entries.DefaultIfEmpty(string.Empty)
+                .Aggregate((i, j) => i + "\n---\n" + j);
 
             // Disable everything...
             foreach (var menuItem in MenuItemCache.Values)
