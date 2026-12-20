@@ -27,7 +27,26 @@ Community rebuild of classical Gothic 1 and 2 in Unity engine. Currently focusin
 
 ## Roadmap
 
-![Gothic Unity - Roadmap](./Docs/Gothic-Unity-roadmap.png)
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'doneTaskBkgColor': '#8cc68c', 'doneTaskBorderColor': '#3f7f3f', 'activeTaskBkgColor': '#f2d16b', 'activeTaskBorderColor': '#a8860c', 'taskBkgColor': '#d6d6d6', 'taskBorderColor': '#8a8a8a', 'taskTextColor': '#111111', 'taskTextDarkColor': '#111111', 'taskTextLightColor': '#111111', 'taskTextOutsideColor': '#888888', 'sectionBkgColor': '#80808018', 'altSectionBkgColor': '#80808018', 'sectionBkgColor2': '#80808018', 'gridColor': '#888888', 'titleColor': '#888888', 'textColor': '#888888'}}}%%
+gantt
+    %% No dates on purpose: each column is a big step, not a year.
+    %% axisFormat holds an invisible character (U+200B) to hide the axis labels.
+    dateFormat X
+    axisFormat ​
+    tickInterval 1second
+    todayMarker off
+
+    section Milestones
+    Gothic 1 + 2 fully playable   :done, 0, 1
+    Mod support                   :active, 1, 2
+    Coop                          :2, 3
+    Flat mode                     :2, 3
+    ... (to be defined)           :3, 4
+
+    section Ongoing
+    Improvements - performance, VR feel, fixes :active, 0, 4
+```
 
 (You'll find our current feature development status at the [Projects](https://github.com/Gothic-Unity-Project/Gothic-Unity/projects?query=is%3Aopen) page.)
 
