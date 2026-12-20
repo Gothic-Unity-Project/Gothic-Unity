@@ -355,6 +355,11 @@ namespace Gothic.Core.Models.Config
                  "fails here (The Chronicles Of Myrtana's quest events never ran).")]
         public bool EnableIkarusFuncCalls = true;
 
+        [Tooltip("V1: Ikarus' loops (while/repeat) run more than once and _@(variable) is a working address. Without it " +
+                 "The Chronicles Of Myrtana never change a quest's state. Only scripts with Ikarus. Set before the game " +
+                 "version loads.")]
+        public bool EnableIkarusMemory = true;
+
         [Tooltip("V1: Ikarus' TeleportNpcToWp(npc, wp) beams the NPC or the hero to the waypoint right away (stubbed " +
                  "before). The Chronicles Of Myrtana uses it for its start on the ship, fast travel and cutscenes.")]
         public bool EnableIkarusTeleportNpcToWp = true;
