@@ -13,6 +13,7 @@ using Gothic.Core.Creator;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
+using Gothic.Core.Models.UI;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit;
@@ -61,6 +62,15 @@ namespace Gothic.Core.Domain.Vm
 
         private const int _maxNestedCalls = 64;
         private int _nestedCalls;
+
+        // PrintS messages: percent of the screen, as LeGo's defaults (PF_PrintY, PF_FadeInTime + PF_WaitTime + fade out).
+        private const string _messageFont = "FONT_OLD_20_WHITE.TGA";
+        private const int _messageBottom = 61;
+        private const int _messageLineHeight = 6;
+        private const int _maxMessageLines = 6;
+        private const float _messageSeconds = 5f;
+        private int _messageLine;
+        private float _messagesEndTime;
 
         private const int _maxReportedAddresses = 256;
         private int _reportedAddressCount;
@@ -216,6 +226,9 @@ namespace Gothic.Core.Domain.Vm
 
             // Patches asm code of zCView::PrintTimed* for text coloring — safe to ignore
             SafeOverride("PRINT_FIXPS", () => { });
+
+            // Messages to the player ("... received", experience, log entry): PrintS, AI_PrintS, AI_PrintScreenS end here.
+            SafeOverride<string, int>("PRINTS_EXT", (text, _) => PrintMessage(text));
 
             // Called by Ikarus startup; real init is handled through our overrides
             SafeOverride("MEM_InitAll", () => { });
@@ -686,6 +699,23 @@ namespace Gothic.Core.Domain.Vm
             }
         }
 
+
+        /// <summary>
+        /// LeGo's PrintS: each message moves the older ones up. Here a new one gets the next line above those still shown.
+        /// </summary>
+        private void PrintMessage(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return;
+
+            if (Time.time > _messagesEndTime)
+                _messageLine = 0;
+            _messagesEndTime = Time.time + _messageSeconds;
+            GlobalEventDispatcher.PrintScreen.Invoke(new PrintScreenMessage(text, PrintScreenMessage.Centered,
+                _messageBottom - _messageLine * _messageLineHeight, _messageFont, _messageSeconds));
+            _messageLine = (_messageLine + 1) % _maxMessageLines;
+            Logger.Log($"[LeGo] Message: {text}", LogCat.Dialog);
+        }
 
         private void SetupHookEngineRegistry()
         {
