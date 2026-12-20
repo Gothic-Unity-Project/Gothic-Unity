@@ -447,6 +447,9 @@ namespace Gothic.Core.Services.Npc
             npcContainer.Props.AnimationQueue.Enqueue(new Wait(
                 new AnimationAction(float0: seconds),
                 npcContainer));
+
+            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+                GlobalEventDispatcher.HeroWaitRequested.Invoke(seconds);
         }
 
         /// <summary>

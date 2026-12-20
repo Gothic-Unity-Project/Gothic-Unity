@@ -106,6 +106,8 @@ namespace Gothic.Core
         /// AnimationSystem: his VR body plays those that move the whole body (VrHeroDownPose).
         /// </summary>
         public static readonly UnityEvent<string> HeroAnimationRequested = new();
+        // AI_Wait on the hero (seconds) - between his animations above.
+        public static readonly UnityEvent<float> HeroWaitRequested = new();
 
         
         // Fight events
