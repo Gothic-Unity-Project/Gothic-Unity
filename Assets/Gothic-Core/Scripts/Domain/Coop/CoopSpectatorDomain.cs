@@ -80,8 +80,6 @@ namespace Gothic.Core.Domain.Coop
             _networkService.Register(CoopMessageType.GameTime, OnGameTime);
             _networkService.Register(CoopMessageType.AvatarPose, _avatarDomain.OnAvatarPose);
             _networkService.Register(CoopMessageType.AvatarItems, _avatarDomain.OnAvatarItems);
-            _networkService.Register(CoopMessageType.ItemMoved, _avatarDomain.OnItemMoved);
-            _networkService.Register(CoopMessageType.ItemRemoved, _avatarDomain.OnItemRemoved);
             _networkService.Register(CoopMessageType.DialogShown, OnDialogShown);
             _networkService.Register(CoopMessageType.DialogHovered,
                 (_, reader) => _contextCoopService.HoverMirroredDialog(reader.GetInt()));
