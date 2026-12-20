@@ -72,6 +72,8 @@ namespace Gothic.Core.Domain.Vm
                 () => vm.RegisterExternal<NpcInstance, int>("AI_UseItem", AI_UseItem));
             VmExternalSupport.RegisterIfDeclared(vm, "AI_UnequipWeapons",
                 () => vm.RegisterExternal<NpcInstance>("AI_UnequipWeapons", AI_UnequipWeapons));
+            VmExternalSupport.RegisterIfDeclared(vm, "AI_Snd_Play",
+                () => vm.RegisterExternal<NpcInstance, string>("AI_Snd_Play", AI_Snd_Play));
             vm.RegisterExternal<NpcInstance, float>("AI_Wait", AI_Wait);
             vm.RegisterExternal<NpcInstance, int>("AI_WaitMs", AI_WaitMs);
             vm.RegisterExternal<int, NpcInstance, string, int>("AI_UseMob", AI_UseMob);
@@ -151,6 +153,11 @@ namespace Gothic.Core.Domain.Vm
 
             // Queued like the engine - walk there, turn, the finishing stab.
             _npcAiService.ExtAiFinishingMove(self, other);
+        }
+
+        public void AI_Snd_Play(NpcInstance npc, string soundName)
+        {
+            _npcAiService.ExtAiSndPlay(npc, soundName);
         }
 
         public void AI_StandUp(NpcInstance npc)

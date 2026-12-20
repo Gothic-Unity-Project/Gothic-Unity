@@ -50,6 +50,10 @@ namespace Gothic.Core.Domain.Vm
 
         private readonly VmExternalSupport _support;
 
+        // What Wld_PlayEffect shows, for Wld_StopEffect. Ended effects are destroyed (null) until the next access.
+        private readonly Dictionary<string, List<UnityEngine.GameObject>> _effects =
+            new(StringComparer.OrdinalIgnoreCase);
+
         public VmWorldExternalDomain(VmExternalSupport support)
         {
             _support = support;
@@ -73,6 +77,8 @@ namespace Gothic.Core.Domain.Vm
             if (vm.GetSymbolByName("Wld_PlayEffect") != null)
                 vm.RegisterExternal<string, DaedalusInstance, DaedalusInstance, int, int, int, int>("Wld_PlayEffect",
                     Wld_PlayEffect);
+            VmExternalSupport.RegisterIfDeclared(vm, "Wld_StopEffect",
+                () => vm.RegisterExternal<string>("Wld_StopEffect", Wld_StopEffect));
             vm.RegisterExternal<int, string>("Wld_InsertNpc", Wld_InsertNpc);
             // Externals.d declares the last param as VAR FLOAT — registering it as int would hand us
             // the raw IEEE-754 bit pattern instead (500.0f => 1140457472, i.e. "11.4 million meters").
