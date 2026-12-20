@@ -497,7 +497,32 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtAiPlayAni(NpcInstance npc, string name)
         {
+            if (LeGoScriptCall.IsCall(name))
+            {
+                QueueScriptCall(npc, name);
+                return;
+            }
+
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(name), npc.GetUserData()));
+        }
+
+        /// <summary>
+        /// LeGo's AI_Function (see LeGoScriptCall). Nobody runs the VR hero's queue - his calls run right away.
+        /// </summary>
+        private void QueueScriptCall(NpcInstance npc, string call)
+        {
+            var container = npc.GetUserData();
+            var action = new RunCallback(container, () =>
+            {
+                var vm = _gameStateService.GothicVm;
+                using (new VmGlobalsScope(vm, npc, vm.GlobalHero, null))
+                    LeGoScriptCall.Run(vm, call);
+            });
+
+            if (npc.IsHero(_gameStateService.GothicVm))
+                action.Start();
+            else
+                container.Props.AnimationQueue.Enqueue(action);
         }
 
         public void PlayAttackAni(NpcInstance npc, string name, FightAiMove move, NpcInstance moveTarget)
