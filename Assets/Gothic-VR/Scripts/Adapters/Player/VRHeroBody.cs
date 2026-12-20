@@ -52,7 +52,6 @@ namespace Gothic.VR.Adapters.Player
         // stride steps are off then (they stay the fallback for a body without animations), VRSwimDive sounds the
         // swimming.
         public static bool IsBodySounding { get; private set; }
-        private const string _standingAnimation = "S_RUN";
         private const float _bodySoundVolume = 1f;
         private AudioSource _bodySoundSource;
 
@@ -105,6 +104,8 @@ namespace Gothic.VR.Adapters.Player
 
         // Knocked out / dead / asleep body and camera (Accessibility option heroFallMode).
         private VrHeroDownPose _downPose;
+        // ...and while a cutscene camera shows him from outside.
+        private VrHeroScenePose _scenePose;
 
         // Crouched at a chest: the hero kneels in its pose (VrHeroKneel).
         private VrHeroKneel _kneel;
@@ -114,6 +115,8 @@ namespace Gothic.VR.Adapters.Player
         // The head, seen by the camera only in a cutscene.
         private readonly List<MeshRenderer> _shadowHeadRenderers = new();
         private bool _isSeenFromOutside;
+        private Vector3 _outsidePosition;
+        private Quaternion _outsideRotation;
 
         private SkinnedMeshRenderer _bodyRenderer;
 
@@ -131,6 +134,8 @@ namespace Gothic.VR.Adapters.Player
             _hands.Initialize();
             _downPose = new VrHeroDownPose(_neckBelowEyes, SolveArms).Inject();
             _downPose.Initialize();
+            _scenePose = new VrHeroScenePose().Inject();
+            _scenePose.Initialize();
             _locomotion = new VrHeroLocomotion().Inject();
             _kneel = new VrHeroKneel().Inject();
             _crouchHeight = new VrHeroCrouchHeight(_neckBelowEyes);
@@ -151,6 +156,7 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.BackpackInHandChanged.RemoveListener(OnBackpackInHandChanged);
             SetHeroHandsShown(false);
             _downPose.Dispose();
+            _scenePose.Dispose();
             _hands.RestoreHeldItemAttachPoints();
             _meshCutter.DestroyCreatedMeshes();
             _hands.Dispose();
@@ -240,7 +246,8 @@ namespace Gothic.VR.Adapters.Player
             // Under the head, a bit behind it - looking down shows the chest, not the inside of the neck. Scaled to the
             // player's eye height above the floor, so the feet stay on the ground (sitting/standing mode, any height).
             var head = camera.transform;
-            var forward = GetBodyForward(head);
+            // In a cutscene the head only looks around in the shot - the body keeps its direction.
+            var forward = isSeenFromOutside ? _bodyForward : GetBodyForward(head);
 
             var feetY = rig.Root.position.y;
             if (_downPose.UpdateDown(head, feetY, _standingScale, rig))
@@ -255,9 +262,9 @@ namespace Gothic.VR.Adapters.Player
             _animator.IsAnimatingArms = isSeenFromOutside;
             if (isSeenFromOutside)
             {
-                // Where he stood, at ease: the player's head and hands only move the view meanwhile.
-                _animator.Play(_standingAnimation);
-                _animator.Update(Time.deltaTime);
+                // Where he stood: the player's head, hands and turning only move the view meanwhile.
+                _body.transform.SetPositionAndRotation(_outsidePosition, _outsideRotation);
+                _scenePose.Update(_animator);
                 UpdateShadowHead();
                 _kneel.Reset();
                 return;
@@ -339,6 +346,8 @@ namespace Gothic.VR.Adapters.Player
                 return;
 
             _isSeenFromOutside = isSeen;
+            if (isSeen)
+                _body.transform.GetPositionAndRotation(out _outsidePosition, out _outsideRotation);
             foreach (var headRenderer in _shadowHeadRenderers)
             {
                 if (headRenderer != null)
