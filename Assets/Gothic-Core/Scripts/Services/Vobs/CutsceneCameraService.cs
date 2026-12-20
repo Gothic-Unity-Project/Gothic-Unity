@@ -40,6 +40,9 @@ namespace Gothic.Core.Services.Vobs
         // Effects start at the hero's feet - at the camera as far below the view.
         private const float _headHeight = 1.7f;
 
+        // Starts a scene that is a chain of events (The Chronicles Of Myrtana).
+        private const string _sceneScript = "CUTSCENE_START";
+
         private readonly Dictionary<string, ICutsceneCamera> _cameras = new();
         private List<IVirtualObject> _worldVobs = new();
         private CutsceneCameraShot _shot;
@@ -48,6 +51,15 @@ namespace Gothic.Core.Services.Vobs
         private Transform _effectOrigin;
 
         public bool IsPlaying => _shot != null;
+
+        /// <summary>
+        /// Skipping the camera ends more than the picture only if the scene goes along (CutsceneCameraSkipped) or is over
+        /// with it. The Chronicles Of Myrtana's scenes go on - people walk and talk, the next camera starts: there the
+        /// player skips the line being said, not the camera.
+        /// </summary>
+        public bool CanSkip => _shot != null &&
+                               (_shot.IsEndingItself ||
+                                _gameStateService.GothicVm?.GetSymbolByName(_sceneScript) == null);
 
         public IEnumerable<string> CameraNames => _cameras.Keys;
 

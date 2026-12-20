@@ -50,6 +50,16 @@ namespace Gothic.Core.Domain.Vm
             return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
         }
 
+        /// <summary>
+        /// The function a call is for, null if it's none.
+        /// </summary>
+        public static DaedalusSymbol GetFunction(DaedalusVm vm, string animation)
+        {
+            return TryGetInt(animation.Substring(animation.LastIndexOf(' ') + 1), out var index)
+                ? vm.GetSymbolByIndex(index)
+                : null;
+        }
+
         public static void Run(DaedalusVm vm, string animation)
         {
             var parts = animation.Split(' ');
