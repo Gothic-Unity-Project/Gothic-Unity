@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Meshes;
+using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Logging;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Extensions;
@@ -17,6 +18,8 @@ namespace Gothic.Core.Services.World
         [Inject] private readonly ConfigService _configService;
 
         private readonly WorldLightmapDomain _lightmapDomain = new WorldLightmapDomain().Inject();
+
+        private readonly EnclosedVobLightDomain _enclosedLight;
 
         /// <summary>
         /// Same as MAX_TOTAL_STATIONARY_LIGHTS in StationaryLighting.hlsl (1023 = Unity's cap, mobile 512). The global
@@ -218,6 +221,7 @@ namespace Gothic.Core.Services.World
 
         public StationaryLightsService()
         {
+            _enclosedLight = new EnclosedVobLightDomain(ApplyEnclosedLight, IsWorldChunk).Inject();
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(ClearWorldLightmaps);
             GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(ClearWorldLightmaps);
         }
@@ -359,6 +363,7 @@ namespace Gothic.Core.Services.World
             if (_lightmapCells.Count == 0)
             {
                 LogVobWorldLightSkip(vobGo, "no light mapped cells in this world");
+                _enclosedLight.Add(vobGo);
                 return;
             }
 
@@ -378,6 +383,7 @@ namespace Gothic.Core.Services.World
             if (!_isMostlyLightmapped && !HasLightmappedFloor(bounds))
             {
                 LogVobWorldLightSkip(vobGo, "not standing on light mapped ground");
+                _enclosedLight.Add(vobGo);
                 return;
             }
 
@@ -386,7 +392,17 @@ namespace Gothic.Core.Services.World
             if (!light.HasValue)
                 return;
 
-            var tint = new Vector4(light.Value.r, light.Value.g, light.Value.b, 1f);
+            ApplyTint(renderers, light.Value);
+        }
+
+        private void ApplyEnclosedLight(GameObject vobGo, Color light)
+        {
+            ApplyTint(vobGo.GetComponentsInChildren<Renderer>(true), light);
+        }
+
+        private void ApplyTint(Renderer[] renderers, Color light)
+        {
+            var tint = new Vector4(light.r, light.g, light.b, 1f);
             foreach (var renderer in renderers)
             {
                 if (renderer is MeshRenderer meshRenderer && IsWorldChunk(meshRenderer))
