@@ -17,6 +17,7 @@ namespace Gothic.Core.Adapters.Vob
     public class TriggerZoneHandler : MonoBehaviour, IDamageable
     {
         [Inject] private readonly VobService _vobService;
+        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
 
         private ITrigger _trigger;
 
@@ -88,6 +89,10 @@ namespace Gothic.Core.Adapters.Vob
 
         private void FireTarget()
         {
+            // Co-op spectator: the host runs this (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return;
+
             if (!_trigger.IsEnabled || string.IsNullOrEmpty(_trigger.Target) || !_trigger.TryConsumeActivation())
                 return;
 

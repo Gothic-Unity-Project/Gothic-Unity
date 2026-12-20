@@ -30,6 +30,7 @@ namespace Gothic.Core.Services.Npc
     public class FightService
     {
         [Inject] private AudioService _audioService;
+        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
         [Inject] private AnimationService _animationService;
         [Inject] private PhysicsService _physicsService;
         [Inject] private NpcHelperService _npcHelperService;
@@ -285,6 +286,10 @@ namespace Gothic.Core.Services.Npc
         private void OnHit(NpcContainer attacker, NpcContainer target, Vector3 position, int? damageOverride,
             int overrideProtectionIndex = (int)DamageType.Fire, MeleeStrike strike = default)
         {
+            // Co-op spectator: the host runs this (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return;
+
             if (target.Props.IsDead)
                 return;
 

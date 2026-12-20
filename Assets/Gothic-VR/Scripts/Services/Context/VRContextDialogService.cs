@@ -14,6 +14,8 @@ namespace Gothic.VR.Services.Context
     {
         private VRDialog _dialogComponent;
 
+        public VRDialog Dialog => GetDialog();
+
         private VRDialog GetDialog()
         {
             // The component is stored in General scene. We therefore load it when accessing for the first time.

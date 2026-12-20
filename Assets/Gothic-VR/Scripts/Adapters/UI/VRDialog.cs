@@ -2,10 +2,12 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core;
 using Gothic.Core.Adapters.UI;
 using Gothic.Core.Const;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Dialog;
 using Gothic.Core.Extensions;
 using Gothic.Core.Services.Config;
@@ -38,6 +40,10 @@ namespace Gothic.VR.Adapters.UI
         // Meters from the player's head; a box at a farther NPC is shown on the way to it.
         private const float _maxDistanceToPlayer = 4f;
 
+        // Co-op: the NPC of the shown choices (sent to spectators); a mirror shows the host's box read only.
+        private NpcContainer _currentNpc;
+        private bool _isMirror;
+
         private float _dialogItemHeight;
         private int _dialogItemsInUse;
         private Vector3 _baseWorldScale;
@@ -54,8 +60,64 @@ namespace Gothic.VR.Adapters.UI
 
             _baseWorldScale = _dialogRoot.transform.lossyScale;
 
+            _uiEventsHandler.ElementHovered += OnElementHovered;
+
             // The whole dialog topic will be enabled later during gameplay.
             gameObject.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            _uiEventsHandler.ElementHovered -= OnElementHovered;
+        }
+
+        private void OnElementHovered(GameObject element)
+        {
+            if (_isMirror)
+                return;
+
+            for (var i = 0; i < _dialogItemsInUse; i++)
+            {
+                if (_dialogItems[i] == element || element.transform.IsChildOf(_dialogItems[i].transform))
+                {
+                    GlobalEventDispatcher.DialogChoiceHovered.Invoke(i);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Co-op spectator: the host's choices at the NPC. Nothing happens on a click.
+        /// </summary>
+        public void ShowMirror(GameObject npcGo, List<string> choices)
+        {
+            _isMirror = true;
+            StartDialogInitially();
+            CreateAdditionalDialogOptions(choices.Count);
+            ClearDialogOptions();
+            for (var i = 0; i < choices.Count; i++)
+                _dialogItems[i].FindChildRecursively("Label").GetComponent<TMP_Text>().text = choices[i];
+            CurrentDialogOptionTexts = new List<string>(choices);
+            _dialogItemsInUse = choices.Count;
+            ShowDialog(npcGo);
+        }
+
+        public void HighlightMirror(int index)
+        {
+            if (!_isMirror)
+                return;
+
+            _uiEventsHandler.Highlight(index >= 0 && index < _dialogItemsInUse ? _dialogItems[index] : null);
+        }
+
+        public void HideMirror()
+        {
+            if (!_isMirror)
+                return;
+
+            HideDialog();
+            EndDialog();
+            _isMirror = false;
         }
 
         public void StartDialogInitially()
@@ -105,6 +167,9 @@ namespace Gothic.VR.Adapters.UI
             _uiOnTopService.SetHandsOnTop(this, true);
 
             StartCoroutine(ShowDialogWithDelay());
+
+            if (!_isMirror)
+                GlobalEventDispatcher.DialogChoicesShown.Invoke(_currentNpc, CurrentDialogOptionTexts);
         }
 
         /// <summary>
@@ -135,10 +200,13 @@ namespace Gothic.VR.Adapters.UI
         public void HideDialog()
         {
             _dialogRoot.SetActive(false);
+            if (!_isMirror)
+                GlobalEventDispatcher.DialogChoicesHidden.Invoke();
         }
         
         public void FillDialog(NpcInstance instance, List<DialogOption> dialogOptions)
         {
+            _currentNpc = instance.GetUserData();
             CreateAdditionalDialogOptions(dialogOptions.Count);
             ClearDialogOptions();
 
@@ -160,6 +228,7 @@ namespace Gothic.VR.Adapters.UI
 
         public void FillDialog(NpcInstance instance, List<InfoInstance> dialogOptions)
         {
+            _currentNpc = instance.GetUserData();
             CreateAdditionalDialogOptions(dialogOptions.Count);
             ClearDialogOptions();
             
