@@ -1,0 +1,81 @@
+# Co-op
+
+Decision record: [adr/2026-12-20-coop-host-runs-the-story.md](adr/2026-12-20-coop-host-runs-the-story.md).
+
+The host runs the story (scripts, AI, time, spawns, triggers, saves). A spectator runs none of it: it loads the host's
+save and shows the host's world. This proof of concept has one kind of guest, the spectator ghost.
+
+## Setup (GameSettings.json / GameSettings.dev.json)
+
+```json
+"Coop": { "Role": "Host", "HostAddress": "127.0.0.1", "Port": 7777, "Nickname": "Boro" }
+```
+
+- `Role`: `Off` (default), `Host` or `Spectator`.
+- Both play the same game, version and mod (checked at join: protocol, game version, mod cache suffix).
+- Same PC: Editor as host, a build as spectator (or the other way round). LAN or a VPN between two PCs.
+
+## Flow
+
+1. Host listens on `Port` at boot. Spectator connects once the main menu shows (game chosen) and sends Hello.
+2. Host accepts, saves into slot 98 as soon as Gothic allows saving (no dialog, alive), writes the net id table right
+   after saving (positions = saved ones) and sends the slot files in 16 KB chunks.
+3. Spectator writes them into `savegame99.coop`, swaps that into slot 99 and loads it. Once the world runs: Ready.
+4. Host sends the id table, the time and the running animations; the spectator matches its NPCs and items by symbol /
+   instance name and position (max 1 m).
+5. Steady state, see the message table.
+
+## Map
+
+| What | Where |
+|---|---|
+| Role, session state, `IsScriptAuthority` | `Services/Coop/CoopService.cs` |
+| Transport (LiteNetLib, polled each frame) | `Services/Coop/CoopNetworkService.cs` |
+| Host side | `Domain/Coop/CoopHostDomain.cs` |
+| Spectator side | `Domain/Coop/CoopSpectatorDomain.cs` |
+| Save transfer | `Domain/Coop/CoopSaveTransferDomain.cs` |
+| Net ids | `Domain/Coop/CoopNetIdDomain.cs`, `Models/Coop/CoopNetIds.cs` |
+| NPC puppets | `Domain/Coop/CoopPuppetDomain.cs`, `Adapters/Coop/CoopNpcPresenter.cs` |
+| Head, hands, held items (both roles) | `Domain/Coop/CoopAvatarDomain.cs`, VR: `Gothic-VR/.../VRContextCoopService.cs` |
+| Avatar prefab | `Gothic-VR/Resources/VR/Prefabs/Coop/CoopAvatar.prefab` |
+| Mirrored dialog box | `VRDialog.ShowMirror/HighlightMirror/HideMirror` |
+
+`IsScriptAuthority` is false on a spectator. Checked in: `AiHandler.Update`, `NpcRoutineService` (minute),
+`TriggerZoneHandler`, `TriggerScriptHandler`, level change (`BootstrapService`), `DialogService.StartDialog`,
+`FightService.OnHit`, `ItemUseService.UseItem/CallItemFunction`, `SaveGameService.CanSave`. New code that changes the
+story checks it too.
+
+## Messages
+
+| Type | Direction | Channel | Content |
+|---|---|---|---|
+| Hello / Welcome | S -> H / H -> S | reliable | protocol, game, mod, nickname / accepted, reason |
+| SaveBegin, SaveFile, SaveChunk, SaveEnd | H -> S | reliable | world, file count, bytes / path / bytes |
+| Ready | S -> H | reliable | - |
+| IdTable | H -> S | reliable | NPCs (id, symbol, position), items (id, instance, position) |
+| NpcPoses | H -> S | sequenced, 10 Hz, changed only (all every 2 s) | id, position, yaw |
+| NpcAnimationPlayed / Stopped | H -> S | reliable | id, animation |
+| Output | H -> S | reliable | speaker id (-1 = host's hero), line name |
+| GameTime | H -> S | reliable, each game minute | day, hour, minute |
+| AvatarPose | both | sequenced, 30 Hz | head, hands |
+| AvatarItems | both | reliable, on change | item name + net id per hand |
+| ItemMoved | both | reliable, at release and 1.5 s later | id, position, rotation |
+| ItemRemoved | H -> S | reliable | id (into the backpack) |
+| DialogShown / Hovered / Hidden | H -> S | reliable | NPC id, choices / index / - |
+
+A new connection is a new session: LiteNetLib drops the old peer's messages, so no generation number is needed. Repair =
+the spectator restarts and joins again (fresh save).
+
+## Pitfalls
+
+- The spectator's NPC table only covers NPCs and items of the save. Spawned after the join: not mirrored (logged as
+  not matched on the next join).
+- NPCs culled on the host don't move for the spectator. The host doesn't keep NPCs near the ghost awake.
+- Root motion is off for puppets (`AnimationSystem.IsCoopPuppet`); their rigidbody is kinematic.
+- Dialog and cutscene choices are the host's only: the spectator's box has no click listeners.
+- Not covered: world change, more than one spectator (untested), Flat, fights and hp bars, music.
+
+## Save/load
+
+- Host: slot 98 is overwritten at every join. Nothing new in the save.
+- Spectator: never saves (`CanSave`), loads only slot 99.

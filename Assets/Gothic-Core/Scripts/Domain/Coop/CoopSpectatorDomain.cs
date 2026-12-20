@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using Gothic.Core.Extensions;
+using Gothic.Core.Logging;
+using Gothic.Core.Models.Coop;
+using Gothic.Core.Services;
+using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
+using Gothic.Core.Services.World;
+using LiteNetLib;
+using LiteNetLib.Utils;
+using Reflex.Attributes;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Logger = Gothic.Core.Logging.Logger;
+
+namespace Gothic.Core.Domain.Coop
+{
+    /// <summary>
+    /// Spectator side of co-op: connects from the main menu, loads the host's save and shows the host's world - NPC
+    /// puppets, lines, the dialog box, time, the host's head and hands. Runs no scripts (CoopService.IsScriptAuthority).
+    /// </summary>
+    public class CoopSpectatorDomain
+    {
+        [Inject] private readonly CoopService _coopService;
+        [Inject] private readonly CoopNetworkService _networkService;
+        [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly ContextCoopService _contextCoopService;
+        [Inject] private readonly GameTimeService _gameTimeService;
+        [Inject] private readonly BootstrapService _bootstrapService;
+        [Inject] private readonly ICoopNpcPresenter _npcPresenter;
+
+        private readonly CoopNetIdDomain _netIdDomain = new CoopNetIdDomain().Inject();
+        private readonly CoopSaveTransferDomain _transferDomain = new CoopSaveTransferDomain().Inject();
+        private readonly CoopAvatarDomain _avatarDomain = new CoopAvatarDomain().Inject();
+        private readonly CoopPuppetDomain _puppetDomain = new CoopPuppetDomain().Inject();
+
+        private readonly List<string> _choices = new();
+        private readonly Action<NetDataWriter, bool> _sendToHost;
+        private string _hostAddress;
+        private int _port;
+        private string _nickname;
+        private NetPeer _host;
+        private bool _isConnectStarted;
+
+        public CoopSpectatorDomain()
+        {
+            _sendToHost = SendToHost;
+        }
+
+        public void Init(string hostAddress, int port, string nickname)
+        {
+            _hostAddress = hostAddress;
+            _port = port;
+            _nickname = nickname;
+
+            _networkService.Register(CoopMessageType.Welcome, OnWelcome);
+            _networkService.Register(CoopMessageType.SaveBegin, (_, reader) => _transferDomain.OnSaveBegin(reader));
+            _networkService.Register(CoopMessageType.SaveFile, (_, reader) => _transferDomain.OnSaveFile(reader));
+            _networkService.Register(CoopMessageType.SaveChunk, (_, reader) => _transferDomain.OnSaveChunk(reader));
+            _networkService.Register(CoopMessageType.SaveEnd, (_, _) => OnSaveEnd());
+            _networkService.Register(CoopMessageType.IdTable, OnIdTable);
+            _networkService.Register(CoopMessageType.NpcPoses, OnNpcPoses);
+            _networkService.Register(CoopMessageType.NpcAnimationPlayed, OnNpcAnimationPlayed);
+            _networkService.Register(CoopMessageType.NpcAnimationStopped, OnNpcAnimationStopped);
+            _networkService.Register(CoopMessageType.Output, OnOutput);
+            _networkService.Register(CoopMessageType.GameTime, OnGameTime);
+            _networkService.Register(CoopMessageType.AvatarPose, _avatarDomain.OnAvatarPose);
+            _networkService.Register(CoopMessageType.AvatarItems, _avatarDomain.OnAvatarItems);
+            _networkService.Register(CoopMessageType.ItemMoved, _avatarDomain.OnItemMoved);
+            _networkService.Register(CoopMessageType.ItemRemoved, _avatarDomain.OnItemRemoved);
+            _networkService.Register(CoopMessageType.DialogShown, OnDialogShown);
+            _networkService.Register(CoopMessageType.DialogHovered,
+                (_, reader) => _contextCoopService.HoverMirroredDialog(reader.GetInt()));
+            _networkService.Register(CoopMessageType.DialogHidden, (_, _) => _contextCoopService.HideMirroredDialog());
+            _networkService.Polled += Tick;
+
+            GlobalEventDispatcher.CoopPeerConnected.AddListener(OnConnected);
+            GlobalEventDispatcher.CoopPeerDisconnected.AddListener(OnDisconnected);
+            // The game (and mod) is chosen once the main menu shows - the host checks it's the same.
+            GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(Connect);
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldLoaded);
+        }
+
+        private void Connect()
+        {
+            if (_isConnectStarted)
+                return;
+
+            _isConnectStarted = true;
+            _networkService.Connect(_hostAddress, _port);
+        }
+
+        private void OnConnected(int peerId)
+        {
+            foreach (var peer in _networkService.Peers)
+            {
+                if (peer.Id == peerId)
+                    _host = peer;
+            }
+
+            var writer = _networkService.Begin(CoopMessageType.Hello);
+            writer.Put(CoopNetworkService.ProtocolVersion);
+            writer.Put((int)_contextGameVersionService.Version);
+            writer.Put(_configService.ModCacheSuffix ?? "");
+            writer.Put(_nickname ?? "");
+            SendToHost(writer, true);
+        }
+
+        private void OnDisconnected(int peerId)
+        {
+            _host = null;
+            _coopService.IsLive = false;
+            _avatarDomain.OnPeerLeft(peerId);
+            Logger.LogWarning("[Coop] The host is gone. Restart the game to join again.", LogCat.Coop);
+        }
+
+        private void OnWelcome(NetPeer peer, NetDataReader reader)
+        {
+            var isAccepted = reader.GetBool();
+            var reason = reader.GetString();
+            if (isAccepted)
+                Logger.Log("[Coop] The host let us in. Waiting for its save ...", LogCat.Coop);
+            else
+                Logger.LogError($"[Coop] The host refused us: {reason}.", LogCat.Coop);
+        }
+
+        private void OnSaveEnd()
+        {
+            var worldName = _transferDomain.OnSaveEnd();
+            if (worldName == null)
+                return;
+
+            _coopService.IsJoining = true;
+            _coopService.IsLive = false;
+            _coopService.PuppetTargets.Clear();
+            if (!_bootstrapService.LoadWorld(worldName, SaveGameService.SlotId.CoopSpectator,
+                    SceneManager.GetActiveScene().name))
+            {
+                _coopService.IsJoining = false;
+                Logger.LogError("[Coop] The host's save doesn't load here.", LogCat.Coop);
+            }
+        }
+
+        private void OnWorldLoaded()
+        {
+            if (!_coopService.IsJoining)
+                return;
+
+            _coopService.IsJoining = false;
+            SendToHost(_networkService.Begin(CoopMessageType.Ready), true);
+        }
+
+        private void OnIdTable(NetPeer peer, NetDataReader reader)
+        {
+            _netIdDomain.ReadTable(_coopService.Ids, reader);
+            _coopService.IsLive = true;
+        }
+
+        private void OnNpcPoses(NetPeer peer, NetDataReader reader)
+        {
+            if (!_coopService.IsLive)
+                return;
+
+            var count = reader.GetUShort();
+            for (var i = 0; i < count; i++)
+            {
+                var id = reader.GetInt();
+                var position = CoopWire.GetPosition(reader);
+                var yaw = reader.GetFloat();
+                _puppetDomain.SetTarget(id, position, yaw);
+            }
+        }
+
+        private void OnNpcAnimationPlayed(NetPeer peer, NetDataReader reader)
+        {
+            var id = reader.GetInt();
+            var animationName = reader.GetString();
+            if (_coopService.Ids.NpcById.TryGetValue(id, out var npc))
+            {
+                _npcPresenter.MakePuppet(npc);
+                _npcPresenter.PlayAnimation(npc, animationName);
+            }
+        }
+
+        private void OnNpcAnimationStopped(NetPeer peer, NetDataReader reader)
+        {
+            var id = reader.GetInt();
+            var animationName = reader.GetString();
+            if (_coopService.Ids.NpcById.TryGetValue(id, out var npc))
+                _npcPresenter.StopAnimation(npc, animationName);
+        }
+
+        private void OnOutput(NetPeer peer, NetDataReader reader)
+        {
+            var id = reader.GetInt();
+            var lineName = reader.GetString();
+            if (id < 0)
+                _contextCoopService.PlayRemoteLine(peer.Id, lineName);
+            else if (_coopService.Ids.NpcById.TryGetValue(id, out var npc))
+                _npcPresenter.PlayLine(npc, lineName);
+        }
+
+        private void OnGameTime(NetPeer peer, NetDataReader reader)
+        {
+            var day = reader.GetInt();
+            var hour = reader.GetInt();
+            var minute = reader.GetInt();
+            _gameTimeService.SetDayAndTime(day, hour, minute);
+        }
+
+        private void OnDialogShown(NetPeer peer, NetDataReader reader)
+        {
+            var id = reader.GetInt();
+            var count = reader.GetInt();
+            _choices.Clear();
+            for (var i = 0; i < count; i++)
+                _choices.Add(reader.GetString());
+
+            _coopService.Ids.NpcById.TryGetValue(id, out var npc);
+            _contextCoopService.ShowMirroredDialog(npc, _choices);
+        }
+
+        private void Tick()
+        {
+            if (!_coopService.IsLive || !_coopService.IsWorldRunning || _host == null)
+                return;
+
+            _puppetDomain.Tick(Time.deltaTime);
+            _avatarDomain.Tick(_sendToHost);
+        }
+
+        private void SendToHost(NetDataWriter writer, bool isReliable)
+        {
+            if (_host != null)
+                _networkService.Send(_host, writer, isReliable);
+        }
+    }
+}

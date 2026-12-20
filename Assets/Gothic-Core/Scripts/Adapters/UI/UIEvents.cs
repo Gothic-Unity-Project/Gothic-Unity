@@ -48,6 +48,26 @@ namespace Gothic.Core.Adapters.UI
         /// Add filter which elements should be marked "hovered" when pointed towards as
         /// HoverEvents can become quite eager to fire events for too many elements.
         /// </summary>
+        /// <summary>
+        /// An element of the filter list got pointed at (e.g. a dialog choice - co-op sends it to the spectators).
+        /// </summary>
+        public event System.Action<GameObject> ElementHovered;
+
+        /// <summary>
+        /// Shows the element as pointed at, without a pointer (co-op: the host's choice on a spectator's box).
+        /// </summary>
+        public void Highlight(GameObject element)
+        {
+            ResetHighlights();
+            if (element != null)
+                _uiEventsService.SetHighlightFont(element.GetComponentInChildren<TMP_Text>());
+        }
+
+        public void ResetHighlights()
+        {
+            _elementsToFilter?.ForEach(i => i.GetComponentInChildren<TMP_Text>().spriteAsset = _fontService.DefaultSpriteAsset);
+        }
+
         public void SetElementsToHover(List<GameObject> elements, bool resetHover = false)
         {
             _elementsToFilter = elements;
@@ -77,6 +97,7 @@ namespace Gothic.Core.Adapters.UI
                 
                 _uiEventsService.SetHighlightFont(hoveredObj.GetComponentInChildren<TMP_Text>());
                 elementFound = true;
+                ElementHovered?.Invoke(hoveredObj);
             }
             
             if (elementFound)

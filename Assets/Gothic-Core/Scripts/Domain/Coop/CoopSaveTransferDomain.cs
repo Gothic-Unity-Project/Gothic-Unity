@@ -1,0 +1,170 @@
+using System;
+using System.IO;
+using Gothic.Core.Logging;
+using Gothic.Core.Models.Coop;
+using Gothic.Core.Services.Coop;
+using Gothic.Core.Services.World;
+using LiteNetLib;
+using LiteNetLib.Utils;
+using Reflex.Attributes;
+using Logger = Gothic.Core.Logging.Logger;
+
+namespace Gothic.Core.Domain.Coop
+{
+    /// <summary>
+    /// The host's co-op save slot goes to a joining spectator file by file in chunks (reliable, ordered). The spectator
+    /// writes it into a folder of its own and swaps it into its co-op slot when the last chunk arrived.
+    /// </summary>
+    public class CoopSaveTransferDomain
+    {
+        private const int _chunkSize = 16 * 1024;
+
+        [Inject] private readonly CoopService _coopService;
+        [Inject] private readonly CoopNetworkService _networkService;
+        [Inject] private readonly SaveGameService _saveGameService;
+
+        /// <summary>
+        /// Host: all files of the slot folder.
+        /// </summary>
+        public bool SendSlot(NetPeer peer, SaveGameService.SlotId slot, string worldName)
+        {
+            var folder = _saveGameService.GetSlotFolder(slot);
+            if (!Directory.Exists(folder))
+            {
+                Logger.LogError($"[Coop] Save folder {folder} is missing - can't send it.", LogCat.Coop);
+                return false;
+            }
+
+            var files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories);
+            long totalBytes = 0;
+            foreach (var file in files)
+                totalBytes += new FileInfo(file).Length;
+
+            var writer = _networkService.Begin(CoopMessageType.SaveBegin);
+            writer.Put(worldName);
+            writer.Put(files.Length);
+            writer.Put(totalBytes);
+            _networkService.Send(peer, writer);
+
+            var buffer = new byte[_chunkSize];
+            foreach (var file in files)
+            {
+                var relativePath = Path.GetRelativePath(folder, file).Replace('\\', '/');
+                writer = _networkService.Begin(CoopMessageType.SaveFile);
+                writer.Put(relativePath);
+                _networkService.Send(peer, writer);
+
+                using var stream = File.OpenRead(file);
+                int read;
+                while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    writer = _networkService.Begin(CoopMessageType.SaveChunk);
+                    writer.PutBytesWithLength(buffer, 0, (ushort)read);
+                    _networkService.Send(peer, writer);
+                }
+            }
+
+            _networkService.Send(peer, _networkService.Begin(CoopMessageType.SaveEnd));
+            Logger.Log($"[Coop] Sent the save ({files.Length} files, {totalBytes / 1024} KB) to peer {peer.Id}.",
+                LogCat.Coop);
+            return true;
+        }
+
+        public void OnSaveBegin(NetDataReader reader)
+        {
+            CloseCurrentFile();
+            var tempFolder = _saveGameService.GetSlotFolder(SaveGameService.SlotId.CoopSpectator) + ".coop";
+            if (Directory.Exists(tempFolder))
+                Directory.Delete(tempFolder, true);
+            Directory.CreateDirectory(tempFolder);
+
+            _coopService.SaveReceive = new CoopSaveReceive
+            {
+                WorldName = reader.GetString(),
+                TempFolder = tempFolder
+            };
+            var fileCount = reader.GetInt();
+            _coopService.SaveReceive.TotalBytes = reader.GetLong();
+            Logger.Log($"[Coop] Receiving the host's save: {fileCount} files, " +
+                       $"{_coopService.SaveReceive.TotalBytes / 1024} KB, world {_coopService.SaveReceive.WorldName}.",
+                LogCat.Coop);
+        }
+
+        public void OnSaveFile(NetDataReader reader)
+        {
+            var receive = _coopService.SaveReceive;
+            if (receive == null)
+                return;
+
+            CloseCurrentFile();
+            var relativePath = reader.GetString();
+            var path = Path.GetFullPath(Path.Combine(receive.TempFolder, relativePath));
+
+            // Never outside the temp folder (a path with "..").
+            if (!path.StartsWith(Path.GetFullPath(receive.TempFolder), StringComparison.OrdinalIgnoreCase))
+            {
+                Logger.LogError($"[Coop] Refused save file path {relativePath}.", LogCat.Coop);
+                return;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            receive.CurrentFile = File.Create(path);
+        }
+
+        public void OnSaveChunk(NetDataReader reader)
+        {
+            var receive = _coopService.SaveReceive;
+            if (receive?.CurrentFile == null)
+                return;
+
+            var bytes = reader.GetBytesWithLength();
+            receive.CurrentFile.Write(bytes, 0, bytes.Length);
+            receive.ReceivedBytes += bytes.Length;
+
+            var percent = receive.TotalBytes > 0 ? 100f * receive.ReceivedBytes / receive.TotalBytes : 100f;
+            if (percent - receive.LastLoggedPercent >= 25f)
+            {
+                receive.LastLoggedPercent = percent;
+                Logger.Log($"[Coop] Save {percent:F0}%", LogCat.Coop);
+            }
+        }
+
+        /// <summary>
+        /// The world name of the received save, null if it went wrong.
+        /// </summary>
+        public string OnSaveEnd()
+        {
+            var receive = _coopService.SaveReceive;
+            if (receive == null)
+                return null;
+
+            CloseCurrentFile();
+            var slotFolder = _saveGameService.GetSlotFolder(SaveGameService.SlotId.CoopSpectator);
+            try
+            {
+                if (Directory.Exists(slotFolder))
+                    Directory.Delete(slotFolder, true);
+                Directory.Move(receive.TempFolder, slotFolder);
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"[Coop] Can't put the host's save into {slotFolder}: {e.Message}", LogCat.Coop);
+                return null;
+            }
+
+            Logger.Log($"[Coop] The host's save is in {slotFolder}.", LogCat.Coop);
+            _coopService.SaveReceive = null;
+            return receive.WorldName;
+        }
+
+        private void CloseCurrentFile()
+        {
+            var receive = _coopService.SaveReceive;
+            if (receive?.CurrentFile == null)
+                return;
+
+            receive.CurrentFile.Dispose();
+            receive.CurrentFile = null;
+        }
+    }
+}

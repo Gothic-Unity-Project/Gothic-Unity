@@ -27,6 +27,7 @@ namespace Gothic.Core.Services.Inventory
                                                        ItemFlags.ItemKatMagic);
 
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
 
 
@@ -76,6 +77,10 @@ namespace Gothic.Core.Services.Inventory
         /// </summary>
         public bool UseItem(NpcInstance npc, ItemInstance item)
         {
+            // Co-op spectator: the host runs this (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return false;
+
             if (npc == null || item == null)
             {
                 Logger.LogWarning($"[ItemUse] No NPC or item to use (item='{item?.Name}').", LogCat.Npc);
@@ -103,6 +108,10 @@ namespace Gothic.Core.Services.Inventory
         /// </summary>
         public bool CallItemFunction(NpcInstance npc, ItemInstance item, int function)
         {
+            // Co-op spectator: the host runs this (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return false;
+
             if (function <= 0)
                 return false;
 
