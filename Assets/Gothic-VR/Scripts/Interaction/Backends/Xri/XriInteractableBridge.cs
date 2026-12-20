@@ -168,6 +168,17 @@ namespace Gothic.VR.Interaction.Backends.Xri
         }
 
         /// <summary>
+        /// Like ForceRelease, but a grabbable isn't thrown with the hand's last movement.
+        /// </summary>
+        public void Drop()
+        {
+            if (_xrInteractable is GothicGrabInteractable grab)
+                grab.DropWithoutThrow();
+            else
+                ForceRelease();
+        }
+
+        /// <summary>
         /// Re-collects the colliders. The interaction manager maps colliders to interactables on registration only,
         /// therefore an enabled interactable is registered again (not while it's held or hovered).
         /// </summary>

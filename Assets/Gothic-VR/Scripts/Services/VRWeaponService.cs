@@ -7,6 +7,7 @@ using Gothic.Core.Adapters.Vob.Item;
 using Gothic.Core.Const;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Logging;
 using Gothic.Core.Services.Config;
@@ -18,6 +19,7 @@ using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
 using Gothic.VR.Models.Vob;
 using Gothic.Core.Extensions;
+using JetBrains.Annotations;
 using Reflex.Attributes;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
@@ -58,23 +60,53 @@ namespace Gothic.VR.Services
 
         public void Init()
         {
-            GlobalEventDispatcher.FightHit.AddListener(OnHit);
-            GlobalEventDispatcher.FightWindowAttack.AddListener(OnAttackWindowStart);
-            GlobalEventDispatcher.FightWindowInitial.AddListener(OnAttackWindowEnd);
+            GlobalEventDispatcher.HeroWeaponAttackStarted.AddListener(OnWeaponAttackStarted);
+            GlobalEventDispatcher.HeroWeaponRecovered.AddListener(OnWeaponRecovered);
             GlobalEventDispatcher.HeroKnockedOut.AddListener(OnHeroKnockedOut);
             GlobalEventDispatcher.PlayerPrefUpdated.AddListener(OnPlayerPrefUpdated);
+            GlobalEventDispatcher.MeleeHitLanded.AddListener(OnMeleeHitLanded);
+            GlobalEventDispatcher.NpcAttributeChanged.AddListener(OnNpcAttributeChanged);
+        }
+
+        /// <summary>
+        /// A held weapon's hit landed (not parried, not blocked): its blade stops there a moment.
+        /// </summary>
+        private void OnMeleeHitLanded(NpcContainer attacker, NpcContainer target, MeleeHit hit)
+        {
+            GetAttackDomain(hit.Strike.HeldWeapon)?.Weight.HoldStillAfterHit(hit.IsFullHit);
+        }
+
+        /// <summary>
+        /// The hero's strength or dexterity changed while he holds a weapon: its weight (by its requirement) changes at
+        /// once.
+        /// </summary>
+        private void OnNpcAttributeChanged(NpcContainer npc, NpcAttribute attribute)
+        {
+            if ((attribute is NpcAttribute.Strength or NpcAttribute.Dexterity) && npc != null &&
+                npc == _playerService.HeroContainer)
+                UpdateWeaponWeights();
+        }
+
+        private void UpdateWeaponWeights()
+        {
+            _firstAttackDomain.Weight.UpdateWeight();
+            _secondAttackDomain.Weight.UpdateWeight();
         }
 
         private void OnPlayerPrefUpdated(string key, object value)
         {
             if (key == VRConstants.IniNames.StabFinish)
                 _isStabFinishOn = null;
+
+            // A weapon held while the menu is open changes its weight at once.
+            if (key == VRConstants.IniNames.WeaponWeight)
+                UpdateWeaponWeights();
         }
 
         /// <summary>
         /// MVP: vanilla drops the hero's readied weapon when knocked out.
         /// In VR we let the hands drop every melee weapon they hold. Release events handle the rest (attack domain,
-        /// flags).
+        /// flags). Dropped, not let go: a swing cut short threw the weapon far away with the hand's speed.
         /// </summary>
         private void OnHeroKnockedOut(NpcContainer hero)
         {
@@ -85,9 +117,13 @@ namespace Gothic.VR.Services
                     continue;
                 var item = container.GetItemInstance()!;
 
-                Logger.Log($"[VRWeaponService] Hero knocked out - dropping '{item.Name}' from {hand.HandSide} hand.",
-                    LogCat.VR);
-                hand.ForceRelease();
+                var held = hand.Held;
+                Logger.Log($"[VRWeaponService] Hero knocked out - dropping '{item.Name}' from {hand.HandSide} hand " +
+                           $"at {held?.transform.position}.", LogCat.VR);
+                if (held != null)
+                    held.Drop();
+                else
+                    hand.ForceRelease();
             }
         }
 
@@ -103,7 +139,9 @@ namespace Gothic.VR.Services
         public void FixedUpdate()
         {
             _firstAttackDomain.FixedUpdate();
+            DispatchHits(_firstAttackDomain);
             _secondAttackDomain.FixedUpdate();
+            DispatchHits(_secondAttackDomain);
             _fistDomain ??= new VrFistDomain().Inject();
             if (_fistDomain.Tick())
                 UpdateHeroWeaponState();
@@ -117,9 +155,15 @@ namespace Gothic.VR.Services
         /// </summary>
         public bool IsStabFinishOn()
         {
-            _isStabFinishOn ??= _configService.Gothic.GetInt(VRConstants.IniNames.StabFinish,
-                VRConstants.StabFinishDefaultValue) == 1;
-            return _isStabFinishOn.Value;
+            if (_isStabFinishOn.HasValue)
+                return _isStabFinishOn.Value;
+
+            var isOn = _configService.IsGothicOptionOn(VRConstants.IniNames.StabFinish,
+                VRConstants.StabFinishDefaultValue == 1);
+            // Kept once Gothic.ini is loaded: the default would stick otherwise.
+            if (_configService.Gothic != null)
+                _isStabFinishOn = isOn;
+            return isOn;
         }
 
         /// <summary>
@@ -263,19 +307,26 @@ namespace Gothic.VR.Services
             if (!DrawSoundsActive)
                 return;
 
-            switch ((VmGothicEnums.ItemMaterial)weapon.GetItemInstance()!.Material)
+            var item = weapon.GetItemInstance();
+            if (item == null)
             {
-                 case VmGothicEnums.ItemMaterial.Metal:
-                     var clipMetal = _audioService.CreateAudioClip(DaedalusConst.SoundDrawMetal);
-                     _vrSfxPlayer.Play(clipMetal, weapon.Go.transform.position);
-                     break;
-                 case VmGothicEnums.ItemMaterial.Wood:
-                     var clipWood = _audioService.CreateAudioClip(DaedalusConst.SoundDrawWood);
-                     _vrSfxPlayer.Play(clipWood, weapon.Go.transform.position);
-                     break;
-                 // All others will be ignored as they're e.g., a bow.
-                 default:
-                     break;
+                Logger.LogWarning($"No item instance for '{weapon.Go.name}', no draw sound.", LogCat.Audio);
+                return;
+            }
+
+            switch ((VmGothicEnums.ItemMaterial)item.Material)
+            {
+                case VmGothicEnums.ItemMaterial.Metal:
+                    var clipMetal = _audioService.CreateAudioClip(DaedalusConst.SoundDrawMetal);
+                    _vrSfxPlayer.Play(clipMetal, weapon.Go.transform.position);
+                    break;
+                case VmGothicEnums.ItemMaterial.Wood:
+                    var clipWood = _audioService.CreateAudioClip(DaedalusConst.SoundDrawWood);
+                    _vrSfxPlayer.Play(clipWood, weapon.Go.transform.position);
+                    break;
+                // All others will be ignored as they're e.g., a bow.
+                default:
+                    break;
             }
         }
 
@@ -284,7 +335,14 @@ namespace Gothic.VR.Services
             if (!DrawSoundsActive)
                 return;
 
-            switch ((VmGothicEnums.ItemMaterial)weapon.GetItemInstance()!.Material)
+            var item = weapon.GetItemInstance();
+            if (item == null)
+            {
+                Logger.LogWarning($"No item instance for '{weapon.Go.name}', no undraw sound.", LogCat.Audio);
+                return;
+            }
+
+            switch ((VmGothicEnums.ItemMaterial)item.Material)
             {
                 case VmGothicEnums.ItemMaterial.Metal:
                     var clipMetal = _audioService.CreateAudioClip(DaedalusConst.SoundUndrawMetal);
@@ -300,14 +358,65 @@ namespace Gothic.VR.Services
             }
         }
 
-        public bool IsWeaponInAttackWindow(VobContainer vobContainer)
+        /// <summary>
+        /// The weapon attacks right now: its last swing's attack, until it recovered (VrWeaponAttackDomain).
+        /// </summary>
+        public bool IsWeaponAttacking(VobContainer weapon)
         {
-            if (vobContainer == _firstAttackDomain.WeaponVobContainer)
-                return _firstAttackDomain.IsInAttackState();
-            else if (vobContainer == _secondAttackDomain.WeaponVobContainer)
-                return _secondAttackDomain.IsInAttackState();
-            else
-                return false;
+            return GetAttackDomain(weapon)?.IsAttacking ?? false;
+        }
+
+        /// <summary>
+        /// The held weapon's blade touches an NPC (VRWeaponAttackAdapter): its attack hits it once, or, outside an
+        /// attack, the touch counts for a swing recognized right after it (VrWeaponAttackDomain.ReportContact).
+        /// </summary>
+        public void OnBladeTouched(VobContainer weapon, NpcContainer target, Vector3 position)
+        {
+            var domain = GetAttackDomain(weapon);
+            if (domain == null)
+                return;
+
+            domain.ReportContact(target, position);
+            DispatchHits(domain);
+        }
+
+        /// <summary>
+        /// The hand(s) holding the weapon, None if no hand does.
+        /// </summary>
+        public GlobalEventDispatcher.HandSide GetHandSideOfWeapon(VobContainer weapon)
+        {
+            return GetAttackDomain(weapon)?.GetHandSide() ?? GlobalEventDispatcher.HandSide.None;
+        }
+
+        /// <summary>
+        /// The weapon's hits: FightHit with the held weapon (it isn't equipped in VR - the hit carries it, haptics and
+        /// hit-stop find its hand by it) and whether it is Gothic's weak hit.
+        /// </summary>
+        private void DispatchHits(VrWeaponAttackDomain domain)
+        {
+            while (domain.TryTakeHit(out var target, out var position, out var isWeak))
+            {
+                var attacker = domain.GetOwner();
+                var weapon = domain.WeaponVobContainer;
+                if (attacker == null || weapon == null)
+                    return;
+
+                Logger.LogEditor($"[VRWeaponService] {(isWeak ? "Weak hit" : "Hit")}: " +
+                                 $"{attacker.Instance.GetName(NpcNameSlot.Slot0)} -> " +
+                                 $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Fight);
+
+                GlobalEventDispatcher.FightHit.Invoke(attacker, target, position, new MeleeStrike(weapon, isWeak));
+            }
+        }
+
+        [CanBeNull]
+        private VrWeaponAttackDomain GetAttackDomain(VobContainer weapon)
+        {
+            if (weapon == null)
+                return null;
+            if (weapon == _firstAttackDomain.WeaponVobContainer)
+                return _firstAttackDomain;
+            return weapon == _secondAttackDomain.WeaponVobContainer ? _secondAttackDomain : null;
         }
 
         /// <summary>
@@ -326,38 +435,18 @@ namespace Gothic.VR.Services
                 return null;
         }
 
-        /// <summary>
-        /// Returns the HandSide for a combatant's weapon, for haptics feedback.
-        /// Returns None if the combatant is not the owner of any active weapon domain.
-        /// </summary>
-        public GlobalEventDispatcher.HandSide GetHandSideForCombatant(NpcContainer combatant)
+        private void OnWeaponAttackStarted(NpcContainer attacker, VobContainer weapon)
         {
-            if (_firstAttackDomain.GetOwner() == combatant)
-                return _firstAttackDomain.GetHandSide();
-            else if (_secondAttackDomain.GetOwner() == combatant)
-                return _secondAttackDomain.GetHandSide();
-            else
-                return GlobalEventDispatcher.HandSide.None;
+            ChangeWeaponTrail(weapon, true);
         }
 
-        private void OnAttackWindowStart(NpcContainer combatant)
+        private void OnWeaponRecovered(NpcContainer attacker, VobContainer weapon)
         {
-            ChangeWeaponTrail(combatant, true);
+            ChangeWeaponTrail(weapon, false);
         }
 
-        private void OnAttackWindowEnd(NpcContainer combatant)
+        private void ChangeWeaponTrail(VobContainer weapon, bool enable)
         {
-            ChangeWeaponTrail(combatant, false);
-        }
-
-        private void ChangeWeaponTrail(NpcContainer combatant, bool enable)
-        {
-            VobContainer weapon = null;
-            if (_firstAttackDomain.GetOwner() == combatant)
-                weapon = _firstAttackDomain.WeaponVobContainer;
-            else if (_secondAttackDomain.GetOwner() == combatant)
-                weapon = _secondAttackDomain.WeaponVobContainer;
-
             // Go can already be destroyed (Unity null). Throwing here would abort HVR's release chain.
             if (weapon?.Go == null)
                 return;
@@ -370,27 +459,6 @@ namespace Gothic.VR.Services
                 weaponAdapter.StartTrail();
             else
                 weaponAdapter.EndTrail();
-        }
-
-        /// <summary>
-        /// A weapon hit: the swing that made it waits for the combo. Only the hero's own weapon counts - the hit
-        /// carries it (FightHit). A punch (no weapon) or an NPC hitting the hero doesn't end the sword's swing.
-        /// </summary>
-        private void OnHit(NpcContainer attacker, NpcContainer _, Vector3 __, ItemInstance weapon)
-        {
-            if (weapon == null)
-                return;
-
-            if (IsHitOfDomain(_firstAttackDomain, attacker, weapon))
-                _firstAttackDomain.AdvanceStateAfterAttack();
-            else if (IsHitOfDomain(_secondAttackDomain, attacker, weapon))
-                _secondAttackDomain.AdvanceStateAfterAttack();
-        }
-
-        private static bool IsHitOfDomain(VrWeaponAttackDomain domain, NpcContainer attacker, ItemInstance weapon)
-        {
-            return domain.IsInAttackState() && domain.GetOwner() == attacker &&
-                   domain.WeaponVobContainer?.GetItemInstance()?.Index == weapon.Index;
         }
     }
 }
