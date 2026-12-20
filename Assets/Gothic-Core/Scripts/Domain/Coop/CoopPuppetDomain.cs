@@ -37,8 +37,12 @@ namespace Gothic.Core.Domain.Coop
             target.IsReached = false;
         }
 
-        public void Tick(float deltaTime)
+        /// <summary>
+        /// Returns how many puppets moved this frame.
+        /// </summary>
+        public int Tick(float deltaTime)
         {
+            var moved = 0;
             var factor = 1f - Mathf.Exp(-_followSpeed * deltaTime);
             foreach (var pair in _coopService.PuppetTargets)
             {
@@ -71,11 +75,14 @@ namespace Gothic.Core.Domain.Coop
                 }
 
                 transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+                moved++;
 
                 if ((target.Position - position).sqrMagnitude < _reachedDistance * _reachedDistance &&
                     Mathf.Abs(Mathf.DeltaAngle(yaw, target.Yaw)) < _reachedAngle)
                     target.IsReached = true;
             }
+
+            return moved;
         }
     }
 }
