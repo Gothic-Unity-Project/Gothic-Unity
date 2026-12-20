@@ -230,6 +230,11 @@ namespace Gothic.Core.Domain.Inventory
 
         private void CallItemFunction(NpcInstance npc, ItemInstance item, int function)
         {
+            // An armor's script is meant for the hero (bonuses, G2's armor sets). NPCs get theirs with their body:
+            // in Dolina Zombie (Gothic 1 mod) every guard dressing up called an assassin on the hero.
+            if (item.IsArmor() && npc.GetUserData()?.Vob?.Player != true)
+                return;
+
             var oldOwner = ItemFunctionOwner;
             ItemFunctionOwner = npc;
             try
