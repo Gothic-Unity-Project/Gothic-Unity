@@ -74,6 +74,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
             Interactor.selectExited.AddListener(OnSelectExited);
             _isSubscribed = true;
 
+            if (Interactor.farInteractionCaster is CurveInteractionCaster prefabCaster and not XriSeeThroughCaster)
+                Interactor.farInteractionCaster = XriSeeThroughCaster.Replace(prefabCaster);
+
             if (Interactor.farInteractionCaster is CurveInteractionCaster farCaster)
             {
                 farCaster.castDistance = VRConstants.DistanceGrabMaxDistance;
