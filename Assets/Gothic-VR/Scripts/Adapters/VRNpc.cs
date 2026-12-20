@@ -10,6 +10,7 @@ using Gothic.Core.Services.World;
 using Gothic.Core;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.VR.Adapters.Npc;
 using Gothic.VR.Services;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Models;
@@ -30,6 +31,8 @@ namespace Gothic.VR.Adapters
         [Inject] private readonly VRPlayerService _vrPlayerService;
         [Inject] private readonly VRPickpocketService _vrPickpocketService;
 
+        private const string _reachLayer = "Grabbable";
+
         private NpcContainer _npcData;
         private VRNpcLoot _npcLoot;
         private VrInteractable _interactable;
@@ -42,9 +45,29 @@ namespace Gothic.VR.Adapters
             _healthBar = GetComponentInChildren<StatusBarAdapter>(true);
 
             _interactable = VrInteractable.Find(this);
+            AddReachTrigger();
             _interactable.Grabbed += OnGrabbed;
             _interactable.HoverEntered += OnHoverEnter;
             _interactable.HoverExited += OnHoverExit;
+        }
+
+        /// <summary>
+        /// Rats and the like are touched up to the waist (NpcBodyBounds). The trigger is on the layer the hands feel.
+        /// </summary>
+        private void AddReachTrigger()
+        {
+            var root = GetComponentInParent<NpcLoader>().transform;
+            var hitbox = root.GetComponentInChildren<NpcHitboxColliderAdapter>(true);
+            if (hitbox == null)
+                return;
+
+            // Below the hitbox: it moves under the NPC's root with it.
+            var trigger = new GameObject("ReachTrigger") { layer = LayerMask.NameToLayer(_reachLayer) };
+            trigger.transform.SetParent(hitbox.transform, false);
+            hitbox.ReachTrigger = trigger.AddComponent<BoxCollider>();
+            hitbox.ReachTrigger.isTrigger = true;
+            hitbox.ReachTrigger.enabled = false;
+            _interactable.SetGrabTrigger(hitbox.ReachTrigger);
         }
 
         private void OnDestroy()
