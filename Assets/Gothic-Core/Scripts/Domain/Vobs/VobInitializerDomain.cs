@@ -45,6 +45,11 @@ namespace Gothic.Core.Domain.Vobs
         private MobAnimationService MobAnimationService =>
             _mobAnimationService ??= ReflexProjectInstaller.DIContainer.Resolve<MobAnimationService>();
 
+        /// <summary>
+        /// A child VOB got its own container (VobService makes the mobs among them usable for NPCs).
+        /// </summary>
+        public System.Action<VobContainer> ChildVobCreated;
+
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly VobSoundCullingService _vobSoundCullingService;
         [Inject] private readonly MeshService _meshService;
@@ -1037,6 +1042,7 @@ namespace Gothic.Core.Domain.Vobs
             // child VOBs included.
             if (vob.Type.IsLookedUpByName())
                 _gameStateService.RegisterNamedVob(ownContainer);
+            ChildVobCreated?.Invoke(ownContainer);
             Logger.Log($"[ChildVob] '{vob.Name}' ({vob.Type}) under '{loader?.Container?.Vob?.Name}' got its own " +
                        "VobLoader.", LogCat.Vob);
             return ownContainer;

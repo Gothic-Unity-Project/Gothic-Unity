@@ -105,6 +105,7 @@ namespace Gothic.Core.Services.Vobs
             GlobalEventDispatcher.LoadGameStart.AddListener(PreWorldCreate);
 
             // Decoupling Culling logic from actual init logic.
+            _initializerDomain.ChildVobCreated = RegisterUsableMob;
             GlobalEventDispatcher.VobMeshCullingChanged.AddListener(InitVob);
             GlobalEventDispatcher.LockPickComboBroken.AddListener((lockPick, _, _) => lockPick.VobAs<IItem>().Amount--);
             GlobalEventDispatcher.LockPickComboFinished.AddListener((_, containerOrDoor, _) =>
@@ -519,8 +520,8 @@ namespace Gothic.Core.Services.Vobs
                 return null;
 
             var candidates = vobs
-                .Where(pair => Vector3.Distance(pair.Vob.Position.ToUnityVector(), position) < _interactableLookupDistance)
-                .OrderBy(pair => Vector3.Distance(pair.Vob.Position.ToUnityVector(), position));
+                .Where(mob => Vector3.Distance(GetMobPosition(mob), position) < _interactableLookupDistance)
+                .OrderBy(mob => Vector3.Distance(GetMobPosition(mob), position));
 
             if (user == null)
                 return candidates.FirstOrDefault();
@@ -534,6 +535,16 @@ namespace Gothic.Core.Services.Vobs
             Logger.Log($"[VobService] No free '{visualScheme}' within {_interactableLookupDistance} m for " +
                        $"{user.Instance?.GetName(ZenKit.Daedalus.NpcNameSlot.Slot0)}", LogCat.Vob);
             return null;
+        }
+
+        /// <summary>
+        /// A child VOB goes with its parent (a mover) - where it is now, not where the world file has it.
+        /// </summary>
+        private static Vector3 GetMobPosition(VobContainer mob)
+        {
+            return mob.ParentVob != null && mob.Go
+                ? mob.Go.transform.position
+                : mob.Vob.Position.ToUnityVector();
         }
 
         /// <summary>
@@ -650,19 +661,9 @@ namespace Gothic.Core.Services.Vobs
         [CanBeNull]
         public GameObject GetNearestSlot(GameObject go, Vector3 position)
         {
-            var goTransform = go.transform;
-
-            if (goTransform.childCount == 0)
-            {
+            var zm = GetSlotParent(go);
+            if (zm == null)
                 return null;
-            }
-
-            // We need to move into next elements starting from VobLoader root.
-            var root = goTransform.GetChild(0);
-            if (root.childCount == 0)
-                return null;
-
-            var zm = root.GetChild(0);
 
             // Plain loop instead of LINQ: routine loops call this through Wld_IsMobAvailable very often.
             GameObject nearest = null;
@@ -746,7 +747,15 @@ namespace Gothic.Core.Services.Vobs
 
             // Movers, triggers and chests are asked by name (Wld_SendTrigger, Mob_HasItems); ignores other types.
             _gameStateService.RegisterNamedVob(container);
+            RegisterUsableMob(container);
+        }
 
+        /// <summary>
+        /// The mob can be found by AI_UseMob and Wld_IsMobAvailable. Child VOBs register once they're built: the benches
+        /// and the arrow table of The Chronicles Of Myrtana's ship are below a mover, the passengers stood next to them.
+        /// </summary>
+        private void RegisterUsableMob(VobContainer container)
+        {
             var type = container.Vob.Type;
 
             // Beds that are oCMobDoor vobs (G2's Old Camp BEDHIGH_2_OC, also built as beds by VobInitializerDomain) are
@@ -1168,14 +1177,32 @@ namespace Gothic.Core.Services.Vobs
 
         private List<GameObject> GetSlots([CanBeNull] GameObject go)
         {
-            if (go == null || go.transform.childCount == 0 || go.transform.GetChild(0).childCount == 0)
+            var zm = GetSlotParent(go);
+            if (zm == null)
                 return new List<GameObject>();
-
-            // We need to move into next elements starting from VobLoader root.
-            var zm = go.transform.GetChild(0).GetChild(0);
             return zm.gameObject.GetAllDirectChildren()
                 .Where(i => i.name.ContainsIgnoreCase("ZS"))
                 .ToList();
+        }
+
+        /// <summary>
+        /// The object whose children are the mob's slots (ZS_*): VobLoader > mob > model. A child VOB has its VobLoader on
+        /// the mob itself - one level less.
+        /// </summary>
+        [CanBeNull]
+        private static Transform GetSlotParent([CanBeNull] GameObject go)
+        {
+            if (go == null || go.transform.childCount == 0)
+                return null;
+
+            var first = go.transform.GetChild(0);
+            for (var i = 0; i < first.childCount; i++)
+            {
+                if (first.GetChild(i).name.StartsWithIgnoreCase("ZS"))
+                    return first;
+            }
+
+            return first.childCount > 0 ? first.GetChild(0) : null;
         }
     }
 }
