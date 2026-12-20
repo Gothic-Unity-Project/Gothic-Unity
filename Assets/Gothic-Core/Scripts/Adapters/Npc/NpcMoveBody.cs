@@ -67,6 +67,8 @@ namespace Gothic.Core.Adapters.Npc
         public bool IsDown => Npc.Props.BodyState is VmGothicEnums.BodyState.BsDead
             or VmGothicEnums.BodyState.BsUnconscious;
 
+        private const float _seamRadius = 0.15f;
+
         /// <summary>
         /// Ground within STEP_HEIGHT under the feet of a root at position - a ray straight down, so stair risers and
         /// walls beside the NPC don't count.
@@ -74,8 +76,13 @@ namespace Gothic.Core.Adapters.Npc
         public bool TryGetGround(Vector3 position, out RaycastHit hit)
         {
             var probe = RestHeight + Rules.StepHeight + _groundProbeExtra;
-            return Physics.Raycast(position, Vector3.down, out hit, probe, 1 << Constants.DefaultLayer,
-                QueryTriggerInteraction.Ignore);
+            if (Physics.Raycast(position, Vector3.down, out hit, probe, 1 << Constants.DefaultLayer,
+                    QueryTriggerInteraction.Ignore))
+                return true;
+
+            // The seam between two floor meshes is no ledge: a thin ray goes through (Fabio on the Chronicles' ship).
+            return Physics.SphereCast(position, _seamRadius, Vector3.down, out hit, probe - _seamRadius,
+                       1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) && hit.normal.y > _wallMaxNormalY;
         }
 
         /// <summary>
