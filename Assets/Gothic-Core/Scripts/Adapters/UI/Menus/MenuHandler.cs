@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using Gothic.Core.Const;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Model.UI.Menu;
+using Gothic.Core.Model.UI.MenuItem;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
@@ -26,9 +28,14 @@ namespace Gothic.Core.Adapters.UI.Menus
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly MarvinService _marvinService;
+        [Inject] private readonly GameStateService _gameStateService;
+
+        private const string _mainMenuName = "MENU_MAIN";
 
         private Dictionary<string, GameObject> _menuList = new();
         private string _currentMenu;
+        // MENU_MAIN, or a mod's own menu for the running game (GetRootMenuName).
+        private string _rootMenuName;
         private Stack<string> _menuQueue = new();
 
         // Cached MainMenu tree hierarchy of submenus (load, save, settings) and their children (sub-settings, settings fields)
@@ -47,7 +54,7 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         private void OnEnable()
         {
-            OpenMenu("MENU_MAIN");
+            OpenMenu(_rootMenuName);
 
             // Marvin mode activation: typed "marvin" while the menu is open, like in the original status screen.
             _marvinService.OnMenuOpened();
@@ -67,7 +74,9 @@ namespace Gothic.Core.Adapters.UI.Menus
         private void InitializeMenus()
         {
             // Initialize whole ZenKit Menu.dat hierarchy.
-            MainMenuHierarchy = new MenuInstanceAdapter("MENU_MAIN", null);
+            _rootMenuName = GetRootMenuName();
+            MainMenuHierarchy = new MenuInstanceAdapter(_rootMenuName, null);
+            MainMenuHierarchy.Items.RemoveAll(IsHiddenByOption);
 
             _contextMenuService.UpdateMainMenu(MainMenuHierarchy);
             
@@ -78,6 +87,34 @@ namespace Gothic.Core.Adapters.UI.Menus
             CloseAllMenus();
         }
 
+        /// <summary>
+        /// The Chronicles Of Myrtana (Gothic 2 mod) have a second main menu for the running game, with saving and
+        /// continuing: MENU_MAIN is the title screen only. Their scripts write its name (INGAME_MENU_INSTANCE) into the
+        /// engine's memory, the original games and other mods have no such constant.
+        /// </summary>
+        private string GetRootMenuName()
+        {
+            if (gameObject.scene.name == Constants.SceneMainMenu)
+                return _mainMenuName;
+
+            var inGameMenu = _gameStateService.GothicVm?.GetSymbolByName("INGAME_MENU_INSTANCE")?.GetString(0);
+            if (inGameMenu.IsNullOrEmpty() || _gameStateService.MenuVm.GetSymbolByName(inGameMenu) == null)
+                return _mainMenuName;
+
+            Logger.Log($"[MenuHandler] The mod's menu in the running game: {inGameMenu}", LogCat.Ui);
+            return inGameMenu;
+        }
+
+        /// <summary>
+        /// C_MENU_ITEM.hideIfOptionSet: the item is gone while a Gothic.ini option has this value, a missing one is 0
+        /// (the Chronicles' CHEAT MENU, for their developers).
+        /// </summary>
+        private bool IsHiddenByOption(AbstractMenuItemInstance item)
+        {
+            return !item.HideIfOptionSet.IsNullOrEmpty() &&
+                   _configService.Gothic.GetInt(item.HideIfOptionSet) == item.HideOnValue;
+        }
+
         private void InstantiateMenus()
         {
             var menuInstanceNames = MainMenuHierarchy.GetMenuInstanceNamesRecursive();
@@ -86,7 +123,9 @@ namespace Gothic.Core.Adapters.UI.Menus
 
             foreach (var menuName in menuInstanceNames)
             {
-                var go = _resourceCacheService.TryGetPrefabObject($"Prefabs/UI/Menus/{menuName}", parent: this.gameObject, worldPositionStays: false);
+                var prefabName = menuName == _rootMenuName ? _mainMenuName : menuName;
+                var go = _resourceCacheService.TryGetPrefabObject($"Prefabs/UI/Menus/{prefabName}",
+                    parent: gameObject, worldPositionStays: false);
 
                 // ResourceCacheService already logged the missing prefab. G2 and mods define menus we have no
                 // prefab for - skip them, the menu just stays unavailable.
