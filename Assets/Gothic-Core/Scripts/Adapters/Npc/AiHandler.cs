@@ -740,7 +740,10 @@ namespace Gothic.Core.Adapters.Npc
                 // he stays as he is and only turns his head (ZS_Talk asks for BS_SIT).
                 if (Properties.BodyState == VmGothicEnums.BodyState.BsSit && Vob.NextStateValid &&
                     Vob.NextStateName.EqualsIgnoreCase("ZS_TALK"))
+                {
+                    PrefabProps.AnimationSystem.PlayIdleAnimation();
                     return;
+                }
 
                 Properties.BodyState = VmGothicEnums.BodyState.BsStand;
 
