@@ -503,7 +503,7 @@ namespace Gothic.Core.Domain.Vobs
                         : _resourceCacheService.TryGetPrefabObject(PrefabType.VobDoor, name: name, parent: parent);
                     break;
                 case VirtualObjectType.oCMobContainer:
-                    // A container without a lid (orc mummies) is set up like other mobs: highlight + use, the
+                    // A container without a lid (orc mummies, barrels) is set up like other mobs: highlight + use, the
                     // platform shows its loot.
                     go = _resourceCacheService.TryGetPrefabObject(
                         vob.IsLidlessContainer() ? PrefabType.VobInteractable : PrefabType.VobContainer, name: name,
