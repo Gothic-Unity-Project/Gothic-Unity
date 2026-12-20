@@ -45,6 +45,14 @@ namespace Gothic.Core.Domain.Coop
         private NetPeer _host;
         private bool _isConnectStarted;
 
+        // Once every _statsInterval: what arrived, so a log shows whether the mirror works.
+        private const float _statsInterval = 10f;
+        private float _nextStatsTime;
+        private int _posesReceived;
+        private int _animationsReceived;
+        private int _linesReceived;
+        private int _puppetMoves;
+
         public CoopSpectatorDomain()
         {
             _sendToHost = SendToHost;
@@ -171,6 +179,7 @@ namespace Gothic.Core.Domain.Coop
                 var position = CoopWire.GetPosition(reader);
                 var yaw = reader.GetFloat();
                 _puppetDomain.SetTarget(id, position, yaw);
+                _posesReceived++;
             }
         }
 
@@ -178,6 +187,7 @@ namespace Gothic.Core.Domain.Coop
         {
             var id = reader.GetInt();
             var animationName = reader.GetString();
+            _animationsReceived++;
             if (_coopService.Ids.NpcById.TryGetValue(id, out var npc))
             {
                 _npcPresenter.MakePuppet(npc);
@@ -197,6 +207,7 @@ namespace Gothic.Core.Domain.Coop
         {
             var id = reader.GetInt();
             var lineName = reader.GetString();
+            _linesReceived++;
             if (id < 0)
                 _contextCoopService.PlayRemoteLine(peer.Id, lineName);
             else if (_coopService.Ids.NpcById.TryGetValue(id, out var npc))
@@ -228,8 +239,25 @@ namespace Gothic.Core.Domain.Coop
             if (!_coopService.IsLive || !_coopService.IsWorldRunning || _host == null)
                 return;
 
-            _puppetDomain.Tick(Time.deltaTime);
+            _puppetMoves += _puppetDomain.Tick(Time.deltaTime);
             _avatarDomain.Tick(_sendToHost);
+            LogStats();
+        }
+
+        private void LogStats()
+        {
+            var now = Time.unscaledTime;
+            if (now < _nextStatsTime)
+                return;
+
+            _nextStatsTime = now + _statsInterval;
+            Logger.Log($"[Coop] Last {_statsInterval:F0} s from the host: {_posesReceived} NPC positions, " +
+                       $"{_animationsReceived} animations, {_linesReceived} lines; {_puppetMoves} puppet moves.",
+                LogCat.Coop);
+            _posesReceived = 0;
+            _animationsReceived = 0;
+            _linesReceived = 0;
+            _puppetMoves = 0;
         }
 
         private void SendToHost(NetDataWriter writer, bool isReliable)
