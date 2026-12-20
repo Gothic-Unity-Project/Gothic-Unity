@@ -14,6 +14,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         {
         }
 
+        protected override Transform DialogLookAt => null;
+
         protected override Quaternion GetRotationDirection()
         {
             // The other one isn't in the world (culled, removed): keep facing the way the NPC faces.
