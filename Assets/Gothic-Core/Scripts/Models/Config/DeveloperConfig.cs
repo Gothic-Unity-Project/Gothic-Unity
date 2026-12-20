@@ -336,5 +336,33 @@ namespace Gothic.Core.Models.Config
         public bool EnableDecalVisuals;
         public bool EnableParticleEffects;
 
+        [Separator("The Chronicles Of Myrtana (proof of concept)")]
+        [Tooltip("V1: LeGo's FrameFunctions (FF_Apply*) run in C# every frame / every n ms. LeGo runs them from a hook " +
+                 "in the engine's render loop, which we don't have - nothing scheduled ever ran (quest events, " +
+                 "cutscenes, movers of LeGo mods). Only scripts with LeGo; vanilla has none.")]
+        public bool EnableLeGoFrameFunctions = true;
+
+        [Tooltip("V1: LeGo's HookEngine*/ReplaceEngineFunc*/DisableEngineFunc register the hook instead of failing. The " +
+                 "failure ended the whole INIT_GLOBAL of The Chronicles Of Myrtana. The hooked functions don't run.")]
+        public bool EnableHookEngineRegistry = true;
+
+        [Tooltip("V1: Ikarus' MEM_Call/MEM_GetFuncID/MEM_GetFuncPtr/MEM_CallByString/MEM_FindParserSymbol in C# - a " +
+                 "'var func' parameter is the function's symbol index. Ikarus reads it from the engine's stack, which " +
+                 "fails here (The Chronicles Of Myrtana's quest events never ran).")]
+        public bool EnableIkarusFuncCalls = true;
+
+        [Tooltip("V1: Ikarus' TeleportNpcToWp(npc, wp) beams the NPC or the hero to the waypoint right away (stubbed " +
+                 "before). The Chronicles Of Myrtana uses it for its start on the ship, fast travel and cutscenes.")]
+        public bool EnableIkarusTeleportNpcToWp = true;
+
+        [Tooltip("V1: The Chronicles Of Myrtana's music (its KmLib.dll + BASS in the original): MUSICZONE/MUSICTRACK " +
+                 "from the scripts, OGG tracks from KM_Music.mod. Its DirectMusic data only hums. Only for scripts " +
+                 "with these classes.")]
+        public bool EnableKmLibMusic = true;
+
+        [Tooltip("V1: A new game starts at the world's zCVobStartpoint like the engine, not at a spot named START " +
+                 "(The Chronicles Of Myrtana has one in the city - the game began there instead of on the ship).")]
+        public bool EnableWorldStartpoint = true;
+
     }
 }

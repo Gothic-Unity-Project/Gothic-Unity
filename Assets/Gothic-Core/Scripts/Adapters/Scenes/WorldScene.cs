@@ -269,7 +269,16 @@ namespace Gothic.Core.Adapters.Scenes
                 return;
             }
 
-            // 4.
+            // 4. DeveloperConfig.EnableWorldStartpoint: the world's first zCVobStartpoint, like the engine.
+            if (_configService.Dev.EnableWorldStartpoint &&
+                TryFindFirstStartpoint(_saveGameService.CurrentWorldData?.Vobs, Vector3.zero,
+                    out var startPosition, out var startRotation, out var startName))
+            {
+                Logger.Log($"[Start] Hero at the world's first startpoint '{startName}' {startPosition}", LogCat.Loading);
+                TeleportPlayerToStart(startPosition, startRotation);
+                return;
+            }
+
             startPoint = spots.FirstOrDefault(
                 go => go.Key.EqualsIgnoreCase("START") || go.Key.EqualsIgnoreCase("START_GOTHIC2")
             );
@@ -281,6 +290,37 @@ namespace Gothic.Core.Adapters.Scenes
             }
 
             TeleportPlayerToStart(startPoint.Value.Position, startPoint.Value.Rotation);
+        }
+
+        /// <summary>
+        /// The engine puts the hero on the first zCVobStartpoint of the world's VOB tree. A world can have many: The
+        /// Chronicles Of Myrtana has 22, the first (START_KM) on the ship of its intro, two named START in the city.
+        /// Positions add up along the parents, like VobInitializerDomain.InitVob.
+        /// </summary>
+        private static bool TryFindFirstStartpoint(IEnumerable<ZenKit.Vobs.IVirtualObject> vobs, Vector3 parentPosition,
+            out Vector3 position, out Quaternion rotation, out string name)
+        {
+            if (vobs != null)
+            {
+                foreach (var vob in vobs)
+                {
+                    var vobPosition = parentPosition + vob.Position.ToUnityVector();
+                    if (vob.Type == ZenKit.Vobs.VirtualObjectType.zCVobStartpoint)
+                    {
+                        position = vobPosition;
+                        rotation = vob.Rotation.ToUnityQuaternion();
+                        name = vob.Name;
+                        return true;
+                    }
+                    if (TryFindFirstStartpoint(vob.Children, vobPosition, out position, out rotation, out name))
+                        return true;
+                }
+            }
+
+            position = default;
+            rotation = default;
+            name = null;
+            return false;
         }
 
         private void TeleportPlayerToStart(Vector3 position, Quaternion rotation)
