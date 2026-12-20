@@ -30,6 +30,9 @@ namespace Gothic.Core.Services.Npc
     public class NpcAiService
     {
         private const float _talkHearingDistance = 4f;
+        private const float _cutsceneJumpSwimSeconds = 10f;
+
+        private readonly HeroShipJumpDomain _heroShipJumpDomain = new HeroShipJumpDomain().Inject();
 
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcHelperService _npcHelperService;
@@ -520,6 +523,10 @@ namespace Gothic.Core.Services.Npc
 
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(name), npc.GetUserData()));
 
+            // The player jumps himself.
+            if (_heroShipJumpDomain.IsWaiting && name.EqualsIgnoreCase(PlayAni.CutsceneJump))
+                return;
+
             // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it right away.
             if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
                 GlobalEventDispatcher.HeroAnimationRequested.Invoke(name);
@@ -546,10 +553,12 @@ namespace Gothic.Core.Services.Npc
                     LeGoScriptCall.Run(vm, call);
             });
 
-            if (npc.IsHero(_gameStateService.GothicVm))
-                action.Start();
-            else
+            if (!npc.IsHero(_gameStateService.GothicVm))
                 container.Props.AnimationQueue.Enqueue(action);
+            else if (HeroShipJumpDomain.IsJump(_gameStateService.GothicVm, call))
+                _heroShipJumpDomain.WaitForJump(container, action.Start);
+            else
+                action.Start();
         }
 
         public void PlayAttackAni(NpcInstance npc, string name, FightAiMove move, NpcInstance moveTarget)
@@ -623,6 +632,13 @@ namespace Gothic.Core.Services.Npc
                     Logger.Log($"[ExtAiStartState] {npc.GetName(NpcNameSlot.Slot0)}: queued after the dialog's lines",
                         LogCat.Ai);
                 }
+                // A scene's script sends him somewhere to talk there (AI_GotoWP, seconds later AI_StartState(ZS_Talk)): the
+                // Chronicles' captain stopped halfway and nobody was close enough to talk to. Who is spoken to by the hero
+                // has no walk left, B_AssessTalk clears the queue first.
+                else if (IsWalkingToWaypoint(container) && IsTalkState(action))
+                {
+                    Logger.Log($"[ExtAiStartState] {npc.GetName(NpcNameSlot.Slot0)}: talks once he is there", LogCat.Ai);
+                }
                 else if (!container.Props.HasQueued<UndrawWeapon>() && !container.Props.HasQueued<StandUp>())
                 {
                     container.PrefabProps?.AiHandler?.ClearState(false);
@@ -663,6 +679,17 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// Lines of a dialog (or its start/stop) still waiting in the NPC's queue.
         /// </summary>
+        private static bool IsWalkingToWaypoint(NpcContainer container)
+        {
+            return container.Props.HasQueued<GoToWp>() ||
+                   container.Props.CurrentAction is GoToWp { HasEnded: false };
+        }
+
+        private bool IsTalkState(int action)
+        {
+            return _gameStateService.GothicVm.GetSymbolByIndex(action)?.Name.EqualsIgnoreCase("ZS_TALK") == true;
+        }
+
         private static bool IsTalking(NpcContainer container)
         {
             return container.Props.HasQueued(i => i is Output or OutputSvm or StartProcessInfos or StopProcessInfos);
@@ -1192,7 +1219,14 @@ namespace Gothic.Core.Services.Npc
 
         public VmGothicEnums.BodyState ExtGetBodyState(NpcInstance npc)
         {
-            return npc.GetUserData().Props.BodyState;
+            var props = npc.GetUserData().Props;
+            // The script of the ship's last scene goes on once he swims. Where the animation leaves him - above the water,
+            // at the hull - must not stop it.
+            var sinceJump = Time.time - props.CutsceneJumpEndTime;
+            if (sinceJump >= 0f && sinceJump < _cutsceneJumpSwimSeconds && !props.IsDead)
+                return VmGothicEnums.BodyState.BsSwim;
+
+            return props.BodyState;
         }
 
         /// <summary>

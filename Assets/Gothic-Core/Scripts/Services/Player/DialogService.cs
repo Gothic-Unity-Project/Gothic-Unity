@@ -603,6 +603,17 @@ namespace Gothic.Core.Manager
         }
 
         /// <summary>
+        /// Who says a line of the dialog right now, null if nobody does.
+        /// </summary>
+        public NpcContainer GetTalking()
+        {
+            if (!_gameStateService.Dialogs.IsInDialog)
+                return null;
+            var partner = _gameStateService.Dialogs.CurrentDialogNpc;
+            return Trialogue.GetTalking() ?? (partner?.Props.CurrentAction is Output ? partner : null);
+        }
+
+        /// <summary>
         /// Skip/Stop current Dialog's .wav entry now.
         /// </summary>
         public void SkipCurrentDialogLine(NpcProperties props)

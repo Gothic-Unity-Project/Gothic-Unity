@@ -148,6 +148,11 @@ namespace Gothic.Core.Adapters.Properties
         public VmGothicEnums.BodyState BodyState = VmGothicEnums.BodyState.BsStand;
 
         /// <summary>
+        /// Time.time when his jump from the ship is over (PlayAni.CutsceneJump), see NpcAiService.ExtGetBodyState.
+        /// </summary>
+        public float CutsceneJumpEndTime = float.MinValue;
+
+        /// <summary>
         /// The loop of somebody leaning on a wall or sitting on the ground (AI_PlayAniBS with BS_SIT, e.g. S_LEAN): as
         /// long as BodyState is BsSit, it is his idle animation.
         /// </summary>

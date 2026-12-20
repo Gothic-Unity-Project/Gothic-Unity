@@ -4,11 +4,13 @@ using Gothic.Core;
 using Gothic.Core.Adapters.UI;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Vobs;
 using Gothic.VR.Interaction.Ports;
+using Gothic.VR.Adapters.UI;
 using Gothic.VR.Services;
 using Reflex.Attributes;
 using TMPro;
@@ -35,6 +37,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
         [Inject] private readonly VrSkipService _skipService;
+        [Inject] private readonly DialogService _dialogService;
 
         // Alpha per second (about 0.3 s to black).
         private const float _fadeSpeed = 3f;
@@ -70,6 +73,7 @@ namespace Gothic.VR.Adapters.Player
         private bool _isPlayerHidden;
 
         private TMP_Text _skipHint;
+        private VRUiOnTop _uiOnTop;
         private float _skipHintStartTime;
         private int _skippedFrame = -1;
 
@@ -132,13 +136,23 @@ namespace Gothic.VR.Adapters.Player
             if (!_isAtCamera || !_cutsceneCameraService.IsPlaying)
                 return;
 
+            // In a dialog only the line is skipped: the scene goes on from line to line.
+            var talker = _dialogService.GetTalking();
+            var canSkip = talker != null || (!_gameStateService.Dialogs.IsInDialog && _cutsceneCameraService.CanSkip);
             if (_skipHint != null)
+            {
+                if (canSkip != _skipHint.gameObject.activeSelf)
+                    SetSkipHintShown(canSkip);
                 _skipHint.color = _skipService.GetHintColor(_skipHintStartTime);
+            }
             if (!_skipService.IsSkipPressed(_skipHintStartTime))
                 return;
 
             _skippedFrame = Time.frameCount;
-            _cutsceneCameraService.Skip();
+            if (talker != null)
+                _dialogService.SkipCurrentDialogLine(talker.Props);
+            else if (canSkip)
+                _cutsceneCameraService.Skip();
         }
 
         /// <summary>
@@ -156,6 +170,8 @@ namespace Gothic.VR.Adapters.Player
                 }
                 _skipHint = cinema.CreateSkipHint(_rig.Camera.transform);
                 GothicText.Apply(_skipHint);
+                // People in the shot stand between the view and the text.
+                _uiOnTop = VRUiOnTop.AddTo(_skipHint.gameObject, GetComponentInChildren<VRUiOnTop>(true));
             }
             if (_skipHint == null)
                 return;
@@ -163,6 +179,8 @@ namespace Gothic.VR.Adapters.Player
             _skipHint.text = _skipService.GetHintText();
             _skipHint.color = _skipService.GetHintColor(_skipHintStartTime);
             _skipHint.gameObject.SetActive(isShown);
+            if (isShown && _uiOnTop != null)
+                _uiOnTop.Apply();
         }
 
         private void LateUpdate()
@@ -231,7 +249,9 @@ namespace Gothic.VR.Adapters.Player
             }
 
             // The menu opens in front of the hero. Dead, he has his own view (VrKnockoutView).
-            return !_isLeftToHero && !_isMenuOpen && _gameStateService.IsHeroAlive;
+            // He picks an answer with his own hands, the box is in front of the hero.
+            return !_isLeftToHero && !_isMenuOpen && !_gameStateService.Dialogs.IsChoosing &&
+                   _gameStateService.IsHeroAlive;
         }
 
         /// <summary>
