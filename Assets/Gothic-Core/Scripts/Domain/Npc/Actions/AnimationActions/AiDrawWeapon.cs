@@ -39,11 +39,13 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// Like the engine, the dialog lasts until its
         /// AI_StopProcessInfos - an info drawing the weapon before its last lines (G1 Lukis/Zollo, Rust: "you'll regret
         /// this") closed the dialog at once: the remaining 10 s were talked without the dialog bubble, and grabbing him
-        /// couldn't skip them.
+        /// couldn't skip them. Choices the hero still has to make keep it open too (Chronicles: the captain draws his
+        /// sword and asks).
         /// </summary>
         private bool IsDialogContinuing()
         {
-            return Props.HasQueued(action => action is Output or OutputSvm or StopProcessInfos);
+            return GameStateService.Dialogs.CurrentOptions.Count > 0 ||
+                   Props.HasQueued(action => action is Output or OutputSvm or StopProcessInfos);
         }
 
         public override void Start()
@@ -101,6 +103,15 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             }
 
             ActionEndEventTime = PrefabProps.AnimationSystem.GetAnimationDuration(animationName);
+        }
+
+        protected override void AnimationEnd()
+        {
+            base.AnimationEnd();
+
+            // The walking draw plays above the idle loop: he held the sword with hanging arms until he moved.
+            if ((VmGothicEnums.WalkMode)Vob.AiHuman.WalkMode != VmGothicEnums.WalkMode.Run)
+                PrefabProps.AnimationSystem.PlayIdleAnimation();
         }
 
         private void SpawnSpellVfx()
