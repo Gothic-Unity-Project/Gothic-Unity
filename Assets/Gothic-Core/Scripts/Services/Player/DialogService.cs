@@ -668,6 +668,7 @@ namespace Gothic.Core.Manager
             // We always need to set "self" before executing any Daedalus function.
             _gameStateService.GothicVm.GlobalSelf = npcContainer.Instance;
             _gameStateService.GothicVm.GlobalOther = _gameStateService.GothicVm.GlobalHero;
+            Trialogue.ReturnToLastSpeaker();
 
             // A failing dialog function (e.g. a mod's external called with an uninitialized NPC) must not skip the
             // queue handling below. Otherwise the choice box never comes back and the dialog soft-locks.
