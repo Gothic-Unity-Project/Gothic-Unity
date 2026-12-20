@@ -43,6 +43,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         public override void Start()
         {
+            _dialogService.Trialogue.OnLineStarted(NpcContainer, _isHeroSpeaking);
+
             if (_dialogService.SkipNextOutput)
             {
                 _dialogService.SkipNextOutput = false;
@@ -83,7 +85,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
                 PrintDialog(block);
 
-                // He is spoken to by the hero: looks at him again after a trialogue's lines to others.
+                // He is spoken to by the hero: looks at him again after the script turned him to others.
                 if (PrefabProps.AnimationHeadHandler != null)
                     PrefabProps.AnimationHeadHandler.ChangeDialogLookAt(
                         _npcService.GetHeroContainer().PrefabProps.Head);
