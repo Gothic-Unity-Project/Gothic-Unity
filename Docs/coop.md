@@ -21,8 +21,8 @@ save and shows the host's world. This proof of concept has one kind of guest, th
 2. Host accepts, saves into slot 98 as soon as Gothic allows saving (no dialog, alive), writes the net id table right
    after saving (positions = saved ones) and sends the slot files in 16 KB chunks.
 3. Spectator writes them into `savegame99.coop`, swaps that into slot 99 and loads it. Once the world runs: Ready.
-4. Host sends the id table, the time and the running animations; the spectator matches its NPCs and items by symbol /
-   instance name and position (max 1 m).
+4. Host sends the id table, the time and the running animations; the spectator matches its NPCs by symbol and
+   position (max 1 m).
 5. Steady state, see the message table.
 
 ## Map
@@ -34,7 +34,7 @@ save and shows the host's world. This proof of concept has one kind of guest, th
 | Host side | `Domain/Coop/CoopHostDomain.cs` |
 | Spectator side | `Domain/Coop/CoopSpectatorDomain.cs` |
 | Save transfer | `Domain/Coop/CoopSaveTransferDomain.cs` |
-| Net ids | `Domain/Coop/CoopNetIdDomain.cs`, `Models/Coop/CoopNetIds.cs` |
+| Net ids (NPCs) | `Domain/Coop/CoopNetIdDomain.cs`, `Models/Coop/CoopNetIds.cs` |
 | NPC puppets | `Domain/Coop/CoopPuppetDomain.cs`, `Adapters/Coop/CoopNpcPresenter.cs` |
 | Head, hands, held items (both roles) | `Domain/Coop/CoopAvatarDomain.cs`, VR: `Gothic-VR/.../VRContextCoopService.cs` |
 | Avatar prefab | `Gothic-VR/Resources/VR/Prefabs/Coop/CoopAvatar.prefab` |
@@ -52,23 +52,27 @@ story checks it too.
 | Hello / Welcome | S -> H / H -> S | reliable | protocol, game, mod, nickname / accepted, reason |
 | SaveBegin, SaveFile, SaveChunk, SaveEnd | H -> S | reliable | world, file count, bytes / path / bytes |
 | Ready | S -> H | reliable | - |
-| IdTable | H -> S | reliable | NPCs (id, symbol, position), items (id, instance, position) |
+| IdTable | H -> S | reliable | NPCs (id, symbol, position) |
 | NpcPoses | H -> S | sequenced, 10 Hz, changed only (all every 2 s) | id, position, yaw |
 | NpcAnimationPlayed / Stopped | H -> S | reliable | id, animation |
 | Output | H -> S | reliable | speaker id (-1 = host's hero), line name |
 | GameTime | H -> S | reliable, each game minute | day, hour, minute |
 | AvatarPose | both | sequenced, 30 Hz | head, hands |
-| AvatarItems | both | reliable, on change | item name + net id per hand |
-| ItemMoved | both | reliable, at release and 1.5 s later | id, position, rotation |
-| ItemRemoved | H -> S | reliable | id (into the backpack) |
+| AvatarItems | both | reliable, on change | item instance name per hand |
 | DialogShown / Hovered / Hidden | H -> S | reliable | NPC id, choices / index / - |
 
 A new connection is a new session: LiteNetLib drops the old peer's messages, so no generation number is needed. Repair =
 the spectator restarts and joins again (fresh save).
 
+## Loot is per player
+
+World items and chest contents exist once per player, like in an instanced-loot game: what one player takes, moves or
+drops changes only his own copy, nobody fights over loot (user decision 2026-12-20). The other player sees the item only in
+the avatar's hand. Nothing about items goes over the network except the names in the hands.
+
 ## Pitfalls
 
-- The spectator's NPC table only covers NPCs and items of the save. Spawned after the join: not mirrored (logged as
+- The spectator's NPC table only covers the NPCs of the save. Spawned after the join: not mirrored (logged as
   not matched on the next join).
 - NPCs culled on the host don't move for the spectator. The host doesn't keep NPCs near the ghost awake.
 - Root motion is off for puppets (`AnimationSystem.IsCoopPuppet`); their rigidbody is kinematic.

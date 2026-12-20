@@ -533,14 +533,6 @@ namespace Gothic.Core.Services.World
             CurrentWorldData.Vobs.Remove(vob);
         }
 
-        /// <summary>
-        /// The VOB is part of the current world (not in a hand, the inventory or a chest). Walks the list - not per frame.
-        /// </summary>
-        public bool IsVobInWorld(IVirtualObject vob)
-        {
-            return CurrentWorldName != null && _worlds.ContainsKey(CurrentWorldName) && CurrentWorldData.Vobs.Contains(vob);
-        }
-
         public void AddVobToWorld(IVirtualObject vob)
         {
             if (!CurrentWorldData.Vobs.Contains(vob))

@@ -8,15 +8,15 @@ using Gothic.Core.Services.Caches;
 using LiteNetLib.Utils;
 using Reflex.Attributes;
 using UnityEngine;
-using ZenKit.Vobs;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Coop
 {
     /// <summary>
-    /// Net ids of NPCs and world items. The host gives them out right after saving for a joining spectator and sends
-    /// the table (id, script symbol or item instance, position in the save). The spectator loaded that same save, so
-    /// it finds each one by symbol and position. Ids are never reused within a session (Docs/coop.md).
+    /// Net ids of NPCs. The host gives them out right after saving for a joining spectator and sends the table (id,
+    /// script symbol, position in the save). The spectator loaded that same save, so it finds each NPC by symbol and
+    /// position. Ids are never reused within a session. World items need none: every player has his own copy
+    /// (Docs/coop.md).
     /// </summary>
     public class CoopNetIdDomain
     {
@@ -27,7 +27,7 @@ namespace Gothic.Core.Domain.Coop
         [Inject] private readonly GameStateService _gameStateService;
 
         /// <summary>
-        /// Host: ids for every NPC (not the hero) and world item that has none yet, then the whole table.
+        /// Host: ids for every NPC (not the hero) that has none yet, then the whole table.
         /// </summary>
         public void AssignAndWriteTable(CoopNetIds ids, NetDataWriter writer)
         {
@@ -43,16 +43,6 @@ namespace Gothic.Core.Domain.Coop
                 npcs.Add(npc);
             }
 
-            var items = new List<VobContainer>();
-            foreach (var vob in _multiTypeCacheService.VobCache)
-            {
-                if (vob.Vob is not IItem)
-                    continue;
-
-                if (!ids.IdByItem.ContainsKey(vob))
-                    ids.Add(vob, ids.NextId++);
-                items.Add(vob);
-            }
 
             writer.Put(npcs.Count);
             foreach (var npc in npcs)
@@ -62,19 +52,12 @@ namespace Gothic.Core.Domain.Coop
                 CoopWire.PutPosition(writer, npc.Vob.Position.ToUnityVector());
             }
 
-            writer.Put(items.Count);
-            foreach (var item in items)
-            {
-                writer.Put(ids.IdByItem[item]);
-                writer.Put(((IItem)item.Vob).Instance ?? "");
-                CoopWire.PutPosition(writer, item.Vob.Position.ToUnityVector());
-            }
 
-            Logger.Log($"[Coop] Id table: {npcs.Count} NPCs, {items.Count} items.", LogCat.Coop);
+            Logger.Log($"[Coop] Id table: {npcs.Count} NPCs.", LogCat.Coop);
         }
 
         /// <summary>
-        /// Spectator: match the host's table against the NPCs and items of the loaded save.
+        /// Spectator: match the host's table against the NPCs of the loaded save.
         /// </summary>
         public void ReadTable(CoopNetIds ids, NetDataReader reader)
         {
@@ -91,16 +74,6 @@ namespace Gothic.Core.Domain.Coop
                 list.Add(npc);
             }
 
-            var itemsByName = new Dictionary<string, List<VobContainer>>();
-            foreach (var vob in _multiTypeCacheService.VobCache)
-            {
-                if (vob.Vob is not IItem item)
-                    continue;
-                var name = item.Instance ?? "";
-                if (!itemsByName.TryGetValue(name, out var list))
-                    itemsByName[name] = list = new List<VobContainer>();
-                list.Add(vob);
-            }
 
             var npcCount = reader.GetInt();
             var missedNpcs = 0;
@@ -116,25 +89,11 @@ namespace Gothic.Core.Domain.Coop
                     missedNpcs++;
             }
 
-            var itemCount = reader.GetInt();
-            var missedItems = 0;
-            for (var i = 0; i < itemCount; i++)
-            {
-                var id = reader.GetInt();
-                var name = reader.GetString();
-                var position = CoopWire.GetPosition(reader);
-                if (itemsByName.TryGetValue(name, out var candidates) &&
-                    TakeNearest(candidates, position, c => c.Vob.Position.ToUnityVector(), out var item))
-                    ids.Add(item, id);
-                else
-                    missedItems++;
-            }
 
-            Logger.Log($"[Coop] Matched {npcCount - missedNpcs}/{npcCount} NPCs, {itemCount - missedItems}/{itemCount} " +
-                       "items of the host.", LogCat.Coop);
-            if (missedNpcs > 0 || missedItems > 0)
-                Logger.LogWarning($"[Coop] Not found here: {missedNpcs} NPCs, {missedItems} items - they don't move " +
-                                  "for this spectator.", LogCat.Coop);
+            Logger.Log($"[Coop] Matched {npcCount - missedNpcs}/{npcCount} NPCs of the host.", LogCat.Coop);
+            if (missedNpcs > 0)
+                Logger.LogWarning($"[Coop] Not found here: {missedNpcs} NPCs - they don't move for this spectator.",
+                    LogCat.Coop);
         }
 
         private static bool TakeNearest<T>(List<T> candidates, Vector3 position, System.Func<T, Vector3> positionOf,

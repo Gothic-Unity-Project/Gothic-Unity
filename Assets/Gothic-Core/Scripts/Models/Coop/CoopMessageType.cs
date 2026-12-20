@@ -27,14 +27,10 @@ namespace Gothic.Core.Models.Coop
         GameTime = 13,
         // Both ways, unreliable: head and hands of the player.
         AvatarPose = 14,
-        // Both ways: what the player holds in each hand changed.
+        // Both ways: what the player holds in each hand changed (item instance names).
         AvatarItems = 15,
         DialogShown = 16,
         DialogHovered = 17,
-        DialogHidden = 18,
-        // Spectator -> host: an item the ghost let go, where it is now.
-        ItemMoved = 19,
-        // Host -> spectator: an item left the world (the host took it).
-        ItemRemoved = 20
+        DialogHidden = 18
     }
 }

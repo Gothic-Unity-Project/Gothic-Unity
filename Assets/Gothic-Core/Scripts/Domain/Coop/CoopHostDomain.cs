@@ -74,7 +74,6 @@ namespace Gothic.Core.Domain.Coop
             _networkService.Register(CoopMessageType.Ready, OnReady);
             _networkService.Register(CoopMessageType.AvatarPose, _avatarDomain.OnAvatarPose);
             _networkService.Register(CoopMessageType.AvatarItems, _avatarDomain.OnAvatarItems);
-            _networkService.Register(CoopMessageType.ItemMoved, _avatarDomain.OnItemMoved);
             _networkService.Polled += Tick;
 
             GlobalEventDispatcher.CoopPeerDisconnected.AddListener(OnPeerDisconnected);
