@@ -35,6 +35,8 @@ namespace Gothic.Core.Services.Caches
         private readonly Loader _dmLoader = Loader.Create(LoaderOptions.Default);
 
         private readonly HashSet<string> _brokenSegments = new();
+        private readonly Dictionary<string, List<(string Instance, System.Numerics.Vector3 Position)>> _worldFileNpcs =
+            new(StringComparer.OrdinalIgnoreCase);
         // Segments loaded and downloaded once - music zones switch themes back and forth, no need to parse and download
         // a theme again on the main thread while the audio thread renders (found on BoroBongo's branch).
         private readonly Dictionary<string, Segment> _downloadedSegments = new(StringComparer.OrdinalIgnoreCase);
@@ -375,6 +377,16 @@ namespace Gothic.Core.Services.Caches
         }
 
         /// <summary>
+        /// The NPCs left out of a world by LoadWorld(): script instance and position (cm). Empty for most worlds.
+        /// </summary>
+        public IReadOnlyList<(string Instance, System.Numerics.Vector3 Position)> GetWorldFileNpcs(string worldName)
+        {
+            return _worldFileNpcs.TryGetValue($"{GetPreparedKey(worldName)}.zen", out var npcs)
+                ? npcs
+                : Array.Empty<(string, System.Numerics.Vector3)>();
+        }
+
+        /// <summary>
         /// A world ZenKit can't read is tried again without the NPCs stored in it (WorldNpcFilter).
         /// </summary>
         private ZenKit.World LoadWorld(string fileName, GameVersion? version)
@@ -388,12 +400,13 @@ namespace Gothic.Core.Services.Caches
             catch (Exception e)
             {
                 var data = Vfs.Find(fileName)?.Buffer.Bytes;
-                var npcCount = data == null ? 0 : WorldNpcFilter.HideNpcs(data);
-                if (npcCount == 0)
+                var npcs = data == null ? null : WorldNpcFilter.HideNpcs(data);
+                if (npcs == null || npcs.Count == 0)
                     throw;
 
                 Logger.LogWarning($"[ResourceCacheService] {fileName} not readable ({e.Message}) - trying without " +
-                                  $"the {npcCount} NPCs stored in it.", LogCat.Loading);
+                                  $"the {npcs.Count} NPCs stored in it.", LogCat.Loading);
+                _worldFileNpcs[fileName] = npcs;
                 return version == null
                     ? new ZenKit.World(new Read(data))
                     : new ZenKit.World(new Read(data), version.Value);
