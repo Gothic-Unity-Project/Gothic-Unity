@@ -36,9 +36,18 @@ namespace Gothic.Core.Domain.Vobs
         private readonly Action<GameObject, Color> _apply;
         private readonly Func<MeshRenderer, bool> _isWorldChunk;
         private bool _isRunning;
+        // Loading takes longer than all checks together: they start when the world is there.
+        private bool _isWorldLoaded;
+        private float _worldLoadedTime;
 
         public EnclosedVobLightDomain(Action<GameObject, Color> apply, Func<MeshRenderer, bool> isWorldChunk)
         {
+            GlobalEventDispatcher.LoadingSceneLoaded.AddListener(() => _isWorldLoaded = false);
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(() =>
+            {
+                _isWorldLoaded = true;
+                _worldLoadedTime = Time.time;
+            });
             _apply = apply;
             _isWorldChunk = isWorldChunk;
         }
@@ -56,7 +65,9 @@ namespace Gothic.Core.Domain.Vobs
         {
             while (_waiting.Count > 0)
             {
-                for (var i = 0; i < _checksPerFrame && _waiting.Count > 0 && _waiting.Peek().Time <= Time.time; i++)
+                var isReady = _isWorldLoaded && Time.time >= _worldLoadedTime + _delaySeconds;
+                for (var i = 0; isReady && i < _checksPerFrame && _waiting.Count > 0 &&
+                                _waiting.Peek().Time <= Time.time; i++)
                 {
                     var (go, _, check) = _waiting.Dequeue();
                     if (go == null)
