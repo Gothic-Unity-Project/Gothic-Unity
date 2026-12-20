@@ -160,9 +160,11 @@ namespace Gothic.Core.Services.Config
 
                 foreach (var ini in inis.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase))
                 {
+                    var iniName = $"{ini.Title} ({ini.FileName})";
                     profiles.Add(new GameProfile
                     {
-                        Name = $"{ini.Title} ({ini.FileName})",
+                        Name = folder.Name.IsNullOrEmpty() ? iniName
+                            : inis.Count == 1 ? folder.Name : $"{folder.Name}: {iniName}",
                         Version = version,
                         IniFileName = ini.FileName,
                         ModPath = folder.Path
