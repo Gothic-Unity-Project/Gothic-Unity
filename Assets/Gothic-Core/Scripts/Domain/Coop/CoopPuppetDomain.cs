@@ -63,7 +63,10 @@ namespace Gothic.Core.Domain.Coop
                 // Not built or culled here: it takes the newest place when it shows up.
                 if (go == null || !go.activeInHierarchy)
                 {
-                    target.Npc.Vob.Position = target.Position.ToZkVector();
+                    if (target.Npc.Vob != null)
+                        target.Npc.Vob.Position = target.Position.ToZkVector();
+                    // Written once: a newer target from the host makes it unreached again.
+                    target.IsReached = true;
                     continue;
                 }
 
