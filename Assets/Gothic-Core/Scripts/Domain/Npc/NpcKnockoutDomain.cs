@@ -1,5 +1,6 @@
 using System.Collections;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Vm;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -15,6 +16,7 @@ using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.World;
 using Reflex.Attributes;
 using UnityEngine;
+using ZenKit;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -37,17 +39,37 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly ConfigService _configService;
 
+        private const string _dropUnconsciousFunction = "C_DROPUNCONSCIOUS";
+
         // Bumped by every knockout and every load - a recovery of an older one doesn't stand the hero up.
         private int _heroKnockoutId;
 
 
         /// <summary>
-        /// The target's hit points are gone: true if he is knocked out, false if he dies. Only true humans go down
-        /// unconscious - monsters and orcs die. A human is killed if the attacker hates him (permanent attitude
-        /// hostile). NPC archers always kill.
+        /// The target's hit points are gone: true if he is knocked out, false if he dies. Nobody swimming is knocked
+        /// out. Gothic 2 (and its mods) ask the scripts like the engine: C_DropUnconscious with self = the target,
+        /// other = the attacker (monsters, bandits and the like kill; The Chronicles Of Myrtana keeps its important
+        /// NPCs alive against monsters there). Gothic 1 has no such function: only true humans go down unconscious,
+        /// a human is killed if the attacker hates him (permanent attitude hostile). NPC archers always kill.
         /// </summary>
         public bool IsKnockout(NpcContainer attacker, NpcContainer target)
         {
+            if (target.Props.BodyState == VmGothicEnums.BodyState.BsSwim)
+                return false;
+
+            var vm = _gameStateService.GothicVm;
+            var dropUnconscious = vm.GetSymbolByName(_dropUnconsciousFunction);
+            if (dropUnconscious is { Type: DaedalusDataType.Function, HasReturn: true, Size: 0 })
+            {
+                bool isKnockout;
+                using (new VmGlobalsScope(vm, target.Instance, attacker.Instance, null))
+                    isKnockout = vm.Call<int>(dropUnconscious.Index) != 0;
+                Logger.Log($"[FightService] {target.Instance.GetName(NpcNameSlot.Slot0)} down by " +
+                           $"{attacker.Instance.GetName(NpcNameSlot.Slot0)} - C_DropUnconscious: {isKnockout}",
+                    LogCat.Fight);
+                return isKnockout;
+            }
+
             if (!target.IsHuman())
                 return false;
 

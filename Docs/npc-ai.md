@@ -40,7 +40,7 @@ unless a module is named. Decisions: `Docs/adr/2026-10-31-npc-ai-port.md`.
 | `Domain/Npc/RangedHitDomain` | arrow/bolt damage via `IContextRangedCombatService` (G1/G2) |
 | `Domain/Npc/HeroBlockDomain` | parries, jump backs, the hero's block via `IContextHeroBlockService` (VR/Flat), weapon clash |
 | `Domain/Npc/DamagePerceptionDomain` | who reacts to a hit: victim, witnesses, party members |
-| `Domain/Npc/NpcKnockoutDomain`, `NpcDeathDomain` | unconscious vs dead, XP, `ZS_Dead` |
+| `Domain/Npc/NpcKnockoutDomain`, `NpcDeathDomain` | unconscious vs dead (G2 and mods: the scripts' `C_DropUnconscious`, self = victim, other = attacker; G1: our rule), XP, `ZS_Dead` |
 | `Services/Npc/ProjectileService` | flying arrows/bolts, line of shot, hit chance |
 | `Actions/AnimationActions/Attack` | `AI_Attack`: picks the fight move (`FightAiMove`) and queues `AttackPlayAni` |
 | `Actions/AnimationActions/AttackPlayAni` | one fight move: hit frame, engine combo, run attack, strafe, ranged follow-up, swimming |
@@ -72,7 +72,7 @@ features of the port on or off - check them before you assume a behaviour comes 
 | You want to ... | Go to |
 |---|---|
 | change which enemy an NPC picks / switches to | `NpcTargetSelectionDomain` |
-| change what an NPC perceives (range, sight, hearing) | `NpcHelperService` (senses), `AiHandler.ExecuteActivePerceptions` (tick) |
+| change what an NPC perceives (range, sight, hearing) | `NpcHelperService` (senses: sight in front, hearing all around in the full range unless the other one sneaks, smell 3 m), `AiHandler.ExecuteActivePerceptions` (tick) |
 | fix an `AI_*` / `Npc_*` external | the family's `Vm*ExternalDomain` registers it, `NpcAiService` implements it |
 | change which fight move an NPC chooses | `Attack` |
 | change how a swing, combo or hit frame plays | `AttackPlayAni` |

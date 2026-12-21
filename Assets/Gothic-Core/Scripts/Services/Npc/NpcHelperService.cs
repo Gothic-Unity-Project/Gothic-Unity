@@ -458,9 +458,8 @@ namespace Gothic.Core.Services.Npc
                 return true;
             }
 
-            // Hearing/smell sensed the hero all around within the full senses range
-            // (orcs: 20 m) - also standing still behind them. Sight keeps the full range (in front, or freeLOS);
-            // hearing needs noise (walking/running) within half the range; smell only works close by.
+            // Sight in front within the full range (or freeLOS). Hearing all around within the full range, like the
+            // engine - unless the other one sneaks (BS_SNEAK), so sneaking past works. Smell only close by.
             // Guides/followers keep the engine's senses (smell all around the senses
             // range) - ZS_GuidePC sets SENSE_SMELL with HAI_DIST_ASSESS_MONSTER so B_AssessEnemy spots monsters on the way
             // ("another one of these beasts"); with the quiet senses Baal Parvez only reacted once bitten.
@@ -520,13 +519,8 @@ namespace Gothic.Core.Services.Npc
                 return true;
 
             var isAround = (senses & VmGothicEnums.NpcSenses.Smell) != 0 && range <= AiConst.SmellRangeMeters;
-            if (!isAround && (senses & VmGothicEnums.NpcSenses.Hear) != 0 &&
-                range <= senseRangeMeters * AiConst.HearRangeFactor)
-            {
-                var bodyState = other.GetUserData()?.Props.BodyState;
-                isAround = bodyState is VmGothicEnums.BodyState.BsWalk or VmGothicEnums.BodyState.BsRun
-                    or VmGothicEnums.BodyState.BsJump;
-            }
+            if (!isAround && (senses & VmGothicEnums.NpcSenses.Hear) != 0 && range <= senseRangeMeters)
+                isAround = other.GetUserData()?.Props.BodyState != VmGothicEnums.BodyState.BsSneak;
 
             // Sound and scent don't go through walls either - the sight raycast without FOV.
             return isAround && CanSeeNpc(self, other, true);
