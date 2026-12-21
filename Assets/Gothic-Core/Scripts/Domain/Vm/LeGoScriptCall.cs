@@ -74,6 +74,13 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
+            // A function we override in C# (e.g. PrintS): ZenKit would run its script body when called by index.
+            var arguments = new object[types.Length];
+            for (var i = 0; i < types.Length; i++)
+                arguments[i] = types[i] == 'S' ? Text(i) : Int(i);
+            if (VmFunctionOverrides.TryCall(vm, function.Index, arguments))
+                return;
+
             switch (types)
             {
                 case "":
