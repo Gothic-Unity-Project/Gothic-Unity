@@ -33,7 +33,8 @@ namespace Gothic.Core.Services.Coop
         /// </summary>
         public bool IsWorldRunning { get; private set; }
 
-        private CoopHostDomain _hostDomain;
+        private CoopHostJoinDomain _hostJoinDomain;
+        private CoopHostBroadcastDomain _hostBroadcastDomain;
         private CoopSpectatorDomain _spectatorDomain;
 
         /// <summary>
@@ -68,8 +69,10 @@ namespace Gothic.Core.Services.Coop
             var config = _configService.Root.Coop;
             if (IsHost)
             {
-                _hostDomain = new CoopHostDomain().Inject();
-                _hostDomain.Init(config.Port);
+                _hostJoinDomain = new CoopHostJoinDomain().Inject();
+                _hostBroadcastDomain = new CoopHostBroadcastDomain().Inject();
+                _hostBroadcastDomain.Init(_hostJoinDomain);
+                _hostJoinDomain.Init(config.Port, _hostBroadcastDomain.OnPeerLive);
             }
             else
             {
@@ -83,7 +86,7 @@ namespace Gothic.Core.Services.Coop
         /// </summary>
         public bool HasLivePeers()
         {
-            return _hostDomain != null && _hostDomain.HasLivePeers();
+            return _hostJoinDomain != null && _hostJoinDomain.HasLivePeers();
         }
     }
 }
