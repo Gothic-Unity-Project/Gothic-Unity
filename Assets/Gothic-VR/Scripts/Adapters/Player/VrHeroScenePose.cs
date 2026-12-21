@@ -28,6 +28,8 @@ namespace Gothic.VR.Adapters.Player
         };
         private const float _minIdlePause = 5f;
         private const float _maxIdlePause = 12f;
+        // Output's gestures while the hero talks (T_DIALOGGESTURE_01..).
+        private const string _dialogGesturePrefix = "T_DIALOGGESTURE_";
 
         // An animation, or the seconds to wait (Animation = null).
         private readonly Queue<(string Animation, float Seconds)> _steps = new();
@@ -40,6 +42,7 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.HeroAnimationRequested.AddListener(OnHeroAnimationRequested);
             GlobalEventDispatcher.HeroWaitRequested.AddListener(OnHeroWaitRequested);
             GlobalEventDispatcher.CutsceneCameraEnded.AddListener(OnCutsceneCameraEnded);
+            GlobalEventDispatcher.HeroLineEnded.AddListener(OnHeroLineEnded);
         }
 
         public void Dispose()
@@ -47,6 +50,25 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.HeroAnimationRequested.RemoveListener(OnHeroAnimationRequested);
             GlobalEventDispatcher.HeroWaitRequested.RemoveListener(OnHeroWaitRequested);
             GlobalEventDispatcher.CutsceneCameraEnded.RemoveListener(OnCutsceneCameraEnded);
+            GlobalEventDispatcher.HeroLineEnded.RemoveListener(OnHeroLineEnded);
+        }
+
+        /// <summary>
+        /// His line is over or skipped: he stops talking with his hands, too.
+        /// </summary>
+        private void OnHeroLineEnded()
+        {
+            if (_animation != null && _animation.StartsWith(_dialogGesturePrefix, StringComparison.OrdinalIgnoreCase))
+                _animation = null;
+
+            var count = _steps.Count;
+            for (var i = 0; i < count; i++)
+            {
+                var step = _steps.Dequeue();
+                if (step.Animation == null ||
+                    !step.Animation.StartsWith(_dialogGesturePrefix, StringComparison.OrdinalIgnoreCase))
+                    _steps.Enqueue(step);
+            }
         }
 
         private void OnHeroAnimationRequested(string animation)
