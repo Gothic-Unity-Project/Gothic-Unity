@@ -352,6 +352,8 @@ namespace Gothic.Core.Domain.Vm
 
             // Messages to the player ("... received", experience, log entry): PrintS, AI_PrintS, AI_PrintScreenS end here.
             SafeOverride<string, int>("PRINTS_EXT", (text, _) => PrintMessage(text));
+            // The Chronicles Of Myrtana 2.0 (Gothic 2 mod): its own PrintS copy for "Quest started/done/failed".
+            SafeOverride<string, int>("PRINTS_EXT_QUEST", (text, _) => PrintMessage(text));
 
             // Called by Ikarus startup; real init is handled through our overrides
             SafeOverride("MEM_InitAll", () => { });
