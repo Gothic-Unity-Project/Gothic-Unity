@@ -1,6 +1,8 @@
 using System;
+using System.Collections;
 using System.IO;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Models.Coop;
 using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.World;
@@ -18,15 +20,20 @@ namespace Gothic.Core.Domain.Coop
     public class CoopSaveTransferDomain
     {
         private const int _chunkSize = 16 * 1024;
+        // 4 x 16 KB per frame: a 50 MB save takes about 15 s at 60 fps without a frame hitch.
+        private const int _chunksPerFrame = 4;
+        private const int _maxQueuedPackets = 256;
 
         [Inject] private readonly CoopNetworkService _networkService;
         [Inject] private readonly SaveGameService _saveGameService;
+        [Inject] private readonly UnityMonoService _unityMonoService;
 
         // Spectator: the save arriving, null between transfers.
         private CoopSaveReceive _receive;
 
         /// <summary>
-        /// Host: all files of the slot folder.
+        /// Host: all files of the slot folder, a few chunks per frame so the game doesn't hitch. False if there is
+        /// nothing to send. A peer that disconnects stops the transfer.
         /// </summary>
         public bool SendSlot(NetPeer peer, SaveGameService.SlotId slot, string worldName)
         {
@@ -37,6 +44,12 @@ namespace Gothic.Core.Domain.Coop
                 return false;
             }
 
+            _unityMonoService.StartCoroutine(SendSlotOverFrames(peer, folder, worldName));
+            return true;
+        }
+
+        private IEnumerator SendSlotOverFrames(NetPeer peer, string folder, string worldName)
+        {
             var files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories);
             long totalBytes = 0;
             foreach (var file in files)
@@ -49,6 +62,7 @@ namespace Gothic.Core.Domain.Coop
             _networkService.Send(peer, writer);
 
             var buffer = new byte[_chunkSize];
+            var chunksThisFrame = 0;
             foreach (var file in files)
             {
                 var relativePath = Path.GetRelativePath(folder, file).Replace('\\', '/');
@@ -63,13 +77,28 @@ namespace Gothic.Core.Domain.Coop
                     writer = _networkService.Begin(CoopMessageType.SaveChunk);
                     writer.PutBytesWithLength(buffer, 0, (ushort)read);
                     _networkService.Send(peer, writer);
+
+                    if (++chunksThisFrame < _chunksPerFrame)
+                        continue;
+
+                    chunksThisFrame = 0;
+                    yield return null;
+                    // The peer's queue is full (slow link): wait, don't pile up more.
+                    while (peer.ConnectionState == ConnectionState.Connected &&
+                           peer.GetPacketsCountInReliableQueue(true) > _maxQueuedPackets)
+                        yield return null;
+
+                    if (peer.ConnectionState != ConnectionState.Connected)
+                    {
+                        Logger.LogWarning($"[Coop] Peer {peer.Id} left during the save transfer.", LogCat.Coop);
+                        yield break;
+                    }
                 }
             }
 
             _networkService.Send(peer, _networkService.Begin(CoopMessageType.SaveEnd));
             Logger.Log($"[Coop] Sent the save ({files.Length} files, {totalBytes / 1024} KB) to peer {peer.Id}.",
                 LogCat.Coop);
-            return true;
         }
 
         public void OnSaveBegin(NetDataReader reader)
