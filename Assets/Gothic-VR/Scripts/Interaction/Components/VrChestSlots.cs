@@ -61,6 +61,11 @@ namespace Gothic.VR.Interaction.Components
         public bool IsOpen => _isOpen;
 
         /// <summary>
+        /// The content is being put into the slots right now (first open) - IContainer.Contents isn't final yet.
+        /// </summary>
+        public bool IsSpawning => _isSpawning;
+
+        /// <summary>
         /// Slots of the chest. Null until it's opened for the first time.
         /// </summary>
         public IVrSocketContainer Container => _container;
@@ -189,6 +194,45 @@ namespace Gothic.VR.Interaction.Components
 
             vobContainer.PackContainerContents(items);
             _knownContents = vobContainer.Contents;
+        }
+
+        /// <summary>
+        /// A quick loot took IContainer.Contents into the hero's inventory: the items still lying in the slots are gone
+        /// too (without socket sounds and without counting as taken out by hand). What the quick loot left in the
+        /// contents (unknown items) stays inside the chest.
+        /// </summary>
+        public void RemoveTakenContent()
+        {
+            var vobContainer = GetVobContainer();
+            if (_container == null || !_isContentSpawned || _isSpawning || vobContainer == null)
+                return;
+
+            // UpdateContents skips while spawning - the slots' Released must not write the old items back.
+            _isSpawning = true;
+            _container.SetSilent(true);
+            var removedCount = 0;
+            foreach (var socket in _container.Sockets)
+            {
+                var held = socket.Held;
+                if (held == null)
+                    continue;
+
+                var itemContainer = held.GetComponentInParent<VobLoader>()?.Container;
+                var heldRoot = socket.HeldRoot;
+                socket.ForceRelease();
+                if (itemContainer?.Go != null)
+                    _vobService.RemoveWorldItem(itemContainer);
+                else if (heldRoot != null)
+                    Destroy(heldRoot);
+                removedCount++;
+            }
+
+            _contentNotInSlots.Clear();
+            _contentNotInSlots.AddRange(vobContainer.UnpackContainerContents());
+            _knownContents = vobContainer.Contents;
+            _container.SetSilent(false);
+            _isSpawning = false;
+            Logger.Log($"[Chest] {name}: {removedCount} slot item(s) removed after a quick loot.", LogCat.VR);
         }
 
         public void Close()

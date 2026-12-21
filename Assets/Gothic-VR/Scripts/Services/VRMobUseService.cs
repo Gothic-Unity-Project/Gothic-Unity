@@ -26,6 +26,7 @@ namespace Gothic.VR.Services
         [Inject] private readonly InventoryTransferService _inventoryTransferService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly VrLootService _vrLootService;
 
         private const string _mobDocumentPrefabPath = "Prefabs/UI/MobDocument";
 
@@ -37,10 +38,12 @@ namespace Gothic.VR.Services
         /// <summary>
         /// The hero grabbed a mob (wheel, lever, ...). The logic is platform neutral (MobInteractionService),
         /// only the dialog anchor next to the mob is VR specific. A lidless container only toggles its loot.
+        /// isQuickLoot: the trigger was held while grabbing (VrLootService.IsQuickLootGrab) - a lidless container gives
+        /// everything at once instead.
         /// </summary>
-        public void HandleMobGrab(VobLoader loader)
+        public void HandleMobGrab(VobLoader loader, bool isQuickLoot = false)
         {
-            if (TryToggleStaticContainerLoot(loader))
+            if (TryToggleStaticContainerLoot(loader, isQuickLoot))
                 return;
 
             if (TryCloseMobDocument(loader))
@@ -52,16 +55,32 @@ namespace Gothic.VR.Services
 
         /// <summary>
         /// A container without a lid (mummy) is a plain mob: the click shows/hides a loot backpack like a corpse.
-        /// Chests with a lid (VRVobContainer) open physically.
+        /// Chests with a lid (VRVobContainer) open physically. Quick loot: everything at once, an open loot closes - a
+        /// locked one stays locked.
         /// </summary>
-        private bool TryToggleStaticContainerLoot(VobLoader loader)
+        private bool TryToggleStaticContainerLoot(VobLoader loader, bool isQuickLoot)
         {
             if (loader.Container?.Vob is not IContainer container || !container.IsLidlessContainer())
                 return false;
 
             if (!loader.TryGetComponent<VRStaticContainerLoot>(out var loot))
                 loot = loader.gameObject.AddComponent<VRStaticContainerLoot>();
-            loot.Toggle(container, _inventoryTransferService.GetOwner(container), Head);
+
+            if (!isQuickLoot)
+            {
+                loot.Toggle(container, _inventoryTransferService.GetOwner(container), Head);
+                return true;
+            }
+
+            if (container.IsLocked)
+            {
+                Logger.Log($"[VrLoot] Quick loot: '{container.Name}' is locked - nothing taken.", LogCat.VR);
+                return true;
+            }
+
+            loot.Close();
+            _vrLootService.TakeAll(_inventoryTransferService.GetOwner(container), loader.transform.position,
+                container.Name);
             return true;
         }
 
