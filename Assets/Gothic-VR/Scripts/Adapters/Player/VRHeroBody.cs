@@ -244,7 +244,8 @@ namespace Gothic.VR.Adapters.Player
             }
             var isSeenFromOutside = isVisible && _vrPlayerService.IsViewAtCutsceneCamera;
             SetHeroHandsShown(isVisible && (_hands.IsOptionOn || isSeenFromOutside) && _handMeshes.Count > 0);
-            _hands.SetArmsOnTop(isVisible && _hands.AreShown && _uiOnTopService != null &&
+            // Seen from a cutscene camera the arms are part of the shot: on top they'd cover the subtitles (and walls).
+            _hands.SetArmsOnTop(isVisible && !isSeenFromOutside && _hands.AreShown && _uiOnTopService != null &&
                                 _uiOnTopService.AreHandsOnTop, _armRenderers);
             if (!isVisible)
             {
@@ -277,7 +278,6 @@ namespace Gothic.VR.Adapters.Player
                 _body.transform.SetPositionAndRotation(_outsidePosition, _outsideRotation);
                 _scenePose.Update(_animator);
                 UpdateShadowHead();
-            {
                 _kneel.Reset();
                 return;
             }
