@@ -13,5 +13,7 @@ namespace Gothic.Core.Models.Coop
         public long ReceivedBytes;
         public FileStream CurrentFile;
         public float LastLoggedPercent;
+        // A file or chunk was dropped: the save is incomplete and must not be loaded.
+        public bool IsFailed;
     }
 }
