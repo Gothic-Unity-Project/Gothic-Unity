@@ -122,14 +122,6 @@ namespace Gothic.Core.Services.Coop
             _manager.SendToAll(writer, isReliable ? DeliveryMethod.ReliableOrdered : DeliveryMethod.Sequenced);
         }
 
-        /// <summary>
-        /// Biggest unreliable message for this peer: bigger ones are split by the caller.
-        /// </summary>
-        public int GetMaxUnreliableSize(NetPeer peer)
-        {
-            return peer.GetMaxSinglePacketSize(DeliveryMethod.Sequenced);
-        }
-
         private static string ConnectionKey => $"{_connectionKey}{ProtocolVersion}";
 
         private void CreateManager()

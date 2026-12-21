@@ -2,6 +2,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Vm;
 using Reflex.Attributes;
 using UnityEngine;
@@ -13,7 +14,7 @@ namespace Gothic.Core.Adapters.Vob
     public class TriggerScriptHandler : MonoBehaviour, IDamageable
     {
         [Inject] private readonly VmService _vmService;
-        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
+        [Inject] private readonly CoopService _coopService;
 
         private ITriggerScript _triggerScript;
 

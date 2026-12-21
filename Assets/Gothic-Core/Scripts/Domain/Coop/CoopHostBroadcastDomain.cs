@@ -77,11 +77,15 @@ namespace Gothic.Core.Domain.Coop
         {
             SendGameTime(netPeer);
             SendRunningAnimations(netPeer);
+            _lastSentPoses.Clear();
             _nextFullPoseTime = 0f;
         }
 
         private void Tick()
         {
+            // Nobody live: the next spectator gets every pose, not the ones sent to the last one.
+            if (!_joinDomain.HasLivePeers())
+                _lastSentPoses.Clear();
             if (!_coopService.IsWorldRunning || !_joinDomain.HasLivePeers())
                 return;
 

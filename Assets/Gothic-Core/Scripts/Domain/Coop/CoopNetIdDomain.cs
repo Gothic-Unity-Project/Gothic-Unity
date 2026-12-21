@@ -56,7 +56,6 @@ namespace Gothic.Core.Domain.Coop
                 npcs.Add(npc);
             }
 
-
             writer.Put(npcs.Count);
             foreach (var npc in npcs)
             {
@@ -64,7 +63,6 @@ namespace Gothic.Core.Domain.Coop
                 writer.Put(npc.Instance.Index);
                 CoopWire.PutPosition(writer, npc.Vob.Position.ToUnityVector());
             }
-
 
             Logger.Log($"[Coop] Id table: {npcs.Count} NPCs.", LogCat.Coop);
         }
@@ -88,7 +86,6 @@ namespace Gothic.Core.Domain.Coop
                 list.Add(npc);
             }
 
-
             var npcCount = reader.GetInt();
             var missedNpcs = 0;
             for (var i = 0; i < npcCount; i++)
@@ -102,7 +99,6 @@ namespace Gothic.Core.Domain.Coop
                 else
                     missedNpcs++;
             }
-
 
             Logger.Log($"[Coop] Matched {npcCount - missedNpcs}/{npcCount} NPCs of the host.", LogCat.Coop);
             if (missedNpcs > 0)

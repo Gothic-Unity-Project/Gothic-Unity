@@ -2,6 +2,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Vobs;
 using Reflex.Attributes;
 using UnityEngine;
@@ -17,7 +18,7 @@ namespace Gothic.Core.Adapters.Vob
     public class TriggerZoneHandler : MonoBehaviour, IDamageable
     {
         [Inject] private readonly VobService _vobService;
-        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
+        [Inject] private readonly CoopService _coopService;
 
         private ITrigger _trigger;
 
