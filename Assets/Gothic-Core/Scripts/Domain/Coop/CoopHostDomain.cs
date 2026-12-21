@@ -48,6 +48,8 @@ namespace Gothic.Core.Domain.Coop
         private readonly CoopSaveTransferDomain _transferDomain = new CoopSaveTransferDomain().Inject();
         private readonly CoopAvatarDomain _avatarDomain = new CoopAvatarDomain().Inject();
 
+        // Net peer id -> spectator. Written here only.
+        private readonly Dictionary<int, CoopPeer> _peers = new();
         private readonly Dictionary<int, (Vector3 Position, float Yaw)> _lastSentPoses = new();
         private readonly List<string> _animationNames = new();
         private readonly Action<NetDataWriter, bool> _sendToLive;
@@ -120,7 +122,7 @@ namespace Gothic.Core.Domain.Coop
             }
 
             Logger.Log($"[Coop] {nickname} joins as spectator.", LogCat.Coop);
-            _coopService.Peers[netPeer.Id] = new CoopPeer
+            _peers[netPeer.Id] = new CoopPeer
             {
                 NetPeer = netPeer,
                 Nickname = nickname,
@@ -178,9 +180,9 @@ namespace Gothic.Core.Domain.Coop
             // Right after saving, the NPC and item positions are the saved ones: the table matches the save.
             var table = new NetDataWriter();
             table.Put((byte)CoopMessageType.IdTable);
-            _netIdDomain.AssignAndWriteTable(_coopService.Ids, table);
+            _netIdDomain.AssignAndWriteTable(table);
 
-            foreach (var peer in _coopService.Peers.Values)
+            foreach (var peer in _peers.Values)
             {
                 if (!peer.IsWaitingForSave)
                     continue;
@@ -194,7 +196,7 @@ namespace Gothic.Core.Domain.Coop
 
         private void OnReady(NetPeer netPeer, NetDataReader reader)
         {
-            if (!_coopService.Peers.TryGetValue(netPeer.Id, out var peer) || !peer.IsLoading)
+            if (!_peers.TryGetValue(netPeer.Id, out var peer) || !peer.IsLoading)
                 return;
 
             peer.IsLoading = false;
@@ -210,16 +212,16 @@ namespace Gothic.Core.Domain.Coop
 
         private void OnPeerDisconnected(int peerId)
         {
-            if (_coopService.Peers.TryGetValue(peerId, out var peer))
+            if (_peers.TryGetValue(peerId, out var peer))
                 Logger.Log($"[Coop] {peer.Nickname} left.", LogCat.Coop);
 
-            _coopService.Peers.Remove(peerId);
+            _peers.Remove(peerId);
             _avatarDomain.OnPeerLeft(peerId);
         }
 
         private void Tick()
         {
-            if (!_coopService.IsWorldRunning || !_coopService.HasLivePeers())
+            if (!_coopService.IsWorldRunning || !HasLivePeers())
                 return;
 
             _avatarDomain.Tick(_sendToLive);
@@ -251,7 +253,7 @@ namespace Gothic.Core.Domain.Coop
             var countPosition = 0;
             ushort count = 0;
 
-            foreach (var pair in _coopService.Ids.NpcById)
+            foreach (var pair in _netIdDomain.NpcById)
             {
                 var npc = pair.Value;
                 if (npc.Go == null || !npc.Go.activeInHierarchy)
@@ -302,7 +304,7 @@ namespace Gothic.Core.Domain.Coop
 
         private void SendRunningAnimations(NetPeer netPeer)
         {
-            foreach (var pair in _coopService.Ids.NpcById)
+            foreach (var pair in _netIdDomain.NpcById)
             {
                 var npc = pair.Value;
                 if (npc.Go == null || !npc.Go.activeInHierarchy)
@@ -321,10 +323,10 @@ namespace Gothic.Core.Domain.Coop
 
         private void SendNpcAnimation(CoopMessageType type, NpcContainer npc, string animationName)
         {
-            if (!_coopService.HasLivePeers())
+            if (!HasLivePeers())
                 return;
 
-            var id = _coopService.Ids.GetId(npc);
+            var id = _netIdDomain.GetId(npc);
             if (id < 0)
                 return;
 
@@ -337,11 +339,11 @@ namespace Gothic.Core.Domain.Coop
 
         private void OnLineStarted(NpcContainer npc, string lineName, bool isHero)
         {
-            if (!_coopService.HasLivePeers())
+            if (!HasLivePeers())
                 return;
 
             // -1: the host's hero speaks - the spectator hears him at the host's head.
-            var id = isHero ? -1 : _coopService.Ids.GetId(npc);
+            var id = isHero ? -1 : _netIdDomain.GetId(npc);
             if (!isHero && id < 0)
                 return;
 
@@ -354,11 +356,11 @@ namespace Gothic.Core.Domain.Coop
 
         private void OnDialogChoicesShown(NpcContainer npc, List<string> choices)
         {
-            if (!_coopService.HasLivePeers())
+            if (!HasLivePeers())
                 return;
 
             var writer = _networkService.Begin(CoopMessageType.DialogShown);
-            writer.Put(_coopService.Ids.GetId(npc));
+            writer.Put(_netIdDomain.GetId(npc));
             writer.Put(choices.Count);
             foreach (var choice in choices)
                 writer.Put(choice ?? "");
@@ -367,7 +369,7 @@ namespace Gothic.Core.Domain.Coop
 
         private void OnDialogChoiceHovered(int index)
         {
-            if (!_coopService.HasLivePeers())
+            if (!HasLivePeers())
                 return;
 
             var writer = _networkService.Begin(CoopMessageType.DialogHovered);
@@ -377,7 +379,7 @@ namespace Gothic.Core.Domain.Coop
 
         private void OnDialogChoicesHidden()
         {
-            if (!_coopService.HasLivePeers())
+            if (!HasLivePeers())
                 return;
 
             SendToLive(_networkService.Begin(CoopMessageType.DialogHidden), true);
@@ -388,7 +390,7 @@ namespace Gothic.Core.Domain.Coop
         /// </summary>
         private void SendGameTime(NetPeer netPeer)
         {
-            if (netPeer == null && !_coopService.HasLivePeers())
+            if (netPeer == null && !HasLivePeers())
                 return;
 
             var time = _gameTimeService.GetCurrentTime();
@@ -404,16 +406,26 @@ namespace Gothic.Core.Domain.Coop
 
         private void SendToLive(NetDataWriter writer, bool isReliable)
         {
-            foreach (var peer in _coopService.Peers.Values)
+            foreach (var peer in _peers.Values)
             {
                 if (peer.IsLive)
                     _networkService.Send(peer.NetPeer, writer, isReliable);
             }
         }
 
+        public bool HasLivePeers()
+        {
+            foreach (var peer in _peers.Values)
+            {
+                if (peer.IsLive)
+                    return true;
+            }
+            return false;
+        }
+
         private bool HasWaitingPeers()
         {
-            foreach (var peer in _coopService.Peers.Values)
+            foreach (var peer in _peers.Values)
             {
                 if (peer.IsWaitingForSave)
                     return true;

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Gothic.Core.Domain.Coop;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -28,17 +27,11 @@ namespace Gothic.Core.Services.Coop
         /// </summary>
         public bool IsScriptAuthority => Role != CoopRole.Spectator;
 
-        // Session state. Read and changed by the domains below.
-        public readonly CoopNetIds Ids = new();
-        public readonly Dictionary<int, CoopPeer> Peers = new();
-        public readonly Dictionary<int, CoopPuppetTarget> PuppetTargets = new();
-        public readonly CoopLocalHands LocalHands = new();
-        public CoopSaveReceive SaveReceive;
-        public bool IsWorldRunning;
-        // Spectator: the save is loading; Ready goes out once the world runs.
-        public bool IsJoining;
-        // Spectator: the host's table arrived, the world is the host's now.
-        public bool IsLive;
+        /// <summary>
+        /// A world runs (no loading screen, no main menu). The rest of the session's state lives in the domain that
+        /// changes it.
+        /// </summary>
+        public bool IsWorldRunning { get; private set; }
 
         private CoopHostDomain _hostDomain;
         private CoopSpectatorDomain _spectatorDomain;
@@ -86,16 +79,11 @@ namespace Gothic.Core.Services.Coop
         }
 
         /// <summary>
-        /// The live peers (host side).
+        /// Host: a spectator's world runs and gets what happens here.
         /// </summary>
         public bool HasLivePeers()
         {
-            foreach (var peer in Peers.Values)
-            {
-                if (peer.IsLive)
-                    return true;
-            }
-            return false;
+            return _hostDomain != null && _hostDomain.HasLivePeers();
         }
     }
 }

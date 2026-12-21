@@ -26,11 +26,24 @@ namespace Gothic.Core.Domain.Coop
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly GameStateService _gameStateService;
 
+        // Written here only; the session's other domains read it.
+        private readonly CoopNetIds _ids = new();
+
+        public IReadOnlyDictionary<int, NpcContainer> NpcById => _ids.NpcById;
+
+        /// <summary>
+        /// -1: the NPC has no net id (spawned after the join, the hero).
+        /// </summary>
+        public int GetId(NpcContainer npc) => _ids.GetId(npc);
+
+        public bool TryGetNpc(int id, out NpcContainer npc) => _ids.NpcById.TryGetValue(id, out npc);
+
         /// <summary>
         /// Host: ids for every NPC (not the hero) that has none yet, then the whole table.
         /// </summary>
-        public void AssignAndWriteTable(CoopNetIds ids, NetDataWriter writer)
+        public void AssignAndWriteTable(NetDataWriter writer)
         {
+            var ids = _ids;
             var vm = _gameStateService.GothicVm;
             var npcs = new List<NpcContainer>();
             foreach (var npc in _multiTypeCacheService.NpcCache)
@@ -59,8 +72,9 @@ namespace Gothic.Core.Domain.Coop
         /// <summary>
         /// Spectator: match the host's table against the NPCs of the loaded save.
         /// </summary>
-        public void ReadTable(CoopNetIds ids, NetDataReader reader)
+        public void ReadTable(NetDataReader reader)
         {
+            var ids = _ids;
             ids.Clear();
             var vm = _gameStateService.GothicVm;
 

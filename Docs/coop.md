@@ -29,7 +29,7 @@ save and shows the host's world. This proof of concept has one kind of guest, th
 
 | What | Where |
 |---|---|
-| Role, session state, `IsScriptAuthority` | `Services/Coop/CoopService.cs` |
+| Role, `IsScriptAuthority`, `IsWorldRunning` (the rest of the session state lives in the domain that changes it) | `Services/Coop/CoopService.cs` |
 | Transport (LiteNetLib, polled each frame) | `Services/Coop/CoopNetworkService.cs` |
 | Host side | `Domain/Coop/CoopHostDomain.cs` |
 | Spectator side | `Domain/Coop/CoopSpectatorDomain.cs` |

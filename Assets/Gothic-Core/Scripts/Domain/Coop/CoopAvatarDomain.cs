@@ -20,12 +20,13 @@ namespace Gothic.Core.Domain.Coop
         private const float _poseInterval = 1f / 30f;
         private const float _handsInterval = 0.1f;
 
-        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly CoopNetworkService _networkService;
         [Inject] private readonly ContextCoopService _contextCoopService;
 
         private float _nextPoseTime;
         private float _nextHandsTime;
+        // What the local hands held when last sent.
+        private readonly CoopLocalHands _localHands = new();
 
         /// <summary>
         /// Each frame. send: writes the message to the other side(s).
@@ -71,7 +72,7 @@ namespace Gothic.Core.Domain.Coop
         private void SendHandsIfChanged(Action<NetDataWriter, bool> send)
         {
             _contextCoopService.GetLocalHeldItems(out var left, out var right);
-            var hands = _coopService.LocalHands;
+            var hands = _localHands;
             var leftItem = GetItemName(left);
             var rightItem = GetItemName(right);
             if (leftItem == hands.LeftItem && rightItem == hands.RightItem)

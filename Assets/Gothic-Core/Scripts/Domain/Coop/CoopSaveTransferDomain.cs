@@ -19,9 +19,11 @@ namespace Gothic.Core.Domain.Coop
     {
         private const int _chunkSize = 16 * 1024;
 
-        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly CoopNetworkService _networkService;
         [Inject] private readonly SaveGameService _saveGameService;
+
+        // Spectator: the save arriving, null between transfers.
+        private CoopSaveReceive _receive;
 
         /// <summary>
         /// Host: all files of the slot folder.
@@ -78,21 +80,21 @@ namespace Gothic.Core.Domain.Coop
                 Directory.Delete(tempFolder, true);
             Directory.CreateDirectory(tempFolder);
 
-            _coopService.SaveReceive = new CoopSaveReceive
+            _receive = new CoopSaveReceive
             {
                 WorldName = reader.GetString(),
                 TempFolder = tempFolder
             };
             var fileCount = reader.GetInt();
-            _coopService.SaveReceive.TotalBytes = reader.GetLong();
+            _receive.TotalBytes = reader.GetLong();
             Logger.Log($"[Coop] Receiving the host's save: {fileCount} files, " +
-                       $"{_coopService.SaveReceive.TotalBytes / 1024} KB, world {_coopService.SaveReceive.WorldName}.",
+                       $"{_receive.TotalBytes / 1024} KB, world {_receive.WorldName}.",
                 LogCat.Coop);
         }
 
         public void OnSaveFile(NetDataReader reader)
         {
-            var receive = _coopService.SaveReceive;
+            var receive = _receive;
             if (receive == null)
                 return;
 
@@ -113,7 +115,7 @@ namespace Gothic.Core.Domain.Coop
 
         public void OnSaveChunk(NetDataReader reader)
         {
-            var receive = _coopService.SaveReceive;
+            var receive = _receive;
             if (receive?.CurrentFile == null)
                 return;
 
@@ -134,7 +136,7 @@ namespace Gothic.Core.Domain.Coop
         /// </summary>
         public string OnSaveEnd()
         {
-            var receive = _coopService.SaveReceive;
+            var receive = _receive;
             if (receive == null)
                 return null;
 
@@ -153,13 +155,13 @@ namespace Gothic.Core.Domain.Coop
             }
 
             Logger.Log($"[Coop] The host's save is in {slotFolder}.", LogCat.Coop);
-            _coopService.SaveReceive = null;
+            _receive = null;
             return receive.WorldName;
         }
 
         private void CloseCurrentFile()
         {
-            var receive = _coopService.SaveReceive;
+            var receive = _receive;
             if (receive?.CurrentFile == null)
                 return;
 
