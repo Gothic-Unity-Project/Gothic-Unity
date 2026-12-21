@@ -916,7 +916,9 @@ namespace Gothic.Core.Domain.Vm
             _nestedCalls++;
             try
             {
-                _gameStateService.GothicVm.Call(function.Index);
+                var vm = _gameStateService.GothicVm;
+                if (function.Size != 0 || !VmFunctionOverrides.TryCall(vm, function.Index))
+                    vm.Call(function.Index);
             }
             finally
             {
