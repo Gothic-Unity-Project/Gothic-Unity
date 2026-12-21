@@ -77,6 +77,10 @@ namespace Gothic.Core.Domain.Coop
 
         private void OnHello(NetPeer netPeer, NetDataReader reader)
         {
+            // A second Hello of the same connection would save and send everything again.
+            if (_peers.ContainsKey(netPeer.Id))
+                return;
+
             var protocol = reader.GetInt();
             var gameVersion = reader.GetInt();
             var modKey = reader.GetString();
@@ -100,6 +104,8 @@ namespace Gothic.Core.Domain.Coop
             if (reason != null)
             {
                 Logger.LogWarning($"[Coop] Refused {nickname}: {reason}.", LogCat.Coop);
+                // The reason also travels in the disconnect packet: it arrives even if Welcome is cut off.
+                _networkService.Disconnect(netPeer, reason);
                 return;
             }
 
