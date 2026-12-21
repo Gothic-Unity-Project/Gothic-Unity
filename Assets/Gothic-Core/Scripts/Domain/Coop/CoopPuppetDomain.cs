@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using Gothic.Core.Extensions;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Coop;
 using Gothic.Core.Services.Coop;
 using Reflex.Attributes;
@@ -18,23 +20,30 @@ namespace Gothic.Core.Domain.Coop
         private const float _reachedDistance = 0.002f;
         private const float _reachedAngle = 0.2f;
 
-        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly ICoopNpcPresenter _npcPresenter;
 
-        public void SetTarget(int id, Vector3 position, float yaw)
-        {
-            if (!_coopService.Ids.NpcById.TryGetValue(id, out var npc))
-                return;
+        // Net id -> where the host says the NPC is.
+        private readonly Dictionary<int, CoopPuppetTarget> _targets = new();
 
-            if (!_coopService.PuppetTargets.TryGetValue(id, out var target))
+        public void SetTarget(int id, NpcContainer npc, Vector3 position, float yaw)
+        {
+            if (!_targets.TryGetValue(id, out var target))
             {
                 target = new CoopPuppetTarget { Npc = npc };
-                _coopService.PuppetTargets[id] = target;
+                _targets[id] = target;
             }
 
             target.Position = position;
             target.Yaw = yaw;
             target.IsReached = false;
+        }
+
+        /// <summary>
+        /// A new save loads: its NPCs are new objects.
+        /// </summary>
+        public void Clear()
+        {
+            _targets.Clear();
         }
 
         /// <summary>
@@ -44,7 +53,7 @@ namespace Gothic.Core.Domain.Coop
         {
             var moved = 0;
             var factor = 1f - Mathf.Exp(-_followSpeed * deltaTime);
-            foreach (var pair in _coopService.PuppetTargets)
+            foreach (var pair in _targets)
             {
                 var target = pair.Value;
                 if (target.IsReached)
