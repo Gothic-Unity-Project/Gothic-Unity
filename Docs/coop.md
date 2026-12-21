@@ -31,7 +31,8 @@ save and shows the host's world. This proof of concept has one kind of guest, th
 |---|---|
 | Role, `IsScriptAuthority`, `IsWorldRunning` (the rest of the session state lives in the domain that changes it) | `Services/Coop/CoopService.cs` |
 | Transport (LiteNetLib, polled each frame) | `Services/Coop/CoopNetworkService.cs` |
-| Host side | `Domain/Coop/CoopHostDomain.cs` |
+| Host side: joining (Hello, save, Ready, id table; owns the peers) | `Domain/Coop/CoopHostJoinDomain.cs` |
+| Host side: broadcasting (poses, animations, lines, dialog, time, avatar) | `Domain/Coop/CoopHostBroadcastDomain.cs` |
 | Spectator side | `Domain/Coop/CoopSpectatorDomain.cs` |
 | Save transfer | `Domain/Coop/CoopSaveTransferDomain.cs` |
 | Net ids (NPCs) | `Domain/Coop/CoopNetIdDomain.cs`, `Models/Coop/CoopNetIds.cs` |
