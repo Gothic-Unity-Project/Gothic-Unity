@@ -243,7 +243,8 @@ namespace Gothic.Core
         public static readonly UnityEvent HeroWokeUp = new();
 
         /// <summary>
-        /// Daedalus Npc_RemoveInvItem(s) only (not our own VR inventory syncs).
+        /// Daedalus Npc_RemoveInvItem(s), and a mob taking its useWithItem (a pan takes one raw mutton) - not our own
+        /// VR inventory syncs.
         /// NpcContainer - whose inventory lost the item
         /// int - item instance index
         /// int - amount
