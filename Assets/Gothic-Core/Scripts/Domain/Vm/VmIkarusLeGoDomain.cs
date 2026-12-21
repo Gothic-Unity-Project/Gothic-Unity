@@ -457,6 +457,11 @@ namespace Gothic.Core.Domain.Vm
                 CallNested(sym);
             });
 
+            // MEM_ArrayForeachCond (newer LeGo, e.g. The Chronicles Of Myrtana 2.0, a Gothic 2 mod): foreachHndl and
+            // MEM_ArrayForeach end here. Its script needs recursive locals (LOCALS) and stack tricks - Anim8 never
+            // ran, fades stayed black.
+            SafeOverride<int, int, int>("MEM_ArrayForeachCond", ArrayForeachCond);
+
             // MEM_CallByPtr — call a Daedalus function by its bytecode address
             vm.OverrideFunction<int>("MEM_CallByPtr", address =>
             {
@@ -909,6 +914,55 @@ namespace Gothic.Core.Domain.Vm
                 var vm = _gameStateService.GothicVm;
                 if (function.Size != 0 || !VmFunctionOverrides.TryCall(vm, function.Index))
                     vm.Call(function.Index);
+            }
+            finally
+            {
+                _nestedCalls--;
+            }
+        }
+
+        /// <summary>
+        /// Calls fnc(element) for every element of the zCArray at stream for which cond(element) is true, over a copy
+        /// (fnc may change the array). A fnc returning rBreak stops.
+        /// </summary>
+        private void ArrayForeachCond(int stream, int fnc, int cond)
+        {
+            var vm = _gameStateService.GothicVm;
+            var function = GetFuncId(fnc) is var f and >= 0 ? vm.GetSymbolByIndex(f) : null;
+            var condition = GetFuncId(cond) is var c and >= 0 ? vm.GetSymbolByIndex(c) : null;
+            if (stream == 0 || function is not { Type: DaedalusDataType.Function, Size: 1 } ||
+                condition is not { Type: DaedalusDataType.Function, Size: 1, HasReturn: true })
+            {
+                LogWarningLimited($"[LeGo] MEM_ArrayForeachCond({function?.Name}, {condition?.Name}): not callable.",
+                    LogCat.ZenKit);
+                return;
+            }
+            if (_nestedCalls >= _maxNestedCalls)
+            {
+                WarnOnce($"Nested {function.Name}", $"{function.Name} is called {_maxNestedCalls} levels deep - stopped.");
+                return;
+            }
+
+            var arrayOffset = (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember;
+            var countOffset = (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember;
+            var array = _memory.ReadInt(stream + arrayOffset);
+            var elements = new int[Math.Max(0, _memory.ReadInt(stream + countOffset))];
+            for (var i = 0; i < elements.Length; i++)
+                elements[i] = _memory.ReadInt(array + i * 4);
+            var breakValue = vm.GetSymbolByName("RBREAK")?.GetInt(0) ?? -42;
+
+            _nestedCalls++;
+            try
+            {
+                foreach (var element in elements)
+                {
+                    if (vm.Call<int, int>(condition.Index, element) == 0)
+                        continue;
+                    if (!function.HasReturn)
+                        vm.Call(function.Index, element);
+                    else if (vm.Call<int, int>(function.Index, element) == breakValue)
+                        break;
+                }
             }
             finally
             {
