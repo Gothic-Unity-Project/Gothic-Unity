@@ -89,7 +89,10 @@ namespace Gothic.Core.Domain.Coop
             var ownGameVersion = (int)_contextGameVersionService.Version;
             var ownModKey = _configService.ModCacheSuffix ?? "";
             string reason = null;
-            if (protocol != CoopNetworkService.ProtocolVersion)
+            // The other spectator's ids would be unknown to the new one and the other way round.
+            if (_peers.Count > 0)
+                reason = "only one spectator in this proof of concept";
+            else if (protocol != CoopNetworkService.ProtocolVersion)
                 reason = $"protocol {protocol}, host has {CoopNetworkService.ProtocolVersion}";
             else if (gameVersion != ownGameVersion)
                 reason = $"game {gameVersion}, host plays {ownGameVersion}";
