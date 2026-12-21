@@ -9,8 +9,6 @@ namespace Gothic.Core.Models.Config
     [Serializable]
     public class JsonCoopConfig
     {
-        // Off, Host or Spectator.
-        public string Role = "Off";
         // The host's IP address or name. Only read by a spectator.
         public string HostAddress = "127.0.0.1";
         public int Port = 7777;

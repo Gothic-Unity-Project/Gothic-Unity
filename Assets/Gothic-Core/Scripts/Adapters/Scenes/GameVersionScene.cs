@@ -8,6 +8,7 @@ using Gothic.Core.Models.Context;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit;
@@ -20,6 +21,7 @@ namespace Gothic.Core.Adapters.Scenes
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly BootstrapService _bootstrapService;
         [Inject] private readonly ContextInteractionService _contextInteractionService;
+        [Inject] private readonly CoopService _coopService;
 
         [SerializeField] private GameObject _invalidInstallationDir;
         [SerializeField] private GameProfileMenu _gameProfileMenu;
@@ -88,7 +90,7 @@ namespace Gothic.Core.Adapters.Scenes
         private void ShowMenu(IReadOnlyList<GameProfile> profiles)
         {
             _gameProfileMenu.gameObject.SetActive(true);
-            _gameProfileMenu.Build(profiles, StartGameProfile);
+            _gameProfileMenu.Build(profiles, StartGameProfile, _coopService.ApplyRole);
 
             // Registers the new canvas for the VR laser pointer.
             _contextInteractionService.InitUIInteraction();

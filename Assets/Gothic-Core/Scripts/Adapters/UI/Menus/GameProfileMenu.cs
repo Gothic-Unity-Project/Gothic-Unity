@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Gothic.Core.Adapters.UI.Chronicle;
 using Gothic.Core.Models.Config;
+using Gothic.Core.Models.Coop;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -33,6 +34,12 @@ namespace Gothic.Core.Adapters.UI.Menus
         [Tooltip("Parent of the Gothic 2 entries; its layout group stacks them.")]
         [SerializeField] private RectTransform _gothic2Entries;
 
+        [Tooltip("Co-op column (title + entries): the co-op mode buttons and Apply (Docs/coop.md). Hidden without it.")]
+        [SerializeField] private GameObject _coopColumn;
+
+        [Tooltip("Parent of the co-op entries; its layout group stacks them.")]
+        [SerializeField] private RectTransform _coopEntries;
+
         [Tooltip("\"What's new\" (chronicle.whatsnew): shows or hides the Chronicle page.")]
         [SerializeField] private Button _whatsNewButton;
 
@@ -54,12 +61,30 @@ namespace Gothic.Core.Adapters.UI.Menus
         private Action<GameProfile> _onSelected;
         private bool _isSelected;
 
+        // Co-op mode: picked (pending) and confirmed (applied). Only Apply changes it - a click on a mode alone doesn't
+        // connect anything. Every start of the game begins solo.
+        private static readonly (CoopRole Role, string Label, bool IsAvailable)[] _coopModes =
+        {
+            (CoopRole.Off, "Solo", true),
+            (CoopRole.Host, "Host", true),
+            (CoopRole.Coop, "Co-op (wkrótce)", false),
+            (CoopRole.Spectator, "Widz", true)
+        };
+        private readonly List<(CoopRole Role, string Label, TMP_Text Text)> _coopModeTexts = new();
+        private Func<CoopRole, bool> _onCoopApplied;
+        private CoopRole _pendingRole = CoopRole.Off;
+        private CoopRole _appliedRole = CoopRole.Off;
+        private TMP_Text _coopStatusText;
+
         // Placement in front of the camera without the Chronicle shift. The shift is always applied on top of it,
         // so toggling repeatedly never accumulates an offset.
         private Vector3 _basePosition;
         private Quaternion _baseRotation = Quaternion.identity;
 
-        public void Build(IReadOnlyList<GameProfile> profiles, Action<GameProfile> onSelected)
+        /// <param name="onCoopApplied">The confirmed co-op role (false: it couldn't start). Null: no co-op column.
+        /// </param>
+        public void Build(IReadOnlyList<GameProfile> profiles, Action<GameProfile> onSelected,
+            Func<CoopRole, bool> onCoopApplied = null)
         {
             _onSelected = onSelected;
             GetComponent<Canvas>().worldCamera = Camera.main;
@@ -80,6 +105,7 @@ namespace Gothic.Core.Adapters.UI.Menus
 
             _gothic1Column.SetActive(hasGothic1);
             _gothic2Column.SetActive(hasGothic2);
+            BuildCoopColumn(onCoopApplied);
 
             _chroniclePage.gameObject.SetActive(false);
             _whatsNewButton.onClick.AddListener(ToggleChronicle);
@@ -102,6 +128,75 @@ namespace Gothic.Core.Adapters.UI.Menus
             var isOpen = !_chroniclePage.gameObject.activeSelf;
             _chroniclePage.gameObject.SetActive(isOpen);
             ApplyPlacement();
+        }
+
+        private void BuildCoopColumn(Func<CoopRole, bool> onCoopApplied)
+        {
+            var hasCoop = onCoopApplied != null && _coopColumn != null && _coopEntries != null;
+            if (_coopColumn != null)
+                _coopColumn.SetActive(hasCoop);
+            if (!hasCoop)
+                return;
+
+            _onCoopApplied = onCoopApplied;
+            foreach (var mode in _coopModes)
+            {
+                var entry = CreateCoopEntry($"Coop_{mode.Role}", mode.Label);
+                entry.interactable = mode.IsAvailable;
+                var role = mode.Role;
+                entry.onClick.AddListener(() => PickCoopRole(role));
+                _coopModeTexts.Add((role, mode.Label, entry.GetComponentInChildren<TMP_Text>()));
+            }
+
+            var apply = CreateCoopEntry("Coop_Apply", "Zatwierdź");
+            apply.onClick.AddListener(ApplyCoopRole);
+
+            var status = CreateCoopEntry("Coop_Status", "");
+            status.interactable = false;
+            _coopStatusText = status.GetComponentInChildren<TMP_Text>();
+            RefreshCoopTexts();
+        }
+
+        private Button CreateCoopEntry(string entryName, string label)
+        {
+            var entry = Instantiate(_entryPrefab, _coopEntries);
+            entry.name = entryName;
+            entry.GetComponentInChildren<TMP_Text>().text = label;
+            return entry;
+        }
+
+        private void PickCoopRole(CoopRole role)
+        {
+            _pendingRole = role;
+            RefreshCoopTexts();
+        }
+
+        private void ApplyCoopRole()
+        {
+            if (_pendingRole == _appliedRole || _onCoopApplied == null)
+                return;
+
+            if (_onCoopApplied(_pendingRole))
+                _appliedRole = _pendingRole;
+            else
+                _pendingRole = _appliedRole;
+            RefreshCoopTexts();
+        }
+
+        private void RefreshCoopTexts()
+        {
+            foreach (var (role, label, text) in _coopModeTexts)
+                text.text = role == _pendingRole ? $"> {label} <" : label;
+
+            var appliedLabel = _coopModes[0].Label;
+            foreach (var mode in _coopModes)
+            {
+                if (mode.Role == _appliedRole)
+                    appliedLabel = mode.Label;
+            }
+            _coopStatusText.text = _pendingRole == _appliedRole
+                ? $"Teraz: {appliedLabel}"
+                : $"Teraz: {appliedLabel} - zatwierdź";
         }
 
         private void Select(GameProfile profile)

@@ -1,4 +1,4 @@
-﻿{
+{
     "Gothic1Path": "---Defaults to Steam installation path (PCVR) or files/Gothic1 (Mobile VR)---",
     "Gothic2Path": "---Defaults to Steam installation path (PCVR) or files/Gothic2 (Mobile VR)---",
     "ModFolders": [],
@@ -7,7 +7,6 @@
     "AchievementsEnabled": true,
     "EnableVRDeviceSimulator": false,
     "Coop": {
-        "Role": "Off",
         "HostAddress": "127.0.0.1",
         "Port": 7777,
         "Nickname": "Player"

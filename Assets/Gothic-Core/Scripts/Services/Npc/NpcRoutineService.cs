@@ -30,10 +30,6 @@ namespace Gothic.Core.Services.Npc
 
         public void Init()
         {
-            // Co-op spectator: the host's routines move the NPCs (Docs/coop.md).
-            if (!_coopService.IsScriptAuthority)
-                return;
-
             GlobalEventDispatcher.GameTimeMinuteChangeCallback.AddListener(OnGameTimeMinuteChanged);
         }
 
@@ -44,6 +40,11 @@ namespace Gothic.Core.Services.Npc
         /// </summary>
         private void OnGameTimeMinuteChanged(DateTime now)
         {
+            // Co-op spectator: the host's routines move the NPCs (Docs/coop.md). The role is chosen in the game
+            // profile menu, after this service started - checked here, not at Init.
+            if (!_coopService.IsScriptAuthority)
+                return;
+
             RecalculateAllNpcRoutines(endRoutineStates: true);
         }
 
