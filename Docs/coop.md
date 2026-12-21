@@ -103,6 +103,8 @@ the avatar's hand. Nothing about items goes over the network except the names in
 - If a world loads on the spectator when the host's save arrives (New game / Load clicked there), the host's save waits
   until the loading screen is gone. Started earlier - even from WorldSceneLoaded - the first world's surroundings were
   still being built: the second world came without its mesh (void, the player fell) or crashed natively (2026-12-20).
+- World change on the host (or a loaded save): the spectator is disconnected with "the host changed the world - rejoin"
+  and restarts to join again.
 - One spectator at a time: a second one is refused ("only one spectator in this proof of concept").
 - Not covered: Flat, fights and hp bars, music.
 

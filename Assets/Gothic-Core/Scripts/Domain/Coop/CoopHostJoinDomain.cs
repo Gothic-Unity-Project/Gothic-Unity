@@ -58,6 +58,7 @@ namespace Gothic.Core.Domain.Coop
 
             GlobalEventDispatcher.CoopPeerDisconnected.AddListener(OnPeerDisconnected);
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(SaveForWaitingPeers);
+            GlobalEventDispatcher.LoadingSceneLoaded.AddListener(DisconnectPeersOfOldWorld);
 
             _networkService.StartHost(port);
         }
@@ -197,6 +198,24 @@ namespace Gothic.Core.Domain.Coop
             _networkService.Send(netPeer, peer.IdTable);
             peer.IdTable = null;
             _onPeerLive(netPeer);
+        }
+
+        /// <summary>
+        /// The host leaves its world (world change, loaded save): the spectator's copy of the old world and the id
+        /// table are useless now. It is told why and rejoins for the new world.
+        /// </summary>
+        private void DisconnectPeersOfOldWorld()
+        {
+            // Copy: the disconnect removes the peers (later, from the poll) - not while we iterate, but stay safe.
+            foreach (var peer in new List<CoopPeer>(_peers.Values))
+            {
+                if (!peer.IsLive && !peer.IsLoading)
+                    continue;
+
+                Logger.LogWarning($"[Coop] The host changed the world - disconnecting {peer.Nickname}.",
+                    LogCat.Coop);
+                _networkService.Disconnect(peer.NetPeer, "the host changed the world - rejoin");
+            }
         }
 
         private void OnPeerDisconnected(int peerId)
