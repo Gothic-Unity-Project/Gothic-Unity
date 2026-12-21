@@ -35,14 +35,15 @@ port gets the host's save.
 | Role, `IsScriptAuthority`, `IsWorldRunning` (the rest of the session state lives in the domain that changes it) | `Services/Coop/CoopService.cs` |
 | Transport (LiteNetLib, polled each frame) | `Services/Coop/CoopNetworkService.cs` |
 | Host side: joining (Hello, save, Ready, id table; owns the peers) | `Domain/Coop/CoopHostJoinDomain.cs` |
-| Host side: broadcasting (poses, animations, lines, dialog, time, avatar) | `Domain/Coop/CoopHostBroadcastDomain.cs` |
+| Host side: broadcasting (poses, animations, lines, skips, triggers, time, avatar) | `Domain/Coop/CoopHostBroadcastDomain.cs` |
 | Spectator side | `Domain/Coop/CoopSpectatorDomain.cs` |
 | Save transfer | `Domain/Coop/CoopSaveTransferDomain.cs` |
 | Net ids (NPCs) | `Domain/Coop/CoopNetIdDomain.cs`, `Models/Coop/CoopNetIds.cs` |
 | NPC puppets | `Domain/Coop/CoopPuppetDomain.cs`, `Adapters/Coop/CoopNpcPresenter.cs` |
-| Head, hands, held items (both roles) | `Domain/Coop/CoopAvatarDomain.cs`, VR: `Gothic-VR/.../VRContextCoopService.cs` |
-| Avatar prefab | `Gothic-VR/Resources/VR/Prefabs/Coop/CoopAvatar.prefab` |
-| Mirrored dialog box | `VRDialog.ShowMirror/HighlightMirror/HideMirror` |
+| Head, hands, held items and spells (both roles) | `Domain/Coop/CoopAvatarDomain.cs`, VR: `Gothic-VR/.../VRContextCoopService.cs` |
+| The other player's body | `Gothic-VR/Resources/VR/Prefabs/Coop/CoopAvatar.prefab` with `CoopAvatarView` (hero body, IK arms, items, spells, voice) |
+| A line's voice, text and length | `Domain/Dialog/DialogLineDomain.cs` (also used by `Output`) |
+| Spectator's lines | the hero's own subtitles (`VRSubtitles.ShowLine`, speaker's name), voice at the speaker |
 
 ## IsScriptAuthority
 
@@ -81,8 +82,9 @@ perceptions (`HeroPerceptionService`: rooms, steps, theft, mobs) run up to `NpcA
 | Output | H -> S | reliable | speaker id (-1 = host's hero), line name |
 | GameTime | H -> S | reliable, each game minute | day, hour, minute |
 | AvatarPose | both | sequenced, 30 Hz | head, hands |
-| AvatarItems | both | reliable, on change | item instance name per hand |
-| DialogShown / Hovered / Hidden | H -> S | reliable | NPC id, choices / index / - |
+| AvatarItems | both | reliable, on change | item instance name and spell effect name per hand |
+| LineSkipped | H -> S | reliable | - (the host skipped the line: voice and subtitles end) |
+| VobTrigger | H -> S | reliable | target, sender, untrigger (first message of a trigger chain: movers move) |
 
 A new connection is a new session: LiteNetLib drops the old peer's messages, so no generation number is needed. Repair =
 the spectator restarts and joins again (fresh save).
@@ -99,7 +101,12 @@ the avatar's hand. Nothing about items goes over the network except the names in
   not matched on the next join).
 - NPCs culled on the host don't move for the spectator. The host doesn't keep NPCs near the ghost awake.
 - Root motion is off for puppets (`AnimationSystem.IsCoopPuppet`); their rigidbody is kinematic.
-- Dialog and cutscene choices are the host's only: the spectator's box has no click listeners.
+- Dialog and cutscene choices are the host's only. The spectator doesn't see the dialog box (it covered the NPC), only
+  the lines, as subtitles in his own view.
+- The other player's body is built from the local hero's visual (the same hero on both machines at the join). An armor
+  change after the join isn't sent yet.
+- The host's last 4 animations per NPC are remembered on the spectator and played when its body shows up (built late,
+  culled in between) - no rest pose. Without any: the idle.
 - If a world loads on the spectator when the host's save arrives (New game / Load clicked there), the host's save waits
   until the loading screen is gone. Started earlier - even from WorldSceneLoaded - the first world's surroundings were
   still being built: the second world came without its mesh (void, the player fell) or crashed natively (2026-12-20).
