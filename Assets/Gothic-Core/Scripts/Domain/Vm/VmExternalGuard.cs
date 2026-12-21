@@ -207,107 +207,116 @@ namespace Gothic.Core.Domain.Vm
             _vm.RegisterExternal(name, Guard(name, cb));
         }
 
+        /// <summary>
+        /// Calls by symbol index skip ZenKit's overrides: VmFunctionOverrides keeps them for those callers.
+        /// </summary>
+        private T Remember<T>(string name, T cb) where T : Delegate
+        {
+            VmFunctionOverrides.Add(_vm, name, cb);
+            return cb;
+        }
+
         public void OverrideFunction<TR>(string name, DaedalusVm.ExternalFunc<TR> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TR, TP0>(string name, DaedalusVm.ExternalFunc<TR, TP0> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TR, TP0, TP1>(string name, DaedalusVm.ExternalFunc<TR, TP0, TP1> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TR, TP0, TP1, TP2>(string name, DaedalusVm.ExternalFunc<TR, TP0, TP1, TP2> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TR, TP0, TP1, TP2, TP3>(string name,
             DaedalusVm.ExternalFunc<TR, TP0, TP1, TP2, TP3> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TR, TP0, TP1, TP2, TP3, TP4>(string name,
             DaedalusVm.ExternalFunc<TR, TP0, TP1, TP2, TP3, TP4> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TR, TP0, TP1, TP2, TP3, TP4, TP5>(string name,
             DaedalusVm.ExternalFunc<TR, TP0, TP1, TP2, TP3, TP4, TP5> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction(string name, DaedalusVm.ExternalFuncV cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TP0>(string name, DaedalusVm.ExternalFuncV<TP0> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TP0, TP1>(string name, DaedalusVm.ExternalFuncV<TP0, TP1> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TP0, TP1, TP2>(string name, DaedalusVm.ExternalFuncV<TP0, TP1, TP2> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TP0, TP1, TP2, TP3>(string name, DaedalusVm.ExternalFuncV<TP0, TP1, TP2, TP3> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TP0, TP1, TP2, TP3, TP4>(string name,
             DaedalusVm.ExternalFuncV<TP0, TP1, TP2, TP3, TP4> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TP0, TP1, TP2, TP3, TP4, TP5>(string name,
             DaedalusVm.ExternalFuncV<TP0, TP1, TP2, TP3, TP4, TP5> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TP0, TP1, TP2, TP3, TP4, TP5, TP6>(string name,
             DaedalusVm.ExternalFuncV<TP0, TP1, TP2, TP3, TP4, TP5, TP6> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         public void OverrideFunction<TP0, TP1, TP2, TP3, TP4, TP5, TP6, TP7>(string name,
             DaedalusVm.ExternalFuncV<TP0, TP1, TP2, TP3, TP4, TP5, TP6, TP7> cb)
         {
             EnsureDeclared(name);
-            _vm.OverrideFunction(name, Guard(name, cb));
+            _vm.OverrideFunction(name, Remember(name, Guard(name, cb)));
         }
 
         private DaedalusVm.ExternalFunc<TR> Guard<TR>(string name, DaedalusVm.ExternalFunc<TR> cb)
