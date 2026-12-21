@@ -29,6 +29,10 @@ namespace Gothic.Core.Services.Npc
 
         public void Init()
         {
+            // Co-op spectator: the host's routines move the NPCs (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return;
+
             GlobalEventDispatcher.GameTimeMinuteChangeCallback.AddListener(OnGameTimeMinuteChanged);
         }
 
@@ -39,10 +43,6 @@ namespace Gothic.Core.Services.Npc
         /// </summary>
         private void OnGameTimeMinuteChanged(DateTime now)
         {
-            // Co-op spectator: the host runs this (Docs/coop.md).
-            if (!_coopService.IsScriptAuthority)
-                return;
-
             RecalculateAllNpcRoutines(endRoutineStates: true);
         }
 
