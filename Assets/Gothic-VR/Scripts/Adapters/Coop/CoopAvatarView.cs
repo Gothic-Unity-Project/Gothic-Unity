@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.Core.Adapters.Animations.Morph;
 using Gothic.Core.Adapters.Properties;
 using Gothic.Core.Const;
 using Gothic.Core.Extensions;
@@ -51,6 +52,8 @@ namespace Gothic.VR.Adapters.Coop
 
         private GameObject _body;
         private Transform _headBone;
+        // Blinks by itself (HeadMorph), talks while his voice plays.
+        private HeadMorph _headMorph;
         private VRHeroBodyAnimator _animator;
         private readonly VrHeroArmIk _leftArm = new("L");
         private readonly VrHeroArmIk _rightArm = new("R");
@@ -124,6 +127,7 @@ namespace Gothic.VR.Adapters.Coop
                 foreach (var bone in bones.Values)
                     lowestY = Mathf.Min(lowestY, bone.position.y);
                 _modelHeadHeight = Mathf.Max(0.5f, _headBone.position.y - lowestY + _neckBelowEyes);
+                AddFace(_headBone.gameObject, heroProps.BodyData.Head);
             }
 
             var noHandMeshes = new List<(SkinnedMeshRenderer renderer, Mesh withHands, Mesh withoutHands)>();
@@ -160,11 +164,37 @@ namespace Gothic.VR.Adapters.Coop
             _voice.Stop();
             _voice.clip = clip;
             _voice.Play();
+            // His lips move as long as he speaks, like an NPC's (Output).
+            if (_headMorph != null)
+                _headMorph.StartFaceAnimation(_headMorph.GetAnimationNameByType(HeadMorph.HeadMorphType.Viseme), 1f,
+                    clip.length);
         }
 
         public void StopVoice()
         {
             _voice.Stop();
+            if (_headMorph != null)
+                _headMorph.StopAnimation(_headMorph.GetAnimationNameByType(HeadMorph.HeadMorphType.Viseme));
+        }
+
+        /// <summary>
+        /// The head's morph mesh: blinking and talking. The mesh builder only adds it to NPCs with a container.
+        /// </summary>
+        private void AddFace(GameObject headGo, string headName)
+        {
+            _headMorph = headGo.GetComponent<HeadMorph>();
+            if (_headMorph != null)
+                return;
+
+            if (!headGo.TryGetComponent<MeshFilter>(out _))
+            {
+                Logger.LogWarning($"[Coop] The other player's head ({headName}) has no mesh - no blinking, no lips.",
+                    LogCat.Coop);
+                return;
+            }
+
+            _headMorph = headGo.AddComponent<HeadMorph>().Inject();
+            _headMorph.HeadName = headName;
         }
 
         private void LateUpdate()
@@ -198,7 +228,12 @@ namespace Gothic.VR.Adapters.Coop
             {
                 var neck = headPosition - Vector3.up * (_neckBelowEyes * scale) - forward * (_torsoBackOffset * scale);
                 _body.transform.position += neck - _headBone.position;
-                _headBone.rotation = _head.rotation;
+
+                // His look on top of the animated head: straight ahead it's the animation's pose. The model's bone axes
+                // aren't the camera's - setting the camera's rotation twisted the neck.
+                var bodyRotation = _body.transform.rotation;
+                var look = Quaternion.Inverse(bodyRotation) * _head.rotation;
+                _headBone.rotation = bodyRotation * look * Quaternion.Inverse(bodyRotation) * _headBone.rotation;
             }
 
             _leftArm.Solve(_leftHand.gameObject, _body.transform, _leftHand);
