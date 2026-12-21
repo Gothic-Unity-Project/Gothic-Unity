@@ -488,16 +488,21 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer, string, bool> NpcLineStarted = new();
 
         /// <summary>
-        /// The dialog box shows these choices at the NPC (VR dialog), in the order shown from top to bottom.
+        /// The player skipped the dialog line that plays (DialogService.SkipCurrentDialogLine).
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, List<string>> DialogChoicesShown = new();
+        public static readonly UnityEvent NpcLineSkipped = new();
 
         /// <summary>
-        /// The local player points at this dialog choice (index as in DialogChoicesShown, -1: none).
+        /// A trigger message from outside the trigger chain (a lever, a trigger zone, Wld_SendTrigger) - VobService,
+        /// not the triggers it passes on. string = target, string = sender, bool = untrigger.
         /// </summary>
-        public static readonly UnityEvent<int> DialogChoiceHovered = new();
+        public static readonly UnityEvent<string, string, bool> VobTriggerSent = new();
 
-        public static readonly UnityEvent DialogChoicesHidden = new();
+        /// <summary>
+        /// The hero's spell effect in a hand appeared or went away (VR). int = hand (0 left, 1 right), string = the
+        /// effect's name, null: gone.
+        /// </summary>
+        public static readonly UnityEvent<int, string> HeroHandSpellChanged = new();
 
         /// <summary>
         /// A co-op player connected (int = peer id) or left.

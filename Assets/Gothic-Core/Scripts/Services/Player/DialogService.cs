@@ -593,6 +593,7 @@ namespace Gothic.Core.Manager
         /// </summary>
         public void SkipCurrentDialogLine(NpcProperties props)
         {
+            GlobalEventDispatcher.NpcLineSkipped.Invoke();
 
             if (props.CurrentAction.GetType() == typeof(Output))
             {

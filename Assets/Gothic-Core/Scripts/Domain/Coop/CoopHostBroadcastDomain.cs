@@ -63,9 +63,8 @@ namespace Gothic.Core.Domain.Coop
             GlobalEventDispatcher.NpcAnimationStopped.AddListener((npc, name) =>
                 SendNpcAnimation(CoopMessageType.NpcAnimationStopped, npc, name));
             GlobalEventDispatcher.NpcLineStarted.AddListener(OnLineStarted);
-            GlobalEventDispatcher.DialogChoicesShown.AddListener(OnDialogChoicesShown);
-            GlobalEventDispatcher.DialogChoiceHovered.AddListener(OnDialogChoiceHovered);
-            GlobalEventDispatcher.DialogChoicesHidden.AddListener(OnDialogChoicesHidden);
+            GlobalEventDispatcher.NpcLineSkipped.AddListener(OnLineSkipped);
+            GlobalEventDispatcher.VobTriggerSent.AddListener(OnVobTriggerSent);
             GlobalEventDispatcher.GameTimeMinuteChangeCallback.AddListener(_ => SendGameTime(null));
         }
 
@@ -219,35 +218,26 @@ namespace Gothic.Core.Domain.Coop
             _linesSent++;
         }
 
-        private void OnDialogChoicesShown(NpcContainer npc, List<string> choices)
+        private void OnLineSkipped()
         {
-            if (!_joinDomain.HasLivePeers())
-                return;
-
-            var writer = _networkService.Begin(CoopMessageType.DialogShown);
-            writer.Put(_joinDomain.NetIds.GetId(npc));
-            writer.Put(choices.Count);
-            foreach (var choice in choices)
-                writer.Put(choice ?? "");
-            _joinDomain.SendToLive(writer, true);
+            if (_joinDomain.HasLivePeers())
+                _joinDomain.SendToLive(_networkService.Begin(CoopMessageType.LineSkipped), true);
         }
 
-        private void OnDialogChoiceHovered(int index)
+        /// <summary>
+        /// The first message of a trigger chain (a lever, a trigger zone, a script): the spectator dispatches the same,
+        /// so the same movers (gates, bars) move there.
+        /// </summary>
+        private void OnVobTriggerSent(string target, string sender, bool isUntrigger)
         {
             if (!_joinDomain.HasLivePeers())
                 return;
 
-            var writer = _networkService.Begin(CoopMessageType.DialogHovered);
-            writer.Put(index);
+            var writer = _networkService.Begin(CoopMessageType.VobTrigger);
+            writer.Put(target ?? "");
+            writer.Put(sender ?? "");
+            writer.Put(isUntrigger);
             _joinDomain.SendToLive(writer, true);
-        }
-
-        private void OnDialogChoicesHidden()
-        {
-            if (!_joinDomain.HasLivePeers())
-                return;
-
-            _joinDomain.SendToLive(_networkService.Begin(CoopMessageType.DialogHidden), true);
         }
 
         /// <summary>

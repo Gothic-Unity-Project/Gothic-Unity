@@ -1,6 +1,5 @@
-using System.Collections.Generic;
-using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Coop;
+using UnityEngine;
 
 namespace Gothic.Core.Services.Context
 {
@@ -22,27 +21,23 @@ namespace Gothic.Core.Services.Context
             return _impl != null && _impl.TryGetLocalPose(out pose);
         }
 
-        public void GetLocalHeldItems(out VobContainer left, out VobContainer right)
+        public void GetLocalHands(CoopHands hands)
         {
-            left = null;
-            right = null;
-            _impl?.GetLocalHeldItems(out left, out right);
+            hands.Clear();
+            _impl?.GetLocalHands(hands);
         }
 
         public void ShowRemoteAvatar(int playerId, CoopAvatarPose pose) => _impl?.ShowRemoteAvatar(playerId, pose);
 
-        public void ShowRemoteItems(int playerId, string leftItem, string rightItem) =>
-            _impl?.ShowRemoteItems(playerId, leftItem, rightItem);
+        public void ShowRemoteHands(int playerId, CoopHands hands) => _impl?.ShowRemoteHands(playerId, hands);
 
-        public void PlayRemoteLine(int playerId, string lineName) => _impl?.PlayRemoteLine(playerId, lineName);
+        public void PlayRemoteVoice(int playerId, AudioClip clip) => _impl?.PlayRemoteVoice(playerId, clip);
+
+        public void ShowLine(string speakerName, string text, float seconds) =>
+            _impl?.ShowLine(speakerName, text, seconds);
+
+        public void StopLines() => _impl?.StopLines();
 
         public void RemoveRemoteAvatar(int playerId) => _impl?.RemoveRemoteAvatar(playerId);
-
-        public void ShowMirroredDialog(NpcContainer npc, List<string> choices) =>
-            _impl?.ShowMirroredDialog(npc, choices);
-
-        public void HoverMirroredDialog(int index) => _impl?.HoverMirroredDialog(index);
-
-        public void HideMirroredDialog() => _impl?.HideMirroredDialog();
     }
 }

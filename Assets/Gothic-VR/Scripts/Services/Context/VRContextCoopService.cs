@@ -1,56 +1,39 @@
-using System.Collections;
 using System.Collections.Generic;
+using Gothic.Core;
 using Gothic.Core.Logging;
-using Gothic.Core.Manager;
-using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Coop;
-using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
-using Gothic.Core.Services.Vobs;
+using Gothic.Core.Services.Npc;
+using Gothic.VR.Adapters.Coop;
+using Gothic.VR.Adapters.UI;
 using Gothic.VR.Interaction.Models;
-using Gothic.VR.Interaction.Ports;
 using Reflex.Attributes;
-using TMPro;
 using UnityEngine;
+using ZenKit.Vobs;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Services.Context
 {
     /// <summary>
-    /// Co-op in VR (Docs/coop.md): the local head and controllers go out, another player shows as a head and two
-    /// hands (Prefabs/Coop/CoopAvatar) with the items he holds, his lines play at his head. A spectator sees the
-    /// host's dialog box at the NPC, read only.
+    /// Co-op in VR (Docs/coop.md): the local head, controllers, held items and spell effects go out; another player
+    /// shows as his hero body (CoopAvatarView on Prefabs/Coop/CoopAvatar). A spectator reads the host's lines as
+    /// subtitles in his own view (the hero's subtitles, with the speaker's name).
     /// </summary>
     public class VRContextCoopService : IContextCoopService
     {
-        private const string _avatarPrefab = "Prefabs/Coop/CoopAvatar";
-
         [Inject] private readonly VRPlayerService _vrPlayerService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
-        [Inject] private readonly VobService _vobService;
-        [Inject] private readonly AudioService _audioService;
-        [Inject] private readonly GameStateService _gameStateService;
-        [Inject] private readonly UnityMonoService _unityMonoService;
-        [Inject] private readonly ContextDialogService _contextDialogService;
+        [Inject] private readonly NpcService _npcService;
 
-        private readonly Dictionary<int, RemoteAvatar> _avatars = new();
+        private readonly Dictionary<int, CoopAvatarView> _avatars = new();
+        // The spell effect in each local hand (VRSpellFx raises it), null: none.
+        private string _leftSpell;
+        private string _rightSpell;
 
-        private class RemoteAvatar
+        public VRContextCoopService()
         {
-            public GameObject Root;
-            public Transform Head;
-            public Transform LeftHand;
-            public Transform RightHand;
-            public GameObject LeftAnchor;
-            public GameObject RightAnchor;
-            public AudioSource Voice;
-            public TMP_Text Subtitle;
-            public string LeftItem;
-            public string RightItem;
-            public GameObject LeftItemGo;
-            public GameObject RightItemGo;
-            public int LineToken;
+            GlobalEventDispatcher.HeroHandSpellChanged.AddListener(OnHeroHandSpellChanged);
         }
 
         public bool TryGetLocalPose(out CoopAvatarPose pose)
@@ -69,10 +52,11 @@ namespace Gothic.VR.Services.Context
             return true;
         }
 
-        public void GetLocalHeldItems(out VobContainer left, out VobContainer right)
+        public void GetLocalHands(CoopHands hands)
         {
-            left = null;
-            right = null;
+            hands.LeftSpell = _leftSpell;
+            hands.RightSpell = _rightSpell;
+
             var rig = _vrPlayerService.Rig;
             if (rig == null)
                 return;
@@ -84,11 +68,11 @@ namespace Gothic.VR.Services.Context
                 if (grabber.Kind != VrGrabberKind.Hand || grabber.Held == null)
                     continue;
 
-                var container = _vrPlayerService.GetHeldContainer(grabber);
+                var itemName = _vrPlayerService.GetHeldContainer(grabber)?.Vob is IItem item ? item.Instance : null;
                 if (grabber.HandSide == VrHandSide.Left)
-                    left = container;
+                    hands.LeftItem = itemName;
                 else
-                    right = container;
+                    hands.RightItem = itemName;
             }
         }
 
@@ -98,51 +82,38 @@ namespace Gothic.VR.Services.Context
             if (avatar == null)
                 return;
 
-            avatar.Head.SetPositionAndRotation(pose.HeadPosition, pose.HeadRotation);
-            avatar.LeftHand.SetPositionAndRotation(pose.LeftHandPosition, pose.LeftHandRotation);
-            avatar.RightHand.SetPositionAndRotation(pose.RightHandPosition, pose.RightHandRotation);
-
-            // The subtitles face the local player.
-            var camera = Camera.main;
-            if (camera != null && avatar.Subtitle.text.Length > 0)
-                avatar.Subtitle.transform.rotation =
-                    Quaternion.LookRotation(avatar.Subtitle.transform.position - camera.transform.position);
+            avatar.SetPose(pose);
+            // The same hero on both machines: his visual here is the other player's too.
+            avatar.EnsureBody(_npcService.GetHeroContainer()?.Props);
         }
 
-        public void ShowRemoteItems(int playerId, string leftItem, string rightItem)
+        public void ShowRemoteHands(int playerId, CoopHands hands)
         {
-            var avatar = GetOrCreateAvatar(playerId);
-            if (avatar == null)
-                return;
-
-            if (avatar.LeftItem != leftItem)
-            {
-                avatar.LeftItem = leftItem;
-                ReplaceItem(ref avatar.LeftItemGo, leftItem, avatar.LeftAnchor);
-            }
-
-            if (avatar.RightItem != rightItem)
-            {
-                avatar.RightItem = rightItem;
-                ReplaceItem(ref avatar.RightItemGo, rightItem, avatar.RightAnchor);
-            }
+            GetOrCreateAvatar(playerId)?.SetHands(hands);
         }
 
-        public void PlayRemoteLine(int playerId, string lineName)
+        public void PlayRemoteVoice(int playerId, AudioClip clip)
         {
-            var avatar = GetOrCreateAvatar(playerId);
-            if (avatar == null)
+            GetOrCreateAvatar(playerId)?.PlayVoice(clip);
+        }
+
+        public void ShowLine(string speakerName, string text, float seconds)
+        {
+            if (GetHeroSubtitles() is not { } subtitles)
                 return;
 
-            var clip = _audioService.CreateAudioClip(lineName);
-            if (clip != null)
-                avatar.Voice.PlayOneShot(clip);
+            subtitles.ShowLine(speakerName, text);
+            subtitles.ScheduleHide(seconds);
+        }
 
-            var block = _gameStateService.Dialogs.CutsceneLibrary?.GetBlock(lineName);
-            var text = block?.Message.Text ?? "";
-            avatar.Subtitle.text = text;
-            var seconds = clip != null ? clip.length : Mathf.Max(2f, text.Length / 15f);
-            _unityMonoService.StartCoroutine(HideSubtitle(avatar, ++avatar.LineToken, seconds));
+        public void StopLines()
+        {
+            GetHeroSubtitles()?.HideSubtitles();
+            foreach (var avatar in _avatars.Values)
+            {
+                if (avatar != null)
+                    avatar.StopVoice();
+            }
         }
 
         public void RemoveRemoteAvatar(int playerId)
@@ -150,80 +121,44 @@ namespace Gothic.VR.Services.Context
             if (!_avatars.TryGetValue(playerId, out var avatar))
                 return;
 
-            if (avatar.Root != null)
-                Object.Destroy(avatar.Root);
+            if (avatar != null)
+                Object.Destroy(avatar.gameObject);
             _avatars.Remove(playerId);
         }
 
-        public void ShowMirroredDialog(NpcContainer npc, List<string> choices)
+        private void OnHeroHandSpellChanged(int handSide, string pfxName)
         {
-            // A mob dialog (the hero is the partner) has no NPC here - nothing to show at.
-            if (npc?.Go == null)
-                return;
-
-            GetDialog()?.ShowMirror(npc.Go, choices);
+            if (handSide == (int)VrHandSide.Left)
+                _leftSpell = pfxName;
+            else
+                _rightSpell = pfxName;
         }
 
-        public void HoverMirroredDialog(int index)
+        private VRSubtitles GetHeroSubtitles()
         {
-            GetDialog()?.HighlightMirror(index);
+            return _npcService.GetHeroContainer()?.PrefabProps?.NpcSubtitles as VRSubtitles;
         }
 
-        public void HideMirroredDialog()
-        {
-            GetDialog()?.HideMirror();
-        }
-
-        private Adapters.UI.VRDialog GetDialog()
-        {
-            return _contextDialogService.GetImpl<VRContextDialogService>()?.Dialog;
-        }
-
-        private RemoteAvatar GetOrCreateAvatar(int playerId)
+        private CoopAvatarView GetOrCreateAvatar(int playerId)
         {
             // A world change unloaded the old one with its scene.
-            if (_avatars.TryGetValue(playerId, out var avatar) && avatar.Root != null)
+            if (_avatars.TryGetValue(playerId, out var avatar) && avatar != null)
                 return avatar;
 
-            var root = _resourceCacheService.TryGetPrefabObject(_avatarPrefab, $"CoopAvatar_{playerId}");
-            if (root == null)
+            var root = _resourceCacheService.TryGetPrefabObject(VRConstants.CoopAvatarPrefab, $"CoopAvatar_{playerId}");
+            avatar = root != null ? root.GetComponent<CoopAvatarView>() : null;
+            if (avatar == null)
             {
-                Logger.LogError($"[Coop] Prefab {_avatarPrefab} is missing.", LogCat.Coop);
+                Logger.LogError($"[Coop] Prefab {VRConstants.CoopAvatarPrefab} or its CoopAvatarView is missing.",
+                    LogCat.Coop);
+                if (root != null)
+                    Object.Destroy(root);
                 return null;
             }
 
-            var head = root.transform.Find("Head");
-            var left = root.transform.Find("LeftHand");
-            var right = root.transform.Find("RightHand");
-            avatar = new RemoteAvatar
-            {
-                Root = root,
-                Head = head,
-                LeftHand = left,
-                RightHand = right,
-                LeftAnchor = left.Find("ItemAnchor").gameObject,
-                RightAnchor = right.Find("ItemAnchor").gameObject,
-                Voice = head.GetComponent<AudioSource>(),
-                Subtitle = head.Find("Subtitle").GetComponent<TMP_Text>()
-            };
             _avatars[playerId] = avatar;
             Logger.Log($"[Coop] Avatar of player {playerId} created.", LogCat.Coop);
             return avatar;
-        }
-
-        private void ReplaceItem(ref GameObject itemGo, string itemName, GameObject anchor)
-        {
-            if (itemGo != null)
-                Object.Destroy(itemGo);
-            itemGo = string.IsNullOrEmpty(itemName) ? null : _vobService.CreateItemMesh(itemName, anchor);
-        }
-
-        private IEnumerator HideSubtitle(RemoteAvatar avatar, int token, float seconds)
-        {
-            yield return new WaitForSeconds(seconds);
-            // A newer line took over.
-            if (avatar.LineToken == token && avatar.Subtitle != null)
-                avatar.Subtitle.text = "";
         }
     }
 }

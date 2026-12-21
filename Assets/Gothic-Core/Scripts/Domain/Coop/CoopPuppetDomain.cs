@@ -22,8 +22,45 @@ namespace Gothic.Core.Domain.Coop
 
         [Inject] private readonly ICoopNpcPresenter _npcPresenter;
 
+        // The last animations the host started per NPC, played again when its body shows up here (built late or
+        // culled in between - it stood in its rest pose before).
+        private const int _maxRememberedAnimations = 4;
+
         // Net id -> where the host says the NPC is.
         private readonly Dictionary<int, CoopPuppetTarget> _targets = new();
+        private readonly Dictionary<NpcContainer, List<string>> _animations = new();
+
+        public void RememberPlayed(NpcContainer npc, string animationName)
+        {
+            if (!_animations.TryGetValue(npc, out var names))
+                _animations[npc] = names = new List<string>(_maxRememberedAnimations);
+
+            names.Remove(animationName);
+            if (names.Count >= _maxRememberedAnimations)
+                names.RemoveAt(0);
+            names.Add(animationName);
+        }
+
+        public void RememberStopped(NpcContainer npc, string animationName)
+        {
+            if (_animations.TryGetValue(npc, out var names))
+                names.Remove(animationName);
+        }
+
+        /// <summary>
+        /// The NPC's body shows here: what the host plays on it plays here too, else it breathes (no rest pose).
+        /// </summary>
+        public void ReplayAnimations(NpcContainer npc)
+        {
+            if (!_animations.TryGetValue(npc, out var names) || names.Count == 0)
+            {
+                _npcPresenter.PlayIdleAnimation(npc);
+                return;
+            }
+
+            foreach (var name in names)
+                _npcPresenter.PlayAnimation(npc, name);
+        }
 
         public void SetTarget(int id, NpcContainer npc, Vector3 position, float yaw)
         {
@@ -44,6 +81,7 @@ namespace Gothic.Core.Domain.Coop
         public void Clear()
         {
             _targets.Clear();
+            _animations.Clear();
         }
 
         /// <summary>
@@ -67,10 +105,13 @@ namespace Gothic.Core.Domain.Coop
                         target.Npc.Vob.Position = target.Position.ToZkVector();
                     // Written once: a newer target from the host makes it unreached again.
                     target.IsReached = true;
+                    target.WasShown = false;
                     continue;
                 }
 
-                _npcPresenter.MakePuppet(target.Npc);
+                if (_npcPresenter.MakePuppet(target.Npc) || !target.WasShown)
+                    ReplayAnimations(target.Npc);
+                target.WasShown = true;
 
                 var transform = go.transform;
                 var position = transform.position;

@@ -27,10 +27,11 @@ namespace Gothic.Core.Models.Coop
         GameTime = 13,
         // Both ways, unreliable: head and hands of the player.
         AvatarPose = 14,
-        // Both ways: what the player holds in each hand changed (item instance names).
+        // Both ways: what the player holds in each hand changed (item instance name, spell effect name).
         AvatarItems = 15,
-        DialogShown = 16,
-        DialogHovered = 17,
-        DialogHidden = 18
+        // Host -> spectator: the host skipped the line that plays.
+        LineSkipped = 16,
+        // Host -> spectator: a trigger message from outside the chain (lever, trigger zone, script) - movers move.
+        VobTrigger = 17
     }
 }
