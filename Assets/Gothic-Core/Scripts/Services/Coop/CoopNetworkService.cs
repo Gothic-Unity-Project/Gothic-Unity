@@ -76,6 +76,8 @@ namespace Gothic.Core.Services.Coop
             if (_manager == null)
                 return;
 
+            // Static event: without this a stale service would stay subscribed when the Editor skips domain reload.
+            Application.quitting -= Stop;
             _manager.Stop(true);
             _peers.Clear();
             Logger.Log("[Coop] Network stopped.", LogCat.Coop);
@@ -134,6 +136,8 @@ namespace Gothic.Core.Services.Coop
                 IPv6Enabled = false
             };
             _unityMonoService.StartCoroutine(Poll());
+            // Also leaving play mode in the Editor: the port is free again for the next run.
+            Application.quitting += Stop;
         }
 
         private IEnumerator Poll()
