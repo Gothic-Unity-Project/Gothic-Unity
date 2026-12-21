@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace Gothic.Core.Domain.Vm
@@ -35,6 +36,10 @@ namespace Gothic.Core.Domain.Vm
     {
         public const string CounterSymbol = "GOTHICUNITY_LOOPS";
         public const int MaxRounds = 3_000_000;
+        /// <summary>
+        /// Where the oCNpc of <see cref="RedirectNpcBitfieldAccess"/> lies in our virtual engine memory.
+        /// </summary>
+        public const int ScratchNpcAddress = 0x0100_0000;
 
         // An array element's index is one byte in the bytecode, element 0 is the round counter.
         private const int _maxRepeatLoops = 254;
@@ -107,6 +112,10 @@ namespace Gothic.Core.Domain.Vm
             public int InstanceToPointer = -1;
             public int StackPosition = -1;
             public int StackPositionField = -1;
+            public int GetNpc = -1;
+            public int PtrToInstance = -1;
+            public int NpcClass = -1;
+            public int NpcBitfield = -1;
             public readonly Dictionary<int, Function> ByAddress = new();
             public readonly Dictionary<int, Function> ByIndex = new();
             public readonly HashSet<int> Starts = new();
@@ -149,7 +158,11 @@ namespace Gothic.Core.Domain.Vm
         {
             var unchanged = new Result(dat, 0, Array.Empty<int>());
             var script = Parse(dat);
-            if (script == null || script.End < 0 || script.While < 0 && script.Repeat < 0)
+            if (script == null)
+                return unchanged;
+
+            RedirectNpcBitfieldAccess(dat, script);
+            if (script.End < 0 || script.While < 0 && script.Repeat < 0)
                 return unchanged;
 
             SkipEmptyConditions(dat, script);
@@ -179,6 +192,65 @@ namespace Gothic.Core.Domain.Vm
 
                 last = operation;
                 position += SizeOf(operation);
+            }
+        }
+
+        /// <summary>
+        /// "her = Hlp_GetNpc(hero); her.bitfield = her.bitfield | MOVLOCK" (Ikarus' oCNpc, The Chronicles Of Myrtana's
+        /// screen fades): oCNpc is a script-only class, ZenKit refuses its fields on the game's NPC ("illegal access of
+        /// unbound member") and the script's every frame logs it. A variable that only ever gets this one field is
+        /// pointed at a scratch oCNpc in our virtual memory instead. Same sizes: "pushi npc; callx Hlp_GetNpc" becomes
+        /// "pushi scratch address; call MEM_PtrToInst". The movement lock is gone, nothing else is lost.
+        /// </summary>
+        private static void RedirectNpcBitfieldAccess(byte[] dat, Script script)
+        {
+            if (script.GetNpc < 0 || script.PtrToInstance < 0 || script.NpcClass < 0 || script.NpcBitfield < 0)
+                return;
+
+            var instructions = new List<int>();
+            for (var position = 0; position < script.CodeSize; position += SizeOf(dat[script.CodeStart + position]))
+                instructions.Add(position);
+            var starts = script.Starts.OrderBy(start => start).ToList();
+
+            int Operand(int instruction) => BitConverter.ToInt32(dat, script.CodeStart + instruction + 1);
+            byte Op(int index) => dat[script.CodeStart + instructions[index]];
+
+            for (var i = 1; i + 1 < instructions.Count; i++)
+            {
+                if (Op(i) != _opCallExternal || Operand(instructions[i]) != script.GetNpc ||
+                    Op(i - 1) != _opPushInt || Op(i + 1) != _opPushInstance)
+                    continue;
+
+                var variable = Operand(instructions[i + 1]);
+                if (variable < 0 || variable >= script.SymbolCount || script.Parents[variable] != script.NpcClass)
+                    continue;
+
+                // The variable's function: nothing else may use the variable than the bitfield.
+                var position = instructions[i];
+                var nextStart = starts.FindIndex(start => start > position);
+                var end = nextStart < 0 ? script.CodeSize : starts[nextStart];
+                var begin = nextStart < 0 ? starts.LastOrDefault() : nextStart == 0 ? 0 : starts[nextStart - 1];
+                var isOnlyBitfield = true;
+                for (var j = 0; j < instructions.Count && isOnlyBitfield; j++)
+                {
+                    if (instructions[j] < begin || j == i + 1)
+                        continue;
+                    if (instructions[j] >= end)
+                        break;
+
+                    var op = Op(j);
+                    if (op is not (_opPushInstance or _opSetInstance or _opPushVar) ||
+                        Operand(instructions[j]) != variable)
+                        continue;
+                    isOnlyBitfield = op == _opSetInstance && j + 1 < instructions.Count &&
+                                     Op(j + 1) == _opPushVar && Operand(instructions[j + 1]) == script.NpcBitfield;
+                }
+                if (!isOnlyBitfield)
+                    continue;
+
+                BitConverter.GetBytes(ScratchNpcAddress).CopyTo(dat, script.CodeStart + instructions[i - 1] + 1);
+                dat[script.CodeStart + instructions[i]] = _opCall;
+                BitConverter.GetBytes(script.PtrToInstance).CopyTo(dat, script.CodeStart + instructions[i] + 1);
             }
         }
 
@@ -253,6 +325,10 @@ namespace Gothic.Core.Domain.Vm
                     case "BREAK" when type == _typeInt: script.Break = i; break;
                     case "CONTINUE" when type == _typeInt: script.Continue = i; break;
                     case "MEM_STACKPOS" when type == _typeInstance: script.StackPosition = i; break;
+                    case "HLP_GETNPC" when type == _typeFunction: script.GetNpc = i; break;
+                    case "MEM_PTRTOINST" when type == _typeFunction && count == 1: script.PtrToInstance = value; break;
+                    case "OCNPC" when type == _typeClass: script.NpcClass = i; break;
+                    case "OCNPC.BITFIELD": script.NpcBitfield = i; break;
                     case "MEMINT_STACKPOS.POSITION": script.StackPositionField = i; break;
                 }
             }
