@@ -60,6 +60,9 @@ namespace Gothic.Core.Domain.Coop
             _remoteHands.LeftSpell = NullIfEmpty(reader.GetString());
             _remoteHands.RightItem = NullIfEmpty(reader.GetString());
             _remoteHands.RightSpell = NullIfEmpty(reader.GetString());
+            _remoteHands.IsLeftTorchBurning = reader.GetBool();
+            _remoteHands.IsRightTorchBurning = reader.GetBool();
+            _remoteHands.IsLightSpellOn = reader.GetBool();
 
             // Every player has his own copy of the world's items: the other player's copy stays where it is, his hand
             // only shows what this player holds.
@@ -83,6 +86,9 @@ namespace Gothic.Core.Domain.Coop
             writer.Put(_sentHands.LeftSpell ?? "");
             writer.Put(_sentHands.RightItem ?? "");
             writer.Put(_sentHands.RightSpell ?? "");
+            writer.Put(_sentHands.IsLeftTorchBurning);
+            writer.Put(_sentHands.IsRightTorchBurning);
+            writer.Put(_sentHands.IsLightSpellOn);
             send(writer, true);
         }
 

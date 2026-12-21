@@ -158,11 +158,20 @@ namespace Gothic.VR.Adapters.Player
         /// Crossfades to the animation (if not already the current one). Speed scales the playback, e.g. to the real
         /// walking speed so the feet don't slide.
         /// </summary>
+        /// <summary>
+        /// The last animation Play() started (or keeps), with its speed - co-op shows the same on the other side.
+        /// </summary>
+        public string CurrentAnimation { get; private set; }
+        public float CurrentSpeed { get; private set; } = 1f;
+
         public bool Play(string animationName, float speed = 1f, bool isForcedLoop = false)
         {
             var track = GetTrack(animationName);
             if (track == null)
                 return false;
+
+            CurrentAnimation = animationName;
+            CurrentSpeed = speed;
 
             if (_layers.Count > 0 && _layers[^1].Track == track)
             {

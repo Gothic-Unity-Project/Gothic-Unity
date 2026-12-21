@@ -513,6 +513,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 _stationaryLightsService.ReleaseHeroLight(hero.ActiveLightGo);
                 Object.Destroy(hero.ActiveLightGo);
                 hero.ActiveLightGo = null;
+                GlobalEventDispatcher.HeroLightSpellChanged.Invoke(false);
                 Logger.Log("[VRSpellFx] Light spell OFF", LogCat.VR);
                 return;
             }
@@ -540,6 +541,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _meshService.CreateVobPfx("MFX_LIGHT_INIT", parent: lightGo, isFollowingEmitter: true);
 
             hero.ActiveLightGo = lightGo;
+            GlobalEventDispatcher.HeroLightSpellChanged.Invoke(true);
             Logger.Log("[VRSpellFx] Light spell ON", LogCat.VR);
             _unityMonoService.StartCoroutine(AutoTurnOffLight(hero, lightGo));
             _unityMonoService.StartCoroutine(DriveHeroLight(lightGo, stationaryLight));
@@ -596,6 +598,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _stationaryLightsService.ReleaseHeroLight(lightGo);
             Object.Destroy(lightGo);
             hero.ActiveLightGo = null;
+            GlobalEventDispatcher.HeroLightSpellChanged.Invoke(false);
             Logger.Log("[VRSpellFx] Light spell expired", LogCat.VR);
         }
     }
