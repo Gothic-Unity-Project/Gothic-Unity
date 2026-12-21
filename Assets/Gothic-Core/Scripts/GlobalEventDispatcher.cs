@@ -480,8 +480,8 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer, string> NpcAnimationStopped = new();
 
         /// <summary>
-        /// An NPC (or the hero: isHero) starts a dialog line (Output, OutputSvm). string = line name (voice file and
-        /// subtitle block).
+        /// An NPC (or the hero: isHero) starts a dialog line (Output.Start, also for OutputSvm: it calls
+        /// base.Output.Start). string = line name (voice file and subtitle block).
         /// </summary>
         public static readonly UnityEvent<NpcContainer, string, bool> NpcLineStarted = new();
 
