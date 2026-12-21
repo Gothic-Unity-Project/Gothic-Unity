@@ -68,7 +68,10 @@ namespace Gothic.Core.Services.Caches
 
             // FIXME - As some mods tend to load thousands of additional files from local file system, we can also dynamically check when these files are
             //         requested and load them at that time. Saving multiple minutes of potential loading time.
-            Vfs.Mount(Path.GetFullPath(workPath), "/_work", VfsOverwriteBehavior.Older);
+            // The Chronicles of Myrtana 2.0 (Gothic 2 mod) ships without a loose _work folder - everything is in its .mod
+            // archives.
+            if (workPath != null)
+                Vfs.Mount(Path.GetFullPath(workPath), "/_work", VfsOverwriteBehavior.Older);
 
             // Mod VDFs (.mod extension) always override base game content, regardless of timestamps.
             // Only mount when mod mode is active — vanilla Gothic has no .mod files, but patched
@@ -333,6 +336,13 @@ namespace Gothic.Core.Services.Caches
                                   $"({e.Message}) — trying loose _work fallback",
                     LogCat.ZenKit);
 
+                if (_workPath == null)
+                {
+                    Logger.LogError($"[ResourceCacheService] No _work folder for a loose '{fileName}' - VM unavailable",
+                        LogCat.ZenKit);
+                    return null;
+                }
+
                 var looseDat = Directory.EnumerateFiles(_workPath, fileName, new EnumerationOptions
                 {
                     MatchCasing = MatchCasing.CaseInsensitive,
@@ -490,11 +500,17 @@ namespace Gothic.Core.Services.Caches
         /// root directory. It does the lookup case-insensitively.
         /// </summary>
         /// <param name="root">A path to a Gothic installation's root directory</param>
-        /// <returns>The absolute path to the <c>_work</c> folder of the Gothic installation</returns>
+        /// <returns>The absolute path to the <c>_work</c> folder of the Gothic installation, null without one (a mod
+        /// that ships everything in its archives)</returns>
         private string FindWorkPath(string root)
         {
-            var path = PathExtension.FindIgnoringCase(root, "_work") ??
-                       throw new DirectoryNotFoundException($"No _work folder in the Gothic installation {root}");
+            var path = PathExtension.FindIgnoringCase(root, "_work");
+            if (path == null)
+            {
+                Logger.LogWarning($"No _work folder in the Gothic installation {root} - only its archives are used.",
+                    LogCat.Loading);
+                return null;
+            }
 
             return Path.GetFullPath(path, root);
         }
