@@ -398,51 +398,71 @@ namespace Gothic.Core.Services.Caches
         }
 
         /// <summary>
-        /// A world ZenKit can't read is tried again: with its materials archive header fixed (ZenKit bug #504, a
-        /// material count starting with a newline byte: The Chronicles of Myrtana 2.0's ARCHOLOS_MAINLAND.ZEN has 3338,
-        /// Mroczne Tajemnice's ANCIENTTEMPLE.ZEN 266), then without the NPCs stored in it (WorldNpcFilter). Costs
-        /// nothing for worlds that load.
+        /// A world with a known ZenKit bug is fixed BEFORE the first parse (ZenKit bug #504, a materials archive
+        /// header whose material count starts with a newline byte: The Chronicles of Myrtana 2.0's
+        /// ARCHOLOS_MAINLAND.ZEN has 3338, Mroczne Tajemnice's ANCIENTTEMPLE.ZEN 266) - a cheap byte check, so such a
+        /// world is parsed once. A world ZenKit still can't read is tried again without the NPCs stored in it
+        /// (WorldNpcFilter). Worlds that are fine are parsed from the VFS as before.
         /// </summary>
         private ZenKit.World LoadWorld(string fileName, GameVersion? version)
         {
+            byte[] data = null;
+            Exception parseException;
             try
             {
+                data = Vfs.Find(fileName)?.Buffer.Bytes;
+                var headerFixed = TryFixWorldHeader(fileName, data);
+                if (headerFixed != null)
+                {
+                    data = headerFixed;
+                    return version == null
+                        ? new ZenKit.World(new Read(data))
+                        : new ZenKit.World(new Read(data), version.Value);
+                }
+
                 return version == null
                     ? new ZenKit.World(Vfs, fileName)
                     : new ZenKit.World(Vfs, fileName, version.Value);
             }
             catch (Exception e)
             {
-                var data = Vfs.Find(fileName)?.Buffer.Bytes;
-                var reason = "";
-                var headerFixed = data == null ? null : ZenWorldArchiveFixDomain.TryFixMaterialCountHeader(data, out reason);
+                parseException = e;
+            }
+
+            var npcs = data == null ? null : WorldNpcFilter.HideNpcs(data);
+            if (npcs == null || npcs.Count == 0)
+                throw parseException;
+
+            Logger.LogWarning($"[ResourceCacheService] {fileName} not readable ({parseException.Message}) - trying " +
+                              $"without the {npcs.Count} NPCs stored in it.", LogCat.Loading);
+            _worldFileNpcs[fileName] = npcs;
+            return version == null
+                ? new ZenKit.World(new Read(data))
+                : new ZenKit.World(new Read(data), version.Value);
+        }
+
+        /// <summary>
+        /// The world's bytes with ZenKit bug #504 fixed, or null when the world doesn't need it.
+        /// </summary>
+        private static byte[] TryFixWorldHeader(string fileName, byte[] data)
+        {
+            if (data == null)
+                return null;
+
+            try
+            {
+                var headerFixed = ZenWorldArchiveFixDomain.TryFixMaterialCountHeader(data, out var reason);
                 if (headerFixed != null)
-                {
-                    Logger.LogWarning($"[ResourceCacheService] {fileName} not readable ({e.Message}) - retrying with its " +
-                                      $"materials archive header fixed ({reason}).", LogCat.ZenKit);
-                    data = headerFixed;
-                    try
-                    {
-                        return version == null
-                            ? new ZenKit.World(new Read(data))
-                            : new ZenKit.World(new Read(data), version.Value);
-                    }
-                    catch (Exception headerException)
-                    {
-                        e = headerException;
-                    }
-                }
-
-                var npcs = data == null ? null : WorldNpcFilter.HideNpcs(data);
-                if (npcs == null || npcs.Count == 0)
-                    throw;
-
-                Logger.LogWarning($"[ResourceCacheService] {fileName} not readable ({e.Message}) - trying without " +
-                                  $"the {npcs.Count} NPCs stored in it.", LogCat.Loading);
-                _worldFileNpcs[fileName] = npcs;
-                return version == null
-                    ? new ZenKit.World(new Read(data))
-                    : new ZenKit.World(new Read(data), version.Value);
+                    Logger.LogWarning($"[ResourceCacheService] {fileName}: materials archive header fixed before " +
+                                      $"parsing ({reason}).", LogCat.ZenKit);
+                return headerFixed;
+            }
+            catch (Exception e)
+            {
+                // Not an archive layout the check understands (e.g. binary worlds): parse it as is.
+                Logger.LogEditor($"[ResourceCacheService] {fileName}: header check skipped ({e.Message}).",
+                    LogCat.ZenKit);
+                return null;
             }
         }
 
