@@ -614,7 +614,7 @@ namespace Gothic.Core.Manager
             if (flag == null || flag.GetInt(0) != 0)
                 return;
 
-            flag.SetInt(0, 1);
+            flag.SetInt(1, 0);
             Logger.LogEditor("[Dialog] ZSTALKBUGFIX2 set - the dialog is open (no engine information manager).",
                 LogCat.Dialog);
         }
