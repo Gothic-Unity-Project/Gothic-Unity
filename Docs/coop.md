@@ -5,18 +5,21 @@ Decision record: [adr/2026-12-20-coop-host-runs-the-story.md](adr/2026-12-20-coo
 The host runs the story (scripts, AI, time, spawns, triggers, saves). A spectator runs none of it: it loads the host's
 save and shows the host's world. This proof of concept has one kind of guest, the spectator ghost.
 
-## Setup (GameSettings.json / GameSettings.dev.json)
+## Setup
+
+The role is picked in the game profile menu (the menu with the games and mods at start), in its "Co-op" column:
+Solo, Host, Co-op (wkrótce - not built yet, greyed out), Widz (spectator). A pick only counts after "Zatwierdź"
+(apply), so a click on a mode alone connects nothing. Every start of the game begins solo. No profile menu (only one
+profile, or DeveloperConfig preselects the game): solo.
+
+GameSettings.json (or .dev.json) holds the rest, set once:
 
 ```json
-"Coop": { "Role": "Host", "HostAddress": "127.0.0.1", "Port": 7777, "Nickname": "Boro" }
+"Coop": { "HostAddress": "127.0.0.1", "Port": 7777, "Nickname": "Boro" }
 ```
 
-- `Role`: `Off` (default), `Host` or `Spectator`.
 - Both play the same game, version and mod (checked at join: protocol, game version, mod cache suffix).
 - Same PC: Editor as host, a build as spectator (or the other way round). LAN or a VPN between two PCs.
-
-Security: the connection key is fixed in the code and nothing is encrypted - LAN or VPN only. Anyone who reaches the
-port gets the host's save.
 
 ## Flow
 
