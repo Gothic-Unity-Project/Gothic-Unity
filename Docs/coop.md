@@ -40,10 +40,29 @@ save and shows the host's world. This proof of concept has one kind of guest, th
 | Avatar prefab | `Gothic-VR/Resources/VR/Prefabs/Coop/CoopAvatar.prefab` |
 | Mirrored dialog box | `VRDialog.ShowMirror/HighlightMirror/HideMirror` |
 
-`IsScriptAuthority` is false on a spectator. Checked in: `AiHandler.Update`, `NpcRoutineService` (minute),
-`TriggerZoneHandler`, `TriggerScriptHandler`, level change (`BootstrapService`), `DialogService.StartDialog`,
-`FightService.OnHit`, `ItemUseService.UseItem/CallItemFunction`, `SaveGameService.CanSave`. New code that changes the
-story checks it too.
+## IsScriptAuthority
+
+`CoopService.IsScriptAuthority` is false on a spectator. The story is closed at its entry points, not at each feature:
+this list is the only place to look, and new code that changes the story without passing one of them gets its own
+line here.
+
+| Entry point | Where | On a spectator |
+|---|---|---|
+| NPC AI tick (states, queue, active perceptions) | `AiHandler.Update` | doesn't run |
+| Perceptions (passive, active, the hero's, single) | `NpcAiService.ExecutePerception`, `BroadcastPassivePerception`, `ExecuteSinglePerception` | dropped |
+| Daily routines | `NpcRoutineService.Init` | the minute tick isn't registered |
+| Trigger zones the player walks into or hits | `TriggerZoneHandler.FireTarget` | don't fire |
+| Trigger scripts (`Wld_SendTrigger`, mob, hit) | `TriggerScriptHandler.Trigger` | don't run |
+| World change | `BootstrapService` (`LevelChangeTriggered`) | ignored |
+| Dialogs | `DialogService.StartDialog` | don't start |
+| Hits | `FightService.OnHit` | no damage |
+| Item use (`on_state`, food, potions) | `ItemUseService.UseItem/CallItemFunction` | doesn't run |
+| Saving | `SaveGameService.CanSave` | blocked |
+
+Not closed on purpose: loading a save (its world's init scripts run), the menus and the VR rig. The hero's own
+perceptions (`HeroPerceptionService`: rooms, steps, theft, mobs) run up to `NpcAiService`, where they're dropped.
+`CoopService.Init` runs first in `BootstrapService.InitPhase1` so the services after it know the role;
+`StartSession` (network, domains) runs last.
 
 ## Messages
 

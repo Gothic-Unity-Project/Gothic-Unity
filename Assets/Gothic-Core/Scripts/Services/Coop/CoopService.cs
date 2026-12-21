@@ -23,8 +23,8 @@ namespace Gothic.Core.Services.Coop
         public bool IsSpectator => Role == CoopRole.Spectator;
 
         /// <summary>
-        /// False on a spectator: AI, routines, perceptions, triggers, dialogs and item use don't run there - the host
-        /// runs them. Check it before anything that changes the story.
+        /// False on a spectator: the story's entry points don't run there, the host runs them. The list of entry
+        /// points is in Docs/coop.md > "IsScriptAuthority" - a new one goes there too.
         /// </summary>
         public bool IsScriptAuthority => Role != CoopRole.Spectator;
 
@@ -43,6 +43,10 @@ namespace Gothic.Core.Services.Coop
         private CoopHostDomain _hostDomain;
         private CoopSpectatorDomain _spectatorDomain;
 
+        /// <summary>
+        /// First in BootstrapService.InitPhase1: decides the role, so the services initialised after it don't start
+        /// what a spectator doesn't run (e.g. NpcRoutineService's minute tick).
+        /// </summary>
         public void Init()
         {
             var config = _configService.Root?.Coop;
@@ -51,11 +55,24 @@ namespace Gothic.Core.Services.Coop
 
             Role = role;
             Logger.Log($"[Coop] Role: {Role} (GameSettings.json Coop).", LogCat.Coop);
+            if (!IsScriptAuthority)
+                Logger.Log("[Coop] Spectator: AI, routines, perceptions, triggers, dialogs, hits, item use and " +
+                           "saving are the host's - they don't run here (Docs/coop.md).", LogCat.Coop);
 
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(() => IsWorldRunning = true);
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(() => IsWorldRunning = false);
             GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(() => IsWorldRunning = false);
+        }
 
+        /// <summary>
+        /// Last in BootstrapService.InitPhase1: the host listens, a spectator waits for the main menu to connect.
+        /// </summary>
+        public void StartSession()
+        {
+            if (Role == CoopRole.Off)
+                return;
+
+            var config = _configService.Root.Coop;
             if (IsHost)
             {
                 _hostDomain = new CoopHostDomain().Inject();

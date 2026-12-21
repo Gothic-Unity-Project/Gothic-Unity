@@ -36,6 +36,7 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly PhysicsService _physicsService;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
 
         // ExecuteAssessEnemy log de-duplication: the last logged enemy and result per NPC (one log per change).
         private readonly ConditionalWeakTable<NpcInstance, AssessEnemyLog> _lastLoggedAssessEnemy = new();
@@ -149,6 +150,11 @@ namespace Gothic.Core.Services.Npc
         public bool? ExecutePerception(VmGothicEnums.PerceptionType type, NpcProperties properties, NpcInstance self,
             NpcInstance victim, NpcInstance other, ItemInstance item = null)
         {
+            // Co-op spectator: the host's NPCs perceive (Docs/coop.md). Every perception that runs a script function
+            // passes here or ExecuteSinglePerception.
+            if (!_coopService.IsScriptAuthority)
+                return null;
+
             // Perception isn't set
             if (!properties.Perceptions.TryGetValue(type, out var perceptionFunction))
             {
@@ -1450,7 +1456,8 @@ namespace Gothic.Core.Services.Npc
         public bool BroadcastPassivePerception(NpcContainer sender, VmGothicEnums.PerceptionType perception,
             NpcInstance victim, NpcInstance other, ItemInstance item = null, NpcContainer exclude = null)
         {
-            if (sender?.Go == null)
+            // Co-op spectator: nobody delivers them here (no AI update), they'd pile up until the next world load.
+            if (sender?.Go == null || !_coopService.IsScriptAuthority)
                 return false;
 
             // Like the engine: dropped without other - the perception scripts (B_AssessWarn, ...) read it.
@@ -1564,6 +1571,10 @@ namespace Gothic.Core.Services.Npc
         public bool ExecuteSinglePerception(VmGothicEnums.PerceptionType perception, NpcContainer receiver,
             NpcInstance victim, NpcInstance other)
         {
+            // Co-op spectator: the host's NPCs perceive (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return false;
+
             if (receiver?.Props == null || !receiver.Props.Perceptions.TryGetValue(perception, out var function) ||
                 function < 0)
                 return false;
