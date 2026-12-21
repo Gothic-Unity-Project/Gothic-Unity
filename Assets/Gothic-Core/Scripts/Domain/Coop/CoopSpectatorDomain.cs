@@ -52,6 +52,8 @@ namespace Gothic.Core.Domain.Coop
         private bool _isJoining;
         // The host's table arrived, the world is the host's now.
         private bool _isLive;
+        // An id the host sent that our id table doesn't know: logged once, not per frame.
+        private bool _hasWarnedUnknownNpcId;
 
         public bool IsLive => _isLive;
 
@@ -227,6 +229,8 @@ namespace Gothic.Core.Domain.Coop
                 var yaw = reader.GetFloat();
                 if (_netIdDomain.TryGetNpc(id, out var npc))
                     _puppetDomain.SetTarget(id, npc, position, yaw);
+                else
+                    WarnUnknownNpcIdOnce("pose", id);
                 _posesReceived++;
             }
         }
@@ -241,6 +245,8 @@ namespace Gothic.Core.Domain.Coop
                 _npcPresenter.MakePuppet(npc);
                 _npcPresenter.PlayAnimation(npc, animationName);
             }
+            else
+                WarnUnknownNpcIdOnce("animation played", id);
         }
 
         private void OnNpcAnimationStopped(NetPeer peer, NetDataReader reader)
@@ -249,6 +255,18 @@ namespace Gothic.Core.Domain.Coop
             var animationName = reader.GetString();
             if (_netIdDomain.TryGetNpc(id, out var npc))
                 _npcPresenter.StopAnimation(npc, animationName);
+            else
+                WarnUnknownNpcIdOnce("animation stopped", id);
+        }
+
+        private void WarnUnknownNpcIdOnce(string what, int id)
+        {
+            if (_hasWarnedUnknownNpcId)
+                return;
+
+            _hasWarnedUnknownNpcId = true;
+            Logger.LogWarning($"[Coop] Unknown NPC id {id} in a {what} from the host - the id table doesn't have it. " +
+                              "Shown once per session.", LogCat.Coop);
         }
 
         private void OnOutput(NetPeer peer, NetDataReader reader)

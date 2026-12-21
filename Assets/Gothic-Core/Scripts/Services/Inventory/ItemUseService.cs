@@ -3,6 +3,7 @@ using System.Linq;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Services.Caches;
+using Gothic.Core.Services.Coop;
 using Reflex.Attributes;
 using ZenKit;
 using ZenKit.Daedalus;
@@ -27,7 +28,7 @@ namespace Gothic.Core.Services.Inventory
                                                        ItemFlags.ItemKatMagic);
 
         [Inject] private readonly GameStateService _gameStateService;
-        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
+        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
 
 

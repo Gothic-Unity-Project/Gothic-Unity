@@ -4,5 +4,11 @@
     "ModFolders": [],
     "LogLevel": "---Set log level to one of these values: Message/Warning/Error. Default: Warning---",
     "LogCategories": "--Filter categories as list via colon/semicolon. Default: ALL--",
-    "AchievementsEnabled": true
+    "AchievementsEnabled": true,
+    "Coop": {
+        "Role": "Off",
+        "HostAddress": "127.0.0.1",
+        "Port": 7777,
+        "Nickname": "Player"
+    }
 }

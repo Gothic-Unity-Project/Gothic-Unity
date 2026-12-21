@@ -11,6 +11,7 @@ using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
 using Reflex.Attributes;
@@ -29,7 +30,7 @@ namespace Gothic.Core.Services.Npc
     public class FightService
     {
         [Inject] private AudioService _audioService;
-        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
+        [Inject] private readonly CoopService _coopService;
         [Inject] private AnimationService _animationService;
         [Inject] private PhysicsService _physicsService;
         [Inject] private NpcHelperService _npcHelperService;
