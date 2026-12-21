@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.Core.Adapters.Animations.Morph;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Coop;
@@ -70,6 +71,12 @@ namespace Gothic.Core.Adapters.Coop
             voice.Stop();
             voice.clip = clip;
             voice.Play();
+
+            // The lips move while the line plays, like the host's NPC (Output's viseme).
+            var headMorph = npc.PrefabProps.HeadMorph;
+            if (headMorph != null)
+                headMorph.StartFaceAnimation(headMorph.GetAnimationNameByType(HeadMorph.HeadMorphType.Viseme), 1f,
+                    clip.length);
         }
 
         public void StopVoice(NpcContainer npc)
@@ -80,6 +87,10 @@ namespace Gothic.Core.Adapters.Coop
             var voice = Output.GetVoiceSource(npc);
             if (voice != null)
                 voice.Stop();
+
+            var headMorph = npc.PrefabProps.HeadMorph;
+            if (headMorph != null)
+                headMorph.StopAnimation(headMorph.GetAnimationNameByType(HeadMorph.HeadMorphType.Viseme));
         }
     }
 }

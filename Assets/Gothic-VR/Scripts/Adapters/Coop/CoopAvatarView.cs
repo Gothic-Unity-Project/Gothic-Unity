@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using Gothic.Core.Adapters.Animations.Morph;
 using Gothic.Core.Adapters.Properties;
+using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Coop;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Meshes;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
@@ -36,6 +38,7 @@ namespace Gothic.VR.Adapters.Coop
         [Inject] private readonly MeshService _meshService;
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly VobService _vobService;
+        [Inject] private readonly FireService _fireService;
 
         private const string _idleAnimation = "S_RUN";
         private const string _walkAnimation = "S_WALKL";
@@ -72,6 +75,26 @@ namespace Gothic.VR.Adapters.Coop
         private string _leftSpell;
         private string _rightSpell;
 
+        // The pose as sent: with HasBody the body stands and moves exactly like the other player's own body.
+        private CoopAvatarPose _pose;
+        private bool _hasPose;
+
+        // A burning torch per hand, his Light spell (glow above his head) - each with a world light of its own.
+        private RemoteLight _leftTorch;
+        private RemoteLight _rightTorch;
+        private RemoteLight _lightSpell;
+        private const string _lightSpellPfx = "MFX_LIGHT_INIT";
+        private const float _lightSpellRange = 6f;
+        private const float _lightSpellHeightAboveHead = 0.1f;
+        private static readonly Color _lightSpellColor = new(1f, 0.85f, 0.6f);
+
+        private class RemoteLight
+        {
+            public GameObject Go;
+            public StationaryLight Light;
+            public BurningTorchVisual Torch;
+        }
+
         private void Awake()
         {
             this.Inject();
@@ -79,6 +102,8 @@ namespace Gothic.VR.Adapters.Coop
 
         public void SetPose(CoopAvatarPose pose)
         {
+            _pose = pose;
+            _hasPose = true;
             _head.SetPositionAndRotation(pose.HeadPosition, pose.HeadRotation);
             _leftHand.SetPositionAndRotation(pose.LeftHandPosition, pose.LeftHandRotation);
             _rightHand.SetPositionAndRotation(pose.RightHandPosition, pose.RightHandRotation);
@@ -154,6 +179,84 @@ namespace Gothic.VR.Adapters.Coop
             ReplaceItem(ref _rightItem, ref _rightItemGo, hands.RightItem, _rightItemAnchor);
             ReplaceSpell(ref _leftSpell, ref _leftSpellGo, hands.LeftSpell, _leftItemAnchor);
             ReplaceSpell(ref _rightSpell, ref _rightSpellGo, hands.RightSpell, _rightItemAnchor);
+            SetTorch(ref _leftTorch, hands.IsLeftTorchBurning ? _leftItemGo : null);
+            SetTorch(ref _rightTorch, hands.IsRightTorchBurning ? _rightItemGo : null);
+            SetLightSpell(hands.IsLightSpellOn);
+        }
+
+        private void SetTorch(ref RemoteLight torch, GameObject torchItemGo)
+        {
+            if (torch != null && (torchItemGo == null || torch.Go == null || torch.Go.transform.parent !=
+                    torchItemGo.transform))
+            {
+                if (torch.Go != null)
+                    Destroy(torch.Go);
+                torch = null;
+            }
+            if (torchItemGo == null || torch != null)
+                return;
+
+            var visual = _fireService.TryGetBurningTorch();
+            if (visual == null)
+                return;
+
+            var tip = new GameObject("_CoopTorchFire");
+            tip.transform.SetParent(torchItemGo.transform, false);
+            var meshFilter = torchItemGo.GetComponentInChildren<MeshFilter>();
+            var meshTransform = meshFilter != null ? meshFilter.transform : torchItemGo.transform;
+            tip.transform.position = meshTransform.TransformPoint(visual.FireLocalPosition);
+            _meshService.CreateVobPfx(visual.FirePfxName, parent: tip);
+            torch = new RemoteLight { Go = tip, Light = CreateLight(tip, visual.LightColor, visual.LightRange),
+                Torch = visual };
+        }
+
+        private void SetLightSpell(bool isOn)
+        {
+            if (!isOn)
+            {
+                if (_lightSpell?.Go != null)
+                    Destroy(_lightSpell.Go);
+                _lightSpell = null;
+                return;
+            }
+            if (_lightSpell != null)
+                return;
+
+            var glow = new GameObject("_CoopLightSpell");
+            glow.transform.SetParent(transform, false);
+            _meshService.CreateVobPfx(_lightSpellPfx, parent: glow, isFollowingEmitter: true);
+            _lightSpell = new RemoteLight { Go = glow, Light = CreateLight(glow, _lightSpellColor, _lightSpellRange) };
+        }
+
+        /// <summary>
+        /// A pooled world light (the shader's own lights - the hero's single slot is the local player's).
+        /// </summary>
+        private StationaryLight CreateLight(GameObject parent, Color color, float range)
+        {
+            var lightGo = new GameObject("_CoopLight");
+            lightGo.transform.SetParent(parent.transform, false);
+            var stationaryLight = lightGo.AddComponent<StationaryLight>();
+            stationaryLight.Inject();
+            stationaryLight.Type = LightType.Point;
+            stationaryLight.Color = color;
+            stationaryLight.Range = range;
+            stationaryLight.Intensity = 1f;
+            stationaryLight.Init();
+            return stationaryLight;
+        }
+
+        private void UpdateLights()
+        {
+            if (_leftTorch?.Light != null)
+                _leftTorch.Light.UpdateRuntime(_leftTorch.Torch.GetLightColor(Time.time), _leftTorch.Torch.LightRange);
+            if (_rightTorch?.Light != null)
+                _rightTorch.Light.UpdateRuntime(_rightTorch.Torch.GetLightColor(Time.time),
+                    _rightTorch.Torch.LightRange);
+            if (_lightSpell?.Go != null)
+            {
+                _lightSpell.Go.transform.position = _head.position + Vector3.up * _lightSpellHeightAboveHead;
+                _lightSpell.Light.UpdateRuntime(_lightSpellColor, _lightSpellRange);
+            }
         }
 
         public void PlayVoice(AudioClip clip)
@@ -199,8 +302,15 @@ namespace Gothic.VR.Adapters.Coop
 
         private void LateUpdate()
         {
-            if (_body == null)
+            UpdateLights();
+            if (_body == null || !_hasPose)
                 return;
+
+            if (_pose.HasBody)
+            {
+                PlaceLikeSender();
+                return;
+            }
 
             var headPosition = _head.position;
             var forward = Vector3.ProjectOnPlane(_head.forward, Vector3.up);
@@ -238,6 +348,31 @@ namespace Gothic.VR.Adapters.Coop
 
             _leftArm.Solve(_leftHand.gameObject, _body.transform, _leftHand);
             _rightArm.Solve(_rightHand.gameObject, _body.transform, _rightHand);
+        }
+
+        /// <summary>
+        /// The other player's own body is the truth: where it stands, its size, its animation (crouching, jumping,
+        /// dodging, swimming). Only the head's look and the arms are added here.
+        /// </summary>
+        private void PlaceLikeSender()
+        {
+            var bodyRotation = Quaternion.Euler(0f, _pose.BodyYaw, 0f);
+            _body.transform.localScale = Vector3.one * Mathf.Clamp(_pose.BodyScale, _minScale, _maxScale);
+            _body.transform.SetPositionAndRotation(_pose.BodyPosition, bodyRotation);
+
+            if (!string.IsNullOrEmpty(_pose.BodyAnimation))
+                _animator.Play(_pose.BodyAnimation, _pose.BodyAnimationSpeed);
+            _animator.Update(Time.deltaTime);
+
+            if (_headBone != null)
+            {
+                var look = Quaternion.Inverse(bodyRotation) * _head.rotation;
+                _headBone.rotation = bodyRotation * look * Quaternion.Inverse(bodyRotation) * _headBone.rotation;
+            }
+
+            _leftArm.Solve(_leftHand.gameObject, _body.transform, _leftHand);
+            _rightArm.Solve(_rightHand.gameObject, _body.transform, _rightHand);
+            _lastHeadPosition = _head.position;
         }
 
         private void UpdateLegs(Vector3 headPosition)
