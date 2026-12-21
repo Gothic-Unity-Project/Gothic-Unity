@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DirectMusic;
+using Gothic.Core.Domain.Meshes;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Caches;
@@ -380,7 +381,7 @@ namespace Gothic.Core.Services.Caches
         [CanBeNull]
         public ZenKit.World TryGetWorld([NotNull] string key)
         {
-            return new ZenKit.World(Vfs, $"{GetPreparedKey(key)}.zen");
+            return LoadWorld($"{GetPreparedKey(key)}.zen", null);
         }
 
         /// <summary>
@@ -412,7 +413,36 @@ namespace Gothic.Core.Services.Caches
             }
             else
             {
-                return new ZenKit.World(Vfs, $"{GetPreparedKey(key)}.zen", version);
+                return LoadWorld($"{GetPreparedKey(key)}.zen", version);
+            }
+        }
+
+        /// <summary>
+        /// A world ZenKit can't read is tried again with its materials archive header fixed (ZenKit bug #504, a
+        /// material count starting with a newline byte: The Chronicles of Myrtana 2.0's ARCHOLOS_MAINLAND.ZEN has 3338,
+        /// Mroczne Tajemnice's ANCIENTTEMPLE.ZEN 266). Costs nothing for worlds that load.
+        /// </summary>
+        private ZenKit.World LoadWorld(string fileName, GameVersion? version)
+        {
+            try
+            {
+                return version == null
+                    ? new ZenKit.World(Vfs, fileName)
+                    : new ZenKit.World(Vfs, fileName, version.Value);
+            }
+            catch (Exception e)
+            {
+                var data = Vfs.Find(fileName)?.Buffer.Bytes;
+                var reason = "";
+                var fixedData = data == null ? null : ZenWorldArchiveFixDomain.TryFixMaterialCountHeader(data, out reason);
+                if (fixedData == null)
+                    throw;
+
+                Logger.LogWarning($"[ResourceCacheService] {fileName} not readable ({e.Message}) - retrying with its " +
+                                  $"materials archive header fixed ({reason}).", LogCat.ZenKit);
+                return version == null
+                    ? new ZenKit.World(new Read(fixedData))
+                    : new ZenKit.World(new Read(fixedData), version.Value);
             }
         }
 
