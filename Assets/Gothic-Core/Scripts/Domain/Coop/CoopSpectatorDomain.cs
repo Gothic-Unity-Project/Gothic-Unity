@@ -1,7 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Models.Coop;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Config;
@@ -31,6 +34,7 @@ namespace Gothic.Core.Domain.Coop
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly BootstrapService _bootstrapService;
         [Inject] private readonly ICoopNpcPresenter _npcPresenter;
+        [Inject] private readonly UnityMonoService _unityMonoService;
 
         private readonly CoopNetIdDomain _netIdDomain = new CoopNetIdDomain().Inject();
         private readonly CoopSaveTransferDomain _transferDomain = new CoopSaveTransferDomain().Inject();
@@ -44,9 +48,6 @@ namespace Gothic.Core.Domain.Coop
         private string _nickname;
         private NetPeer _host;
         private bool _isConnectStarted;
-        // A world is loading here: the host's save waits until it runs (two loads at once crash the mesh building).
-        private bool _isLoadingScene;
-        private string _pendingWorldName;
 
         // Once every _statsInterval: what arrived, so a log shows whether the mirror works.
         private const float _statsInterval = 10f;
@@ -90,9 +91,7 @@ namespace Gothic.Core.Domain.Coop
             GlobalEventDispatcher.CoopPeerDisconnected.AddListener(OnDisconnected);
             // The game (and mod) is chosen once the main menu shows - the host checks it's the same.
             GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(Connect);
-            GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(OnLoadingEnded);
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldLoaded);
-            GlobalEventDispatcher.LoadingSceneLoaded.AddListener(() => _isLoadingScene = true);
         }
 
         private void Connect()
@@ -144,14 +143,30 @@ namespace Gothic.Core.Domain.Coop
             if (worldName == null)
                 return;
 
-            if (_isLoadingScene)
-            {
-                Logger.Log("[Coop] A world is loading here - the host's save follows once it runs.", LogCat.Coop);
-                _pendingWorldName = worldName;
-                return;
-            }
+            _unityMonoService.StartCoroutine(LoadHostSaveWhenIdle(worldName));
+        }
 
+        /// <summary>
+        /// A world loading here (the player clicked New game or Load) finishes first: a second load started while the
+        /// first one still built its surroundings left the world without its mesh (the player fell into the void) or
+        /// crashed. WorldScene unloads the loading scene as its very last step.
+        /// </summary>
+        private IEnumerator LoadHostSaveWhenIdle(string worldName)
+        {
+            if (IsLoadingScreenOn())
+                Logger.Log("[Coop] A world is loading here - the host's save follows once it runs.", LogCat.Coop);
+
+            while (IsLoadingScreenOn())
+                yield return null;
+
+            // The scene unload ends a frame later.
+            yield return null;
             LoadHostSave(worldName);
+        }
+
+        private static bool IsLoadingScreenOn()
+        {
+            return SceneManager.GetSceneByName(Constants.SceneLoading).isLoaded;
         }
 
         private void LoadHostSave(string worldName)
@@ -167,26 +182,10 @@ namespace Gothic.Core.Domain.Coop
             }
         }
 
-        private void OnLoadingEnded()
-        {
-            _isLoadingScene = false;
-            if (_pendingWorldName == null)
-                return;
-
-            var worldName = _pendingWorldName;
-            _pendingWorldName = null;
-            LoadHostSave(worldName);
-        }
-
         private void OnWorldLoaded()
         {
             if (!_coopService.IsJoining)
-            {
-                OnLoadingEnded();
                 return;
-            }
-
-            _isLoadingScene = false;
 
             _coopService.IsJoining = false;
             SendToHost(_networkService.Begin(CoopMessageType.Ready), true);
