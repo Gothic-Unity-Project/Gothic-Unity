@@ -31,6 +31,9 @@ namespace Gothic.Core.Adapters.UI.Menus
         [Inject] private readonly GameStateService _gameStateService;
 
         private const string _mainMenuName = "MENU_MAIN";
+        // The Chronicles Of Myrtana: their scripts have this KmLib function, their menu for the running game is this.
+        private const string _kmLibMarker = "KMLIB_INITIALIZEGAMESTART";
+        private const string _kmInGameMenuName = "MENU_GAME";
 
         private Dictionary<string, GameObject> _menuList = new();
         private string _currentMenu;
@@ -97,7 +100,11 @@ namespace Gothic.Core.Adapters.UI.Menus
             if (gameObject.scene.name == Constants.SceneMainMenu)
                 return _mainMenuName;
 
-            var inGameMenu = _gameStateService.GothicVm?.GetSymbolByName("INGAME_MENU_INSTANCE")?.GetString(0);
+            var vm = _gameStateService.GothicVm;
+            var inGameMenu = vm?.GetSymbolByName("INGAME_MENU_INSTANCE")?.GetString(0);
+            // 2.0 dropped the constant, its KmLib.dll names the menu itself.
+            if (inGameMenu.IsNullOrEmpty() && vm?.GetSymbolByName(_kmLibMarker) != null)
+                inGameMenu = _kmInGameMenuName;
             if (inGameMenu.IsNullOrEmpty() || _gameStateService.MenuVm.GetSymbolByName(inGameMenu) == null)
                 return _mainMenuName;
 
