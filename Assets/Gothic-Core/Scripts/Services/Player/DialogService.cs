@@ -132,6 +132,7 @@ namespace Gothic.Core.Manager
             }
 
             _gameStateService.Dialogs.IsInDialog = true;
+            MarkInformationManagerBusy();
             _gameStateService.Dialogs.CurrentDialogNpc = npcContainer;
 
             // Mob dialogs have the hero as dialog partner - no head to follow and (free movement) no bubble around
@@ -651,6 +652,23 @@ namespace Gothic.Core.Manager
             {
                 props.CurrentAction.StopImmediately();
             }
+        }
+
+        /// <summary>
+        /// The engine's oCInformationManager has the talking NPC set while a dialog is open. The Chronicles of Myrtana
+        /// 2.0 (Gothic 2 mod) reads it through Ikarus in ZS_Talk_Loop and keeps the NPC talking until it saw one
+        /// (ZSTALKBUGFIX2) - we have no engine object behind MEM_InformationMan, the NPC stayed in ZS_Talk forever and
+        /// no other dialog started. The flag stands for "the information manager had an NPC" once our dialog is open.
+        /// </summary>
+        private void MarkInformationManagerBusy()
+        {
+            var flag = _gameStateService.GothicVm.GetSymbolByName("ZSTALKBUGFIX2");
+            if (flag == null || flag.GetInt(0) != 0)
+                return;
+
+            flag.SetInt(0, 1);
+            Logger.LogEditor("[Dialog] ZSTALKBUGFIX2 set - the dialog is open (no engine information manager).",
+                LogCat.Dialog);
         }
 
         public void StopDialog(NpcContainer npc)
