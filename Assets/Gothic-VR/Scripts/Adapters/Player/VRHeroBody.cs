@@ -193,6 +193,29 @@ namespace Gothic.VR.Adapters.Player
             return _rig;
         }
 
+        /// <summary>
+        /// Co-op: where the body stands, its size and its animation right now. False without a shown body.
+        /// </summary>
+        public bool TryGetCoopPose(out Vector3 position, out float yaw, out float scale, out string animation,
+            out float speed)
+        {
+            position = default;
+            yaw = 0f;
+            scale = 1f;
+            animation = null;
+            speed = 1f;
+            if (_body == null || _animator == null || _vrSpellTransformService.IsTransformed)
+                return false;
+
+            var bodyTransform = _body.transform;
+            position = bodyTransform.position;
+            yaw = bodyTransform.eulerAngles.y;
+            scale = bodyTransform.localScale.x;
+            animation = _animator.CurrentAnimation;
+            speed = _animator.CurrentSpeed;
+            return true;
+        }
+
         private void LateUpdate()
         {
             var hero = _npcService.GetHeroContainer();

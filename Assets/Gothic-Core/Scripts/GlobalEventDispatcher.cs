@@ -503,6 +503,16 @@ namespace Gothic.Core
         public static readonly UnityEvent<int, string> HeroHandSpellChanged = new();
 
         /// <summary>
+        /// A torch in the hero's hand was lit (true) or put out (VR). int = hand (0 left, 1 right).
+        /// </summary>
+        public static readonly UnityEvent<int, bool> HeroTorchChanged = new();
+
+        /// <summary>
+        /// The hero's Light spell went on (true) or off.
+        /// </summary>
+        public static readonly UnityEvent<bool> HeroLightSpellChanged = new();
+
+        /// <summary>
         /// A co-op player connected (int = peer id) or left.
         /// </summary>
         public static readonly UnityEvent<int> CoopPeerConnected = new();

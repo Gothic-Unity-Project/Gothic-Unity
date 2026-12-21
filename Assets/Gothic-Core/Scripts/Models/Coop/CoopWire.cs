@@ -41,19 +41,38 @@ namespace Gothic.Core.Models.Coop
             PutRotation(writer, pose.LeftHandRotation);
             PutPosition(writer, pose.RightHandPosition);
             PutRotation(writer, pose.RightHandRotation);
+            writer.Put(pose.HasBody);
+            if (!pose.HasBody)
+                return;
+
+            PutPosition(writer, pose.BodyPosition);
+            writer.Put(pose.BodyYaw);
+            writer.Put(pose.BodyScale);
+            writer.Put(pose.BodyAnimation ?? "");
+            writer.Put(pose.BodyAnimationSpeed);
         }
 
         public static CoopAvatarPose GetPose(NetDataReader reader)
         {
-            return new CoopAvatarPose
+            var pose = new CoopAvatarPose
             {
                 HeadPosition = GetPosition(reader),
                 HeadRotation = GetRotation(reader),
                 LeftHandPosition = GetPosition(reader),
                 LeftHandRotation = GetRotation(reader),
                 RightHandPosition = GetPosition(reader),
-                RightHandRotation = GetRotation(reader)
+                RightHandRotation = GetRotation(reader),
+                HasBody = reader.GetBool()
             };
+            if (!pose.HasBody)
+                return pose;
+
+            pose.BodyPosition = GetPosition(reader);
+            pose.BodyYaw = reader.GetFloat();
+            pose.BodyScale = reader.GetFloat();
+            pose.BodyAnimation = reader.GetString();
+            pose.BodyAnimationSpeed = reader.GetFloat();
+            return pose;
         }
     }
 }

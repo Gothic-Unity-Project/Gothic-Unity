@@ -6,6 +6,7 @@ using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Gothic.VR.Adapters.Coop;
+using Gothic.VR.Adapters.Player;
 using Gothic.VR.Adapters.UI;
 using Gothic.VR.Interaction.Models;
 using Reflex.Attributes;
@@ -30,10 +31,17 @@ namespace Gothic.VR.Services.Context
         // The spell effect in each local hand (VRSpellFx raises it), null: none.
         private string _leftSpell;
         private string _rightSpell;
+        private bool _isLeftTorchBurning;
+        private bool _isRightTorchBurning;
+        private bool _isLightSpellOn;
+        // The local hero body (DeveloperConfig.EnableVrHeroBody) - its pose and animation go to the other side.
+        private VRHeroBody _heroBody;
 
         public VRContextCoopService()
         {
             GlobalEventDispatcher.HeroHandSpellChanged.AddListener(OnHeroHandSpellChanged);
+            GlobalEventDispatcher.HeroTorchChanged.AddListener(OnHeroTorchChanged);
+            GlobalEventDispatcher.HeroLightSpellChanged.AddListener(isOn => _isLightSpellOn = isOn);
         }
 
         public bool TryGetLocalPose(out CoopAvatarPose pose)
@@ -49,6 +57,15 @@ namespace Gothic.VR.Services.Context
             pose.LeftHandRotation = rig.LeftHand.rotation;
             pose.RightHandPosition = rig.RightHand.position;
             pose.RightHandRotation = rig.RightHand.rotation;
+
+            // Found once (lives on the player prefab); null without the body option.
+            if (_heroBody == null)
+                _heroBody = Object.FindFirstObjectByType<VRHeroBody>();
+            if (_heroBody != null)
+            {
+                pose.HasBody = _heroBody.TryGetCoopPose(out pose.BodyPosition, out pose.BodyYaw, out pose.BodyScale,
+                    out pose.BodyAnimation, out pose.BodyAnimationSpeed);
+            }
             return true;
         }
 
@@ -56,6 +73,7 @@ namespace Gothic.VR.Services.Context
         {
             hands.LeftSpell = _leftSpell;
             hands.RightSpell = _rightSpell;
+            hands.IsLightSpellOn = _isLightSpellOn;
 
             var rig = _vrPlayerService.Rig;
             if (rig == null)
@@ -70,9 +88,15 @@ namespace Gothic.VR.Services.Context
 
                 var itemName = _vrPlayerService.GetHeldContainer(grabber)?.Vob is IItem item ? item.Instance : null;
                 if (grabber.HandSide == VrHandSide.Left)
+                {
                     hands.LeftItem = itemName;
+                    hands.IsLeftTorchBurning = _isLeftTorchBurning;
+                }
                 else
+                {
                     hands.RightItem = itemName;
+                    hands.IsRightTorchBurning = _isRightTorchBurning;
+                }
             }
         }
 
@@ -132,6 +156,14 @@ namespace Gothic.VR.Services.Context
                 _leftSpell = pfxName;
             else
                 _rightSpell = pfxName;
+        }
+
+        private void OnHeroTorchChanged(int handSide, bool isBurning)
+        {
+            if (handSide == (int)VrHandSide.Left)
+                _isLeftTorchBurning = isBurning;
+            else
+                _isRightTorchBurning = isBurning;
         }
 
         private VRSubtitles GetHeroSubtitles()
