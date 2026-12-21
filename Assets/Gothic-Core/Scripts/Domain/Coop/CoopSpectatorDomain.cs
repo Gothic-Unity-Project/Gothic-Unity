@@ -131,8 +131,11 @@ namespace Gothic.Core.Domain.Coop
             _isLive = false;
             _avatarDomain.OnPeerLeft(peerId);
             var message = _networkService.LastDisconnectMessage;
-            Logger.LogWarning($"[Coop] The host is gone{(message.Length > 0 ? $" ({message})" : "")}. " +
-                              "Restart the game to join again.", LogCat.Coop);
+            if (message.Length > 0)
+                Logger.LogWarning($"[Coop] The host ended the connection: {message}. Restart the game to join " +
+                                  "again.", LogCat.Coop);
+            else
+                Logger.LogWarning("[Coop] The host is gone. Restart the game to join again.", LogCat.Coop);
         }
 
         private void OnWelcome(NetPeer peer, NetDataReader reader)
