@@ -9,6 +9,7 @@ using Gothic.Core.Models.Coop;
 using LiteNetLib;
 using LiteNetLib.Utils;
 using Reflex.Attributes;
+using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Services.Coop
@@ -23,6 +24,8 @@ namespace Gothic.Core.Services.Coop
         // A different key is refused at the connection request: an older or newer build doesn't speak our messages.
         public const int ProtocolVersion = 2;
         private const string _connectionKey = "GothicUnityCoop";
+        // The same error is logged at most this often.
+        private const float _pollErrorSeconds = 5f;
 
         [Inject] private readonly UnityMonoService _unityMonoService;
 
@@ -31,6 +34,8 @@ namespace Gothic.Core.Services.Coop
         private readonly Dictionary<int, NetPeer> _peers = new();
         private readonly NetDataWriter _writer = new();
         private NetManager _manager;
+        private string _lastPollError;
+        private float _nextPollErrorTime;
 
         public bool IsRunning => _manager != null && _manager.IsRunning;
         public IReadOnlyCollection<NetPeer> Peers => _peers.Values;
@@ -135,10 +140,31 @@ namespace Gothic.Core.Services.Coop
         {
             while (true)
             {
-                _manager.PollEvents();
-                Polled?.Invoke();
+                // One broken subscriber must not end the loop: co-op would stop without a word.
+                try
+                {
+                    _manager.PollEvents();
+                    Polled?.Invoke();
+                }
+                catch (Exception e)
+                {
+                    LogPollError(e);
+                }
+
                 yield return null;
             }
+        }
+
+        private void LogPollError(Exception e)
+        {
+            var message = e.ToString();
+            var now = Time.unscaledTime;
+            if (message == _lastPollError && now < _nextPollErrorTime)
+                return;
+
+            _lastPollError = message;
+            _nextPollErrorTime = now + _pollErrorSeconds;
+            Logger.LogError($"[Coop] Network tick failed (co-op keeps running): {message}", LogCat.Coop);
         }
 
         private void OnPeerConnected(NetPeer peer)
