@@ -1,5 +1,4 @@
 using System;
-using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Coop;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Coop;
@@ -7,7 +6,6 @@ using LiteNetLib;
 using LiteNetLib.Utils;
 using Reflex.Attributes;
 using UnityEngine;
-using ZenKit.Vobs;
 
 namespace Gothic.Core.Domain.Coop
 {
@@ -25,8 +23,10 @@ namespace Gothic.Core.Domain.Coop
 
         private float _nextPoseTime;
         private float _nextHandsTime;
-        // What the local hands held when last sent.
-        private readonly CoopLocalHands _localHands = new();
+        // What the local hands held when last sent, and what they hold now.
+        private readonly CoopHands _sentHands = new();
+        private readonly CoopHands _currentHands = new();
+        private readonly CoopHands _remoteHands = new();
 
         /// <summary>
         /// Each frame. send: writes the message to the other side(s).
@@ -56,12 +56,14 @@ namespace Gothic.Core.Domain.Coop
 
         public void OnAvatarItems(NetPeer peer, NetDataReader reader)
         {
-            var leftItem = reader.GetString();
-            var rightItem = reader.GetString();
+            _remoteHands.LeftItem = NullIfEmpty(reader.GetString());
+            _remoteHands.LeftSpell = NullIfEmpty(reader.GetString());
+            _remoteHands.RightItem = NullIfEmpty(reader.GetString());
+            _remoteHands.RightSpell = NullIfEmpty(reader.GetString());
 
             // Every player has his own copy of the world's items: the other player's copy stays where it is, his hand
             // only shows what this player holds.
-            _contextCoopService.ShowRemoteItems(peer.Id, NullIfEmpty(leftItem), NullIfEmpty(rightItem));
+            _contextCoopService.ShowRemoteHands(peer.Id, _remoteHands);
         }
 
         public void OnPeerLeft(int peerId)
@@ -71,25 +73,17 @@ namespace Gothic.Core.Domain.Coop
 
         private void SendHandsIfChanged(Action<NetDataWriter, bool> send)
         {
-            _contextCoopService.GetLocalHeldItems(out var left, out var right);
-            var hands = _localHands;
-            var leftItem = GetItemName(left);
-            var rightItem = GetItemName(right);
-            if (leftItem == hands.LeftItem && rightItem == hands.RightItem)
+            _contextCoopService.GetLocalHands(_currentHands);
+            if (_currentHands.IsSameAs(_sentHands))
                 return;
 
-            hands.LeftItem = leftItem;
-            hands.RightItem = rightItem;
-
+            _sentHands.CopyFrom(_currentHands);
             var writer = _networkService.Begin(CoopMessageType.AvatarItems);
-            writer.Put(leftItem ?? "");
-            writer.Put(rightItem ?? "");
+            writer.Put(_sentHands.LeftItem ?? "");
+            writer.Put(_sentHands.LeftSpell ?? "");
+            writer.Put(_sentHands.RightItem ?? "");
+            writer.Put(_sentHands.RightSpell ?? "");
             send(writer, true);
-        }
-
-        private static string GetItemName(VobContainer item)
-        {
-            return item?.Vob is IItem vobItem ? vobItem.Instance : null;
         }
 
         private static string NullIfEmpty(string value)

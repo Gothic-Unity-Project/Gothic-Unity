@@ -1,11 +1,10 @@
-using System.Collections.Generic;
-using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Coop;
+using UnityEngine;
 
 namespace Gothic.Core.Services.Context
 {
     /// <summary>
-    /// The co-op player's body and dialog view, per platform (VR: head and controllers). Docs/coop.md.
+    /// The co-op player's body and view, per platform (VR: head and controllers). Docs/coop.md.
     /// </summary>
     public interface IContextCoopService
     {
@@ -15,30 +14,32 @@ namespace Gothic.Core.Services.Context
         bool TryGetLocalPose(out CoopAvatarPose pose);
 
         /// <summary>
-        /// The world items in the local player's hands (null: empty hand or no world item).
+        /// Fills in what the local player holds right now (items and spell effects per hand).
         /// </summary>
-        void GetLocalHeldItems(out VobContainer left, out VobContainer right);
+        void GetLocalHands(CoopHands hands);
 
+        /// <summary>
+        /// The other player: his body under the head, his arms reaching for his hands.
+        /// </summary>
         void ShowRemoteAvatar(int playerId, CoopAvatarPose pose);
 
-        /// <summary>
-        /// Item instance names per hand, null: empty.
-        /// </summary>
-        void ShowRemoteItems(int playerId, string leftItem, string rightItem);
+        void ShowRemoteHands(int playerId, CoopHands hands);
 
         /// <summary>
-        /// The remote player (the host's hero) says a line: voice at his head, subtitles above it.
+        /// The other player (the host's hero) says a line: the voice comes from his head.
         /// </summary>
-        void PlayRemoteLine(int playerId, string lineName);
+        void PlayRemoteVoice(int playerId, AudioClip clip);
+
+        /// <summary>
+        /// Spectator: a line of the host's game as subtitles in the own view, with the speaker's name.
+        /// </summary>
+        void ShowLine(string speakerName, string text, float seconds);
+
+        /// <summary>
+        /// The host skipped the line: the other player's voice stops, the subtitles go.
+        /// </summary>
+        void StopLines();
 
         void RemoveRemoteAvatar(int playerId);
-
-        /// <summary>
-        /// Spectator: the host's dialog box at the NPC, read only (top to bottom).
-        /// </summary>
-        void ShowMirroredDialog(NpcContainer npc, List<string> choices);
-
-        void HoverMirroredDialog(int index);
-        void HideMirroredDialog();
     }
 }
