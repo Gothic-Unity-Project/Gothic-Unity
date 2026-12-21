@@ -45,6 +45,7 @@ namespace Gothic.VR
             containerBuilder.AddSingleton(typeof(VRHeroBlockService));
             containerBuilder.AddSingleton(typeof(VrFavoritesService));
             containerBuilder.AddSingleton(typeof(VRPickpocketService));
+            containerBuilder.AddSingleton(typeof(VrLootService));
         }
     }
 }

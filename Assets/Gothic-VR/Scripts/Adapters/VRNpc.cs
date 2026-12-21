@@ -30,6 +30,7 @@ namespace Gothic.VR.Adapters
         [Inject] private readonly PhysicsService _physicsService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
         [Inject] private readonly VRPickpocketService _vrPickpocketService;
+        [Inject] private readonly VrLootService _vrLootService;
 
         private const string _reachLayer = "Grabbable";
 
@@ -119,7 +120,11 @@ namespace Gothic.VR.Adapters
 
             if (isDown && _configService.Dev.EnableNpcLooting && _npcLoot != null)
             {
-                _npcLoot.Toggle(_npcData);
+                // Trigger held while grabbing: quick loot - everything at once, no loot shown.
+                if (_vrLootService.IsQuickLootGrab(args))
+                    _npcLoot.TakeAll(_npcData);
+                else
+                    _npcLoot.Toggle(_npcData);
                 // Grabbing turns physics on (VRPlayerItemAdapter); release immediately and freeze the corpse.
                 // Select-only interactables (XRI) neither move the NPC nor turn its physics on.
                 if (!args.Interactable.IsSelectOnly)

@@ -108,6 +108,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly InventoryTransferService _inventoryTransferService;
         [Inject] private readonly IVrUiPointers _vrUiPointers;
         [Inject] private readonly LocalizationService _localizationService;
+        [Inject] private readonly VrLootService _vrLootService;
 
         private const string _equippedLabelName = "EquippedLabel";
         private const string _takeAllTextKey = "backpack.takeAll";
@@ -255,19 +256,12 @@ namespace Gothic.VR.Adapters.Player
             if (_owner == null || _owner.IsHero || IsTradeBackpack)
                 return;
 
-            // The NPC's and the hero's NpcInventoryChanged refresh both backpacks.
-            var itemCount = _inventoryTransferService.TakeAll(_owner);
-            var clip = _audioService.CreateAudioClip(_audioService.InvOpen.File);
-            if (clip != null)
-                _audioService.PlaySfxAtPoint(clip, transform.position);
-            if (itemCount > 0 && !_vmService.PrintItemsTaken(itemCount))
-                Logger.LogWarning("[VRBackpack] No items taken text in the scripts - take all without message.",
-                    LogCat.VR);
+            // The NPC's and the hero's NpcInventoryChanged refresh both backpacks. Same take all as the quick loot.
+            _vrLootService.TakeAll(_owner, transform.position, name);
             // A container (mummy) has no NPC and no event. Taking everything may have closed the loot (empty corpse)
             // and despawned this backpack.
             if (this != null && gameObject.activeInHierarchy && !IsRefreshedByNpcEvent)
                 UpdateInventoryView();
-            Logger.Log($"[VRBackpack] Took all from the loot: {itemCount} item(s)", LogCat.VR);
         }
 
         /// <summary>

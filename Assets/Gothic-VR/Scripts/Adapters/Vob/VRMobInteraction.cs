@@ -20,6 +20,7 @@ namespace Gothic.VR.Adapters.Vob
     {
         [Inject] private readonly VRMobUseService _vrMobUseService;
         [Inject] private readonly MobInteractionService _mobInteractionService;
+        [Inject] private readonly VrLootService _vrLootService;
 
         private bool _mobActivated;
         private VrInteractable _interactable;
@@ -65,8 +66,10 @@ namespace Gothic.VR.Adapters.Vob
                 return;
 
             _mobActivated = true;
-            Logger.Log($"[VRMobInteraction.OnGrabbed] mob={vobLoader.gameObject.name}", LogCat.Vob);
-            _vrMobUseService.HandleMobGrab(vobLoader);
+            var isQuickLoot = _vrLootService.IsQuickLootGrab(args);
+            Logger.Log($"[VRMobInteraction.OnGrabbed] mob={vobLoader.gameObject.name}, quickLoot={isQuickLoot}",
+                LogCat.Vob);
+            _vrMobUseService.HandleMobGrab(vobLoader, isQuickLoot);
         }
 
         private void OnReleased(VrGrabArgs _)

@@ -82,7 +82,10 @@ namespace Gothic.VR.Adapters.Vob.Container
             Logger.Log($"[VRStaticContainerLoot] '{_container.Name}' opened ({_container.Contents})", LogCat.VR);
         }
 
-        private void Close()
+        /// <summary>
+        /// Hides the loot backpack (if shown), e.g. before a quick loot takes everything.
+        /// </summary>
+        public void Close()
         {
             StopTimeout();
             if (_lootBackpack != null)
