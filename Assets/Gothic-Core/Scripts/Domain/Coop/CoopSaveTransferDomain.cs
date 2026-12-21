@@ -125,16 +125,22 @@ namespace Gothic.Core.Domain.Coop
         {
             var receive = _receive;
             if (receive == null)
+            {
+                Logger.LogWarning("[Coop] A save file arrived without a SaveBegin - dropped.", LogCat.Coop);
                 return;
+            }
 
             CloseCurrentFile();
             var relativePath = reader.GetString();
-            var path = Path.GetFullPath(Path.Combine(receive.TempFolder, relativePath));
+            var tempFolder = Path.GetFullPath(receive.TempFolder);
+            var path = Path.GetFullPath(Path.Combine(tempFolder, relativePath));
 
-            // Never outside the temp folder (a path with "..").
-            if (!path.StartsWith(Path.GetFullPath(receive.TempFolder), StringComparison.OrdinalIgnoreCase))
+            // Never outside the temp folder (a path with ".."); the separator keeps "x.coop2" out of "x.coop".
+            if (!path.StartsWith(tempFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
-                Logger.LogError($"[Coop] Refused save file path {relativePath}.", LogCat.Coop);
+                Logger.LogError($"[Coop] Refused save file path {relativePath} - the save is incomplete.",
+                    LogCat.Coop);
+                receive.IsFailed = true;
                 return;
             }
 
@@ -146,7 +152,15 @@ namespace Gothic.Core.Domain.Coop
         {
             var receive = _receive;
             if (receive?.CurrentFile == null)
+            {
+                if (receive is { IsFailed: false })
+                {
+                    Logger.LogError("[Coop] A save chunk arrived without an open file - the save is incomplete.",
+                        LogCat.Coop);
+                    receive.IsFailed = true;
+                }
                 return;
+            }
 
             var bytes = reader.GetBytesWithLength();
             receive.CurrentFile.Write(bytes, 0, bytes.Length);
@@ -170,6 +184,13 @@ namespace Gothic.Core.Domain.Coop
                 return null;
 
             CloseCurrentFile();
+            if (receive.IsFailed)
+            {
+                Logger.LogError("[Coop] The host's save is incomplete - not loading it.", LogCat.Coop);
+                _receive = null;
+                return null;
+            }
+
             var slotFolder = _saveGameService.GetSlotFolder(SaveGameService.SlotId.CoopSpectator);
             try
             {
@@ -180,12 +201,22 @@ namespace Gothic.Core.Domain.Coop
             catch (Exception e)
             {
                 Logger.LogError($"[Coop] Can't put the host's save into {slotFolder}: {e.Message}", LogCat.Coop);
+                _receive = null;
                 return null;
             }
 
             Logger.Log($"[Coop] The host's save is in {slotFolder}.", LogCat.Coop);
             _receive = null;
             return receive.WorldName;
+        }
+
+        /// <summary>
+        /// Spectator: the connection ended while a save arrived - the half file is closed, the rest dropped.
+        /// </summary>
+        public void Abort()
+        {
+            CloseCurrentFile();
+            _receive = null;
         }
 
         private void CloseCurrentFile()

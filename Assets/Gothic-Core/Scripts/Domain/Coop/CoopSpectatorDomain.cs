@@ -129,6 +129,7 @@ namespace Gothic.Core.Domain.Coop
         {
             _host = null;
             _isLive = false;
+            _transferDomain.Abort();
             _avatarDomain.OnPeerLeft(peerId);
             var message = _networkService.LastDisconnectMessage;
             if (message.Length > 0)
@@ -152,7 +153,12 @@ namespace Gothic.Core.Domain.Coop
         {
             var worldName = _transferDomain.OnSaveEnd();
             if (worldName == null)
+            {
+                // Without this the host's peer would stay "loading" for ever.
+                if (_host != null)
+                    _networkService.Disconnect(_host, "the save didn't arrive intact - rejoin");
                 return;
+            }
 
             _unityMonoService.StartCoroutine(LoadHostSaveWhenIdle(worldName));
         }
