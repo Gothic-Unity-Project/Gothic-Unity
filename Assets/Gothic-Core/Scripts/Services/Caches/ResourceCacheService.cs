@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DirectMusic;
+using Gothic.Core.Domain.Meshes;
 using Gothic.Core.Domain.World;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -397,7 +398,10 @@ namespace Gothic.Core.Services.Caches
         }
 
         /// <summary>
-        /// A world ZenKit can't read is tried again without the NPCs stored in it (WorldNpcFilter).
+        /// A world ZenKit can't read is tried again: with its materials archive header fixed (ZenKit bug #504, a
+        /// material count starting with a newline byte: The Chronicles of Myrtana 2.0's ARCHOLOS_MAINLAND.ZEN has 3338,
+        /// Mroczne Tajemnice's ANCIENTTEMPLE.ZEN 266), then without the NPCs stored in it (WorldNpcFilter). Costs
+        /// nothing for worlds that load.
         /// </summary>
         private ZenKit.World LoadWorld(string fileName, GameVersion? version)
         {
@@ -410,6 +414,25 @@ namespace Gothic.Core.Services.Caches
             catch (Exception e)
             {
                 var data = Vfs.Find(fileName)?.Buffer.Bytes;
+                var reason = "";
+                var headerFixed = data == null ? null : ZenWorldArchiveFixDomain.TryFixMaterialCountHeader(data, out reason);
+                if (headerFixed != null)
+                {
+                    Logger.LogWarning($"[ResourceCacheService] {fileName} not readable ({e.Message}) - retrying with its " +
+                                      $"materials archive header fixed ({reason}).", LogCat.ZenKit);
+                    data = headerFixed;
+                    try
+                    {
+                        return version == null
+                            ? new ZenKit.World(new Read(data))
+                            : new ZenKit.World(new Read(data), version.Value);
+                    }
+                    catch (Exception headerException)
+                    {
+                        e = headerException;
+                    }
+                }
+
                 var npcs = data == null ? null : WorldNpcFilter.HideNpcs(data);
                 if (npcs == null || npcs.Count == 0)
                     throw;
