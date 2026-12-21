@@ -15,10 +15,13 @@ save and shows the host's world. This proof of concept has one kind of guest, th
 - Both play the same game, version and mod (checked at join: protocol, game version, mod cache suffix).
 - Same PC: Editor as host, a build as spectator (or the other way round). LAN or a VPN between two PCs.
 
+Security: the connection key is fixed in the code and nothing is encrypted - LAN or VPN only. Anyone who reaches the
+port gets the host's save.
+
 ## Flow
 
 1. Host listens on `Port` at boot. Spectator connects once the main menu shows (game chosen) and sends Hello.
-2. Host accepts, saves into slot 98 as soon as Gothic allows saving (no dialog, alive), writes the net id table right
+2. Host accepts (a refused spectator gets the reason and is disconnected), saves into slot 98 as soon as Gothic allows saving (no dialog, alive), writes the net id table right
    after saving (positions = saved ones) and sends the slot files in 16 KB chunks.
 3. Spectator writes them into `savegame99.coop`, swaps that into slot 99 and loads it. Once the world runs: Ready.
 4. Host sends the id table, the time and the running animations; the spectator matches its NPCs by symbol and

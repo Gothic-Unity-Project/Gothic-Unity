@@ -41,6 +41,11 @@ namespace Gothic.Core.Services.Coop
         public IReadOnlyCollection<NetPeer> Peers => _peers.Values;
 
         /// <summary>
+        /// The reason the other side gave when it ended the last connection (Disconnect), empty if it gave none.
+        /// </summary>
+        public string LastDisconnectMessage { get; private set; } = "";
+
+        /// <summary>
         /// Called each frame after the messages of the frame were handled.
         /// </summary>
         public event Action Polled;
@@ -81,6 +86,17 @@ namespace Gothic.Core.Services.Coop
             _manager.Stop(true);
             _peers.Clear();
             Logger.Log("[Coop] Network stopped.", LogCat.Coop);
+        }
+
+        /// <summary>
+        /// Ends the connection; the reason reaches the peer in the disconnect packet itself, so it arrives even though
+        /// the peer is gone right after.
+        /// </summary>
+        public void Disconnect(NetPeer peer, string reason)
+        {
+            var writer = new NetDataWriter();
+            writer.Put(reason);
+            peer.Disconnect(writer);
         }
 
         /// <summary>
@@ -181,7 +197,9 @@ namespace Gothic.Core.Services.Coop
         private void OnPeerDisconnected(NetPeer peer, DisconnectInfo info)
         {
             _peers.Remove(peer.Id);
-            Logger.Log($"[Coop] Peer {peer.Id} disconnected: {info.Reason}.", LogCat.Coop);
+            LastDisconnectMessage = info.AdditionalData.AvailableBytes > 0 ? info.AdditionalData.GetString() : "";
+            Logger.Log($"[Coop] Peer {peer.Id} disconnected: {info.Reason} {LastDisconnectMessage}".TrimEnd() + ".",
+                LogCat.Coop);
             GlobalEventDispatcher.CoopPeerDisconnected.Invoke(peer.Id);
         }
 
