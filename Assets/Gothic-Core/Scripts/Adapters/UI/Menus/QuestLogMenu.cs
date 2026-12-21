@@ -69,6 +69,16 @@ namespace Gothic.Core.Adapters.UI.Menus
             _instanceNameLog, _instanceContentViewer
         };
 
+        // The items of the original MENU_LOG. Mods add more (e.g. The Chronicles Of Myrtana 2.0, a Gothic 2 mod, adds a
+        // bestiary and a bounty log), which their scripts fill through engine hooks we don't run: they stay hidden.
+        private static readonly string[] _originalMenuItems =
+        {
+            "MENU_ITEM_SEL_MISSIONS_ACT", "MENU_ITEM_SEL_MISSIONS_OLD", "MENU_ITEM_SEL_MISSIONS_FAILED",
+            "MENU_ITEM_SEL_LOG", "MENU_ITEM_DAY_TITLE", "MENU_ITEM_TIME_TITLE", _instanceDay, _instanceTime,
+            _instanceNameActiveMissions, _instanceNameFailedMissions, _instanceNameSuccessMissions, _instanceNameLog,
+            _instanceContentViewer
+        };
+
         private Dictionary<string, ListItemContainer> _listMenuCache = new();
         private ListItemContainer _activeListMenu;
 
@@ -160,6 +170,12 @@ namespace Gothic.Core.Adapters.UI.Menus
         {
             // Open Gothic also hides it in its screen init
             MenuItemCache[_instanceContentViewer].go.SetActive(false);
+
+            foreach (var menuItem in MenuItemCache.Where(i => !_originalMenuItems.Contains(i.Key)))
+            {
+                menuItem.Value.go.SetActive(false);
+                Logger.Log($"[QuestLog] {menuItem.Key} hidden - a mod's log item, not supported.", LogCat.Ui);
+            }
 
             CreateLists();
             CreateContentViewer();
@@ -331,7 +347,7 @@ namespace Gothic.Core.Adapters.UI.Menus
 
             foreach (var menuItem in MenuItemCache)
             {
-                if (_initiallyDisabledMenuItems.Contains(menuItem.Key))
+                if (_initiallyDisabledMenuItems.Contains(menuItem.Key) || !_originalMenuItems.Contains(menuItem.Key))
                 {
                     continue;
                 }

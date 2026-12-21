@@ -324,10 +324,12 @@ namespace Gothic.Core.Domain.Audio
             if (track.Name == _oggPlayer.CurrentName)
                 return;
 
-            var bytes = _resourceCacheService.Vfs.Find($"{track.File}.OGG")?.Buffer.Bytes;
+            // 1.x ships the tracks as .OGG, 2.0 as .OGA (the same Ogg Vorbis data).
+            var bytes = (_resourceCacheService.Vfs.Find($"{track.File}.OGG") ??
+                         _resourceCacheService.Vfs.Find($"{track.File}.OGA"))?.Buffer.Bytes;
             if (bytes == null)
             {
-                Logger.LogWarning($"[KmMusic] {track.File}.OGG ({track.Name}) not found", LogCat.Audio);
+                Logger.LogWarning($"[KmMusic] {track.File}.OGG/.OGA ({track.Name}) not found", LogCat.Audio);
                 return;
             }
 
