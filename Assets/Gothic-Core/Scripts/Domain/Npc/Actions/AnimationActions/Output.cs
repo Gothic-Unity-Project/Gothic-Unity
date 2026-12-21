@@ -73,7 +73,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             if (audioClip == null)
                 Logger.LogWarning($"AudioClip >{OutputName}< not found. Using text-length fallback.", LogCat.Dialog);
-            _audioPlaySeconds = audioClip != null ? audioClip.length : Mathf.Max(2f, (block?.Message.Text.Length ?? 30) / 15f);
+            _audioPlaySeconds = Gothic.Core.Domain.Dialog.DialogLineDomain.GetSeconds(audioClip, block?.Message.Text);
             Logger.Log($"[Dialog] {(_isHeroSpeaking ? "hero" : NpcInstance.GetName(ZenKit.Daedalus.NpcNameSlot.Slot0))} says '{OutputName}' " +
                        $"({(audioClip != null ? "audio" : "no audio")}, {_audioPlaySeconds:F1} s)", LogCat.Dialog);
             GlobalEventDispatcher.NpcLineStarted.Invoke(NpcContainer, OutputName, _isHeroSpeaking);
@@ -120,7 +120,15 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// </summary>
         private AudioSource GetVoiceSource()
         {
-            var npcSound = PrefabProps.NpcSound;
+            return GetVoiceSource(NpcContainer);
+        }
+
+        /// <summary>
+        /// The NPC's own source for dialog lines (also the co-op spectator's copy of the host's lines).
+        /// </summary>
+        public static AudioSource GetVoiceSource(NpcContainer npcContainer)
+        {
+            var npcSound = npcContainer.PrefabProps?.NpcSound;
             if (npcSound == null)
                 return npcSound;
 
@@ -146,7 +154,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 voice = voiceTransform.GetComponent<AudioSource>();
             }
 
-            var bodyRadius = Gothic.Core.Domain.Npc.NpcBodySize.GetRadius(NpcContainer);
+            var bodyRadius = Gothic.Core.Domain.Npc.NpcBodySize.GetRadius(npcContainer);
             voice.minDistance = bodyRadius;
             voice.maxDistance = bodyRadius + _voiceRange;
             return voice;

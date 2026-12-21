@@ -6,6 +6,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Services.Caches;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.World;
 using MyBox;
@@ -19,7 +20,7 @@ namespace Gothic.Core.Services.Npc
     public class NpcRoutineService
     {
         [Inject] private readonly GameStateService _gameStateService;
-        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
+        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
@@ -29,6 +30,10 @@ namespace Gothic.Core.Services.Npc
 
         public void Init()
         {
+            // Co-op spectator: the host's routines move the NPCs (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return;
+
             GlobalEventDispatcher.GameTimeMinuteChangeCallback.AddListener(OnGameTimeMinuteChanged);
         }
 
@@ -39,10 +44,6 @@ namespace Gothic.Core.Services.Npc
         /// </summary>
         private void OnGameTimeMinuteChanged(DateTime now)
         {
-            // Co-op spectator: the host runs this (Docs/coop.md).
-            if (!_coopService.IsScriptAuthority)
-                return;
-
             RecalculateAllNpcRoutines(endRoutineStates: true);
         }
 

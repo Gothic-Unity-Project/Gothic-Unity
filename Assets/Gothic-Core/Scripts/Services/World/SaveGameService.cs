@@ -13,6 +13,7 @@ using Gothic.Core.Models.SaveGames;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Player;
 using Gothic.Core.Extensions;
 using JetBrains.Annotations;
@@ -89,7 +90,7 @@ namespace Gothic.Core.Services.World
 
 
         [Inject] private readonly GameStateService _gameStateService;
-        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
+        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly ConfigService _configService;

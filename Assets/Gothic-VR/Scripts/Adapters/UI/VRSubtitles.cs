@@ -43,6 +43,8 @@ namespace Gothic.VR.Adapters.UI
         private Canvas _canvas;
         // Whose line is shown right now, null without one.
         private NpcContainer _speaker;
+        private string _ownName;
+        private bool _isShowingOtherLine;
 
         protected override void Awake()
         {
@@ -84,8 +86,25 @@ namespace Gothic.VR.Adapters.UI
             GlobalEventDispatcher.SubtitlesShown.Invoke(_speaker, text);
         }
 
+        /// <summary>
+        /// Somebody else's line in these subtitles (co-op spectator: the host's lines in his own view), with the speaker's
+        /// name. The hero's own name comes back with the next own line.
+        /// </summary>
+        public void ShowLine(string speakerName, string text)
+        {
+            _ownName ??= _dialogNpcNameText.text;
+            _dialogNpcNameText.text = speakerName ?? "";
+            _isShowingOtherLine = true;
+            ShowSubtitles(text);
+        }
+
         public void HideSubtitles()
         {
+            if (_isShowingOtherLine)
+            {
+                _dialogNpcNameText.text = _ownName ?? "";
+                _isShowingOtherLine = false;
+            }
             gameObject.SetActive(false);
             EndLine();
         }

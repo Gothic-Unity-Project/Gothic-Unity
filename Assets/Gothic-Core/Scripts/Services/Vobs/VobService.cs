@@ -869,6 +869,10 @@ namespace Gothic.Core.Services.Vobs
                 return;
             }
 
+            // Only the first message of a chain: the triggers it passes on follow from it on every machine.
+            if (_dispatchTriggerDepth == 0)
+                GlobalEventDispatcher.VobTriggerSent.Invoke(name, senderName, false);
+
             _dispatchTriggerDepth++;
             try
             {
@@ -958,6 +962,8 @@ namespace Gothic.Core.Services.Vobs
                 return;
 
             var isCutsceneCamera = _cutsceneCameraService.Untrigger(name);
+            if (_dispatchTriggerDepth == 0)
+                GlobalEventDispatcher.VobTriggerSent.Invoke(name, senderName, true);
 
             if (TryGetMovers(name, out var movers))
             {

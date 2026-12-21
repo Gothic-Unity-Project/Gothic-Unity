@@ -15,10 +15,13 @@ save and shows the host's world. This proof of concept has one kind of guest, th
 - Both play the same game, version and mod (checked at join: protocol, game version, mod cache suffix).
 - Same PC: Editor as host, a build as spectator (or the other way round). LAN or a VPN between two PCs.
 
+Security: the connection key is fixed in the code and nothing is encrypted - LAN or VPN only. Anyone who reaches the
+port gets the host's save.
+
 ## Flow
 
 1. Host listens on `Port` at boot. Spectator connects once the main menu shows (game chosen) and sends Hello.
-2. Host accepts, saves into slot 98 as soon as Gothic allows saving (no dialog, alive), writes the net id table right
+2. Host accepts (a refused spectator gets the reason and is disconnected), saves into slot 98 as soon as Gothic allows saving (no dialog, alive), writes the net id table right
    after saving (positions = saved ones) and sends the slot files in 16 KB chunks.
 3. Spectator writes them into `savegame99.coop`, swaps that into slot 99 and loads it. Once the world runs: Ready.
 4. Host sends the id table, the time and the running animations; the spectator matches its NPCs by symbol and
@@ -29,21 +32,42 @@ save and shows the host's world. This proof of concept has one kind of guest, th
 
 | What | Where |
 |---|---|
-| Role, session state, `IsScriptAuthority` | `Services/Coop/CoopService.cs` |
+| Role, `IsScriptAuthority`, `IsWorldRunning` (the rest of the session state lives in the domain that changes it) | `Services/Coop/CoopService.cs` |
 | Transport (LiteNetLib, polled each frame) | `Services/Coop/CoopNetworkService.cs` |
-| Host side | `Domain/Coop/CoopHostDomain.cs` |
+| Host side: joining (Hello, save, Ready, id table; owns the peers) | `Domain/Coop/CoopHostJoinDomain.cs` |
+| Host side: broadcasting (poses, animations, lines, skips, triggers, time, avatar) | `Domain/Coop/CoopHostBroadcastDomain.cs` |
 | Spectator side | `Domain/Coop/CoopSpectatorDomain.cs` |
 | Save transfer | `Domain/Coop/CoopSaveTransferDomain.cs` |
 | Net ids (NPCs) | `Domain/Coop/CoopNetIdDomain.cs`, `Models/Coop/CoopNetIds.cs` |
 | NPC puppets | `Domain/Coop/CoopPuppetDomain.cs`, `Adapters/Coop/CoopNpcPresenter.cs` |
-| Head, hands, held items (both roles) | `Domain/Coop/CoopAvatarDomain.cs`, VR: `Gothic-VR/.../VRContextCoopService.cs` |
-| Avatar prefab | `Gothic-VR/Resources/VR/Prefabs/Coop/CoopAvatar.prefab` |
-| Mirrored dialog box | `VRDialog.ShowMirror/HighlightMirror/HideMirror` |
+| Head, hands, held items and spells (both roles) | `Domain/Coop/CoopAvatarDomain.cs`, VR: `Gothic-VR/.../VRContextCoopService.cs` |
+| The other player's body | `Gothic-VR/Resources/VR/Prefabs/Coop/CoopAvatar.prefab` with `CoopAvatarView` (hero body, IK arms, items, spells, voice) |
+| A line's voice, text and length | `Domain/Dialog/DialogLineDomain.cs` (also used by `Output`) |
+| Spectator's lines | the hero's own subtitles (`VRSubtitles.ShowLine`, speaker's name), voice at the speaker |
 
-`IsScriptAuthority` is false on a spectator. Checked in: `AiHandler.Update`, `NpcRoutineService` (minute),
-`TriggerZoneHandler`, `TriggerScriptHandler`, level change (`BootstrapService`), `DialogService.StartDialog`,
-`FightService.OnHit`, `ItemUseService.UseItem/CallItemFunction`, `SaveGameService.CanSave`. New code that changes the
-story checks it too.
+## IsScriptAuthority
+
+`CoopService.IsScriptAuthority` is false on a spectator. The story is closed at its entry points, not at each feature:
+this list is the only place to look, and new code that changes the story without passing one of them gets its own
+line here.
+
+| Entry point | Where | On a spectator |
+|---|---|---|
+| NPC AI tick (states, queue, active perceptions) | `AiHandler.Update` | doesn't run |
+| Perceptions (passive, active, the hero's, single) | `NpcAiService.ExecutePerception`, `BroadcastPassivePerception`, `ExecuteSinglePerception` | dropped |
+| Daily routines | `NpcRoutineService.Init` | the minute tick isn't registered |
+| Trigger zones the player walks into or hits | `TriggerZoneHandler.FireTarget` | don't fire |
+| Trigger scripts (`Wld_SendTrigger`, mob, hit) | `TriggerScriptHandler.Trigger` | don't run |
+| World change | `BootstrapService` (`LevelChangeTriggered`) | ignored |
+| Dialogs | `DialogService.StartDialog` | don't start |
+| Hits | `FightService.OnHit` | no damage |
+| Item use (`on_state`, food, potions) | `ItemUseService.UseItem/CallItemFunction` | doesn't run |
+| Saving | `SaveGameService.CanSave` | blocked |
+
+Not closed on purpose: loading a save (its world's init scripts run), the menus and the VR rig. The hero's own
+perceptions (`HeroPerceptionService`: rooms, steps, theft, mobs) run up to `NpcAiService`, where they're dropped.
+`CoopService.Init` runs first in `BootstrapService.InitPhase1` so the services after it know the role;
+`StartSession` (network, domains) runs last.
 
 ## Messages
 
@@ -58,8 +82,9 @@ story checks it too.
 | Output | H -> S | reliable | speaker id (-1 = host's hero), line name |
 | GameTime | H -> S | reliable, each game minute | day, hour, minute |
 | AvatarPose | both | sequenced, 30 Hz | head, hands |
-| AvatarItems | both | reliable, on change | item instance name per hand |
-| DialogShown / Hovered / Hidden | H -> S | reliable | NPC id, choices / index / - |
+| AvatarItems | both | reliable, on change | item instance name and spell effect name per hand |
+| LineSkipped | H -> S | reliable | - (the host skipped the line: voice and subtitles end) |
+| VobTrigger | H -> S | reliable | target, sender, untrigger (first message of a trigger chain: movers move) |
 
 A new connection is a new session: LiteNetLib drops the old peer's messages, so no generation number is needed. Repair =
 the spectator restarts and joins again (fresh save).
@@ -76,11 +101,19 @@ the avatar's hand. Nothing about items goes over the network except the names in
   not matched on the next join).
 - NPCs culled on the host don't move for the spectator. The host doesn't keep NPCs near the ghost awake.
 - Root motion is off for puppets (`AnimationSystem.IsCoopPuppet`); their rigidbody is kinematic.
-- Dialog and cutscene choices are the host's only: the spectator's box has no click listeners.
+- Dialog and cutscene choices are the host's only. The spectator doesn't see the dialog box (it covered the NPC), only
+  the lines, as subtitles in his own view.
+- The other player's body is built from the local hero's visual (the same hero on both machines at the join). An armor
+  change after the join isn't sent yet.
+- The host's last 4 animations per NPC are remembered on the spectator and played when its body shows up (built late,
+  culled in between) - no rest pose. Without any: the idle.
 - If a world loads on the spectator when the host's save arrives (New game / Load clicked there), the host's save waits
   until the loading screen is gone. Started earlier - even from WorldSceneLoaded - the first world's surroundings were
   still being built: the second world came without its mesh (void, the player fell) or crashed natively (2026-12-20).
-- Not covered: world change, more than one spectator (untested), Flat, fights and hp bars, music.
+- World change on the host (or a loaded save): the spectator is disconnected with "the host changed the world - rejoin"
+  and restarts to join again.
+- One spectator at a time: a second one is refused ("only one spectator in this proof of concept").
+- Not covered: Flat, fights and hp bars, music.
 
 ## Save/load
 

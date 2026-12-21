@@ -9,6 +9,7 @@ using Gothic.Core.Models.Coop;
 using LiteNetLib;
 using LiteNetLib.Utils;
 using Reflex.Attributes;
+using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Services.Coop
@@ -21,8 +22,10 @@ namespace Gothic.Core.Services.Coop
     public class CoopNetworkService
     {
         // A different key is refused at the connection request: an older or newer build doesn't speak our messages.
-        public const int ProtocolVersion = 2;
+        public const int ProtocolVersion = 3;
         private const string _connectionKey = "GothicUnityCoop";
+        // The same error is logged at most this often.
+        private const float _pollErrorSeconds = 5f;
 
         [Inject] private readonly UnityMonoService _unityMonoService;
 
@@ -31,9 +34,16 @@ namespace Gothic.Core.Services.Coop
         private readonly Dictionary<int, NetPeer> _peers = new();
         private readonly NetDataWriter _writer = new();
         private NetManager _manager;
+        private string _lastPollError;
+        private float _nextPollErrorTime;
 
         public bool IsRunning => _manager != null && _manager.IsRunning;
         public IReadOnlyCollection<NetPeer> Peers => _peers.Values;
+
+        /// <summary>
+        /// The reason the other side gave when it ended the last connection (Disconnect), empty if it gave none.
+        /// </summary>
+        public string LastDisconnectMessage { get; private set; } = "";
 
         /// <summary>
         /// Called each frame after the messages of the frame were handled.
@@ -71,9 +81,22 @@ namespace Gothic.Core.Services.Coop
             if (_manager == null)
                 return;
 
+            // Static event: without this a stale service would stay subscribed when the Editor skips domain reload.
+            Application.quitting -= Stop;
             _manager.Stop(true);
             _peers.Clear();
             Logger.Log("[Coop] Network stopped.", LogCat.Coop);
+        }
+
+        /// <summary>
+        /// Ends the connection; the reason reaches the peer in the disconnect packet itself, so it arrives even though
+        /// the peer is gone right after.
+        /// </summary>
+        public void Disconnect(NetPeer peer, string reason)
+        {
+            var writer = new NetDataWriter();
+            writer.Put(reason);
+            peer.Disconnect(writer);
         }
 
         /// <summary>
@@ -99,14 +122,6 @@ namespace Gothic.Core.Services.Coop
             _manager.SendToAll(writer, isReliable ? DeliveryMethod.ReliableOrdered : DeliveryMethod.Sequenced);
         }
 
-        /// <summary>
-        /// Biggest unreliable message for this peer: bigger ones are split by the caller.
-        /// </summary>
-        public int GetMaxUnreliableSize(NetPeer peer)
-        {
-            return peer.GetMaxSinglePacketSize(DeliveryMethod.Sequenced);
-        }
-
         private static string ConnectionKey => $"{_connectionKey}{ProtocolVersion}";
 
         private void CreateManager()
@@ -129,16 +144,39 @@ namespace Gothic.Core.Services.Coop
                 IPv6Enabled = false
             };
             _unityMonoService.StartCoroutine(Poll());
+            // Also leaving play mode in the Editor: the port is free again for the next run.
+            Application.quitting += Stop;
         }
 
         private IEnumerator Poll()
         {
             while (true)
             {
-                _manager.PollEvents();
-                Polled?.Invoke();
+                // One broken subscriber must not end the loop: co-op would stop without a word.
+                try
+                {
+                    _manager.PollEvents();
+                    Polled?.Invoke();
+                }
+                catch (Exception e)
+                {
+                    LogPollError(e);
+                }
+
                 yield return null;
             }
+        }
+
+        private void LogPollError(Exception e)
+        {
+            var message = e.ToString();
+            var now = Time.unscaledTime;
+            if (message == _lastPollError && now < _nextPollErrorTime)
+                return;
+
+            _lastPollError = message;
+            _nextPollErrorTime = now + _pollErrorSeconds;
+            Logger.LogError($"[Coop] Network tick failed (co-op keeps running): {message}", LogCat.Coop);
         }
 
         private void OnPeerConnected(NetPeer peer)
@@ -151,7 +189,9 @@ namespace Gothic.Core.Services.Coop
         private void OnPeerDisconnected(NetPeer peer, DisconnectInfo info)
         {
             _peers.Remove(peer.Id);
-            Logger.Log($"[Coop] Peer {peer.Id} disconnected: {info.Reason}.", LogCat.Coop);
+            LastDisconnectMessage = info.AdditionalData.AvailableBytes > 0 ? info.AdditionalData.GetString() : "";
+            Logger.Log($"[Coop] Peer {peer.Id} disconnected: {info.Reason} {LastDisconnectMessage}".TrimEnd() + ".",
+                LogCat.Coop);
             GlobalEventDispatcher.CoopPeerDisconnected.Invoke(peer.Id);
         }
 

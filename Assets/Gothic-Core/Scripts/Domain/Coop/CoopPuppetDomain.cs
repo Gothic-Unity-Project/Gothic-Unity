@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using Gothic.Core.Extensions;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Coop;
 using Gothic.Core.Services.Coop;
 using Reflex.Attributes;
@@ -18,23 +20,68 @@ namespace Gothic.Core.Domain.Coop
         private const float _reachedDistance = 0.002f;
         private const float _reachedAngle = 0.2f;
 
-        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly ICoopNpcPresenter _npcPresenter;
 
-        public void SetTarget(int id, Vector3 position, float yaw)
-        {
-            if (!_coopService.Ids.NpcById.TryGetValue(id, out var npc))
-                return;
+        // The last animations the host started per NPC, played again when its body shows up here (built late or
+        // culled in between - it stood in its rest pose before).
+        private const int _maxRememberedAnimations = 4;
 
-            if (!_coopService.PuppetTargets.TryGetValue(id, out var target))
+        // Net id -> where the host says the NPC is.
+        private readonly Dictionary<int, CoopPuppetTarget> _targets = new();
+        private readonly Dictionary<NpcContainer, List<string>> _animations = new();
+
+        public void RememberPlayed(NpcContainer npc, string animationName)
+        {
+            if (!_animations.TryGetValue(npc, out var names))
+                _animations[npc] = names = new List<string>(_maxRememberedAnimations);
+
+            names.Remove(animationName);
+            if (names.Count >= _maxRememberedAnimations)
+                names.RemoveAt(0);
+            names.Add(animationName);
+        }
+
+        public void RememberStopped(NpcContainer npc, string animationName)
+        {
+            if (_animations.TryGetValue(npc, out var names))
+                names.Remove(animationName);
+        }
+
+        /// <summary>
+        /// The NPC's body shows here: what the host plays on it plays here too, else it breathes (no rest pose).
+        /// </summary>
+        public void ReplayAnimations(NpcContainer npc)
+        {
+            if (!_animations.TryGetValue(npc, out var names) || names.Count == 0)
+            {
+                _npcPresenter.PlayIdleAnimation(npc);
+                return;
+            }
+
+            foreach (var name in names)
+                _npcPresenter.PlayAnimation(npc, name);
+        }
+
+        public void SetTarget(int id, NpcContainer npc, Vector3 position, float yaw)
+        {
+            if (!_targets.TryGetValue(id, out var target))
             {
                 target = new CoopPuppetTarget { Npc = npc };
-                _coopService.PuppetTargets[id] = target;
+                _targets[id] = target;
             }
 
             target.Position = position;
             target.Yaw = yaw;
             target.IsReached = false;
+        }
+
+        /// <summary>
+        /// A new save loads: its NPCs are new objects.
+        /// </summary>
+        public void Clear()
+        {
+            _targets.Clear();
+            _animations.Clear();
         }
 
         /// <summary>
@@ -44,7 +91,7 @@ namespace Gothic.Core.Domain.Coop
         {
             var moved = 0;
             var factor = 1f - Mathf.Exp(-_followSpeed * deltaTime);
-            foreach (var pair in _coopService.PuppetTargets)
+            foreach (var pair in _targets)
             {
                 var target = pair.Value;
                 if (target.IsReached)
@@ -54,11 +101,17 @@ namespace Gothic.Core.Domain.Coop
                 // Not built or culled here: it takes the newest place when it shows up.
                 if (go == null || !go.activeInHierarchy)
                 {
-                    target.Npc.Vob.Position = target.Position.ToZkVector();
+                    if (target.Npc.Vob != null)
+                        target.Npc.Vob.Position = target.Position.ToZkVector();
+                    // Written once: a newer target from the host makes it unreached again.
+                    target.IsReached = true;
+                    target.WasShown = false;
                     continue;
                 }
 
-                _npcPresenter.MakePuppet(target.Npc);
+                if (_npcPresenter.MakePuppet(target.Npc) || !target.WasShown)
+                    ReplayAnimations(target.Npc);
+                target.WasShown = true;
 
                 var transform = go.transform;
                 var position = transform.position;

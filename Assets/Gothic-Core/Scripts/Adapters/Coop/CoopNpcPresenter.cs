@@ -1,53 +1,55 @@
 using System.Collections.Generic;
-using Gothic.Core.Logging;
+using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Models.Container;
-using Gothic.Core.Services;
-using Gothic.Core.Manager;
 using Gothic.Core.Services.Coop;
-using Reflex.Attributes;
 using UnityEngine;
-using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Adapters.Coop
 {
     /// <summary>
-    /// ICoopNpcPresenter on the NPC prefab's components (AnimationSystem, subtitles, sound).
+    /// ICoopNpcPresenter on the NPC prefab's components (AnimationSystem, the dialog voice source).
     /// </summary>
     public class CoopNpcPresenter : ICoopNpcPresenter
     {
-        [Inject] private readonly AudioService _audioService;
-        [Inject] private readonly GameStateService _gameStateService;
-
-        public void MakePuppet(NpcContainer npc)
+        public bool MakePuppet(NpcContainer npc)
         {
             var animationSystem = npc.PrefabProps?.AnimationSystem;
             if (animationSystem == null)
-                return;
-
-            animationSystem.IsCoopPuppet = true;
+                return false;
 
             // Physics would let the puppet fall or push it - the host's position is right already.
             var collider = npc.PrefabProps.ColliderRootMotion;
             if (collider != null && collider.TryGetComponent<Rigidbody>(out var body) && !body.isKinematic)
                 body.isKinematic = true;
+
+            if (animationSystem.IsCoopPuppet)
+                return false;
+
+            animationSystem.IsCoopPuppet = true;
+            return true;
+        }
+
+        public bool HasBody(NpcContainer npc)
+        {
+            return npc.PrefabProps?.AnimationSystem != null && npc.Go != null && npc.Go.activeInHierarchy;
         }
 
         public void PlayAnimation(NpcContainer npc, string animationName)
         {
-            var animationSystem = npc.PrefabProps?.AnimationSystem;
-            if (animationSystem == null || npc.Go == null || !npc.Go.activeInHierarchy)
-                return;
-
-            animationSystem.PlayAnimation(animationName);
+            if (HasBody(npc))
+                npc.PrefabProps.AnimationSystem.PlayAnimation(animationName);
         }
 
         public void StopAnimation(NpcContainer npc, string animationName)
         {
-            var animationSystem = npc.PrefabProps?.AnimationSystem;
-            if (animationSystem == null || npc.Go == null || !npc.Go.activeInHierarchy)
-                return;
+            if (HasBody(npc))
+                npc.PrefabProps.AnimationSystem.StopAnimation(animationName);
+        }
 
-            animationSystem.StopAnimation(animationName);
+        public void PlayIdleAnimation(NpcContainer npc)
+        {
+            if (HasBody(npc))
+                npc.PrefabProps.AnimationSystem.PlayIdleAnimation();
         }
 
         public void GetPlayingAnimations(NpcContainer npc, List<string> names)
@@ -56,25 +58,28 @@ namespace Gothic.Core.Adapters.Coop
             npc.PrefabProps?.AnimationSystem?.GetPlayingAnimations(names);
         }
 
-        public void PlayLine(NpcContainer npc, string lineName)
+        public void PlayVoice(NpcContainer npc, AudioClip clip)
         {
-            if (npc.Go == null || npc.PrefabProps == null)
+            if (clip == null || npc.Go == null)
                 return;
 
-            var clip = _audioService.CreateAudioClip(lineName);
-            if (clip != null && npc.PrefabProps.NpcSound != null)
-                npc.PrefabProps.NpcSound.PlayOneShot(clip);
-
-            var block = _gameStateService.Dialogs.CutsceneLibrary?.GetBlock(lineName);
-            if (block == null || npc.PrefabProps.NpcSubtitles == null)
-            {
-                Logger.LogWarning($"[Coop] No subtitles for line {lineName}.", LogCat.Coop);
+            var voice = Output.GetVoiceSource(npc);
+            if (voice == null)
                 return;
-            }
 
-            npc.PrefabProps.NpcSubtitles.ShowSubtitles(block.Message.Text);
-            var seconds = clip != null ? clip.length : Mathf.Max(2f, block.Message.Text.Length / 15f);
-            npc.PrefabProps.NpcSubtitles.ScheduleHide(seconds);
+            voice.Stop();
+            voice.clip = clip;
+            voice.Play();
+        }
+
+        public void StopVoice(NpcContainer npc)
+        {
+            if (npc?.Go == null)
+                return;
+
+            var voice = Output.GetVoiceSource(npc);
+            if (voice != null)
+                voice.Stop();
         }
     }
 }

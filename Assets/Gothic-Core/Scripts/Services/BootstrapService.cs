@@ -113,6 +113,8 @@ namespace Gothic.Core.Services
         {
             GlobalEventDispatcher.RegisterControlsService.Invoke(_configService.Dev.GameControls);
 
+            // First: the services below ask it whether this player runs the story (co-op spectator).
+            _coopService.Init();
             _frameSkipperService.Init();
             _vobMeshCullingService.Init();
             _npcMeshCullingService.Init();
@@ -132,7 +134,7 @@ namespace Gothic.Core.Services
             _pluginClockService.Init();
             _achievementService.Init();
             _chronicleService.Init();
-            _coopService.Init();
+            _coopService.StartSession();
         }
 
         /// <summary>

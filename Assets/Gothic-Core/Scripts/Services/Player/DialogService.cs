@@ -14,6 +14,7 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Dialog;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Player;
 using Gothic.Core.Services.Vm;
@@ -29,7 +30,7 @@ namespace Gothic.Core.Manager
 {
     public class DialogService
     {
-        [Inject] private readonly Gothic.Core.Services.Coop.CoopService _coopService;
+        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ContextDialogService _contextDialogService;
         [Inject] private readonly NpcService _npcService;
@@ -652,6 +653,7 @@ namespace Gothic.Core.Manager
         public void SkipCurrentDialogLine(NpcProperties props)
         {
             props = Trialogue.GetTalking()?.Props ?? props;
+            GlobalEventDispatcher.NpcLineSkipped.Invoke();
 
             if (props.CurrentAction.GetType() == typeof(Output))
             {

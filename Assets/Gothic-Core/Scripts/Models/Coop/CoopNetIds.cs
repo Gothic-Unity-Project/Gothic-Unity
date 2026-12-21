@@ -25,7 +25,6 @@ namespace Gothic.Core.Models.Coop
             IdByNpc[npc] = id;
         }
 
-
         public int GetId(NpcContainer npc) => npc != null && IdByNpc.TryGetValue(npc, out var id) ? id : -1;
     }
 }

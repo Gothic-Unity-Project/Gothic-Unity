@@ -12,5 +12,7 @@ namespace Gothic.Core.Models.Coop
         public Vector3 Position;
         public float Yaw;
         public bool IsReached;
+        // Its body was shown here last time we looked: a newly shown body gets its animations again.
+        public bool WasShown;
     }
 }

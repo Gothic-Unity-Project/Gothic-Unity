@@ -1,21 +1,26 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
+using System;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Dialog;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Coop;
-using Gothic.Core.Services;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Coop;
+using Gothic.Core.Services.Npc;
+using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
-using LiteNetLib;
+using Gothic.Core.Services;
 using LiteNetLib.Utils;
+using LiteNetLib;
 using Reflex.Attributes;
-using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine;
+using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Coop
@@ -34,20 +39,32 @@ namespace Gothic.Core.Domain.Coop
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly BootstrapService _bootstrapService;
         [Inject] private readonly ICoopNpcPresenter _npcPresenter;
+        [Inject] private readonly NpcService _npcService;
+        [Inject] private readonly VobService _vobService;
         [Inject] private readonly UnityMonoService _unityMonoService;
 
         private readonly CoopNetIdDomain _netIdDomain = new CoopNetIdDomain().Inject();
         private readonly CoopSaveTransferDomain _transferDomain = new CoopSaveTransferDomain().Inject();
         private readonly CoopAvatarDomain _avatarDomain = new CoopAvatarDomain().Inject();
         private readonly CoopPuppetDomain _puppetDomain = new CoopPuppetDomain().Inject();
+        private readonly DialogLineDomain _lineDomain = new DialogLineDomain().Inject();
+        // Whose voice plays (a skip stops it).
+        private NpcContainer _lastVoiceNpc;
 
-        private readonly List<string> _choices = new();
         private readonly Action<NetDataWriter, bool> _sendToHost;
         private string _hostAddress;
         private int _port;
         private string _nickname;
         private NetPeer _host;
         private bool _isConnectStarted;
+        // The save is loading; Ready goes out once the world runs.
+        private bool _isJoining;
+        // The host's table arrived, the world is the host's now.
+        private bool _isLive;
+        // An id the host sent that our id table doesn't know: logged once, not per frame.
+        private bool _hasWarnedUnknownNpcId;
+
+        public bool IsLive => _isLive;
 
         // Once every _statsInterval: what arrived, so a log shows whether the mirror works.
         private const float _statsInterval = 10f;
@@ -81,10 +98,8 @@ namespace Gothic.Core.Domain.Coop
             _networkService.Register(CoopMessageType.GameTime, OnGameTime);
             _networkService.Register(CoopMessageType.AvatarPose, _avatarDomain.OnAvatarPose);
             _networkService.Register(CoopMessageType.AvatarItems, _avatarDomain.OnAvatarItems);
-            _networkService.Register(CoopMessageType.DialogShown, OnDialogShown);
-            _networkService.Register(CoopMessageType.DialogHovered,
-                (_, reader) => _contextCoopService.HoverMirroredDialog(reader.GetInt()));
-            _networkService.Register(CoopMessageType.DialogHidden, (_, _) => _contextCoopService.HideMirroredDialog());
+            _networkService.Register(CoopMessageType.LineSkipped, OnLineSkipped);
+            _networkService.Register(CoopMessageType.VobTrigger, OnVobTrigger);
             _networkService.Polled += Tick;
 
             GlobalEventDispatcher.CoopPeerConnected.AddListener(OnConnected);
@@ -122,9 +137,15 @@ namespace Gothic.Core.Domain.Coop
         private void OnDisconnected(int peerId)
         {
             _host = null;
-            _coopService.IsLive = false;
+            _isLive = false;
+            _transferDomain.Abort();
             _avatarDomain.OnPeerLeft(peerId);
-            Logger.LogWarning("[Coop] The host is gone. Restart the game to join again.", LogCat.Coop);
+            var message = _networkService.LastDisconnectMessage;
+            if (message.Length > 0)
+                Logger.LogWarning($"[Coop] The host ended the connection: {message}. Restart the game to join " +
+                                  "again.", LogCat.Coop);
+            else
+                Logger.LogWarning("[Coop] The host is gone. Restart the game to join again.", LogCat.Coop);
         }
 
         private void OnWelcome(NetPeer peer, NetDataReader reader)
@@ -141,7 +162,12 @@ namespace Gothic.Core.Domain.Coop
         {
             var worldName = _transferDomain.OnSaveEnd();
             if (worldName == null)
+            {
+                // Without this the host's peer would stay "loading" for ever.
+                if (_host != null)
+                    _networkService.Disconnect(_host, "the save didn't arrive intact - rejoin");
                 return;
+            }
 
             _unityMonoService.StartCoroutine(LoadHostSaveWhenIdle(worldName));
         }
@@ -171,35 +197,35 @@ namespace Gothic.Core.Domain.Coop
 
         private void LoadHostSave(string worldName)
         {
-            _coopService.IsJoining = true;
-            _coopService.IsLive = false;
-            _coopService.PuppetTargets.Clear();
+            _isJoining = true;
+            _isLive = false;
+            _puppetDomain.Clear();
             if (!_bootstrapService.LoadWorld(worldName, SaveGameService.SlotId.CoopSpectator,
                     SceneManager.GetActiveScene().name))
             {
-                _coopService.IsJoining = false;
+                _isJoining = false;
                 Logger.LogError("[Coop] The host's save doesn't load here.", LogCat.Coop);
             }
         }
 
         private void OnWorldLoaded()
         {
-            if (!_coopService.IsJoining)
+            if (!_isJoining)
                 return;
 
-            _coopService.IsJoining = false;
+            _isJoining = false;
             SendToHost(_networkService.Begin(CoopMessageType.Ready), true);
         }
 
         private void OnIdTable(NetPeer peer, NetDataReader reader)
         {
-            _netIdDomain.ReadTable(_coopService.Ids, reader);
-            _coopService.IsLive = true;
+            _netIdDomain.ReadTable(reader);
+            _isLive = true;
         }
 
         private void OnNpcPoses(NetPeer peer, NetDataReader reader)
         {
-            if (!_coopService.IsLive)
+            if (!_isLive)
                 return;
 
             var count = reader.GetUShort();
@@ -208,7 +234,10 @@ namespace Gothic.Core.Domain.Coop
                 var id = reader.GetInt();
                 var position = CoopWire.GetPosition(reader);
                 var yaw = reader.GetFloat();
-                _puppetDomain.SetTarget(id, position, yaw);
+                if (_netIdDomain.TryGetNpc(id, out var npc))
+                    _puppetDomain.SetTarget(id, npc, position, yaw);
+                else
+                    WarnUnknownNpcIdOnce("pose", id);
                 _posesReceived++;
             }
         }
@@ -218,19 +247,40 @@ namespace Gothic.Core.Domain.Coop
             var id = reader.GetInt();
             var animationName = reader.GetString();
             _animationsReceived++;
-            if (_coopService.Ids.NpcById.TryGetValue(id, out var npc))
+            if (_netIdDomain.TryGetNpc(id, out var npc))
             {
-                _npcPresenter.MakePuppet(npc);
-                _npcPresenter.PlayAnimation(npc, animationName);
+                _puppetDomain.RememberPlayed(npc, animationName);
+                // A body shown here for the first time gets all it missed, this animation included.
+                if (_npcPresenter.MakePuppet(npc))
+                    _puppetDomain.ReplayAnimations(npc);
+                else
+                    _npcPresenter.PlayAnimation(npc, animationName);
             }
+            else
+                WarnUnknownNpcIdOnce("animation played", id);
         }
 
         private void OnNpcAnimationStopped(NetPeer peer, NetDataReader reader)
         {
             var id = reader.GetInt();
             var animationName = reader.GetString();
-            if (_coopService.Ids.NpcById.TryGetValue(id, out var npc))
+            if (_netIdDomain.TryGetNpc(id, out var npc))
+            {
+                _puppetDomain.RememberStopped(npc, animationName);
                 _npcPresenter.StopAnimation(npc, animationName);
+            }
+            else
+                WarnUnknownNpcIdOnce("animation stopped", id);
+        }
+
+        private void WarnUnknownNpcIdOnce(string what, int id)
+        {
+            if (_hasWarnedUnknownNpcId)
+                return;
+
+            _hasWarnedUnknownNpcId = true;
+            Logger.LogWarning($"[Coop] Unknown NPC id {id} in a {what} from the host - the id table doesn't have it. " +
+                              "Shown once per session.", LogCat.Coop);
         }
 
         private void OnOutput(NetPeer peer, NetDataReader reader)
@@ -238,10 +288,62 @@ namespace Gothic.Core.Domain.Coop
             var id = reader.GetInt();
             var lineName = reader.GetString();
             _linesReceived++;
+            _lineDomain.GetLine(lineName, out var clip, out var text, out var seconds);
+
+            // The voice from the speaker, the subtitles only in the spectator's own view (like a cutscene): above the
+            // NPCs they covered what the spectator wanted to watch.
+            string speakerName;
+            StopLastVoice();
             if (id < 0)
-                _contextCoopService.PlayRemoteLine(peer.Id, lineName);
-            else if (_coopService.Ids.NpcById.TryGetValue(id, out var npc))
-                _npcPresenter.PlayLine(npc, lineName);
+            {
+                speakerName = _npcService.GetHeroContainer()?.Instance?.GetName(NpcNameSlot.Slot0);
+                _contextCoopService.PlayRemoteVoice(peer.Id, clip);
+            }
+            else if (_netIdDomain.TryGetNpc(id, out var npc))
+            {
+                speakerName = npc.Instance.GetName(NpcNameSlot.Slot0);
+                _npcPresenter.PlayVoice(npc, clip);
+                _lastVoiceNpc = npc;
+            }
+            else
+            {
+                WarnUnknownNpcIdOnce("line", id);
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(text))
+                _contextCoopService.ShowLine(speakerName, text, seconds);
+        }
+
+        /// <summary>
+        /// The host skipped the line: it ends here too.
+        /// </summary>
+        private void OnLineSkipped(NetPeer peer, NetDataReader reader)
+        {
+            StopLastVoice();
+            _contextCoopService.StopLines();
+        }
+
+        private void StopLastVoice()
+        {
+            if (_lastVoiceNpc != null)
+                _npcPresenter.StopVoice(_lastVoiceNpc);
+            _lastVoiceNpc = null;
+        }
+
+        /// <summary>
+        /// A lever or trigger of the host: the same trigger here moves the same movers (gates, bars). Scripts it would
+        /// reach stay closed here (IsScriptAuthority).
+        /// </summary>
+        private void OnVobTrigger(NetPeer peer, NetDataReader reader)
+        {
+            var target = reader.GetString();
+            var sender = reader.GetString();
+            var isUntrigger = reader.GetBool();
+            if (isUntrigger)
+                _vobService.DispatchUntrigger(target, sender);
+            else
+                _vobService.DispatchTrigger(target, sender);
         }
 
         private void OnGameTime(NetPeer peer, NetDataReader reader)
@@ -252,21 +354,9 @@ namespace Gothic.Core.Domain.Coop
             _gameTimeService.SetDayAndTime(day, hour, minute);
         }
 
-        private void OnDialogShown(NetPeer peer, NetDataReader reader)
-        {
-            var id = reader.GetInt();
-            var count = reader.GetInt();
-            _choices.Clear();
-            for (var i = 0; i < count; i++)
-                _choices.Add(reader.GetString());
-
-            _coopService.Ids.NpcById.TryGetValue(id, out var npc);
-            _contextCoopService.ShowMirroredDialog(npc, _choices);
-        }
-
         private void Tick()
         {
-            if (!_coopService.IsLive || !_coopService.IsWorldRunning || _host == null)
+            if (!_isLive || !_coopService.IsWorldRunning || _host == null)
                 return;
 
             _puppetMoves += _puppetDomain.Tick(Time.deltaTime);
