@@ -95,7 +95,10 @@ namespace Gothic.Core.Domain.Vm
             _guard = new VmExternalGuard(_gameStateService.GothicVm, () => _gameStateService.Encoding);
 
             if (_configService.Dev.EnableIkarusMemory)
+            {
                 VmSymbolTable.Create(_gameStateService.GothicVm, _memory);
+                SeedEngineMemory();
+            }
 
             SetupCoreFunctions();
             SetupMemoryFunctions();
@@ -113,6 +116,52 @@ namespace Gothic.Core.Domain.Vm
             SafeOverride<int, int, int, int>("SETSKYSTATEPRESETLIGHT", (state, red, green, blue) =>
                 ReflexProjectInstaller.DIContainer.Resolve<SkyService>().SetStateLight(state, red, green, blue));
             StartLoopGuard();
+        }
+
+        /// <summary>
+        /// The engine objects Ikarus' MEM_InitGlobalInst reads from fixed addresses, as zero-filled blocks: the oCGame
+        /// (MEM_Game) with its world and its three status bars, each with their two zCViews. Without them MEM_Game stays
+        /// unset and every script touching it (LeGo's screen fades: bars' alpha) logs errors every frame. Zeros are what
+        /// the fields hold when nothing is shown. Also the scratch oCNpc of the compiled scripts
+        /// (<see cref="IkarusLoopCompiler.ScratchNpcAddress"/>): its movement lock bits start cleared.
+        /// </summary>
+        private void SeedEngineMemory()
+        {
+            var vm = _gameStateService.GothicVm;
+            var gamePointer = vm.GetSymbolByName("MEMINT_OGAME_POINTER_ADDRESS");
+            if (gamePointer?.Type != DaedalusDataType.Int)
+                return;
+
+            var game = AllocEngineObject("OCGAME");
+            if (game == 0)
+                return;
+
+            _memory.WriteInt(gamePointer.GetInt(0), game);
+            SetEngineField(game, "OCGAME._ZCSESSION_WORLD", AllocEngineObject("OWORLD"));
+            foreach (var bar in new[] { "OCGAME.HPBAR", "OCGAME.FOCUSBAR", "OCGAME.MANABAR" })
+            {
+                var barAddress = AllocEngineObject("OCVIEWSTATUSBAR");
+                SetEngineField(game, bar, barAddress);
+                SetEngineField(barAddress, "OCVIEWSTATUSBAR.RANGE_BAR", AllocEngineObject("ZCVIEW"));
+                SetEngineField(barAddress, "OCVIEWSTATUSBAR.VALUE_BAR", AllocEngineObject("ZCVIEW"));
+            }
+
+            var bitfield = vm.GetSymbolByName("OCNPC.BITFIELD");
+            if (bitfield != null)
+                _memory.WriteInt(IkarusLoopCompiler.ScratchNpcAddress + (int)bitfield.OffsetAsMember, 0);
+        }
+
+        private int AllocEngineObject(string className)
+        {
+            var symbol = _gameStateService.GothicVm.GetSymbolByName(className);
+            return symbol is { Type: DaedalusDataType.Class } ? _memory.Alloc((int)symbol.ClassSize) : 0;
+        }
+
+        private void SetEngineField(int address, string field, int value)
+        {
+            var symbol = _gameStateService.GothicVm.GetSymbolByName(field);
+            if (symbol != null && value != 0)
+                _memory.WriteInt(address + (int)symbol.OffsetAsMember, value);
         }
 
         /// <summary>
