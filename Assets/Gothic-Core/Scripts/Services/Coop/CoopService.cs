@@ -2,6 +2,7 @@ using System;
 using Gothic.Core.Domain.Coop;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Config;
 using Gothic.Core.Models.Coop;
 using Gothic.Core.Services.Config;
 using Reflex.Attributes;
@@ -38,35 +39,50 @@ namespace Gothic.Core.Services.Coop
         private CoopSpectatorDomain _spectatorDomain;
 
         /// <summary>
-        /// First in BootstrapService.InitPhase1: decides the role, so the services initialised after it don't start
-        /// what a spectator doesn't run (e.g. NpcRoutineService's minute tick).
+        /// At boot: co-op is off. The player picks the role in the game profile menu and confirms it there
+        /// (ApplyRole) - GameSettings.json only holds the address, port and nickname, set once.
         /// </summary>
         public void Init()
         {
-            var config = _configService.Root?.Coop;
-            if (config == null || !Enum.TryParse(config.Role, true, out CoopRole role) || role == CoopRole.Off)
-                return;
-
-            Role = role;
-            Logger.Log($"[Coop] Role: {Role} (GameSettings.json Coop).", LogCat.Coop);
-            if (!IsScriptAuthority)
-                Logger.Log("[Coop] Spectator: AI, routines, perceptions, triggers, dialogs, hits, item use and " +
-                           "saving are the host's - they don't run here (Docs/coop.md).", LogCat.Coop);
-
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(() => IsWorldRunning = true);
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(() => IsWorldRunning = false);
             GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(() => IsWorldRunning = false);
         }
 
         /// <summary>
-        /// Last in BootstrapService.InitPhase1: the host listens, a spectator waits for the main menu to connect.
+        /// The role confirmed in the game profile menu, before a game is chosen. Once a session runs, it stays (a
+        /// restart of the game switches back to solo). Returns false if it can't start (full co-op isn't built yet).
         /// </summary>
-        public void StartSession()
+        public bool ApplyRole(CoopRole role)
         {
-            if (Role == CoopRole.Off)
-                return;
+            if (role == Role)
+                return true;
 
-            var config = _configService.Root.Coop;
+            if (Role != CoopRole.Off)
+            {
+                Logger.LogWarning($"[Coop] The session runs as {Role} already - restart the game to change it.",
+                    LogCat.Coop);
+                return false;
+            }
+
+            if (role == CoopRole.Coop)
+            {
+                Logger.LogWarning("[Coop] Full co-op isn't built yet.", LogCat.Coop);
+                return false;
+            }
+
+            Role = role;
+            Logger.Log($"[Coop] Role: {Role} (game profile menu).", LogCat.Coop);
+            if (!IsScriptAuthority)
+                Logger.Log("[Coop] Spectator: AI, routines, perceptions, triggers, dialogs, hits, item use and " +
+                           "saving are the host's - they don't run here (Docs/coop.md).", LogCat.Coop);
+            StartSession();
+            return true;
+        }
+
+        private void StartSession()
+        {
+            var config = _configService.Root.Coop ?? new JsonCoopConfig();
             if (IsHost)
             {
                 _hostJoinDomain = new CoopHostJoinDomain().Inject();
