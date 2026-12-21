@@ -34,6 +34,11 @@ namespace Gothic.Core.Domain.Vm
         private const int _maxFailures = 3;
         private const double _pauseAfterFailures = 10000.0;
 
+        // The Chronicles Of Myrtana 2.0 (Gothic 2 mod): its KmLib.dll calls KM_PerFrame every frame, which runs these
+        // two (after checks of engine fields we don't have). 1.x scheduled its quest event manager as a FrameFunction.
+        private const string _kmPerFrame = "KM_PERFRAME";
+        private static readonly string[] _kmPerFrameFunctions = { "QUESTSEVENTSMANAGER", "RANDOMEVENTSMANAGER" };
+
         private sealed class FrameFunction
         {
             public int SymbolIndex;
@@ -84,6 +89,26 @@ namespace Gothic.Core.Domain.Vm
         private void OnWorldSceneLoaded()
         {
             _isWorldRunning = true;
+            ApplyKmLibPerFrame();
+        }
+
+        /// <summary>
+        /// KmLib's per frame call, on game time: KM_PerFrame skips paused games.
+        /// </summary>
+        private void ApplyKmLibPerFrame()
+        {
+            var vm = _gameStateService.GothicVm;
+            if (vm.GetSymbolByName(_kmPerFrame) == null)
+                return;
+
+            foreach (var name in _kmPerFrameFunctions)
+            {
+                var function = vm.GetSymbolByName(name);
+                if (function is { Type: DaedalusDataType.Function, Size: 0 })
+                    Apply(function.Index, 0, -1, true, true, false, 0, "KmLib KM_PerFrame");
+                else
+                    Logger.LogWarning($"[LeGo] KmLib KM_PerFrame: {name} not found - not run.", LogCat.ZenKit);
+            }
         }
 
         /// <summary>
