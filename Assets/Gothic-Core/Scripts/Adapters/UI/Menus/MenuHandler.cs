@@ -116,7 +116,12 @@ namespace Gothic.Core.Adapters.UI.Menus
             var inGameMenu = vm?.GetSymbolByName("INGAME_MENU_INSTANCE")?.GetString(0);
             // 2.0 dropped the constant, its KmLib.dll names the menu itself.
             if (inGameMenu.IsNullOrEmpty())
+            {
                 inGameMenu = _vmExternalService.KmLibInGameMenuName;
+                if (!inGameMenu.IsNullOrEmpty() && _gameStateService.MenuVm.GetSymbolByName(inGameMenu) == null)
+                    Logger.LogWarning($"[MenuHandler] KmLib names {inGameMenu} as the menu of the running game, but " +
+                                      $"the menu scripts have none - {_mainMenuName} instead.", LogCat.Ui);
+            }
             if (inGameMenu.IsNullOrEmpty() || _gameStateService.MenuVm.GetSymbolByName(inGameMenu) == null)
                 return _mainMenuName;
 
