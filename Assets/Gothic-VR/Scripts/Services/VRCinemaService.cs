@@ -38,7 +38,7 @@ namespace Gothic.VR.Services
             var path = _videoService.FindVideo(fileName);
             if (path == null)
             {
-                Logger.LogWarning($"[VRCinema] '{fileName}' not found in _work/DATA/video/ - skipped.",
+                Logger.LogWarning($"[VRCinema] '{fileName}' not found in _work/DATA/video/ nor in the archives - skipped.",
                     LogCat.VR);
                 return;
             }
