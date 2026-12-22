@@ -665,12 +665,7 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtApplyOverlayMds(NpcInstance npc, string overlayName)
         {
-            var props = npc.GetUserData().Props;
-            // Applied again, it's the newest one - not there twice: one removal ends it.
-            props.MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlayName));
-            props.MdsScriptOverlays.Add(overlayName);
-            props.MdsNameOverlay = overlayName;
-            props.MdsNameRoutineOverlay = overlayName;
+            npc.GetUserData().Props.ApplyScriptOverlay(overlayName);
         }
 
         /// <summary>
