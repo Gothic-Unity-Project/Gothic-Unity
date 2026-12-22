@@ -608,6 +608,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             });
             if (piece?.Go == null)
                 return null;
+            // Out of a stack in the hero's hand (his, or unpaid goods): no new item when a hand takes it.
+            piece.IsNewItemForHero = false;
 
             if (unpaidTrader != null)
                 piece.Go.AddComponent<VRTradeGoods>().Init(unpaidTrader);

@@ -1,3 +1,4 @@
+using Gothic.Core.Const;
 using Gothic.Core.Models.Container;
 using ZenKit.Daedalus;
 
@@ -10,9 +11,6 @@ namespace Gothic.Core.Models.Npc
     /// </summary>
     public sealed class DamageDescriptor
     {
-        /// <summary>DAM_INDEX_BARRIER .. DAM_INDEX_FALL.</summary>
-        public const int TypeCount = 8;
-
         public readonly NpcContainer Attacker;
         public readonly NpcContainer Victim;
         public readonly DamageWeaponMode WeaponMode;
@@ -23,9 +21,9 @@ namespace Gothic.Core.Models.Npc
         public int DamageTypes;
 
         /// <summary>
-        /// The damage of each type (DAM_INDEX_*, aryDamage), before the victim's protection.
+        /// The damage of each type (DAM_INDEX_BARRIER .. DAM_INDEX_FALL, aryDamage), before the victim's protection.
         /// </summary>
-        public readonly int[] Damage = new int[TypeCount];
+        public readonly int[] Damage = new int[FightConst.DamageTypeCount];
 
         /// <summary>The melee weapon of the hit, null for fists, spells and projectiles.</summary>
         public ItemInstance Weapon;

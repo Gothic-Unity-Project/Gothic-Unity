@@ -167,10 +167,13 @@ the pointer to the descriptor, written into Ikarus' virtual memory with the engi
 `VmVirtualMemory.AddressOfGameObject`: `MEM_PtrToInst` gives the game's NPC back, so `C_NPC` fields and externals work.
 Ikarus' `oCNpc` fields that are `C_NPC` fields (`attribute`, `protection`, ...) read the `C_NPC` field
 (`IkarusLoopCompiler.RedirectNpcScriptFields`); the other `oCNpc` fields (`bitfield`, `focus_vob`, ...) still fail on a
-game NPC. What a hook writes into an NPC's instance (hit points, protection) is copied to its VOB afterwards. The hook's
-self/other/victim are victim/attacker/victim. `AniIsActive` (an engine call) asks our animation system; the VR hero has
-no body - only his attack animation plays, during his melee hit and while his swing lasts. Fall damage and finishing
-moves don't run the hooks. Logs: `[LeGo] Engine hook ... runs on a hit` once, failures once per hook.
+game NPC. What a hook writes into an NPC's instance (hit points, protection) the hook domain only reports (the stats it
+took before, `NpcStatsSnapshot`): `MeleeDamageDomain` hands them to `NpcService.TakeOverScriptWrites`, which copies the
+changes to the VOB and lets an NPC other than the victim go down - the victim's hit points are read after the hooks. A
+hit between NPCs of which one is culled runs no hooks. The hook's self/other/victim are victim/attacker/victim.
+`AniIsActive` (`VmEngineCallDomain`) asks our animation system; the VR hero has no body - only his attack animation
+plays, during his melee hit and while his swing lasts (`NpcProperties.HeroAttackAnimation`, set by `FightService` on
+each swing and hit). Fall damage and finishing moves don't run the hooks. Logs: `[LeGo] Engine hook ... runs` once per address, failures once per hook.
 
 ## Feature switches
 

@@ -178,10 +178,10 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, MeleeStrike> FightHit = new();
 
         /// <summary>
-        /// The hero starts a melee swing (VR: the held weapon got faster than its attack threshold) - the engine's
-        /// "prehit" of an attack animation. NPCs fighting him can parry or jump back (FightService).
+        /// The hero starts a melee swing with this weapon (VR: the held weapon got faster than its attack threshold) -
+        /// the engine's "prehit" of an attack animation. NPCs fighting him can parry or jump back (FightService).
         /// </summary>
-        public static readonly UnityEvent HeroMeleeSwing = new();
+        public static readonly UnityEvent<ItemInstance> HeroMeleeSwing = new();
 
         /// <summary>
         /// The blocking hero parried a hit.
@@ -454,6 +454,9 @@ namespace Gothic.Core
         public static readonly UnityEvent<TradeSession> TradeCommitted = new();
         // Game menu (MenuHandler) got closed completely.
         public static readonly UnityEvent MenuClosed = new();
+        // The options menu (a SettingsMenu, not a new game's menu) was left - to another menu or out of the menus
+        // (MenuHandler). The engine's CGameManager::ApplySomeSettings point: LeGo mods read their options again there.
+        public static readonly UnityEvent SettingsMenuClosed = new();
 
         // Facts other areas can react to (achievements first). Raised once, where they happen.
 

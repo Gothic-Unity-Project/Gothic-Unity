@@ -488,9 +488,9 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The one place where an NPC loses hit points outside of a melee hit (a script, drowning, a damage zone): at 0
-        /// it goes down - FightService decides how (HitPointsDepleted: death, ZS_Dead, experience).
-        /// Never below 0, never above the NPC's maximum.
+        /// The one place where an NPC loses hit points outside of a hit (a script, drowning, a damage zone): at 0 it
+        /// goes down - FightService decides how (HitPointsDepleted: death, ZS_Dead, experience). A script hook during a
+        /// hit goes through TakeOverScriptWrites. Never below 0, never above the NPC's maximum.
         /// </summary>
         public void ReduceHitPoints(NpcContainer npc, int amount)
         {
@@ -502,7 +502,50 @@ namespace Gothic.Core.Services.Npc
 
             SetAttribute(npc, NpcAttribute.HitPoints, hitPoints);
             if (hitPoints == 0)
-                GlobalEventDispatcher.HitPointsDepleted.Invoke(npc);
+                RaiseHitPointsDepleted(npc);
+        }
+
+        /// <summary>
+        /// The NPC's hit points are gone outside of a hit's own damage: FightService decides how it goes down. The one
+        /// raiser of HitPointsDepleted.
+        /// </summary>
+        private static void RaiseHitPointsDepleted(NpcContainer npc)
+        {
+            GlobalEventDispatcher.HitPointsDepleted.Invoke(npc);
+        }
+
+        /// <summary>
+        /// Scripts wrote into these NPCs' instances themselves, not through an external (a LeGo engine hook during a
+        /// hit: life steal heals the hero, a buff raises protection, a boss heals): what they changed since the
+        /// snapshot is copied to the vobs, which our damage and health bars read. Only that - other values may differ
+        /// on purpose. An NPC whose last hit points the scripts took goes down (HitPointsDepleted), not the hit's
+        /// victim: its hit decides (FightService.GoDown).
+        /// </summary>
+        public void TakeOverScriptWrites(IReadOnlyList<NpcStatsSnapshot> before, NpcContainer hitVictim)
+        {
+            foreach (var snapshot in before)
+            {
+                var npc = snapshot.Npc;
+                var hadHitPoints = npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) > 0;
+                for (var i = 0; i < snapshot.Attributes.Length; i++)
+                {
+                    var value = npc.Instance.GetAttribute((NpcAttribute)i);
+                    if (value != snapshot.Attributes[i])
+                        SetAttribute(npc, (NpcAttribute)i, value);
+                }
+                for (var i = 0; i < snapshot.Protections.Length; i++)
+                {
+                    var value = npc.Instance.GetProtection((DamageType)i);
+                    if (value != snapshot.Protections[i])
+                        npc.Vob.SetProtection(i, value);
+                }
+
+                if (npc == hitVictim || !hadHitPoints || npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) > 0)
+                    continue;
+                Logger.Log($"[NpcService] A script hook took the last hit points of " +
+                           $"{npc.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Fight);
+                RaiseHitPointsDepleted(npc);
+            }
         }
 
         /// <summary>

@@ -105,10 +105,23 @@ namespace Gothic.Core.Services.Player
             return _npcInventoryService.GetInventoryItems(HeroContainer.Instance, category);
         }
 
+        /// <summary>
+        /// A new item for the hero (a script, loot, a purchase, a cheat): the scripts see it (HeroItemsReceived).
+        /// </summary>
         public void AddItem(string itemInstanceName, int amount = 1)
         {
             var item = _vmCacheService.TryGetItemData(itemInstanceName)!;
             _npcInventoryService.ExtCreateInvItems(HeroContainer.Instance, item.Index, amount);
+        }
+
+        /// <summary>
+        /// The hero's own item goes back into his inventory (put back into the backpack, a trade's offer returned, a
+        /// mob gives his hand item back): no new item for the scripts.
+        /// </summary>
+        public void PutBackItem(string itemInstanceName, int amount = 1)
+        {
+            var item = _vmCacheService.TryGetItemData(itemInstanceName)!;
+            _npcInventoryService.PutBackInvItems(HeroContainer.Instance, item.Index, amount);
         }
 
         public void RemoveItem(string itemInstanceName, int amount = 1)
@@ -141,6 +154,8 @@ namespace Gothic.Core.Services.Player
         {
             if (!keepOutOfWorld)
                 _saveGameService.AddVobToWorld(item.Vob);
+            // His: taking it again gives him no new item.
+            item.IsNewItemForHero = false;
 
             if (addCulling)
                 _vobMeshCullingService.AddCullingEntry(item);
@@ -179,12 +194,20 @@ namespace Gothic.Core.Services.Player
         }
 
         /// <summary>
-        /// Only the inventory count (no world handling). Items are stored by their symbol name (Instance).
+        /// Only the inventory count (no world handling). Items are stored by their symbol name (Instance). New for him
+        /// (VobContainer.IsNewItemForHero: a world item, loot) the scripts see it (HeroItemsReceived), his own (taken
+        /// out of his backpack, holster, a hand) only goes back - from now on it is his.
         /// </summary>
         public void AddItem(VobContainer item)
         {
-            if (TryGetItemSymbol(item, out var symbolName, out var amount))
+            if (!TryGetItemSymbol(item, out var symbolName, out var amount))
+                return;
+
+            if (item.IsNewItemForHero)
                 AddItem(symbolName, amount);
+            else
+                PutBackItem(symbolName, amount);
+            item.IsNewItemForHero = false;
         }
 
         public void RemoveItem(VobContainer item)

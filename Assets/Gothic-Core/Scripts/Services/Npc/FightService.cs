@@ -142,15 +142,29 @@ namespace Gothic.Core.Services.Npc
         /// The hero's swing is his "prehit" for a moment. NPCs fighting him
         /// stop a wait or strafe (the safe moves to cut short), so their next AI_Attack can parry or jump back - they
         /// pick a move only once per AI_Attack, and a VR swing is over before a waiting NPC would look again.
+        /// Meanwhile the weapon's attack animation plays for the scripts (AniIsActive: The Chronicles' weapon combo).
         /// </summary>
-        private void OnHeroMeleeSwing()
+        private void OnHeroMeleeSwing(ItemInstance weapon)
         {
             var hero = _npcService.GetHeroContainer();
             if (hero?.Go == null)
                 return;
 
             hero.Props.MeleePrehitUntil = Time.time + FightConst.HeroPrehitSeconds;
+            SetHeroAttackAnimation(hero, weapon, hero.Props.MeleePrehitUntil);
             _heroInterruptDomain.OnHeroSwing(hero);
+        }
+
+        /// <summary>
+        /// The attack animation the VR hero's swing or hit stands for, like the one Gothic's hero plays: fists (a fist
+        /// punch has no swing, only its hit), 1H or 2H by the weapon.
+        /// </summary>
+        private static void SetHeroAttackAnimation(NpcContainer hero, ItemInstance weapon, float until)
+        {
+            hero.Props.HeroAttackAnimation = !weapon.IsMeleeWeapon() ? "S_FISTATTACK"
+                : weapon.IsTwoHanded() ? "S_2HATTACK"
+                : "S_1HATTACK";
+            hero.Props.HeroAttackAnimationUntil = Mathf.Max(hero.Props.HeroAttackAnimationUntil, until);
         }
 
         /// <summary>
@@ -345,6 +359,10 @@ namespace Gothic.Core.Services.Npc
             var heroWeapon = strike.HeroWeapon;
             if (IsHitBlocked(attacker, target, isHero, isHeroAttacker, damageOverride, heroWeapon))
                 return;
+
+            // The hit's own attack animation plays at least while its OnDamage hooks run (fists have no swing).
+            if (isHeroAttacker && damageOverride == null && attacker.Props != null)
+                SetHeroAttackAnimation(attacker, heroWeapon, Time.time);
 
             Logger.Log($"[FightService.OnHit] *** {attacker.Instance.GetName(NpcNameSlot.Slot0)} HIT " +
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);

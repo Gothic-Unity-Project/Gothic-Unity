@@ -12,6 +12,8 @@ How the VR hero takes items out of bodies and containers. Decisions: [VR quick l
 
 The owners behind the views come from `InventoryTransferService` (Core): `NpcInventoryOwner` (Daedalus inventory of the NPC, worn armor stays), `ContainerInventoryOwner` (the container's `contents` string, saved with the world) and `PlayerInventoryOwner` (the hero).
 
+New items for the hero and his own put back are two calls: `IInventoryOwner.Add` / `PlayerService.AddItem` (loot, a purchase, a script: like the engine's `oCNpcInventory::Insert`, `HeroItemsReceived` - a mod's `B_OnItemTaken` sees it) and `PutBack` / `PutBackItem` (a hand puts an item into his backpack or holster, a trade's offer returns). A hand's grab asks `VobContainer.IsNewItemForHero`: false for a VOB made from his inventory (backpack, holsters, favorites ring), a trader's unpaid goods, and once an item was his.
+
 ## Take all
 
 `VrLootService.TakeAll(owner, soundPosition, sourceName)` is the one place for "everything at once": `InventoryTransferService.TakeAll` (each item the owner gives away, `IInventoryOwner.CanTake`, is removed from it and added to the hero - the same owner calls as taking the items one by one), the `INV_OPEN` sound, Gothic's own "N Items received!" (`VmService.PrintItemsTaken`) and a log line `[VrLoot] Took all from '<source>': <n> item(s)`. Users:

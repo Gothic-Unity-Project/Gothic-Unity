@@ -34,7 +34,7 @@ quest log opens (QuestLogMenu.FillLists)
 entry clicked -> ScriptLogPageService.Select -> KmLogPagesDomain.Select:
        BESTIARY_SELECTEDITEMID = index, BESTIARY_UPDATESELECTEDITEM (script)
        -> ZCMENUITEMTEXT_SETTEXT / ZCMENUITEM_INSERTBACK (ours) -> SetText / SetTexture
-  -> QuestLogMenu shows the page's viewer items with those texts and pictures
+  -> QuestLogScriptPagesView (QuestLogMenu's) shows the page's viewer items with those texts and pictures
 ```
 
 | Class | Layer | Does |
@@ -44,7 +44,8 @@ entry clicked -> ScriptLogPageService.Select -> KmLogPagesDomain.Select:
 | `Services/UI/IScriptLogPageSource` | Service | what a mod's scripts provide: fill, select, save |
 | `Domain/Vm/KmLogPagesDomain` | Domain | the source for KM: overrides, array reading, restore; owned by `VmIkarusLeGoDomain` |
 | `Domain/SaveGames/ScriptLogPagesSaveSection` | Domain | `core.scriptLogPages` |
-| `Adapters/UI/Menus/QuestLogMenu` | Adapter | page buttons, lists, viewer, back / previous / next arrows |
+| `Adapters/UI/Menus/QuestLogMenu` | Adapter | the log's lists, the pages' lists among them |
+| `Adapters/UI/Menus/QuestLogScriptPagesView` | Adapter (plain class, the menu's) | page buttons, a list's extras, the opened entry's viewer, back / previous / next arrows |
 
 - The names come from the scripts: prefix `BESTIARY` / `BOUNTYLOG` + `ITEMLISTNAME`, `SELNAME`, `CONTENTVIEWER*`,
   `CONTENTVIEWERNAV*` (menu item names), `_SETTOPICS`, `_UPDATESELECTEDITEM`, `_SELECTEDITEMID`, `ENTRIES_ARRAY`,

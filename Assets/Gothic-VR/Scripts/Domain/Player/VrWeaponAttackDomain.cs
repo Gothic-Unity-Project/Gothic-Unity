@@ -34,8 +34,6 @@ namespace Gothic.VR.Domain.Player
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly FightService _fightService;
 
-        private const int _twoHandedFlags = (int)VmGothicEnums.ItemFlags.Item2HdAxe | (int)VmGothicEnums.ItemFlags.Item2HdSwd;
-
         private SfxModel _swingSwordSound;
 
         public VobContainer WeaponVobContainer { get; private set; }
@@ -261,7 +259,7 @@ namespace Gothic.VR.Domain.Player
 
         private bool Is2HD()
         {
-            return (WeaponVobContainer.GetItemInstance().Flags & _twoHandedFlags) != 0;
+            return WeaponVobContainer.GetItemInstance().IsTwoHanded();
         }
 
         private void CalculateAttackSound(IAnimation attackAnim)
@@ -378,7 +376,7 @@ namespace Gothic.VR.Domain.Player
 
             // The swing is the hero's "prehit" - NPCs can parry or jump back.
             if (_owner.PrefabProps?.IsHero() == true)
-                GlobalEventDispatcher.HeroMeleeSwing.Invoke();
+                GlobalEventDispatcher.HeroMeleeSwing.Invoke(WeaponVobContainer.GetItemInstance());
 
             // The blade touched them during the swing, before it was recognized: they are hit now, after the prehit.
             var now = Time.time;

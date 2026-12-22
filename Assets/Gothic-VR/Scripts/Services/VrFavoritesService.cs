@@ -289,7 +289,8 @@ namespace Gothic.VR.Services
         public void PutIn(ItemInstance item, string instanceName, FavoriteSlotKind kind, int amount,
             FavoritesPutInAction action, ItemInstance replaced)
         {
-            _playerService.AddItem(instanceName, amount);
+            // Let go by a hand: its grab gave it to the hero already if it was new (PlayerService.PickUpItem).
+            _playerService.PutBackItem(instanceName, amount);
             var hero = _playerService.HeroContainer;
             // A weapon needs no Replaced: EquipDomain takes the equipped one of its kind off when equipping.
             if (replaced != null)

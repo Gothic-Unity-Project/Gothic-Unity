@@ -195,7 +195,27 @@ namespace Gothic.Core.Services.Npc
             return item != null && npc.GetUserData().Props.EquippedItems.Any(i => i.Index == item.Index);
         }
 
+        /// <summary>
+        /// The NPC gets new items (a script, a pickup, loot, a purchase). For the hero, like the engine's
+        /// oCNpcInventory::Insert: HeroItemsReceived - a mod's scripts hook it (B_OnItemTaken).
+        /// </summary>
         public void ExtCreateInvItems(NpcInstance npc, int itemIndex, int amount)
+        {
+            if (AddInvItems(npc, itemIndex, amount) && amount > 0 && npc.IsHero(_gameStateService.GothicVm))
+                GlobalEventDispatcher.HeroItemsReceived.Invoke(itemIndex, amount);
+        }
+
+        /// <summary>
+        /// The NPC's own items go back into his inventory - the VR hero puts back what he took out (backpack, holster,
+        /// a hand), a trade's offer returns: no new items, HeroItemsReceived isn't raised.
+        /// </summary>
+        public void PutBackInvItems(NpcInstance npc, int itemIndex, int amount)
+        {
+            AddInvItems(npc, itemIndex, amount);
+        }
+
+        /// <returns>False if nothing was added (no NPC, no item).</returns>
+        private bool AddInvItems(NpcInstance npc, int itemIndex, int amount)
         {
             // FIXME - Does it make sense? It would mean we never add an item if we loaded a SaveGame...
             // We also initialize NPCs inside Daedalus when we load a save game. It's needed as some data isn't stored on save games.
@@ -206,7 +226,7 @@ namespace Gothic.Core.Services.Npc
             if (npc.GetUserData() == null)
             {
                 Logger.LogError($"NPC is not set for {nameof(ExtCreateInvItems)}. Is it an error on Daedalus or our end?", LogCat.Npc);
-                return;
+                return false;
             }
 
             var itemInstance = _gameStateService.GothicVm.GetSymbolByIndex(itemIndex)!;
@@ -219,7 +239,7 @@ namespace Gothic.Core.Services.Npc
             {
                 Logger.LogWarning($"[CreateInvItems] {npc.GetName(NpcNameSlot.Slot0)}: '{itemInstance?.Name}' is no " +
                                   "item - skipped.", LogCat.Npc);
-                return;
+                return false;
             }
 
             var mainFlag = (VmGothicEnums.ItemFlags)itemData.MainFlag;
@@ -243,8 +263,7 @@ namespace Gothic.Core.Services.Npc
 
             vob.SetPacked((int)inventoryCat, items.PackItems());
             RaiseHeroItemsChanged(npc, itemIndex);
-            if (amount > 0 && npc.IsHero(_gameStateService.GothicVm))
-                GlobalEventDispatcher.HeroItemsReceived.Invoke(itemIndex, amount);
+            return true;
         }
 
         public void ExtRemoveInvItems(NpcInstance npc, int itemIndex, int amount)

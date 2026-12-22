@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.UI;
 using Logger = Gothic.Core.Logging.Logger;
@@ -122,7 +123,16 @@ namespace Gothic.Core.Services.UI
 
         public void RestoreEntries(Dictionary<string, List<string>> entries)
         {
-            _source?.RestoreEntries(entries);
+            if (_source != null)
+            {
+                _source.RestoreEntries(entries);
+                return;
+            }
+
+            var count = entries.Values.Sum(names => names?.Count ?? 0);
+            if (count > 0)
+                Logger.LogWarning($"[ScriptLogPage] The savegame has {count} quest log page entries, but the scripts " +
+                                  "have no pages (another mod, or its version lacks them) - not restored.", LogCat.Ui);
         }
 
         private void Clear()

@@ -1,19 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
-using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
-using Gothic.Core.Services.Npc;
 using Reflex.Attributes;
-using UnityEngine;
 using ZenKit;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
+using Descriptor = Gothic.Core.Const.ZenGineAddresses.DamageDescriptorOffsets;
 
 namespace Gothic.Core.Domain.Vm
 {
@@ -28,32 +27,12 @@ namespace Gothic.Core.Domain.Vm
     /// pointer to the oSDamageDescriptor. Both are given in our memory: the descriptor as the engine's struct, the NPCs
     /// as addresses whose "pointer to instance" is the game's NPC (VmVirtualMemory.AddressOfGameObject). What a hook
     /// changes in the descriptor goes back into the hit; what it writes into the NPCs' instances (hit points,
-    /// protection) is copied to their VOBs.
+    /// protection) is the caller's to copy to their VOBs (the snapshots returned, NpcService.TakeOverScriptWrites).
     /// One per Gothic VM, owned by VmIkarusLeGoDomain.
     /// </summary>
     public class VmLeGoHookEngineDomain
     {
         [Inject] private readonly GameStateService _gameStateService;
-
-        // Gothic 2 Addon: oCNpc::OnDamage(oSDamageDescriptor&) and the place behind the hit points' change.
-        private const int _onDamageAddress = 6709472;
-        private const int _onDamageAppliedAddress = 6742560;
-
-        // oSDamageDescriptor of the engine (Ikarus' class has the same offsets).
-        private const int _descriptorSize = 256;
-        private const int _vobAttackerOffset = 4;
-        private const int _npcAttackerOffset = 8;
-        private const int _vobHitOffset = 12;
-        private const int _itemWeaponOffset = 20;
-        private const int _spellIdOffset = 24;
-        private const int _spellCategoryOffset = 28;
-        private const int _spellLevelOffset = 32;
-        private const int _damageTypesOffset = 36;
-        private const int _weaponModeOffset = 40;
-        private const int _damageOffset = 44;
-        private const int _damageTotalOffset = 76;
-        private const int _damageMultiplierOffset = 80;
-        private const int _damageDontKillOffset = 140;
 
         // A hook's stack: [ESP] the return address, [ESP + 4] the descriptor.
         private const int _stackSize = 16;
@@ -61,22 +40,18 @@ namespace Gothic.Core.Domain.Vm
 
         // A hook's damage hits again (a spell it casts): hooks inside hooks, but not forever.
         private const int _maxDepth = 4;
-        private const int _attributeCount = 8;
 
         private DaedalusVm _vm;
         private VmVirtualMemory _memory;
-        private NpcService _npcService;
         private int _npcSize;
         private int _depth;
-        private bool _isRunLogged;
 
         // Engine address -> the Daedalus functions scripts hooked there.
         private readonly Dictionary<int, List<string>> _hooks = new();
+        // The engine addresses whose hooks ran, logged once each.
+        private readonly HashSet<int> _runLogged = new();
         // The descriptor of a hit between its two hook points.
         private readonly Dictionary<DamageDescriptor, int> _descriptors = new();
-        // The hit whose hooks run now, the hero's attack animation of his last melee hit.
-        private DamageDescriptor _currentHit;
-        private string _heroAttackAnimation;
 
         public VmLeGoHookEngineDomain()
         {
@@ -92,43 +67,15 @@ namespace Gothic.Core.Domain.Vm
                 ? (int)npcClass.ClassSize
                 : 4;
             SetupRegistry(hasParameters, getFunctionName);
+            GlobalEventDispatcher.SettingsMenuClosed.RemoveListener(OnSettingsMenuClosed);
+            GlobalEventDispatcher.SettingsMenuClosed.AddListener(OnSettingsMenuClosed);
         }
 
         public void Stop()
         {
+            GlobalEventDispatcher.SettingsMenuClosed.RemoveListener(OnSettingsMenuClosed);
             _hooks.Clear();
             _descriptors.Clear();
-            _currentHit = null;
-            _heroAttackAnimation = null;
-        }
-
-        /// <summary>
-        /// The VR hero has no animated body: scripts asking for his attack animation (The Chronicles' weapon combo:
-        /// AniIsActive(hero, "S_1HATTACK")) get it during his melee hit and while his swing lasts (MeleePrehitUntil,
-        /// set by every swing) - the animation of the weapon he hit with last (S_FISTATTACK, S_1HATTACK, S_2HATTACK).
-        /// </summary>
-        public bool IsHeroAttackAnimation(NpcContainer hero, string animationName)
-        {
-            if (_heroAttackAnimation == null || !_heroAttackAnimation.EqualsIgnoreCase(animationName))
-                return false;
-            return _currentHit?.Attacker == hero || (hero.Props != null && Time.time <= hero.Props.MeleePrehitUntil);
-        }
-
-        private void RememberHeroAttack(DamageDescriptor descriptor)
-        {
-            if (descriptor.Attacker == null || !descriptor.Attacker.Instance.IsHero(_vm))
-                return;
-
-            _heroAttackAnimation = descriptor.WeaponMode switch
-            {
-                DamageWeaponMode.Fist => "S_FISTATTACK",
-                DamageWeaponMode.Melee when descriptor.Weapon != null &&
-                                            ((VmGothicEnums.ItemFlags)descriptor.Weapon.Flags &
-                                             (VmGothicEnums.ItemFlags.Item2HdSwd |
-                                              VmGothicEnums.ItemFlags.Item2HdAxe)) != 0 => "S_2HATTACK",
-                DamageWeaponMode.Melee => "S_1HATTACK",
-                _ => null
-            };
         }
 
         /// <summary>
@@ -141,49 +88,89 @@ namespace Gothic.Core.Domain.Vm
             if (functions.Contains(function, StringComparer.OrdinalIgnoreCase))
                 return;
             functions.Add(function);
-            var runs = address is _onDamageAddress or _onDamageAppliedAddress ? "runs on every hit" : "doesn't run";
-            Logger.Log($"[LeGo] {api}(0x{address:X}) -> {function} registered ({runs} in Gothic Unity)",
-                LogCat.ZenKit);
+            Logger.Log($"[LeGo] {api}(0x{address:X}) -> {function} registered ({GetRunPlace(address)} in Gothic " +
+                       "Unity)", LogCat.ZenKit);
+        }
+
+        private static string GetRunPlace(int address)
+        {
+            if (address is ZenGineAddresses.OnDamage or ZenGineAddresses.OnDamageApplied)
+                return "runs on every hit";
+            return Array.IndexOf(ZenGineAddresses.ApplySomeSettings, address) >= 0
+                ? "runs when the options menu closes"
+                : "doesn't run";
         }
 
         /// <summary>
-        /// The functions hooked at an engine address, a copy (the caller may run them, they may hook more).
+        /// The engine reached this address: the functions the scripts hooked there run, like LeGo's patched machine
+        /// code calls them. self/other/victim/item are the caller's again afterwards. A failing hook is logged, the
+        /// others still run.
         /// </summary>
-        public IReadOnlyList<string> GetHooks(int address)
+        /// <returns>How many ran.</returns>
+        public int RunHooks(int engineAddress)
         {
-            return _hooks.TryGetValue(address, out var functions) ? functions.ToArray() : Array.Empty<string>();
+            if (!HasHooks(engineAddress))
+                return 0;
+
+            using (VmGlobalsScope.Keep(_vm))
+                return CallHooks(engineAddress);
+        }
+
+        /// <summary>
+        /// Like the engine's CGameManager::ApplySomeSettings when its options menu closes: the scripts' hooks read
+        /// their options again, so an option changed in our menu applies right away - before, only at the next game
+        /// start or load (INIT_GAMESTART). Only in a running world: the hooks touch the hero. The event isn't raised
+        /// for a new game's menus, so no hook runs while a game is being loaded.
+        /// </summary>
+        private void OnSettingsMenuClosed()
+        {
+            if (_vm.GetHeroContainer()?.Go == null)
+                return;
+
+            var count = 0;
+            foreach (var address in ZenGineAddresses.ApplySomeSettings)
+                count += RunHooks(address);
+            if (count > 0)
+                Logger.Log($"[LeGo] Options menu closed - {count} ApplySomeSettings hooks ran (options read again).",
+                    LogCat.ZenKit);
         }
 
         /// <summary>
         /// oCNpc::OnDamage: before the damage is taken. Hooks may change the descriptor's damage and "don't kill".
         /// </summary>
-        public void RunDamageHooks(DamageDescriptor descriptor)
+        /// <returns>The NPCs' stats before the hooks ran: what they wrote into the instances is the caller's to take
+        /// over (NpcService.TakeOverScriptWrites). Empty if no hook ran.</returns>
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageHooks(DamageDescriptor descriptor)
         {
             // No registry without DeveloperConfig.EnableHookEngineRegistry: only HookEngineI registers.
-            if (_vm == null || (!HasHooks(_onDamageAddress) && !HasHooks(_onDamageAppliedAddress)))
-                return;
+            if (_memory == null ||
+                (!HasHooks(ZenGineAddresses.OnDamage) && !HasHooks(ZenGineAddresses.OnDamageApplied)))
+                return Array.Empty<NpcStatsSnapshot>();
 
-            RememberHeroAttack(descriptor);
             var address = WriteDescriptor(descriptor);
             _descriptors[descriptor] = address;
-            if (!HasHooks(_onDamageAddress))
-                return;
+            if (!HasHooks(ZenGineAddresses.OnDamage))
+                return Array.Empty<NpcStatsSnapshot>();
 
-            Run(_onDamageAddress, descriptor, address);
+            var before = Run(ZenGineAddresses.OnDamage, descriptor, address);
             ReadDescriptor(descriptor, address);
+            return before;
         }
 
         /// <summary>
         /// After the hit points are taken (life steal, minimal damage, falling down). Ends the hit's descriptor.
         /// </summary>
-        public void RunDamageAppliedHooks(DamageDescriptor descriptor)
+        /// <returns>Like <see cref="RunDamageHooks"/>.</returns>
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageAppliedHooks(DamageDescriptor descriptor)
         {
             if (!_descriptors.Remove(descriptor, out var address))
-                return;
+                return Array.Empty<NpcStatsSnapshot>();
 
-            if (HasHooks(_onDamageAppliedAddress))
-                Run(_onDamageAppliedAddress, descriptor, address);
+            var before = HasHooks(ZenGineAddresses.OnDamageApplied)
+                ? Run(ZenGineAddresses.OnDamageApplied, descriptor, address)
+                : Array.Empty<NpcStatsSnapshot>();
             _memory.Free(address);
+            return before;
         }
 
         private bool HasHooks(int address)
@@ -191,7 +178,8 @@ namespace Gothic.Core.Domain.Vm
             return _hooks.TryGetValue(address, out var functions) && functions.Count > 0;
         }
 
-        private void Run(int engineAddress, DamageDescriptor descriptor, int descriptorAddress)
+        private IReadOnlyList<NpcStatsSnapshot> Run(int engineAddress, DamageDescriptor descriptor,
+            int descriptorAddress)
         {
             var ecx = _vm.GetSymbolByName("ECX");
             var esp = _vm.GetSymbolByName("ESP");
@@ -199,14 +187,14 @@ namespace Gothic.Core.Domain.Vm
             {
                 Logger.LogWarningOnce("LeGo.Hook.Registers", "[LeGo] Engine hooks need LeGo's ECX/ESP variables - " +
                                                              "the scripts have none, no hook runs.", LogCat.ZenKit);
-                return;
+                return Array.Empty<NpcStatsSnapshot>();
             }
             if (_depth >= _maxDepth)
             {
                 Logger.LogWarningOnce($"LeGo.Hook.Depth.{engineAddress}",
                     $"[LeGo] Engine hooks of 0x{engineAddress:X} hit {_maxDepth} times inside each other - stopped " +
                     "(logged once).", LogCat.ZenKit);
-                return;
+                return Array.Empty<NpcStatsSnapshot>();
             }
 
             var oldEcx = ecx.GetInt(0);
@@ -217,38 +205,46 @@ namespace Gothic.Core.Domain.Vm
             esp.SetInt(stack, 0);
 
             var npcs = TakeStats(descriptor);
-            var outerHit = _currentHit;
-            _currentHit = descriptor;
             _depth++;
             try
             {
                 using (new VmGlobalsScope(_vm, descriptor.Victim.Instance, descriptor.Attacker.Instance,
                            descriptor.Victim.Instance))
-                {
-                    foreach (var function in _hooks[engineAddress].ToArray())
-                        Call(engineAddress, function);
-                }
+                    CallHooks(engineAddress);
             }
             finally
             {
                 _depth--;
-                _currentHit = outerHit;
                 ecx.SetInt(oldEcx, 0);
                 esp.SetInt(oldEsp, 0);
                 _memory.Free(stack);
             }
 
-            ApplyScriptChanges(npcs, descriptor.Victim);
+            return npcs;
         }
 
-        private void Call(int engineAddress, string function)
+        /// <summary>
+        /// Over a copy: a hook may hook or unhook more.
+        /// </summary>
+        private int CallHooks(int engineAddress)
+        {
+            var count = 0;
+            foreach (var function in _hooks[engineAddress].ToArray())
+            {
+                if (Call(engineAddress, function))
+                    count++;
+            }
+            return count;
+        }
+
+        private bool Call(int engineAddress, string function)
         {
             var symbol = _vm.GetSymbolByName(function);
             if (symbol is not { Type: DaedalusDataType.Function } || symbol.Size != 0)
             {
                 Logger.LogWarningOnce($"LeGo.Hook.{function}", $"[LeGo] Engine hook {function} (0x{engineAddress:X}) " +
                                       "isn't a function without parameters - not run (logged once).", LogCat.ZenKit);
-                return;
+                return false;
             }
 
             try
@@ -259,14 +255,13 @@ namespace Gothic.Core.Domain.Vm
             {
                 Logger.LogWarningOnce($"LeGo.Hook.Error.{function}", $"[LeGo] Engine hook {function} " +
                                       $"(0x{engineAddress:X}) failed: {e.Message} (logged once).", LogCat.ZenKit);
-                return;
+                return false;
             }
 
-            if (_isRunLogged)
-                return;
-            _isRunLogged = true;
-            Logger.Log($"[LeGo] Engine hook {function} (0x{engineAddress:X}) runs on a hit (logged once).",
-                LogCat.ZenKit);
+            if (_runLogged.Add(engineAddress))
+                Logger.Log($"[LeGo] Engine hook {function} (0x{engineAddress:X}) runs (logged once per address).",
+                    LogCat.ZenKit);
+            return true;
         }
 
         private int AddressOfNpc(NpcContainer npc)
@@ -276,28 +271,28 @@ namespace Gothic.Core.Domain.Vm
 
         private int WriteDescriptor(DamageDescriptor descriptor)
         {
-            var address = _memory.Alloc(_descriptorSize);
+            var address = _memory.Alloc(Descriptor.Size);
             var attacker = AddressOfNpc(descriptor.Attacker);
-            _memory.WriteInt(address + _vobAttackerOffset, attacker);
-            _memory.WriteInt(address + _npcAttackerOffset, attacker);
-            _memory.WriteInt(address + _vobHitOffset, AddressOfNpc(descriptor.Victim));
-            _memory.WriteInt(address + _itemWeaponOffset,
+            _memory.WriteInt(address + Descriptor.VobAttacker, attacker);
+            _memory.WriteInt(address + Descriptor.NpcAttacker, attacker);
+            _memory.WriteInt(address + Descriptor.VobHit, AddressOfNpc(descriptor.Victim));
+            _memory.WriteInt(address + Descriptor.ItemWeapon,
                 descriptor.Weapon != null ? _memory.AddressOfItem(descriptor.Weapon) : 0);
-            _memory.WriteInt(address + _spellIdOffset, descriptor.SpellId);
-            _memory.WriteInt(address + _spellCategoryOffset, descriptor.SpellCategory);
-            _memory.WriteInt(address + _spellLevelOffset, descriptor.SpellLevel);
-            _memory.WriteInt(address + _damageTypesOffset, descriptor.DamageTypes);
-            _memory.WriteInt(address + _weaponModeOffset, (int)descriptor.WeaponMode);
+            _memory.WriteInt(address + Descriptor.SpellId, descriptor.SpellId);
+            _memory.WriteInt(address + Descriptor.SpellCategory, descriptor.SpellCategory);
+            _memory.WriteInt(address + Descriptor.SpellLevel, descriptor.SpellLevel);
+            _memory.WriteInt(address + Descriptor.DamageTypes, descriptor.DamageTypes);
+            _memory.WriteInt(address + Descriptor.WeaponMode, (int)descriptor.WeaponMode);
 
             var total = 0;
-            for (var i = 0; i < DamageDescriptor.TypeCount; i++)
+            for (var i = 0; i < FightConst.DamageTypeCount; i++)
             {
-                _memory.WriteInt(address + _damageOffset + i * 4, descriptor.Damage[i]);
+                _memory.WriteInt(address + Descriptor.Damage + i * 4, descriptor.Damage[i]);
                 if ((descriptor.DamageTypes & (1 << i)) != 0)
                     total += descriptor.Damage[i];
             }
-            _memory.WriteInt(address + _damageTotalOffset, BitConverter.SingleToInt32Bits(total));
-            _memory.WriteInt(address + _damageMultiplierOffset, BitConverter.SingleToInt32Bits(1f));
+            _memory.WriteInt(address + Descriptor.DamageTotal, BitConverter.SingleToInt32Bits(total));
+            _memory.WriteInt(address + Descriptor.DamageMultiplier, BitConverter.SingleToInt32Bits(1f));
             return address;
         }
 
@@ -307,64 +302,25 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         private void ReadDescriptor(DamageDescriptor descriptor, int address)
         {
-            for (var i = 0; i < DamageDescriptor.TypeCount; i++)
-                descriptor.Damage[i] = _memory.ReadInt(address + _damageOffset + i * 4);
-            descriptor.DamageTypes = _memory.ReadInt(address + _damageTypesOffset);
-            descriptor.IsDamageDontKill = _memory.ReadInt(address + _damageDontKillOffset) != 0;
+            for (var i = 0; i < FightConst.DamageTypeCount; i++)
+                descriptor.Damage[i] = _memory.ReadInt(address + Descriptor.Damage + i * 4);
+            descriptor.DamageTypes = _memory.ReadInt(address + Descriptor.DamageTypes);
+            descriptor.IsDamageDontKill = _memory.ReadInt(address + Descriptor.DamageDontKill) != 0;
         }
 
         /// <summary>
         /// Hit points and protection of the hit's NPCs and the hero, as the scripts see them before the hooks run.
         /// </summary>
-        private List<(NpcContainer Npc, int[] Attributes, int[] Protections)> TakeStats(DamageDescriptor descriptor)
+        private List<NpcStatsSnapshot> TakeStats(DamageDescriptor descriptor)
         {
-            var npcs = new List<(NpcContainer, int[], int[])>(3);
+            var npcs = new List<NpcStatsSnapshot>(3);
             foreach (var npc in new[] { descriptor.Victim, descriptor.Attacker, _vm.GetHeroContainer() })
             {
-                if (npc?.Instance == null || npc.Vob == null || npcs.Exists(entry => entry.Item1 == npc))
+                if (npc?.Instance == null || npc.Vob == null || npcs.Exists(entry => entry.Npc == npc))
                     continue;
-
-                var attributes = new int[_attributeCount];
-                var protections = new int[DamageDescriptor.TypeCount];
-                for (var i = 0; i < _attributeCount; i++)
-                    attributes[i] = npc.Instance.GetAttribute((NpcAttribute)i);
-                for (var i = 0; i < DamageDescriptor.TypeCount; i++)
-                    protections[i] = npc.Instance.GetProtection((DamageType)i);
-                npcs.Add((npc, attributes, protections));
+                npcs.Add(new NpcStatsSnapshot(npc));
             }
             return npcs;
-        }
-
-        /// <summary>
-        /// The engine has one oCNpc, we have the instance and the VOB: what a hook wrote into an instance (life steal
-        /// heals the hero, a buff raises protection) is copied to the VOB, which our damage and health bars read.
-        /// Only the values the hook changed - others may differ on purpose. An NPC other than the victim the hooks
-        /// took the last hit points of goes down (the victim's caller decides about it).
-        /// </summary>
-        private void ApplyScriptChanges(List<(NpcContainer Npc, int[] Attributes, int[] Protections)> npcs,
-            NpcContainer victim)
-        {
-            // Resolved when called: injected, the NPC services closed a DI cycle through VmExternalService.
-            _npcService ??= ReflexProjectInstaller.DIContainer.Resolve<NpcService>();
-            foreach (var (npc, attributes, protections) in npcs)
-            {
-                var hadHitPoints = npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) > 0;
-                for (var i = 0; i < _attributeCount; i++)
-                {
-                    var value = npc.Instance.GetAttribute((NpcAttribute)i);
-                    if (value != attributes[i])
-                        _npcService.SetAttribute(npc, (NpcAttribute)i, value);
-                }
-                for (var i = 0; i < DamageDescriptor.TypeCount; i++)
-                {
-                    var value = npc.Instance.GetProtection((DamageType)i);
-                    if (value != protections[i])
-                        npc.Vob.SetProtection(i, value);
-                }
-
-                if (npc != victim && hadHitPoints && npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) <= 0)
-                    GlobalEventDispatcher.HitPointsDepleted.Invoke(npc);
-            }
         }
 
         private void SetupRegistry(Func<string, int, bool> hasParameters, Func<int, string> getFunctionName)

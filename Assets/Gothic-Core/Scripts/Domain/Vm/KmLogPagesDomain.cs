@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.UI;
@@ -135,8 +136,13 @@ namespace Gothic.Core.Domain.Vm
                 guard.OverrideFunction<string, int>("ZCMENUITEMTEXT_SETTOPLINE", (_, _) => { });
         }
 
+        /// <summary>
+        /// The scripts run from our menu: self/other/item are what they were before (VmGlobalsScope.Keep), also for the
+        /// other calls into the scripts.
+        /// </summary>
         public void Fill(ScriptLogPage page)
         {
+            using var scope = VmGlobalsScope.Keep(_vm);
             ApplyPendingEntries();
             Run(page, SetTopics(page.Id), () => _vm.Call(_vm.GetSymbolByName(SetTopics(page.Id)).Index));
 
@@ -158,13 +164,18 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         public void Select(ScriptLogPage page, int index)
         {
+            using var scope = VmGlobalsScope.Keep(_vm);
             _vm.GetSymbolByName(SelectedId(page.Id)).SetInt(index, 0);
             Run(page, UpdateSelected(page.Id), () => _vm.Call(_vm.GetSymbolByName(UpdateSelected(page.Id)).Index));
         }
 
+        /// <summary>
+        /// Saving changes nothing in the scripts: the arrays are only read (no INIT_BESTIARY, no insert). A loaded
+        /// savegame's entries not put into them yet (the log wasn't opened since) are saved as they came.
+        /// </summary>
         public Dictionary<string, List<string>> CaptureEntries()
         {
-            ApplyPendingEntries();
+            using var scope = VmGlobalsScope.Keep(_vm);
             var entries = new Dictionary<string, List<string>>();
             foreach (var page in _pages)
             {
@@ -172,6 +183,8 @@ namespace Gothic.Core.Domain.Vm
                 foreach (var symbolIndex in ReadEntries(page.Id))
                     if (_vm.GetSymbolByIndex(symbolIndex) is { Type: DaedalusDataType.Instance } instance)
                         names.Add(instance.Name);
+                if (_pendingEntries != null && _pendingEntries.TryGetValue(page.Id, out var pending) && pending != null)
+                    names.AddRange(pending.Where(name => !names.Contains(name, StringComparer.OrdinalIgnoreCase)));
                 entries[page.Id] = names;
             }
             return entries;
@@ -194,6 +207,8 @@ namespace Gothic.Core.Domain.Vm
         public void RestoreEntries(Dictionary<string, List<string>> entries)
         {
             _pendingEntries = entries;
+            Logger.Log($"[KmLogPages] Savegame entries waiting for the scripts' arrays: " +
+                       $"{string.Join(", ", entries.Select(e => $"{e.Key} {e.Value?.Count ?? 0}"))}", LogCat.Ui);
         }
 
         /// <summary>
@@ -237,23 +252,10 @@ namespace Gothic.Core.Domain.Vm
         /// <summary>
         /// The instance symbols in the page's array (LeGo zCArray behind a PermMem handle), empty without one.
         /// </summary>
-        private List<int> ReadEntries(string prefix)
+        private int[] ReadEntries(string prefix)
         {
-            var entries = new List<int>();
             var handle = GetEntriesHandle(prefix, false);
-            var array = _vm.GetSymbolByName("ZCARRAY.ARRAY");
-            var count = _vm.GetSymbolByName("ZCARRAY.NUMINARRAY");
-            if (handle == 0 || array == null || count == null)
-                return entries;
-
-            var pointer = GetPointer(handle);
-            if (pointer == 0)
-                return entries;
-            var elements = _memory.ReadInt(pointer + (int)array.OffsetAsMember);
-            var size = Math.Min(_memory.ReadInt(pointer + (int)count.OffsetAsMember), 10_000);
-            for (var i = 0; i < size; i++)
-                entries.Add(_memory.ReadInt(elements + i * 4));
-            return entries;
+            return handle == 0 ? Array.Empty<int>() : _memory.ReadZCArray(GetPointer(handle));
         }
 
         /// <param name="create">Let the scripts make the array if there is none (INIT_BESTIARY runs in INIT_GLOBAL).

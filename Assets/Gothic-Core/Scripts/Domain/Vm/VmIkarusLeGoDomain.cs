@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Gothic.Core.Const;
 using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -60,11 +61,9 @@ namespace Gothic.Core.Domain.Vm
         private readonly KmSpriteMapDomain _spriteMap = new();
         private readonly VmEngineCallDomain _engineCalls = new();
 
-        // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
+        // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits, the ApplySomeSettings ones when the
+        // options menu closes.
         private readonly VmLeGoHookEngineDomain _hookEngine = new();
-        // Gothic 2's CGameManager::ApplySomeSettings and its end: the engine runs it when the options menu closes, LeGo
-        // mods hook it to read their options again (The Chronicles Of Myrtana: summon bar, untasted dishes, vomiting).
-        private static readonly int[] _applySettingsHookAddresses = { 0x4276B0, 0x42926A };
         private VmExternalGuard _guard;
 
         // Maps symbol index → fake address; used for MEM_InstToPtr round-trips.
@@ -93,15 +92,9 @@ namespace Gothic.Core.Domain.Vm
 
         private readonly List<Coroutine> _coroutines = new();
 
-        // Gothic 1's oCZoneMusic::s_herostatus and the zone playing.
-        private const int _heroMusicStatusAddress = 9299208;
-        private const int _musicZoneAddress = 9299212;
-
         // The Chronicles Of Myrtana's AIV_ArmorRefresh: the armor Npc_ChangeArmor put on.
         private const int _armorRefreshAiVar = 48;
 
-        // Gothic 2's oCNpc::player (Ikarus' oCNpc__player): the pointer to the player's oCNpc.
-        private const int _playerPointerAddress = 11216516;
         // The oCMobInter block behind the player's focus_vob (SeedPlayerFocusMob), 0 if there is none.
         private int _playerFocusMobAddress;
 
@@ -149,7 +142,6 @@ namespace Gothic.Core.Domain.Vm
             SafeOverride<int, int, int, int>("SETSKYSTATEPRESETLIGHT", (state, red, green, blue) =>
                 ReflexProjectInstaller.DIContainer.Resolve<SkyService>().SetStateLight(state, red, green, blue));
             StartLoopGuard();
-            GlobalEventDispatcher.MenuClosed.AddListener(RunApplySettingsHooks);
         }
 
         /// <summary>
@@ -222,7 +214,7 @@ namespace Gothic.Core.Domain.Vm
             }
 
             _playerFocusMobAddress = focusMob;
-            _memory.WriteInt(_playerPointerAddress, player);
+            _memory.WriteInt(ZenGineAddresses.PlayerPointer, player);
             _memory.WriteInt(player + (int)focusVob.OffsetAsMember, focusMob);
             Logger.Log("[Ikarus] The player's oCNpc and focus mob are in the scripts' memory.", LogCat.ZenKit);
         }
@@ -265,17 +257,17 @@ namespace Gothic.Core.Domain.Vm
         /// A hit, before its damage is taken: the scripts' oCNpc::OnDamage hooks may change it
         /// (VmLeGoHookEngineDomain).
         /// </summary>
-        public void RunDamageHooks(DamageDescriptor descriptor)
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageHooks(DamageDescriptor descriptor)
         {
-            _hookEngine.RunDamageHooks(descriptor);
+            return _hookEngine.RunDamageHooks(descriptor);
         }
 
         /// <summary>
         /// The hit's damage is taken: the scripts' hooks behind it run, the hit ends.
         /// </summary>
-        public void RunDamageAppliedHooks(DamageDescriptor descriptor)
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageAppliedHooks(DamageDescriptor descriptor)
         {
-            _hookEngine.RunDamageAppliedHooks(descriptor);
+            return _hookEngine.RunDamageAppliedHooks(descriptor);
         }
 
         /// <summary>
@@ -288,7 +280,6 @@ namespace Gothic.Core.Domain.Vm
                 _unityMonoService.StopCoroutine(coroutine);
             _coroutines.Clear();
 
-            GlobalEventDispatcher.MenuClosed.RemoveListener(RunApplySettingsHooks);
             _frameFunctions?.Stop();
             _hookEngine.Stop();
             _screen.Stop();
@@ -408,8 +399,8 @@ namespace Gothic.Core.Domain.Vm
             while (true)
             {
                 var (zone, situation) = audioService.GetScriptMusicState();
-                _memory.WriteInt(_heroMusicStatusAddress, situation);
-                _memory.WriteInt(_musicZoneAddress, zone);
+                _memory.WriteInt(ZenGineAddresses.Gothic1HeroMusicStatus, situation);
+                _memory.WriteInt(ZenGineAddresses.Gothic1MusicZone, zone);
                 yield return null;
             }
         }
@@ -983,42 +974,6 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The menu closed: like the engine's CGameManager::ApplySomeSettings, the functions hooked there run, so an
-        /// option changed in our menu applies right away - before, only at the next game start or load (the scripts
-        /// read their options once, INIT_GAMESTART). Only while a game runs: the hooks touch the hero's world.
-        /// </summary>
-        private void RunApplySettingsHooks()
-        {
-            var vm = _gameStateService.GothicVm;
-            if (vm?.GlobalHero == null)
-                return;
-
-            var count = 0;
-            foreach (var address in _applySettingsHookAddresses)
-            {
-                foreach (var function in _hookEngine.GetHooks(address))
-                {
-                    if (vm.GetSymbolByName(function) is not { Type: DaedalusDataType.Function, Size: 0 } symbol)
-                        continue;
-                    try
-                    {
-                        vm.Call(symbol.Index);
-                        count++;
-                    }
-                    catch (Exception e)
-                    {
-                        Logger.LogError($"[LeGo] ApplySomeSettings hook {function} failed: {e.Message}", LogCat.ZenKit);
-                    }
-                }
-            }
-
-            if (count > 0)
-                Logger.Log($"[LeGo] Menu closed - {count} ApplySomeSettings hooks ran (options read again).",
-                    LogCat.ZenKit);
-        }
-
-
-        /// <summary>
         /// The address behind an instance variable: the memory it was made from. NPCs, items, ... of the game have none
         /// in scripts' memory - each variable gets a stable one, what scripts read there is 0.
         /// </summary>
@@ -1150,12 +1105,7 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            var arrayOffset = (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember;
-            var countOffset = (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember;
-            var array = _memory.ReadInt(stream + arrayOffset);
-            var elements = new int[Math.Max(0, _memory.ReadInt(stream + countOffset))];
-            for (var i = 0; i < elements.Length; i++)
-                elements[i] = _memory.ReadInt(array + i * 4);
+            var elements = _memory.ReadZCArray(stream);
             var breakValue = vm.GetSymbolByName("RBREAK")?.GetInt(0) ?? -42;
 
             _nestedCalls++;
@@ -1192,17 +1142,11 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            var array = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember);
-            var count = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember);
-            var elements = new int[Math.Max(0, count)];
-            for (var i = 0; i < elements.Length; i++)
-                elements[i] = _memory.ReadInt(array + i * 4);
+            var elements = _memory.ReadZCArray(stream);
 
             // The script body: a call by index doesn't run overrides, and fnc is the mod's own function.
             var order = Comparer<int>.Create((a, b) => Math.Sign(vm.Call<int, int, int>(function.Index, a, b)));
-            var sorted = elements.OrderBy(element => element, order).ToArray();
-            for (var i = 0; i < sorted.Length; i++)
-                _memory.WriteInt(array + i * 4, sorted[i]);
+            _memory.WriteZCArray(stream, elements.OrderBy(element => element, order).ToArray());
         }
 
         private void CallFunction(int symbolIndex)
@@ -1358,29 +1302,6 @@ namespace Gothic.Core.Domain.Vm
                 body.Armor = -1;
                 return body;
             }));
-
-            // AniIsActive(npc, ani) (The Chronicles Of Myrtana): asks zCModel::IsAniActive through machine code that
-            // never runs - every animation was "not active". Its OnDamage hooks read it: the weapon combo, a victim
-            // lying on the ground (Big Ben's special attack, boss tactics), the hero's fist attacks.
-            if (HasParameters("ANIISACTIVE", 2) &&
-                _gameStateService.GothicVm.GetSymbolByName("ANIISACTIVE") is { HasReturn: true })
-                SafeOverride<int, NpcInstance, string>("ANIISACTIVE", (npc, animationName) =>
-                    IsAniActive(npc, animationName) ? 1 : 0);
-        }
-
-        /// <summary>
-        /// An NPC's animation plays (AnimationSystem). The VR hero has none: only his attack while he hits
-        /// (VmLeGoHookEngineDomain.IsHeroAttackAnimation).
-        /// </summary>
-        private bool IsAniActive(NpcInstance npc, string animationName)
-        {
-            var container = npc?.GetUserData();
-            if (container == null || string.IsNullOrEmpty(animationName))
-                return false;
-            if (npc.IsHero(_gameStateService.GothicVm))
-                return _hookEngine.IsHeroAttackAnimation(container, animationName);
-            return container.PrefabProps?.AnimationSystem != null &&
-                   container.PrefabProps.AnimationSystem.IsPlaying(animationName);
         }
 
         private static void ChangeBody(NpcInstance npc, Func<ExtSetVisualBodyData, ExtSetVisualBodyData> change)
