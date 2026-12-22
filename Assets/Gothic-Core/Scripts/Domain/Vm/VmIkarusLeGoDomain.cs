@@ -698,6 +698,10 @@ namespace Gothic.Core.Domain.Vm
             // Stored as given (like zCOption) and written into Gothic.ini, a missing key is created there.
             vm.OverrideFunction<string, string, string>("MEM_SetGothOpt", (section, key, value) =>
             {
+                // Some mods set their options again and again: only a change touches the file.
+                if (_configService.Gothic.GetString(key, null) == value)
+                    return;
+
                 Logger.Log($"[Ikarus] MEM_SetGothOpt([{section}] {key}={value})", LogCat.ZenKit);
                 _configService.Gothic.SetString(section, key, value);
             });

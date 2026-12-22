@@ -12,6 +12,8 @@ namespace Gothic.Core.Domain.Config
     {
         // Latin-1 maps every byte to one char and back: bytes we don't understand (ANSI umlauts, UTF-8) stay as they were.
         private const int _byteTransparentCodePage = 28591;
+        // A UTF-8 byte order mark as Latin-1 reads it.
+        private const string _utf8BomAsLatin1 = "\u00EF\u00BB\u00BF";
 
         private string _iniFilePath;
 
@@ -25,6 +27,16 @@ namespace Gothic.Core.Domain.Config
         /// </summary>
         public void WriteSetting(string section, string key, string value)
         {
+            // Mods (MEM_SetGothOpt) hand us any string: a line break or a bracket would break the file's structure.
+            if (string.IsNullOrWhiteSpace(section) || string.IsNullOrWhiteSpace(key) ||
+                section.IndexOfAny(new[] { '[', ']', '\r', '\n' }) >= 0 ||
+                key.IndexOfAny(new[] { '=', '[', ']', ';', '\r', '\n' }) >= 0)
+            {
+                Logger.LogWarning($"Couldn't write setting [{section}]{key}: invalid section or key.", LogCat.Misc);
+                return;
+            }
+            value = (value ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
+
             try
             {
                 // Linux and Android are case-sensitive (e.g. Wine/Proton writes GOTHIC.INI). Like IniLoader,
@@ -97,7 +109,7 @@ namespace Gothic.Core.Domain.Config
         /// (from that bug). Comment lines (;) are never touched.
         /// </summary>
         /// <returns>True if the key didn't exist and was created.</returns>
-        public static bool WriteSettingInSection(List<string> lines, string section, string key, string value,
+        private static bool WriteSettingInSection(List<string> lines, string section, string key, string value,
             bool isGothicUnitySetting)
         {
             var currentSection = string.Empty;
@@ -106,6 +118,8 @@ namespace Gothic.Core.Domain.Config
             for (var i = 0; i < lines.Count; i++)
             {
                 var line = lines[i].Trim();
+                if (i == 0 && line.StartsWith(_utf8BomAsLatin1, StringComparison.Ordinal))
+                    line = line.Substring(_utf8BomAsLatin1.Length).Trim();
                 if (line.StartsWith("[") && line.EndsWith("]"))
                 {
                     currentSection = line.Substring(1, line.Length - 2);
