@@ -18,7 +18,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             {
                 var currentWaypoint = Props.CurrentWayPoint ?? WayNetService.FindNearestWayPoint(PrefabProps.Bip01.position);
 
-                return Quaternion.Euler(currentWaypoint.Direction);
+                return currentWaypoint.Rotation;
             }
             catch (Exception e)
             {
