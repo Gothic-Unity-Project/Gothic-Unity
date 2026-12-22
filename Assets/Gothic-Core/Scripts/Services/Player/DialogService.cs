@@ -56,6 +56,7 @@ namespace Gothic.Core.Manager
         public bool IsBusy => _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning;
 
         private readonly DialogHeroHoldDomain _heroHoldDomain = new DialogHeroHoldDomain().Inject();
+        private readonly DialogHighlightDomain _highlightDomain = new();
 
         /// <summary>
         /// A dialog with more than one NPC (LeGo).
@@ -638,6 +639,22 @@ namespace Gothic.Core.Manager
         }
 
         /// <summary>
+        /// The player points at a C_Info line of the dialog box (Gothic's highlighted choice).
+        /// </summary>
+        public void HighlightInfo(InfoInstance infoInstance)
+        {
+            _highlightDomain.HighlightInfo(_gameStateService.Dialogs, infoInstance);
+        }
+
+        /// <summary>
+        /// The player points at a line added with Info_AddChoice.
+        /// </summary>
+        public void HighlightChoice(DialogOption option)
+        {
+            _highlightDomain.HighlightChoice(_gameStateService.Dialogs, option);
+        }
+
+        /// <summary>
         /// Who says a line of the dialog right now, null if nobody does.
         /// </summary>
         public NpcContainer GetTalking()
@@ -680,6 +697,7 @@ namespace Gothic.Core.Manager
             if (npc.PrefabProps?.AnimationHeadHandler != null)
                 npc.PrefabProps.AnimationHeadHandler.StopDialogLookAt();
 
+            _highlightDomain.Clear();
             _contextDialogService.HideDialog();
             _contextDialogService.EndDialog();
 
@@ -715,6 +733,7 @@ namespace Gothic.Core.Manager
         private void CallInformation(NpcContainer npcContainer, int information, bool isTrade = false)
         {
             _contextDialogService.HideDialog();
+            _highlightDomain.Clear();
             _gameStateService.Dialogs.IsChoosing = false;
             _gameStateService.Dialogs.ExitInfo = null;
 

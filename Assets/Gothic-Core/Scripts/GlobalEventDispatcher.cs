@@ -4,6 +4,7 @@ using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Models.Achievements;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Context;
+using Gothic.Core.Models.Dialog;
 using Gothic.Core.Models.Doc;
 using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Npc;
@@ -396,6 +397,25 @@ namespace Gothic.Core
         // Marvin's "testmode on").
         public static readonly UnityEvent<PrintScreenMessage> PrintScreen = new();
 
+        /// <summary>
+        /// What Ikarus/LeGo scripts draw on the screen changed (ScriptScreenService: a view, text or item render was
+        /// added, opened, moved to the front or removed). A script builds a panel with many calls in one frame.
+        /// </summary>
+        public static readonly UnityEvent ScriptScreenChanged = new();
+
+        /// <summary>
+        /// The player pushed the stick sideways while the script screen is shown (VR: VRScriptScreen).
+        /// int = -1 left, 1 right. The Chronicles Of Myrtana switch the crafting panel's tab (KmCraftingViewDomain) -
+        /// in the game the strafe keys do it.
+        /// </summary>
+        public static readonly UnityEvent<int> ScriptScreenNavigated = new();
+
+        /// <summary>
+        /// The player clicked a view of the script screen (VR: pointer or poke). int = the view's pointer
+        /// (ScriptScreenElement.Id).
+        /// </summary>
+        public static readonly UnityEvent<int> ScriptScreenElementClicked = new();
+
         // Game menu (MenuHandler): a (sub)menu got opened - also when switching between submenus. GameObject is the
         // opened submenu.
         public static readonly UnityEvent<GameObject> MenuOpened = new();
@@ -432,6 +452,13 @@ namespace Gothic.Core
         /// info). KmLibEmulationDomain sets the mod's information manager flag.
         /// </summary>
         public static readonly UnityEvent DialogOpened = new();
+
+        /// <summary>
+        /// The player points at another line of the open dialog box (DialogService, from the platform's dialog box),
+        /// like Gothic's highlighted choice. null = no line any more (the box closed or a line was chosen).
+        /// The Chronicles Of Myrtana show the crafting panel for the highlighted recipe (KmCraftingViewDomain).
+        /// </summary>
+        public static readonly UnityEvent<DialogHighlight> DialogOptionHighlighted = new();
 
         /// <summary>
         /// A dialog info was told (DialogService), before its info function runs (DialogInfoFinished comes after).
