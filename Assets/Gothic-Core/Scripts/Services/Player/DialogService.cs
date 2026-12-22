@@ -430,32 +430,68 @@ namespace Gothic.Core.Manager
         /// </summary>
         public void ExtInfoClearChoices(int info)
         {
-            _gameStateService.Dialogs.CurrentOptions.Clear();
+            var dialogs = _gameStateService.Dialogs;
+            if (IsOtherInfo(info))
+                dialogs.OtherInfoOptions.Remove(info);
+            else
+                dialogs.CurrentOptions.Clear();
         }
 
         public void ExtInfoAddChoice(int info, string text, int function)
         {
-            // Check if we need to change current instance as it wasn't cleared before.
-            var oldInstance = _gameStateService.Dialogs.CurrentInstance;
-
-            // First entry of current dialog to add
-            if (oldInstance == null)
-            {
-                _gameStateService.Dialogs.CurrentInstance = _gameStateService.Dialogs.Instances.First(i => i.Index == info);
-                _gameStateService.Dialogs.CurrentOptions.Clear();
-            }
-            else if (oldInstance.Index != info)
-            {
-                throw new Exception("Previous Dialog wasn't cleared. Gothic bug? " +
-                                    $"Desc={oldInstance.Description}, Npc={oldInstance.Npc}, Info= {oldInstance.Information}");
-            }
-
-            // Add new entry
-            _gameStateService.Dialogs.CurrentOptions.Add(new DialogOption
+            var dialogs = _gameStateService.Dialogs;
+            var option = new DialogOption
             {
                 Text = text,
                 Function = function
-            });
+            };
+
+            // Like the engine, the choices belong to the info named: one of another info (The Chronicles Of Myrtana:
+            // DIA_Folkard_SQ109_StartQuest fills DIA_Folkard_SQ109_TakeQuest's too) waits there until it is picked.
+            // It threw before - and the Info_ClearChoices of that other info had wiped the running one's choices.
+            if (IsOtherInfo(info))
+            {
+                if (!dialogs.OtherInfoOptions.TryGetValue(info, out var options))
+                    dialogs.OtherInfoOptions[info] = options = new List<DialogOption>();
+                options.Add(option);
+                Logger.Log($"[Dialog] Choice '{text}' kept for info {info} (another info than the running " +
+                           $"{dialogs.CurrentInstance.Index}).", LogCat.Dialog);
+                return;
+            }
+
+            // First entry of current dialog to add
+            if (dialogs.CurrentInstance == null)
+            {
+                dialogs.CurrentInstance = dialogs.Instances.FirstOrDefault(i => i.Index == info);
+                dialogs.CurrentOptions.Clear();
+            }
+
+            dialogs.CurrentOptions.Add(option);
+        }
+
+        /// <summary>
+        /// The info isn't the one whose choices are shown now.
+        /// </summary>
+        private bool IsOtherInfo(int info)
+        {
+            var current = _gameStateService.Dialogs.CurrentInstance;
+            return current != null && current.Index != info;
+        }
+
+        /// <summary>
+        /// Choices another info's function gave this info come up with it (before its own function runs: that one may
+        /// clear them).
+        /// </summary>
+        private void TakeOverKeptChoices(InfoInstance info)
+        {
+            var dialogs = _gameStateService.Dialogs;
+            if (!dialogs.OtherInfoOptions.Remove(info.Index, out var options))
+                return;
+
+            dialogs.CurrentOptions.Clear();
+            dialogs.CurrentOptions.AddRange(options);
+            Logger.Log($"[Dialog] Info {info.Index} comes with {options.Count} choice(s) another info gave it.",
+                LogCat.Dialog);
         }
 
         public void ExtAiProcessInfos(NpcInstance npc)
@@ -758,6 +794,7 @@ namespace Gothic.Core.Manager
             // Set a new CurrentInstance for potential sub-dialog choices to fetch later.
             _gameStateService.Dialogs.CurrentInstance = npcContainer.Props.Dialogs
                 .First(d => d.Information == infoInstance.Information);
+            TakeOverKeptChoices(_gameStateService.Dialogs.CurrentInstance);
 
             // Add entry to list of "told" information if it is main element only. (Sub-dialogs will never be reached again as main one (entry point) is already told)
             AddNpcInfoTold(infoInstance.Index);
