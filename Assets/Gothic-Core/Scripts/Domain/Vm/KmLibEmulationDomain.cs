@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using Gothic.Core.Logging;
 using Gothic.Core.Services;
+using Gothic.Core.Services.Config;
 using Reflex.Attributes;
 using ZenKit;
+using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Vm
@@ -14,12 +16,15 @@ namespace Gothic.Core.Domain.Vm
     /// - the menu of the running game is MENU_GAME (MenuHandler asks through VmExternalService);
     /// - KmLib calls KM_PerFrame every frame, which runs the quest and random event managers -
     ///   VmLeGoFrameFunctionsDomain schedules them;
-    /// - its information manager: an open dialog sets ZSTALKBUGFIX2 (OnDialogOpened).
+    /// - its information manager: an open dialog sets ZSTALKBUGFIX2 (OnDialogOpened);
+    /// - its [GAME] options (MENU_OPT_GAME_PAGE2): defaults and the ones VR can't use (ApplyOptionDefaults);
+    /// - an item's description function (C_ITEM.magic) before it is shown (RefreshItemDescription).
     /// One per Gothic VM, owned by VmExternalService.
     /// </summary>
     public class KmLibEmulationDomain
     {
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly ConfigService _configService;
 
         private const string _marker = "KMLIB_INITIALIZEGAMESTART";
         private static readonly string[] _nativeFunctions =
@@ -32,6 +37,23 @@ namespace Gothic.Core.Domain.Vm
         private const string _perFrameFunction = "KM_PERFRAME";
         private static readonly string[] _perFrameFunctionNames = { "QUESTSEVENTSMANAGER", "RANDOMEVENTSMANAGER" };
         private const string _informationManagerFlag = "ZSTALKBUGFIX2";
+
+        private const string _optionSection = "GAME";
+        // Written when Gothic.ini has no value yet (a player's choice stays): the hint on unread documents, the summon's
+        // health bar, vomiting after bad food and "(Niespróbowane)" on untasted dishes - on for immersion. The scripts
+        // set the first three to 1 themselves when missing (INIT_*_ALWAYS), the food one never (INIT_FOODBONUS_ALWAYS
+        // isn't called).
+        private static readonly string[] _defaultOnOptions =
+        {
+            "showUnreadDocsIndicator", "showSummonUI", "showEnableVomit", "showFoodBonus"
+        };
+        // Gothic 1 controls, Gothic 1 inventory categories and the inverted look-around camera: keyboard and engine
+        // inventory features VR doesn't have. The scripts always read them as off (MEM_GetGothOpt), the file keeps
+        // the value for the original game. Their menu items are disabled (VmService).
+        private static readonly Dictionary<string, string> _forcedOptions = new()
+        {
+            { "useGothic1Controls", "0" }, { "invCatG1Mode", "0" }, { "camLookaroundInverse", "0" }
+        };
 
         private readonly List<int> _perFrameFunctions = new();
         // The flag is set at every dialog - its log once per game (one VM) is enough for a build log.
@@ -68,6 +90,7 @@ namespace Gothic.Core.Domain.Vm
                 LogCat.ZenKit);
             GlobalEventDispatcher.DialogOpened.AddListener(OnDialogOpened);
             GlobalEventDispatcher.DialogStartRefused.AddListener(OnDialogStartRefused);
+            ApplyOptionDefaults();
 
             if (vm.GetSymbolByName(_perFrameFunction) == null)
                 return;
@@ -78,6 +101,56 @@ namespace Gothic.Core.Domain.Vm
                     _perFrameFunctions.Add(function.Index);
                 else
                     Logger.LogWarning($"[KmLib] KM_PerFrame: {name} not found - not run.", LogCat.ZenKit);
+            }
+        }
+
+        /// <summary>
+        /// The value MEM_GetGothOpt gives the scripts instead of Gothic.ini's, for options VR can't use.
+        /// </summary>
+        public bool TryGetForcedOption(string key, out string value)
+        {
+            value = null;
+            return IsKmLib && key != null && _forcedOptions.TryGetValue(key, out value);
+        }
+
+        /// <summary>
+        /// The mod's engine side calls an item's C_ITEM.magic - a description function (DESCP_*) - before its
+        /// inventory shows the item: it sets ITEM.description and text rows from game state, e.g. " (Niespróbowane)"
+        /// on a dish not tasted yet (showFoodBonus, MEAL_*_CHECKBONUS) or " (Poznany)" on a known recipe. Without it
+        /// the description stayed the one of the instance constructor.
+        /// </summary>
+        public void RefreshItemDescription(ItemInstance item)
+        {
+            if (!IsKmLib || item == null || item.Magic <= 0)
+                return;
+
+            var vm = _gameStateService.GothicVm;
+            var function = vm.GetSymbolByIndex(item.Magic);
+            if (function is not { Type: DaedalusDataType.Function, Size: 0 })
+                return;
+
+            var oldItem = vm.GlobalItem;
+            vm.GlobalItem = item;
+            try
+            {
+                vm.Call(function.Index);
+            }
+            finally
+            {
+                vm.GlobalItem = oldItem;
+            }
+        }
+
+        private void ApplyOptionDefaults()
+        {
+            var ini = _configService.Gothic;
+            foreach (var key in _defaultOnOptions)
+            {
+                if (!string.IsNullOrEmpty(ini.GetString(key, null)))
+                    continue;
+
+                ini.SetString(_optionSection, key, "1");
+                Logger.Log($"[KmLib] Gothic.ini has no [{_optionSection}] {key} - set to 1 (on).", LogCat.ZenKit);
             }
         }
 
