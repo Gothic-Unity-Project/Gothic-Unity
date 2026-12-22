@@ -82,15 +82,30 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`, `Npc::tryJump`), always on
    Flee waits like cornered; the chase returns `Unreachable`. No teleport.
 5. One log line per block: `[NpcWalk] <npc> blocked -> climbs X m / slides +N deg / stops (reason)` (LogCat.Ai).
 
-Lost NPCs: an NPC falling 100 m without ground (`NpcJumpFall`) goes back with
+Lost NPCs: an NPC falling 100 m without ground, or with no ground within the rest of those 100 m below (one ray every
+0.25 s of a fall, `NpcJumpFall.IsBelowTheWorld` - it fell from inside a cliff; before, the culling at
+`NpcCullingDistance` 50 m deactivated it long before 100 m and it hung below the world), goes back with
 `NpcService.ReturnLostNpcToWayPoint` (`NpcRoutineService.GetRoutineWayPoint` - the one routine-waypoint lookup
 `AiHandler.ReEnableNpc` uses too - then `self.wp`, `CurrentWayPoint`, `CurrentFreePoint`, nearest) and starts over
 (`ReEnableNpc`); hero companions go next to the hero. Logged `[NpcLost]`. Culled NPCs with a routine come back at its
 waypoint anyway (`NpcMeshCullingDomain`, `AiHandler.ReEnableNpc`). The root motion's wall slide and the probe share
 one wall (`Constants.NpcWallProbeRadius` / `NpcWallMaxNormalY`).
 
+Culled while falling, sliding or climbing, the move ends (`NpcJumpFall.OnDisable`).
+
+Fight moves (strafe, jump back, attacks, the fight's run) have no physics: `AbstractAnimationAction.Start` makes the
+body kinematic, only walks turn physics on - no capsule steps the NPC up or keeps it off walls. Like the engine
+(OpenGothic `MoveAlgo::tick`: `Npc::tryMove`, then the ground under the new position):
+- the root motion's wall slide (`AnimationSystem.SlideAlongWalls`) casts its hip sphere from a radius behind the root (a
+  sphere that already touches the wall doesn't see it) and stops a slide that runs into a second wall (a corner, a
+  rocky cliff's next face);
+- `NpcJumpFall.FollowGround` (in `CheckFall`, the ground ray it casts anyway) keeps a kinematic body on the ground
+  within STEP_HEIGHT, up or down; ground higher than a step under the new position stops the move where it was
+  (`[NpcJumpFall] <npc> stops at higher ground`, every 8 s at most). Before, a bandit's strafe went into a rising cliff
+  until his hips were below it, the ground ray found nothing and he fell through the world.
+
 Per-frame cost per walking NPC: a few vector operations; probes (up to ~45 rays/sphere casts) only once per block.
-Nothing is saved.
+Per moving fight NPC: up to two sphere casts (the second only at a wall). Nothing is saved.
 
 ### Doors on the way
 

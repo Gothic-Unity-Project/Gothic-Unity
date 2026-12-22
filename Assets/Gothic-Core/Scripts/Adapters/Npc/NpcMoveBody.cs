@@ -12,6 +12,7 @@ using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.World;
 using Reflex.Attributes;
 using UnityEngine;
+using ZenKit.Daedalus;
 
 namespace Gothic.Core.Adapters.Npc
 {
@@ -46,13 +47,16 @@ namespace Gothic.Core.Adapters.Npc
         public readonly NpcContainer Npc;
         public readonly Transform Transform;
 
+        private Rigidbody _rigidbody;
+
         public NpcMoveBody(NpcContainer npc, Transform transform)
         {
             Npc = npc;
             Transform = transform;
         }
 
-        public string Name => Npc.Go.name;
+        // The NPC's object is named "Root" - its Daedalus name says who it is.
+        public string Name => Npc.Instance.GetName(NpcNameSlot.Slot0);
 
         public AnimationSystem Animations => Npc.PrefabProps.AnimationSystem;
 
@@ -63,6 +67,20 @@ namespace Gothic.Core.Adapters.Npc
         public LedgeRules Rules => _ledgeService.GetRules(Npc.Instance.GetValuesGuild());
 
         public bool CanMove() => NpcFallDomain.CanMove(_gameStateService.GuildValues, Npc);
+
+        /// <summary>
+        /// No physics moves the body: every animation but a walk (AbstractAnimationAction.Start) - a fight move, too.
+        /// Then nothing keeps it on the ground but NpcJumpFall.
+        /// </summary>
+        public bool IsKinematic
+        {
+            get
+            {
+                if (_rigidbody == null && Npc.PrefabProps.ColliderRootMotion != null)
+                    _rigidbody = Npc.PrefabProps.ColliderRootMotion.GetComponent<Rigidbody>();
+                return _rigidbody != null && _rigidbody.isKinematic;
+            }
+        }
 
         /// <summary>
         /// NpcDeathDomain / NpcKnockoutDomain made the body kinematic: it stays so.

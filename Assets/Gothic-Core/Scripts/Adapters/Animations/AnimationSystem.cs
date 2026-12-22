@@ -100,6 +100,10 @@ namespace Gothic.Core.Adapters.Animations
         // Re-size only on real pose changes (kneeling, flying, jumps) - not for the few-cm bob of walk cycles.
         private const float _rootColliderUpdateThreshold = 0.05f;
         private float _lastMovementLogTime = -999f;
+        // m the root motion's wall sphere looks beyond the move.
+        private const float _wallProbeMargin = 0.05f;
+        // A wall hit by the slide along another counts when the slide goes into it at least this much (cos ~84 deg).
+        private const float _cornerMinDot = 0.1f;
 
         // Warnings that routine loops would repeat every few frames per NPC (thousands per minute in Khorinis): each
         // one is logged once only, as every log captures a stack trace, also in builds.
@@ -871,9 +875,13 @@ namespace Gothic.Core.Adapters.Animations
         }
 
         /// <summary>
-        /// Root motion moves the NPC transform directly (kinematic while
-        /// walking) - fast runners (scavengers) went into rocks and fell below the world. A sphere at hip height probes
-        /// the move; against a wall only the part along the wall stays. Floors/slopes (normal up) don't block.
+        /// Root motion moves the NPC transform directly - fast runners (scavengers) went into rocks and fell below the
+        /// world. A sphere at hip height probes the move; against a wall only the part along the wall stays, and if
+        /// that part runs into another wall (a corner, a rocky cliff's next face) nothing moves - like the engine's
+        /// failed Npc::tryMove (OpenGothic MoveAlgo). Floors/slopes (normal up) don't block. A fight move has no physics
+        /// (kinematic, no capsule keeps it off the wall): the sphere starts a radius behind the root, as one that
+        /// already touches the wall doesn't see it (SphereCast skips colliders it starts in) - a bandit's strafe went
+        /// into a cliff that way. The ground under the move is NpcJumpFall's (FollowGround, CheckFall).
         /// </summary>
         private Vector3 SlideAlongWalls(Vector3 worldMove)
         {
@@ -887,14 +895,37 @@ namespace Gothic.Core.Adapters.Animations
                 return worldMove;
 
             var radius = Constants.GetNpcWallProbeRadius(RestRootHeight);
-            if (!Physics.SphereCast(Go.transform.position, radius, horizontal / distance, out var hit, distance + 0.05f,
-                    1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) ||
-                hit.normal.y >= Constants.NpcWallMaxNormalY)
+            // A wall the move doesn't go into (beside it, behind it) doesn't change it.
+            if (!TryGetWall(horizontal / distance, distance, radius, out var wallNormal) ||
+                Vector3.Dot(horizontal, wallNormal) >= 0f)
                 return worldMove;
 
-            var wallNormal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
             var slide = Vector3.ProjectOnPlane(horizontal, wallNormal);
+            var slideDistance = slide.magnitude;
+            // Only a wall the slide runs into stops it - not the one it slides along.
+            if (slideDistance < 0.0001f ||
+                (TryGetWall(slide / slideDistance, slideDistance, radius, out var nextNormal) &&
+                 Vector3.Dot(slide, nextNormal) < -_cornerMinDot * slideDistance))
+                return new Vector3(0f, worldMove.y, 0f);
+
             return new Vector3(slide.x, worldMove.y, slide.z);
+        }
+
+        /// <summary>
+        /// A wall (Default layer, normal.y below Constants.NpcWallMaxNormalY) within distance along direction for the
+        /// hip sphere, cast from a radius behind the root. normal: flattened.
+        /// </summary>
+        private bool TryGetWall(Vector3 direction, float distance, float radius, out Vector3 normal)
+        {
+            normal = Vector3.zero;
+            var origin = Go.transform.position - direction * radius;
+            if (!Physics.SphereCast(origin, radius, direction, out var hit, distance + radius + _wallProbeMargin,
+                    1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) ||
+                hit.normal.y >= Constants.NpcWallMaxNormalY)
+                return false;
+
+            normal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
+            return true;
         }
 
         private void ApplyEvents()
