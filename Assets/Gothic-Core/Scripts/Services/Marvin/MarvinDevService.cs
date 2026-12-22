@@ -42,6 +42,8 @@ namespace Gothic.Core.Services.Marvin
         private const int _maxHitPoints = 5000;
         private const int _maxLevel = 100;
         private const int _maxTalentPercent = 100;
+        // Weapon skill tiers: untrained, fighter, master.
+        private const int _maxTalentSkill = 2;
         private const int _ammoForRangedWeapon = 50;
 
         private static readonly Talent[] _weaponTalents = { Talent._1H, Talent._2H, Talent.Bow, Talent.Crossbow };
@@ -247,13 +249,34 @@ namespace Gothic.Core.Services.Marvin
                 else if (levels < 0)
                     _npcService.SetLevel(hero, level);
             }, 0, _maxLevel));
+            var hasFightSkillHelper = _npcHelperService.HasFightSkillHelper();
             foreach (var talent in _weaponTalents)
-            {
-                properties.Add(new MarvinProperty<int>($"{talent.ToString().TrimStart('_')} %",
-                    () => _npcHelperService.GetTalentPercent(hero, (int)talent),
-                    percent => _npcHelperService.SetTalentPercent(hero, talent, percent), 0, _maxTalentPercent));
-            }
+                properties.AddRange(CollectWeaponTalent(hero, talent, hasFightSkillHelper));
             return properties;
+        }
+
+        /// <summary>
+        /// With a fight skill helper in the scripts (G2's B_AddFightSkill) one percent slider, the helper sets hit
+        /// chance and skill tier. Without one (G1) the skill tier (0-2, it picks the fight animations) and the talent
+        /// value apart, the two numbers G1's B_GiveSkill writes - without its learning point cost and one-step rule.
+        /// </summary>
+        private IEnumerable<object> CollectWeaponTalent(NpcContainer hero, Talent talent, bool hasFightSkillHelper)
+        {
+            var name = talent.ToString().TrimStart('_');
+            if (hasFightSkillHelper)
+            {
+                yield return new MarvinProperty<int>($"{name} %",
+                    () => _npcHelperService.GetTalentPercent(hero, (int)talent),
+                    percent => _npcHelperService.SetTalentPercent(hero, talent, percent), 0, _maxTalentPercent);
+                yield break;
+            }
+
+            yield return new MarvinProperty<int>($"{name} skill",
+                () => _npcHelperService.ExtNpcGetTalentSkill(hero.Instance, (int)talent),
+                skill => _npcHelperService.ExtNpcSetTalentSkill(hero.Instance, talent, skill), 0, _maxTalentSkill);
+            yield return new MarvinProperty<int>($"{name} value",
+                () => _npcHelperService.ExtNpcGetTalentValue(hero.Instance, (int)talent),
+                value => _npcHelperService.ExtNpcSetTalentValue(hero.Instance, talent, value), 0, _maxTalentPercent);
         }
 
         /// <summary>

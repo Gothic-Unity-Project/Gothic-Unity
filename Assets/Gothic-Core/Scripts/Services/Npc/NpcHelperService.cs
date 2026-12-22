@@ -380,6 +380,15 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
+        /// Whether the scripts have a helper that adds fight skill (G2's B_AddFightSkill: hit chance and skill tier).
+        /// G1 has none: its B_GiveSkill sets a weapon talent's skill tier and value apart.
+        /// </summary>
+        public bool HasFightSkillHelper()
+        {
+            return _gameStateService.GothicVm.GetSymbolByName(DaedalusConst.BAddFightSkill) != null;
+        }
+
+        /// <summary>
         /// Sets the percentage GetTalentPercent shows. For the weapon talents a script helper that adds fight skill
         /// (G2's B_AddFightSkill: hitchance and the skill level that goes with it) gets the difference, so the scripts'
         /// rule applies - mods included. Without one (G1) the talent value is the percentage.

@@ -52,9 +52,11 @@ the console (spawn, level-ups, teleport, god mode).
   counts it into the inventory like any grab. A bow or crossbow adds 50 of its `munition` to the inventory.
 - **Stats**: `MarvinProperty` lists, shown by `MarvinPropertyListView` (shared with the Inspector) and refreshed
   every 0.25 s without calling the setters. Attributes go through `NpcService.SetAttribute`; level up =
-  `MarvinCheatDomain.AddLevels` (learning points, maximum hit points), down = only the number. Weapon talents:
-  `NpcHelperService.SetTalentPercent` - with `B_AddFightSkill` in the scripts (G2) the difference goes through it (hit
-  chance and skill tier), otherwise (G1) the talent value is the percentage.
+  `MarvinCheatDomain.AddLevels` (learning points, maximum hit points), down = only the number. Weapon talents: with
+  `B_AddFightSkill` in the scripts (G2) one percent slider, `NpcHelperService.SetTalentPercent` hands it the
+  difference (hit chance and skill tier). G1 has no such helper: its `B_GiveSkill` sets the skill tier (0-2, picks
+  the fight animations) and the talent value apart, so there are two sliders per talent that write them directly,
+  without learning points or the one-step rule.
 - **Quiet spot**: `IContextGameVersionService.TryGetDevSpot(world)`. G1 `WORLD`: `WP_INTRO_WI01` (the plateau above
   the game start, nobody within 50 m). G2 `NEWWORLD`: `NW_BIGFARM_CROSS` (open crossing by Onar's fields, field
   raiders and farmers about 40 m off). Other worlds have none; the button says so. Picked in play mode by checking
