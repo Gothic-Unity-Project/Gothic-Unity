@@ -243,6 +243,8 @@ namespace Gothic.Core.Services.Npc
 
             vob.SetPacked((int)inventoryCat, items.PackItems());
             RaiseHeroItemsChanged(npc, itemIndex);
+            if (amount > 0 && npc.IsHero(_gameStateService.GothicVm))
+                GlobalEventDispatcher.HeroItemsReceived.Invoke(itemIndex, amount);
         }
 
         public void ExtRemoveInvItems(NpcInstance npc, int itemIndex, int amount)

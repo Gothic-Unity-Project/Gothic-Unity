@@ -406,6 +406,13 @@ namespace Gothic.Core
         /// </summary>
         public static readonly UnityEvent<int> HeroItemsChanged = new();
 
+        /// <summary>
+        /// Items came into the hero's packed inventory - from scripts, pickups or the VR backpack
+        /// (NpcInventoryService.ExtCreateInvItems), after they are in. Like the engine's oCNpcInventory::Insert.
+        /// int = item instance symbol index, int = amount.
+        /// </summary>
+        public static readonly UnityEvent<int, int> HeroItemsReceived = new();
+
         // Script moments that may change story variables (Kapitel, MIS_*): raised after the script returned.
 
         /// <summary>
