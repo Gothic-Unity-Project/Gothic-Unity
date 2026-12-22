@@ -169,8 +169,7 @@ namespace Gothic.Core.Adapters.UI.Menus
                     if (pageA.HasValue && pageB.HasValue && pageA != pageB)
                         continue;
                     // Only boxes that overlap at their edges: one inside the other is left as it is.
-                    if (!rects[i].Overlaps(rects[j]) || rects[i].Contains(rects[j].center) ||
-                        rects[j].Contains(rects[i].center))
+                    if (!IsEdgeOverlap(rects[i], rects[j]))
                         continue;
 
                     SeparateHitAreas(targets[i].text, rects[i], targets[j].text, rects[j]);
@@ -180,27 +179,41 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         private void SeparateHitAreas(TMP_Text textA, Rect rectA, TMP_Text textB, Rect rectB)
         {
-            var delta = rectB.center - rectA.center;
-            var isSideBySide = Mathf.Abs(delta.x) >= Mathf.Abs(delta.y);
-            var middle = (rectA.center + rectB.center) / 2;
-            // raycastPadding: left, bottom, right, top - a positive value shrinks the hit area.
-            if (isSideBySide)
-            {
-                var (left, leftRect, right, rightRect) =
-                    delta.x >= 0 ? (textA, rectA, textB, rectB) : (textB, rectB, textA, rectA);
-                AddHitPadding(left, right: leftRect.xMax - middle.x);
-                AddHitPadding(right, left: middle.x - rightRect.xMin);
-            }
-            else
-            {
-                var (bottom, bottomRect, top, topRect) =
-                    delta.y >= 0 ? (textA, rectA, textB, rectB) : (textB, rectB, textA, rectA);
-                AddHitPadding(bottom, top: bottomRect.yMax - middle.y);
-                AddHitPadding(top, bottom: middle.y - topRect.yMin);
-            }
+            var (paddingA, paddingB) = GetHitPaddings(rectA, rectB);
+            AddHitPadding(textA, paddingA.x, paddingA.y, paddingA.z, paddingA.w);
+            AddHitPadding(textB, paddingB.x, paddingB.y, paddingB.z, paddingB.w);
 
             Logger.LogEditor($"[Menu] {MenuInstance.Name}: {textA.transform.parent.name} and " +
                              $"{textB.transform.parent.name} overlap - each is hit on its side.", LogCat.Ui);
+        }
+
+        /// <summary>
+        /// Whether two items' boxes overlap at their edges (SeparateOverlappingHitAreas): one inside the other, or
+        /// with the center of one inside the other, is left as it is.
+        /// </summary>
+        public static bool IsEdgeOverlap(Rect rectA, Rect rectB)
+        {
+            return rectA.Overlaps(rectB) && !rectA.Contains(rectB.center) && !rectB.Contains(rectA.center);
+        }
+
+        /// <summary>
+        /// The raycastPadding (left, bottom, right, top - a positive value shrinks the hit area) that splits two
+        /// overlapping boxes at the middle between their centers, in the boxes' units.
+        /// </summary>
+        public static (Vector4 paddingA, Vector4 paddingB) GetHitPaddings(Rect rectA, Rect rectB)
+        {
+            var delta = rectB.center - rectA.center;
+            var middle = (rectA.center + rectB.center) / 2;
+            if (Mathf.Abs(delta.x) >= Mathf.Abs(delta.y))
+            {
+                var leftPadding = new Vector4(0, 0, (delta.x >= 0 ? rectA : rectB).xMax - middle.x, 0);
+                var rightPadding = new Vector4(middle.x - (delta.x >= 0 ? rectB : rectA).xMin, 0, 0, 0);
+                return delta.x >= 0 ? (leftPadding, rightPadding) : (rightPadding, leftPadding);
+            }
+
+            var bottomPadding = new Vector4(0, 0, 0, (delta.y >= 0 ? rectA : rectB).yMax - middle.y);
+            var topPadding = new Vector4(0, middle.y - (delta.y >= 0 ? rectB : rectA).yMin, 0, 0);
+            return delta.y >= 0 ? (bottomPadding, topPadding) : (topPadding, bottomPadding);
         }
 
         /// <summary>
@@ -392,36 +405,29 @@ namespace Gothic.Core.Adapters.UI.Menus
         private void ConfigureRectTransform(GameObject itemGo, AbstractMenuItemInstance item, out float itemWidth, out float itemHeight)
         {
             var rect = itemGo.GetComponent<RectTransform>();
-            var halfMainWidth = (float)MenuInstance.DimX / 2;
-            var halfMainHeight = (float)MenuInstance.DimY / 2;
+            // As we have anchor positions at the center (0.5), we need to move into a certain direction from the center
+            // Hint: We need to stick with center, as setting anchor positions at runtime (e.g. left-aligned) causes Unity to crash at a certain amount of changes.
+            var menuRect = GetItemMenuRect(item, MenuInstance.DimX, MenuInstance.DimY);
+            itemWidth = menuRect.width;
+            itemHeight = menuRect.height;
 
-            if (item.DimX > 0)
-            {
-                // As we have anchor positions at the center (0.5), we need to move into a certain direction from the center
-                // Hint: We need to stick with center, as setting anchor positions at runtime (e.g. left-aligned) causes Unity to crash at a certain amount of changes.
-                itemWidth = item.DimX;
-            }
-            else
-            {
-                // We assume the element can be drawn until end of whole UI.
-                itemWidth = ((float)MenuInstance.DimX - item.PosX);
-            }
-
-            rect.SetPositionX((item.PosX - halfMainWidth + itemWidth / 2) / PixelRatioX);
+            rect.SetPositionX(menuRect.center.x / PixelRatioX);
             rect.SetWidth(itemWidth / PixelRatioX);
-
-            if (item.DimY > 0)
-            {
-                itemHeight = item.DimY;
-            }
-            else
-            {
-                // We assume the element can be drawn until end of whole UI.
-                itemHeight = (float)MenuInstance.DimY - item.PosY;
-            }
-
-            rect.SetPositionY((halfMainHeight - item.PosY - itemHeight / 2) / PixelRatioY);
+            rect.SetPositionY(menuRect.center.y / PixelRatioY);
             rect.SetHeight(itemHeight / PixelRatioY);
+        }
+
+        /// <summary>
+        /// An item's box in the menu's virtual pixels, around the menu's center, y up. Without DimX/DimY the item
+        /// reaches to the menu's right/bottom edge.
+        /// </summary>
+        public static Rect GetItemMenuRect(AbstractMenuItemInstance item, int menuDimX, int menuDimY)
+        {
+            var width = item.DimX > 0 ? item.DimX : (float)menuDimX - item.PosX;
+            var height = item.DimY > 0 ? item.DimY : (float)menuDimY - item.PosY;
+            var xMin = item.PosX - (float)menuDimX / 2;
+            var yMin = (float)menuDimY / 2 - item.PosY - height;
+            return new Rect(xMin, yMin, width, height);
         }
 
         private void AddBackPicIfAny(GameObject itemGo, AbstractMenuItemInstance item, float itemWidth, float itemHeight)

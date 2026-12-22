@@ -25,7 +25,11 @@ namespace Gothic.VR.Services.Context
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly VmService _vmService;
 
-        private const int _rowsPerPage = 6;
+        public const int RowsPerPage = 6;
+        private const string _sliderTemplateName = "MENUITEM_MSENSITIVITY_SLIDER";
+        // G1/G2, The Chronicles Of Myrtana (Gothic 2 mod).
+        private static readonly string[] _headlineTemplateNames =
+            { "MENUITEM_GAME_HEADLINE", "MENUITEM_GAME_HEADLINE_1" };
         
         
         /// <summary>
@@ -80,16 +84,6 @@ namespace Gothic.VR.Services.Context
                         VRConstants.MenuButtonDefaultValue)));
             vrAccessibilityMenu.Items.Add(CreateAccessibilityBackButton(mainMenu));
 
-            // The subtitles' text size and the color vision take rows of the game menu VR can't use.
-            AddGameMenuRows(gameMenu,
-                (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize"),
-                    CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize",
-                        VRConstants.IniNames.TextSize, VRConstants.IniSectionImmersion,
-                        VRConstants.TextSizeDefaultValue)),
-                (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision"),
-                    CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision",
-                        VRConstants.IniNames.ColorVision, VRConstants.IniSectionImmersion,
-                        VRConstants.ColorVisionDefaultValue)));
             var menuDY = _vmService.MenuDY;
 
             // FIXME - Add - Setting: ItemCollisionWhileDragged
@@ -182,6 +176,18 @@ namespace Gothic.VR.Services.Context
             AddOptionRows(vrImmersionMenu, rows.ToArray());
             vrImmersionMenu.Items.Add(CreateImmersionBackButton(mainMenu));
 
+            // The subtitles' text size and the color vision take rows of the game menu VR can't use. Last: it takes
+            // items out of MENU_OPT_GAME, which the menus above copy (FindTemplate).
+            AddGameMenuRows(gameMenu,
+                (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize"),
+                    CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize",
+                        VRConstants.IniNames.TextSize, VRConstants.IniSectionImmersion,
+                        VRConstants.TextSizeDefaultValue)),
+                (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision"),
+                    CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision",
+                        VRConstants.IniNames.ColorVision, VRConstants.IniSectionImmersion,
+                        VRConstants.ColorVisionDefaultValue)));
+
             AddWindOption(mainMenu, menuDY);
         }
 
@@ -226,22 +232,35 @@ namespace Gothic.VR.Services.Context
             graphicsMenu.Items.Insert(backIndex, windLabel);
         }
 
-        /// <summary>
-        /// One row per option (label + value, a button has no value). Gothic's menus fit _rowsPerPage rows, further
-        /// rows go on the next page, which the menu shows with up/down arrows.
-        /// </summary>
         private void AddOptionRows(AbstractMenuInstance menu,
+            params (AbstractMenuItemInstance label, AbstractMenuItemInstance value)[] rows)
+        {
+            LayoutOptionRows(menu, _vmService.MenuStartY, _vmService.MenuDY, rows);
+        }
+
+        /// <summary>
+        /// One row per option (label + value, a button has no value). Gothic's menus fit RowsPerPage rows, further
+        /// rows go on the next page, which the menu shows with up/down arrows. A value that is neither a choicebox nor
+        /// a slider lost its template (FindTemplate): its row would show no value and span the whole menu.
+        /// </summary>
+        public static void LayoutOptionRows(AbstractMenuInstance menu, int menuStartY, int menuDY,
             params (AbstractMenuItemInstance label, AbstractMenuItemInstance value)[] rows)
         {
             for (var i = 0; i < rows.Length; i++)
             {
-                var posY = _vmService.MenuStartY + _vmService.MenuDY * (i % _rowsPerPage);
+                var value = rows[i].value;
+                if (value != null && !IsOptionValue(value))
+                    Logger.LogWarning($"[Menu] {menu.Name}: {value.Name} is no choicebox or slider (" +
+                                      $"{value.MenuItemType}) - its template is missing, the row shows no value.",
+                        LogCat.Ui);
+
+                var posY = menuStartY + menuDY * (i % RowsPerPage);
                 foreach (var item in new[] { rows[i].label, rows[i].value })
                 {
                     if (item == null)
                         continue;
                     item.PosY = posY;
-                    item.Page = i / _rowsPerPage;
+                    item.Page = i / RowsPerPage;
                     menu.Items.Add(item);
                 }
             }
@@ -286,7 +305,7 @@ namespace Gothic.VR.Services.Context
 
         private AbstractMenuItemInstance CreateHitNumbersSizeSlider(AbstractMenuInstance gameMenu)
         {
-            var mouseSlider = gameMenu.FindMenuItem("MENUITEM_MSENSITIVITY_SLIDER", out _);
+            var mouseSlider = FindSliderTemplate(gameMenu);
             var slider = new MutableMenuItemInstance("MENUITEM_GOTHIC_OPT_VR_IMMERSION_HIT_NUMBERS_SIZE_SLIDER",
                 mouseSlider);
 
@@ -307,14 +326,21 @@ namespace Gothic.VR.Services.Context
         /// of its own (animated windows, item swell), so their texts were drawn over each other.
         /// </summary>
         private void AddGameMenuRows(AbstractMenuInstance menu,
-            params (MutableMenuItemInstance label, MutableMenuItemInstance value)[] rows)
+            params (AbstractMenuItemInstance label, AbstractMenuItemInstance value)[] rows)
         {
-            var disabled = _vmService.DisabledGothicMenuSettings;
+            PlaceGameMenuRows(menu, _vmService.DisabledGothicMenuSettings, _vmService.MenuStartY, _vmService.MenuDY,
+                rows);
+        }
+
+        /// <inheritdoc cref="AddGameMenuRows"/>
+        public static void PlaceGameMenuRows(AbstractMenuInstance menu, IReadOnlyCollection<string> disabled,
+            int menuStartY, int menuDY, params (AbstractMenuItemInstance label, AbstractMenuItemInstance value)[] rows)
+        {
             var pageRows = GetOptionRows(menu);
             var freeRows = new Queue<(AbstractMenuItemInstance label, AbstractMenuItemInstance value)>(pageRows.Where(
                 row => disabled.Contains(row.label.Name) && disabled.Contains(row.value.Name)));
-            var rowPitch = GetRowPitch(pageRows);
-            var nextRowY = pageRows.Count > 0 ? pageRows[^1].label.PosY + rowPitch : _vmService.MenuStartY;
+            var rowPitch = GetRowPitch(pageRows, menuDY);
+            var nextRowY = pageRows.Count > 0 ? pageRows[^1].label.PosY + rowPitch : menuStartY;
 
             foreach (var (label, value) in rows)
             {
@@ -351,7 +377,7 @@ namespace Gothic.VR.Services.Context
         /// A page's option rows, top to bottom: each choicebox or slider with its label, the closest item left of it
         /// whose box holds the value's top.
         /// </summary>
-        private static List<(AbstractMenuItemInstance label, AbstractMenuItemInstance value)> GetOptionRows(
+        public static List<(AbstractMenuItemInstance label, AbstractMenuItemInstance value)> GetOptionRows(
             AbstractMenuInstance menu)
         {
             var rows = new List<(AbstractMenuItemInstance label, AbstractMenuItemInstance value)>();
@@ -369,7 +395,7 @@ namespace Gothic.VR.Services.Context
             return rows.OrderBy(row => row.label.PosY).ToList();
         }
 
-        private static bool IsOptionValue(AbstractMenuItemInstance item)
+        public static bool IsOptionValue(AbstractMenuItemInstance item)
         {
             return item.MenuItemType is MenuItemType.ChoiceBox or MenuItemType.Slider;
         }
@@ -377,7 +403,8 @@ namespace Gothic.VR.Services.Context
         /// <summary>
         /// The smallest distance between two of the page's rows, MENU_DY without rows.
         /// </summary>
-        private int GetRowPitch(List<(AbstractMenuItemInstance label, AbstractMenuItemInstance value)> rows)
+        private static int GetRowPitch(List<(AbstractMenuItemInstance label, AbstractMenuItemInstance value)> rows,
+            int menuDY)
         {
             var pitch = int.MaxValue;
             for (var i = 1; i < rows.Count; i++)
@@ -387,7 +414,39 @@ namespace Gothic.VR.Services.Context
                     pitch = Mathf.Min(pitch, distance);
             }
 
-            return pitch == int.MaxValue ? _vmService.MenuDY : pitch;
+            return pitch == int.MaxValue ? menuDY : pitch;
+        }
+
+        private static AbstractMenuItemInstance FindSliderTemplate(AbstractMenuInstance gameMenu)
+        {
+            return FindTemplate(gameMenu, _sliderTemplateName);
+        }
+
+        private static AbstractMenuItemInstance FindHeadlineTemplate(AbstractMenuInstance gameMenu)
+        {
+            return FindTemplate(gameMenu, _headlineTemplateNames);
+        }
+
+        /// <summary>
+        /// A Gothic menu item our VR options copy their look and position from: in the game menu, else anywhere in
+        /// the menus - The Chronicles Of Myrtana (Gothic 2 mod) have the mouse sensitivity slider in MENU_OPT_MOUSE.
+        /// Without it the copies had no type and no size: the VR pages' sliders were missing, their rows spanned the
+        /// whole menu and pushed the page arrows off the board.
+        /// </summary>
+        public static AbstractMenuItemInstance FindTemplate(AbstractMenuInstance gameMenu, params string[] itemNames)
+        {
+            foreach (var itemName in itemNames)
+            {
+                var item = gameMenu.FindMenuItem(itemName, out _) ??
+                           gameMenu.GetRootMenu().FindMenuItemRecursive(itemName);
+                if (item != null)
+                    return item;
+            }
+
+            Logger.LogWarningOnce($"Menu.Template.{itemNames[0]}",
+                $"[Menu] None of {string.Join(", ", itemNames)} in the game's menus - the VR options copying it get " +
+                "no look of their own (logged once).", LogCat.Ui);
+            return null;
         }
 
         private MutableMenuInstance CreateAccessibilityMenu(AbstractMenuInstance mainMenu)
@@ -414,7 +473,7 @@ namespace Gothic.VR.Services.Context
 
         private MutableMenuItemInstance CreateAccessibilityHeadline(AbstractMenuInstance gameMenu)
         {
-            var gameHeadline = gameMenu.FindMenuItem("MENUITEM_GAME_HEADLINE", out _);
+            var gameHeadline = FindHeadlineTemplate(gameMenu);
             var vrHeadline = new MutableMenuItemInstance("MENUITEM_GOTHIC_OPT_VR_ACCESSIBILITY_HEADLINE", gameHeadline);
             vrHeadline.SetText(0, _localizationService.GetText("menuitem.vr_accessibility.headline"));
             
@@ -461,7 +520,7 @@ namespace Gothic.VR.Services.Context
 
         private AbstractMenuItemInstance CreateHeightOffsetSlider(AbstractMenuInstance gameMenu)
         {
-            var mouseSlider = gameMenu.FindMenuItem("MENUITEM_MSENSITIVITY_SLIDER", out _);
+            var mouseSlider = FindSliderTemplate(gameMenu);
             var heightOffsetSetting =
                 new MutableMenuItemInstance("MENUITEM_GOTHIC_OPT_VR_ACCESSIBILITY_HEIGHT_OFFSET_SLIDER", mouseSlider);
 
@@ -491,7 +550,7 @@ namespace Gothic.VR.Services.Context
 
         private AbstractMenuItemInstance CreateFavoritesRingZoomSlider(AbstractMenuInstance gameMenu)
         {
-            var mouseSlider = gameMenu.FindMenuItem("MENUITEM_MSENSITIVITY_SLIDER", out _);
+            var mouseSlider = FindSliderTemplate(gameMenu);
             var zoomSetting = new MutableMenuItemInstance(
                 "MENUITEM_GOTHIC_OPT_VR_ACCESSIBILITY_FAVORITES_RING_ZOOM_SLIDER", mouseSlider);
 
@@ -568,7 +627,7 @@ namespace Gothic.VR.Services.Context
         
         private AbstractMenuItemInstance CreateSmoothRotationSpeedSlider(AbstractMenuInstance gameMenu)
         {
-            var mouseSlider = gameMenu.FindMenuItem("MENUITEM_MSENSITIVITY_SLIDER", out _);
+            var mouseSlider = FindSliderTemplate(gameMenu);
             var smoothRotationSetting = new MutableMenuItemInstance("MENUITEM_GOTHIC_OPT_VR_ACCESSIBILITY_SMOOTH_ROTATION_SLIDER", mouseSlider);
 
             smoothRotationSetting.SetUserFloat(3, VRConstants.SmoothRotationDefaultValue); // Default value if no INI value exists.
@@ -695,7 +754,7 @@ namespace Gothic.VR.Services.Context
         
         private MutableMenuItemInstance CreateImmersionHeadline(AbstractMenuInstance gameMenu)
         {
-            var gameHeadline = gameMenu.FindMenuItem("MENUITEM_GAME_HEADLINE", out _);
+            var gameHeadline = FindHeadlineTemplate(gameMenu);
             var vrHeadline = new MutableMenuItemInstance("MENUITEM_GOTHIC_OPT_VR_IMMERSION_HEADLINE", gameHeadline);
             vrHeadline.SetText(0, _localizationService.GetText("menuitem.vr_immersion.headline"));
             
