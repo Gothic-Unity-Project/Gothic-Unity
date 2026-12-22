@@ -7,6 +7,7 @@ using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Npc;
 using Reflex.Attributes;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
@@ -28,7 +29,8 @@ namespace Gothic.Core.Adapters.Npc
     /// made them so), all others get their physics back.
     /// Lives on the NPC (added on demand), not in an AI action: ZS_Attack_Loop clears the AI queue every ~2 s, an action
     /// would leave the NPC hanging in the air.
-    /// Not saved - a loaded NPC stands on the ground anyway.
+    /// Not saved - a loaded NPC stands on the ground anyway. Falling 100 m without ground (through the world), it
+    /// returns to its waypoint (NpcService.ReturnLostNpcToWayPoint).
     /// The rules live elsewhere: climbing values and the ledge probe in LedgeService, falling in NpcFallDomain, sliding
     /// in SlopeSlideDomain. This class keeps the state switch, the fall and the landing; its workers do the rest: the
     /// slide NpcSlopeSlide, the climbs NpcLedgeClimb, the landing's and climbs' animations NpcAnimationSequence, what
@@ -40,6 +42,7 @@ namespace Gothic.Core.Adapters.Npc
     {
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly NpcService _npcService;
 
         private const float _maxFallSpeedH = 6f;
         private const float _outOfWorldFallHeight = 100f;
@@ -71,6 +74,7 @@ namespace Gothic.Core.Adapters.Npc
         private Vector3 _fallVelocityH;
         private float _fallVelocityY;
         private float _fallStartFeetY;
+        private Vector3 _fallStartPosition;
         private string _fallAnimName;
         // Thrown by a spell - lands lying and gets up.
         private bool _isThrown;
@@ -240,6 +244,7 @@ namespace Gothic.Core.Adapters.Npc
             _fallVelocityH = Vector3.ClampMagnitude(velocityH, _maxFallSpeedH);
             _fallVelocityY = 0f;
             _fallStartFeetY = transform.position.y - RestHeight;
+            _fallStartPosition = transform.position;
             _npc.Props.BodyState = VmGothicEnums.BodyState.BsFall;
 
             _body.TakeOver();
@@ -309,8 +314,9 @@ namespace Gothic.Core.Adapters.Npc
 
             if (fallen > _outOfWorldFallHeight)
             {
-                Logger.LogWarning($"[NpcJumpFall] {_npc.Go.name} fell {fallen:F0} m without ground - stopped.", LogCat.Ai);
+                // Through the world: back to its waypoint like in Gothic - it doesn't hang below the world.
                 Finish();
+                _npcService.ReturnLostNpcToWayPoint(_npc, _fallStartPosition, $"fell {fallen:F0} m without ground");
             }
         }
 

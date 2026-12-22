@@ -793,6 +793,35 @@ namespace Gothic.Core.Services.Npc
             _objectToReEnableQueue.Enqueue(npcData);
         }
 
+        /// <summary>
+        /// An NPC lost below the world goes back to its waypoint and starts over, like a culled one shows up again
+        /// (ReEnableNpc). The point is the engine's (OpenGothic Npc::currentTaPoint): the routine's waypoint, without
+        /// a routine self.wp - then the last waynet point it reached or its spawn point, else the one nearest to
+        /// lostAt. A body lying there keeps its loot reachable.
+        /// </summary>
+        public void ReturnLostNpcToWayPoint(NpcContainer npc, Vector3 lostAt, string reason)
+        {
+            var props = npc.Props;
+            var routineWp = props.RoutineCurrent?.Waypoint;
+            var point = routineWp.NotNullOrEmpty() ? _wayNetService.GetWayNetPoint(routineWp) : null;
+            if (point == null && npc.Instance.Wp.NotNullOrEmpty())
+                point = _wayNetService.GetWayNetPoint(npc.Instance.Wp);
+            point ??= props.CurrentWayPoint;
+            point ??= props.CurrentFreePoint;
+            point ??= _wayNetService.FindNearestWayPoint(lostAt);
+
+            var name = npc.Instance.GetName(NpcNameSlot.Slot0);
+            if (point == null || npc.Go == null)
+            {
+                Logger.LogWarning($"[NpcLost] {name} {reason} - no waypoint to return to, stays.", LogCat.Ai);
+                return;
+            }
+
+            npc.Go.transform.position = GetFreeAreaAtSpawnPoint(point.Position, npc.Go);
+            ReEnableNpc(npc);
+            Logger.Log($"[NpcLost] {name} {reason} - back at {point.Name}.", LogCat.Ai);
+        }
+
         public string ExtNpcGetNextWp(NpcInstance npc)
         {
             var pos = npc.GetUserData().Go.transform.position;
