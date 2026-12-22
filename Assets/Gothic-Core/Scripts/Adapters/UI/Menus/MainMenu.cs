@@ -3,14 +3,12 @@ using System.Linq;
 using Gothic.Core.Services;
 using Gothic.Core.Const;
 using Reflex.Attributes;
-using UnityEngine.SceneManagement;
 using ZenKit.Daedalus;
 
 namespace Gothic.Core.Adapters.UI.Menus
 {
     public class MainMenu : AbstractMenu
     {
-        [Inject] private readonly BootstrapService _bootstrapService;
         [Inject] private readonly GameStateService _gameStateService;
         
         
@@ -31,11 +29,7 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         protected override void Close(string itemName, string commandName)
         {
-            MenuHandler.ToggleVisibility();
-            if (commandName == "NEW_GAME")
-            {
-                _bootstrapService.LoadWorld(ConfigService.GothicMod.World, 0, SceneManager.GetActiveScene().name);
-            }
+            MenuHandler.CloseByItem(commandName);
         }
 
         protected override void ConsoleCommand(string itemName, string commandName)
