@@ -4,12 +4,10 @@ using System.Linq;
 using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
-using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
-using Gothic.Core.Services.Npc;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit;
@@ -30,7 +28,7 @@ namespace Gothic.Core.Domain.Vm
     /// pointer to the oSDamageDescriptor. Both are given in our memory: the descriptor as the engine's struct, the NPCs
     /// as addresses whose "pointer to instance" is the game's NPC (VmVirtualMemory.AddressOfGameObject). What a hook
     /// changes in the descriptor goes back into the hit; what it writes into the NPCs' instances (hit points,
-    /// protection) is copied to their VOBs.
+    /// protection) is the caller's to copy to their VOBs (the snapshots returned, NpcService.TakeOverScriptWrites).
     /// One per Gothic VM, owned by VmIkarusLeGoDomain.
     /// </summary>
     public class VmLeGoHookEngineDomain
@@ -46,7 +44,6 @@ namespace Gothic.Core.Domain.Vm
 
         private DaedalusVm _vm;
         private VmVirtualMemory _memory;
-        private NpcService _npcService;
         private int _npcSize;
         private int _depth;
 
@@ -176,33 +173,40 @@ namespace Gothic.Core.Domain.Vm
         /// <summary>
         /// oCNpc::OnDamage: before the damage is taken. Hooks may change the descriptor's damage and "don't kill".
         /// </summary>
-        public void RunDamageHooks(DamageDescriptor descriptor)
+        /// <returns>The NPCs' stats before the hooks ran: what they wrote into the instances is the caller's to take
+        /// over (NpcService.TakeOverScriptWrites). Empty if no hook ran.</returns>
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageHooks(DamageDescriptor descriptor)
         {
             // No registry without DeveloperConfig.EnableHookEngineRegistry: only HookEngineI registers.
-            if (_vm == null || (!HasHooks(ZenGineAddresses.OnDamage) && !HasHooks(ZenGineAddresses.OnDamageApplied)))
-                return;
+            if (_memory == null ||
+                (!HasHooks(ZenGineAddresses.OnDamage) && !HasHooks(ZenGineAddresses.OnDamageApplied)))
+                return Array.Empty<NpcStatsSnapshot>();
 
             RememberHeroAttack(descriptor);
             var address = WriteDescriptor(descriptor);
             _descriptors[descriptor] = address;
             if (!HasHooks(ZenGineAddresses.OnDamage))
-                return;
+                return Array.Empty<NpcStatsSnapshot>();
 
-            Run(ZenGineAddresses.OnDamage, descriptor, address);
+            var before = Run(ZenGineAddresses.OnDamage, descriptor, address);
             ReadDescriptor(descriptor, address);
+            return before;
         }
 
         /// <summary>
         /// After the hit points are taken (life steal, minimal damage, falling down). Ends the hit's descriptor.
         /// </summary>
-        public void RunDamageAppliedHooks(DamageDescriptor descriptor)
+        /// <returns>Like <see cref="RunDamageHooks"/>.</returns>
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageAppliedHooks(DamageDescriptor descriptor)
         {
             if (!_descriptors.Remove(descriptor, out var address))
-                return;
+                return Array.Empty<NpcStatsSnapshot>();
 
-            if (HasHooks(ZenGineAddresses.OnDamageApplied))
-                Run(ZenGineAddresses.OnDamageApplied, descriptor, address);
+            var before = HasHooks(ZenGineAddresses.OnDamageApplied)
+                ? Run(ZenGineAddresses.OnDamageApplied, descriptor, address)
+                : Array.Empty<NpcStatsSnapshot>();
             _memory.Free(address);
+            return before;
         }
 
         private bool HasHooks(int address)
@@ -210,7 +214,8 @@ namespace Gothic.Core.Domain.Vm
             return _hooks.TryGetValue(address, out var functions) && functions.Count > 0;
         }
 
-        private void Run(int engineAddress, DamageDescriptor descriptor, int descriptorAddress)
+        private IReadOnlyList<NpcStatsSnapshot> Run(int engineAddress, DamageDescriptor descriptor,
+            int descriptorAddress)
         {
             var ecx = _vm.GetSymbolByName("ECX");
             var esp = _vm.GetSymbolByName("ESP");
@@ -218,14 +223,14 @@ namespace Gothic.Core.Domain.Vm
             {
                 Logger.LogWarningOnce("LeGo.Hook.Registers", "[LeGo] Engine hooks need LeGo's ECX/ESP variables - " +
                                                              "the scripts have none, no hook runs.", LogCat.ZenKit);
-                return;
+                return Array.Empty<NpcStatsSnapshot>();
             }
             if (_depth >= _maxDepth)
             {
                 Logger.LogWarningOnce($"LeGo.Hook.Depth.{engineAddress}",
                     $"[LeGo] Engine hooks of 0x{engineAddress:X} hit {_maxDepth} times inside each other - stopped " +
                     "(logged once).", LogCat.ZenKit);
-                return;
+                return Array.Empty<NpcStatsSnapshot>();
             }
 
             var oldEcx = ecx.GetInt(0);
@@ -254,7 +259,7 @@ namespace Gothic.Core.Domain.Vm
                 _memory.Free(stack);
             }
 
-            ApplyScriptChanges(npcs, descriptor.Victim);
+            return npcs;
         }
 
         /// <summary>
@@ -345,55 +350,16 @@ namespace Gothic.Core.Domain.Vm
         /// <summary>
         /// Hit points and protection of the hit's NPCs and the hero, as the scripts see them before the hooks run.
         /// </summary>
-        private List<(NpcContainer Npc, int[] Attributes, int[] Protections)> TakeStats(DamageDescriptor descriptor)
+        private List<NpcStatsSnapshot> TakeStats(DamageDescriptor descriptor)
         {
-            var npcs = new List<(NpcContainer, int[], int[])>(3);
+            var npcs = new List<NpcStatsSnapshot>(3);
             foreach (var npc in new[] { descriptor.Victim, descriptor.Attacker, _vm.GetHeroContainer() })
             {
-                if (npc?.Instance == null || npc.Vob == null || npcs.Exists(entry => entry.Item1 == npc))
+                if (npc?.Instance == null || npc.Vob == null || npcs.Exists(entry => entry.Npc == npc))
                     continue;
-
-                var attributes = new int[DaedalusConst.AttributeCount];
-                var protections = new int[FightConst.DamageTypeCount];
-                for (var i = 0; i < DaedalusConst.AttributeCount; i++)
-                    attributes[i] = npc.Instance.GetAttribute((NpcAttribute)i);
-                for (var i = 0; i < FightConst.DamageTypeCount; i++)
-                    protections[i] = npc.Instance.GetProtection((DamageType)i);
-                npcs.Add((npc, attributes, protections));
+                npcs.Add(new NpcStatsSnapshot(npc));
             }
             return npcs;
-        }
-
-        /// <summary>
-        /// The engine has one oCNpc, we have the instance and the VOB: what a hook wrote into an instance (life steal
-        /// heals the hero, a buff raises protection) is copied to the VOB, which our damage and health bars read.
-        /// Only the values the hook changed - others may differ on purpose. An NPC other than the victim the hooks
-        /// took the last hit points of goes down (the victim's caller decides about it).
-        /// </summary>
-        private void ApplyScriptChanges(List<(NpcContainer Npc, int[] Attributes, int[] Protections)> npcs,
-            NpcContainer victim)
-        {
-            // Resolved when called: injected, the NPC services closed a DI cycle through VmExternalService.
-            _npcService ??= ReflexProjectInstaller.DIContainer.Resolve<NpcService>();
-            foreach (var (npc, attributes, protections) in npcs)
-            {
-                var hadHitPoints = npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) > 0;
-                for (var i = 0; i < DaedalusConst.AttributeCount; i++)
-                {
-                    var value = npc.Instance.GetAttribute((NpcAttribute)i);
-                    if (value != attributes[i])
-                        _npcService.SetAttribute(npc, (NpcAttribute)i, value);
-                }
-                for (var i = 0; i < FightConst.DamageTypeCount; i++)
-                {
-                    var value = npc.Instance.GetProtection((DamageType)i);
-                    if (value != protections[i])
-                        npc.Vob.SetProtection(i, value);
-                }
-
-                if (npc != victim && hadHitPoints && npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) <= 0)
-                    GlobalEventDispatcher.HitPointsDepleted.Invoke(npc);
-            }
         }
 
         private void SetupRegistry(Func<string, int, bool> hasParameters, Func<int, string> getFunctionName)

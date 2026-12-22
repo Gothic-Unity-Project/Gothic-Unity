@@ -14,6 +14,7 @@ using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Player;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Vm;
+using Gothic.Core.Services.Culling;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Npc
@@ -32,6 +33,7 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly PlayerService _playerService;
         [Inject] private readonly VmExternalService _vmExternalService;
         [Inject] private readonly VmCacheService _vmCacheService;
+        [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
 
         private int? _minimalDamage;
 
@@ -46,16 +48,14 @@ namespace Gothic.Core.Domain.Npc
         /// while the weapon recovered, MeleeStrike). Like the engine's oCNpc::OnDamage, a mod's OnDamage hooks see the
         /// hit first (DamageDescriptor) and may change each damage type's damage; IsDamageDontKill: a hook decided the
         /// hit knocks out instead of killing. The hooks behind the damage run after the hit points are taken - IsDown
-        /// is what they leave.
+        /// is what they leave. What the hooks write into the NPCs' instances (a boss heals, life steal) is taken over
+        /// before the damage and after it (NpcService.TakeOverScriptWrites).
         /// </summary>
         public (bool IsDown, bool IsFullHit, bool IsDamageDontKill) ApplyHit(NpcContainer attacker,
             NpcContainer target, int? damageOverride = null, int overrideProtectionIndex = (int)DamageType.Fire,
             ItemInstance heroWeapon = null, bool isForcedWeak = false,
             DamageWeaponMode overrideMode = DamageWeaponMode.Magic)
         {
-            var hitPoints = target.Vob.GetAttribute((int)NpcAttribute.HitPoints);
-            var maxHP = target.Vob.GetAttribute((int)NpcAttribute.HitPointsMax);
-
             int damage;
             bool isImmune;
             var isFullHit = true;
@@ -66,7 +66,7 @@ namespace Gothic.Core.Domain.Npc
                 // FIXME: spells use their own damage type (overrideProtectionIndex stays Fire for them).
                 descriptor = CreateOverrideDescriptor(attacker, target, damageOverride.Value, overrideProtectionIndex,
                     overrideMode);
-                _vmExternalService.RunDamageHooks(descriptor);
+                RunDamageHooks(descriptor);
                 damage = target.ApplyProtection(descriptor.DamageTypes,
                     (type, protection) => Mathf.Max(0, descriptor.Damage[type] - protection), out isImmune);
             }
@@ -99,6 +99,9 @@ namespace Gothic.Core.Domain.Npc
                 damage = 0;
             }
 
+            // After the hooks: one of them may have healed the victim or set its hit points.
+            var hitPoints = target.Vob.GetAttribute((int)NpcAttribute.HitPoints);
+            var maxHP = target.Vob.GetAttribute((int)NpcAttribute.HitPointsMax);
             Logger.Log($"[FightService.OnHitUpdateHealth] {target.Instance.GetName(NpcNameSlot.Slot0)}: " +
                        $"{hitPoints} - {damage} dmg", LogCat.Npc);
 
@@ -110,11 +113,28 @@ namespace Gothic.Core.Domain.Npc
             // Health bars follow via GlobalEventDispatcher.NpcAttributeChanged.
             _npcService.SetAttribute(target, NpcAttribute.HitPoints, hitPoints);
 
-            _vmExternalService.RunDamageAppliedHooks(descriptor);
+            _npcService.TakeOverScriptWrites(_vmExternalService.RunDamageAppliedHooks(descriptor), target);
             if (descriptor.IsDamageDontKill)
                 Logger.Log($"[FightService] A script hook: the hit on {target.Instance.GetName(NpcNameSlot.Slot0)} " +
                            "doesn't kill", LogCat.Fight);
             return (target.Vob.GetAttribute((int)NpcAttribute.HitPoints) <= 0, isFullHit, descriptor.IsDamageDontKill);
+        }
+
+        /// <summary>
+        /// A mod's OnDamage hooks see the hit, what they write into the NPCs' instances is taken over. Not for a culled
+        /// NPC (out of the hero's range): its AI doesn't run, it doesn't fight - its mod's big hook scripts needn't
+        /// either.
+        /// </summary>
+        private void RunDamageHooks(DamageDescriptor descriptor)
+        {
+            if (!IsAwake(descriptor.Attacker) || !IsAwake(descriptor.Victim))
+                return;
+            _npcService.TakeOverScriptWrites(_vmExternalService.RunDamageHooks(descriptor), descriptor.Victim);
+        }
+
+        private bool IsAwake(NpcContainer npc)
+        {
+            return npc.Instance.IsHero(_gameStateService.GothicVm) || _npcMeshCullingService.IsAwake(npc);
         }
 
         /// <summary>
@@ -237,7 +257,7 @@ namespace Gothic.Core.Domain.Npc
             var strength = attacker.Vob.GetAttribute((int)NpcAttribute.Strength);
 
             var hit = CreateMeleeDescriptor(attacker, target, weapon, mask);
-            _vmExternalService.RunDamageHooks(hit);
+            RunDamageHooks(hit);
             descriptor = hit;
 
             var damage = target.ApplyProtection(hit.DamageTypes, (type, protection) =>
