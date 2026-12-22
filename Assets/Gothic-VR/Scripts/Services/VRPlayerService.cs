@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
 using Gothic.Core.Logging;
@@ -113,7 +114,7 @@ namespace Gothic.VR.Services
         /// The hand that holds nothing - the right one first (Marvin's panel sits on the left controller), the right one
         /// too if both hold something.
         /// </summary>
-        public VrHandSide GetFreeHandSide()
+        private VrHandSide GetFreeHandSide()
         {
             var isRightFree = true;
             var isLeftFree = true;
@@ -130,10 +131,27 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// A new loose item at the hand. Put it in with TryPutIntoHand a frame later: XRI makes a freshly created item
-        /// grabbable only in its Start.
+        /// A new item into a free hand (as if grabbed: it counts into the inventory like any grabbed item). It is
+        /// created at the hand right away and grabbed a frame later: XRI makes a freshly created item grabbable only
+        /// in its Start.
         /// </summary>
-        public VobContainer CreateItemAtHand(string itemInstance, VrHandSide side)
+        /// <returns>The hand it goes into, null if the item couldn't be created. A failed grab a frame later is only
+        /// logged - the item lies at the hand then.</returns>
+        public VrHandSide? PutNewItemIntoFreeHand(string itemInstance)
+        {
+            var side = GetFreeHandSide();
+            var container = CreateItemAtHand(itemInstance, side);
+            if (container?.Go == null)
+            {
+                Logger.LogWarning($"[VRPlayerService] {itemInstance}: no item created", LogCat.VR);
+                return null;
+            }
+
+            _ = TryPutIntoHandNextFrame(side, container, itemInstance);
+            return side;
+        }
+
+        private VobContainer CreateItemAtHand(string itemInstance, VrHandSide side)
         {
             var container = _vobService.CreateItem(itemInstance, 1);
             var hand = GetHandModelGo(side);
@@ -142,11 +160,21 @@ namespace Gothic.VR.Services
             return container;
         }
 
+        private async Task TryPutIntoHandNextFrame(VrHandSide side, VobContainer container, string itemInstance)
+        {
+            await Task.Yield();
+            if (TryPutIntoHand(side, container))
+                Logger.Log($"[VRPlayerService] {itemInstance} put into the {side} hand", LogCat.VR);
+            else
+                Logger.LogWarning($"[VRPlayerService] {itemInstance} couldn't be put into the {side} hand - it " +
+                                  "lies at the hand", LogCat.VR);
+        }
+
         /// <summary>
-        /// Puts the item into the hand as if grabbed: it counts into the inventory like any grabbed item (SetGrab). The
-        /// hand lets go of what it holds. false: no rig, no grabbable or not grabbable yet.
+        /// Puts the item into the hand as if grabbed. The hand lets go of what it holds. false: no rig, no grabbable
+        /// or not grabbable yet.
         /// </summary>
-        public bool TryPutIntoHand(VrHandSide side, VobContainer container)
+        private bool TryPutIntoHand(VrHandSide side, VobContainer container)
         {
             var interactable = container?.Go != null ? container.Go.GetComponentInChildren<VrInteractable>() : null;
             var rig = Rig;

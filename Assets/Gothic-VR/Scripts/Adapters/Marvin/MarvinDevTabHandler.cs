@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using Gothic.Core.Adapters.UI;
 using Gothic.Core.Logging;
@@ -135,30 +134,12 @@ namespace Gothic.VR.Adapters.Marvin
         /// </summary>
         private string TakeWeapon(string instance)
         {
-            var side = _vrPlayerService.GetFreeHandSide();
-            var container = _vrPlayerService.CreateItemAtHand(instance, side);
-            if (container?.Go == null)
-            {
-                Logger.LogWarning($"[MarvinDevTabHandler] {instance}: no item created", LogCat.Ui);
+            var side = _vrPlayerService.PutNewItemIntoFreeHand(instance);
+            if (side == null)
                 return $"{instance} couldn't be created";
-            }
 
             _devService.AddAmmoFor(instance);
-            StartCoroutine(PutIntoHandNextFrame(side, container, instance));
-            return $"{instance} into the {side.ToString().ToLowerInvariant()} hand";
-        }
-
-        /// <summary>
-        /// A frame later: XRI makes a freshly created item grabbable only in its Start.
-        /// </summary>
-        private IEnumerator PutIntoHandNextFrame(VrHandSide side, VobContainer container, string instance)
-        {
-            yield return null;
-            if (_vrPlayerService.TryPutIntoHand(side, container))
-                Logger.Log($"[MarvinDevTabHandler] {instance} put into the {side} hand", LogCat.Ui);
-            else
-                Logger.LogWarning($"[MarvinDevTabHandler] {instance} couldn't be put into the {side} hand - it " +
-                                  "lies at the hand", LogCat.Ui);
+            return $"{instance} into the {side.Value.ToString().ToLowerInvariant()} hand";
         }
     }
 }
