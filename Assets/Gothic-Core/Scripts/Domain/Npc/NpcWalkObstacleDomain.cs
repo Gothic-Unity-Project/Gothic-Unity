@@ -1,0 +1,254 @@
+using Gothic.Core.Logging;
+using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
+using UnityEngine;
+using ZenKit.Daedalus;
+using Logger = Gothic.Core.Logging.Logger;
+
+namespace Gothic.Core.Domain.Npc
+{
+    /// <summary>
+    /// A walking or running NPC gets past what blocks it, like the engine (OpenGothic MoveAlgo::onMoveFailed and
+    /// Npc::tryJump): every few tenths of a second its progress is compared with its walk animation's speed. Blocked,
+    /// it probes once (INpcJumpFall.TryGetObstacleAhead) and then
+    /// - glancing off it (the obstacle's normal at least 0.4 sideways): walks along it, turned 5..35 degrees to a free
+    ///   side, without turning to its goal for 1.5 s (the engine's bounce); no samples while it turns into the slide;
+    /// - head-on: climbs it with JumpUpLow/JumpUpMid if its goto hint allows it (Way, Enemy) and the ledge is in
+    ///   reach, else walks around it like above; AI_GotoNextFP's walk ends (the engine's clearGoTo);
+    /// - no free side, or blocked again and again at one spot: stops. It stands there while the same kind of walk
+    ///   still wants to go the same way (Held) - no teleport, like the engine;
+    /// - nothing in front (the probe sees the world and solid vobs only - another NPC, deep water): walks on as before.
+    /// A stateless rule set, its state passed in (NpcWalkBlock on the NPC); the caller turns and stops the NPC.
+    /// Logs once per block. Not saved.
+    /// </summary>
+    public static class NpcWalkObstacleDomain
+    {
+        public enum Step
+        {
+            // Walk on, steering to the goal.
+            Free,
+            // Walk on along the obstacle: turn to NpcWalkBlock.SlideDirection instead of the goal.
+            Sliding,
+            // NpcJumpFall took over (a climb) - the walk waits for it.
+            Climbing,
+            // Can't get past: stand (or end the walk) while Held says so.
+            Stopped
+        }
+
+        // Progress is sampled this often while the walk loop plays.
+        public const float SampleSeconds = 0.3f;
+        // A gap longer than this between two ticks: the NPC didn't walk meanwhile, the sampling starts over.
+        private const float _gapSeconds = 0.25f;
+        // Blocked: less than this part of the walk animation's way in a sample.
+        public const float MinProgress = 0.3f;
+        // Slower walk loops don't count (turning on the spot, blending).
+        private const float _minSpeed = 0.1f;
+
+        // How far ahead the probe looks for the obstacle, and how far a side must be free to walk along it.
+        private const float _probeDistance = 0.6f;
+        private const float _freeSideDistance = 0.8f;
+        // The engine's glancing threshold: |dot(side, normal)| at least this.
+        public const float GlancingThreshold = 0.4f;
+        // The engine's bounce: 5..35 degrees to either side, held 1.5 s.
+        private const int _slideMinAngle = 5;
+        private const int _slideMaxAngle = 35;
+        private const int _slideAngleStep = 5;
+        private const float _slideSeconds = 1.5f;
+        // A new slide first turns (up to 35 deg) and speeds up again: no progress samples meanwhile.
+        public const float SlideSettleSeconds = 0.5f;
+        private const float _unknownBlockLogSeconds = 8f;
+
+        // Blocked this many times within this distance of the first block and this time: gives up there.
+        public const int MaxTries = 3;
+        private const float _sameSpotDistance = 1.5f;
+        private const float _triesSeconds = 8f;
+
+        // Stopped: held while the NPC stands this close to the stop and wants to go within this angle of the same
+        // way, for at most this long (then it tries again - a blocking NPC may have gone).
+        private const float _heldDistance = 0.5f;
+        private const float _heldAngle = 30f;
+        public const float HeldSeconds = 10f;
+
+        /// <summary>
+        /// A progress sample is due: the caller needs the walk animation's speed for Tick (else any value).
+        /// </summary>
+        public static bool IsSampleDue(NpcWalkBlock state, float now)
+        {
+            return now - state.LastTickTime > _gapSeconds || now - state.SampleTime >= SampleSeconds;
+        }
+
+        /// <summary>
+        /// One frame of a walk or run. position: the NPC's root, forward: its heading, toGoal: horizontal direction to
+        /// where it walks, speed: the walk animation's horizontal speed (m/s, only read when IsSampleDue).
+        /// </summary>
+        public static Step Tick(NpcWalkBlock state, INpcJumpFall body, NpcGoToHint hint, NpcContainer npc,
+            Vector3 position, Vector3 forward, Vector3 toGoal, float speed, float now)
+        {
+            if (now - state.LastTickTime > _gapSeconds)
+                StartSampling(state, position, now);
+            state.LastTickTime = now;
+
+            if (IsHeld(state, hint, position, toGoal, now))
+                return Step.Stopped;
+
+            var current = state.IsSliding(now) ? Step.Sliding : Step.Free;
+            if (now < state.SettleUntil)
+                StartSampling(state, position, now);
+            if (now - state.SampleTime < SampleSeconds)
+                return current;
+
+            var elapsed = now - state.SampleTime;
+            var moved = Flat(position - state.SamplePosition).magnitude;
+            StartSampling(state, position, now);
+            if (speed < _minSpeed || moved >= speed * elapsed * MinProgress)
+                return current;
+
+            return OnBlocked(state, body, hint, npc, position, Flat(forward), toGoal, now);
+        }
+
+        /// <summary>
+        /// The NPC gave up here on the same kind of walk and still wants to go the same way: it keeps standing. A stop
+        /// on a walk that may not climb doesn't hold a fight's run that may.
+        /// </summary>
+        public static bool IsHeld(NpcWalkBlock state, NpcGoToHint hint, Vector3 position, Vector3 toGoal, float now)
+        {
+            if (now >= state.StopUntil || hint != state.StopHint)
+                return false;
+
+            var goal = Flat(toGoal);
+            return Flat(position - state.StopPosition).magnitude <= _heldDistance &&
+                   (goal.sqrMagnitude < 0.0001f || Vector3.Angle(goal, state.StopDirection) <= _heldAngle);
+        }
+
+        /// <summary>
+        /// The engine climbs obstacles only on the way to a waypoint, a point or an enemy (onMoveFailed).
+        /// </summary>
+        public static bool CanClimb(NpcGoToHint hint)
+        {
+            return hint is NpcGoToHint.Way or NpcGoToHint.Enemy;
+        }
+
+        /// <summary>
+        /// The engine's glancing hit (onMoveFailed): the obstacle's normal points at least GlancingThreshold sideways
+        /// of the move. Its sign says which side: positive turns right (clockwise seen from above).
+        /// </summary>
+        public static float GetSideways(Vector3 forward, Vector3 normal)
+        {
+            var side = Vector3.Cross(Vector3.up, Flat(forward).normalized);
+            return Vector3.Dot(side, Flat(normal));
+        }
+
+        private static Step OnBlocked(NpcWalkBlock state, INpcJumpFall body, NpcGoToHint hint, NpcContainer npc,
+            Vector3 position, Vector3 forward, Vector3 toGoal, float now)
+        {
+            if (forward.sqrMagnitude < 0.0001f)
+                return Step.Free;
+            forward.Normalize();
+
+            // Nothing we could get past: walk on like before (the engine turns away from an NPC - we don't see it).
+            var hasObstacle = body.TryGetObstacleAhead(forward, _probeDistance, out var normal);
+            if (!hasObstacle)
+            {
+                if (now >= state.NextUnknownBlockLogTime)
+                {
+                    state.NextUnknownBlockLogTime = now + _unknownBlockLogSeconds;
+                    Logger.Log($"[NpcWalk] {GetName(npc)} blocked -> walks on (nothing in front: an NPC, deep water?)",
+                        LogCat.Ai);
+                }
+                return state.IsSliding(now) ? Step.Sliding : Step.Free;
+            }
+
+            if (now >= state.TriesUntil || Flat(position - state.TriesOrigin).magnitude > _sameSpotDistance)
+            {
+                state.Tries = 0;
+                state.TriesOrigin = position;
+            }
+            state.Tries++;
+            state.TriesUntil = now + _triesSeconds;
+            if (state.Tries > MaxTries)
+                return Stop(state, hint, npc, position, toGoal, now, $"no way past after {MaxTries} tries");
+
+            var sideways = GetSideways(forward, normal);
+            var isHeadOn = Mathf.Abs(sideways) < GlancingThreshold;
+
+            if (isHeadOn && CanClimb(hint) && body.TryStartClimb(forward, out var height))
+            {
+                state.SlideUntil = float.MinValue;
+                Logger.Log($"[NpcWalk] {GetName(npc)} blocked -> climbs {height:F2} m", LogCat.Ai);
+                return Step.Climbing;
+            }
+
+            if (isHeadOn && hint == NpcGoToHint.NextFp)
+                return Stop(state, hint, npc, position, toGoal, now, "the way to the next free point is blocked");
+
+            if (TryFindFreeSide(body, forward, sideways, out var slideDirection, out var angle))
+            {
+                state.SlideDirection = slideDirection;
+                state.SlideUntil = now + _slideSeconds;
+                state.SettleUntil = now + SlideSettleSeconds;
+                Logger.Log($"[NpcWalk] {GetName(npc)} blocked -> slides {angle:+0;-0} deg " +
+                           $"({(isHeadOn ? "head-on" : "glancing")})", LogCat.Ai);
+                return Step.Sliding;
+            }
+
+            var reason = !isHeadOn ? "no free side"
+                : CanClimb(hint) ? "too high or no climb animation, no free side"
+                : "no climbing on this walk, no free side";
+            return Stop(state, hint, npc, position, toGoal, now, reason);
+        }
+
+        /// <summary>
+        /// The engine's bounce: 5..35 degrees to either side, first towards the side the obstacle's normal points to,
+        /// the first direction free for a short way wins.
+        /// </summary>
+        private static bool TryFindFreeSide(INpcJumpFall body, Vector3 forward, float sideways, out Vector3 direction,
+            out int angle)
+        {
+            var firstSign = sideways < 0f ? -1 : 1;
+            for (var i = _slideMinAngle; i <= _slideMaxAngle; i += _slideAngleStep)
+            {
+                for (var side = 0; side < 2; side++)
+                {
+                    angle = side == 0 ? i * firstSign : -i * firstSign;
+                    direction = Quaternion.AngleAxis(angle, Vector3.up) * forward;
+                    if (!body.TryGetObstacleAhead(direction, _freeSideDistance, out _))
+                        return true;
+                }
+            }
+
+            direction = forward;
+            angle = 0;
+            return false;
+        }
+
+        private static Step Stop(NpcWalkBlock state, NpcGoToHint hint, NpcContainer npc, Vector3 position,
+            Vector3 toGoal, float now, string reason)
+        {
+            state.StopHint = hint;
+            state.SlideUntil = float.MinValue;
+            state.Tries = 0;
+            state.StopUntil = now + HeldSeconds;
+            state.StopPosition = position;
+            var goal = Flat(toGoal);
+            state.StopDirection = goal.sqrMagnitude > 0.0001f ? goal.normalized : Vector3.forward;
+            Logger.Log($"[NpcWalk] {GetName(npc)} blocked -> stops ({reason})", LogCat.Ai);
+            return Step.Stopped;
+        }
+
+        private static string GetName(NpcContainer npc)
+        {
+            return npc?.Instance?.GetName(NpcNameSlot.Slot0) ?? "NPC";
+        }
+
+        private static void StartSampling(NpcWalkBlock state, Vector3 position, float now)
+        {
+            state.SampleTime = now;
+            state.SamplePosition = position;
+        }
+
+        private static Vector3 Flat(Vector3 vector)
+        {
+            return new Vector3(vector.x, 0f, vector.z);
+        }
+    }
+}

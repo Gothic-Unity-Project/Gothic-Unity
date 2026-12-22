@@ -45,13 +45,14 @@ never ticks them itself (Flat would feed the same `HeroBodySample`).
 `Adapters/Npc/NpcJumpFall` (added to the NPC on demand, asleep while nothing happens, only within 40 m of the hero)
 keeps the state switch, the fall and the landing. AI code reaches it through `Domain/Npc/INpcJumpFallFactory`:
 `NpcChaseMovement` (climb, ladder, safe drop ahead), `AbstractWalkAnimationAction2` (ladders on a route),
-`SpellHitDomain` (Windfist's throw). Its plain workers in `Adapters/Npc/`, internal to Core - nothing else uses them:
+`NpcWalkObstacleDomain` (a blocked walk or run: the obstacle probe and its climb, `Docs/npc-ai.md` > Obstacles on the
+way), `SpellHitDomain` (Windfist's throw). Its plain workers in `Adapters/Npc/`, internal to Core - nothing else uses them:
 
 | Class | Owns |
 |---|---|
-| `NpcMoveBody` | what all of them ask of the body: rest height, guild rules, can it move, ground below, the wall ahead of a fall or slide (near-vertical hits only), physics on/off, tracks |
+| `NpcMoveBody` | what all of them ask of the body: rest height, guild rules, can it move, ground below, the wall ahead of a fall or slide (near-vertical hits only), the obstacle ahead of a blocked walk, physics on/off, tracks |
 | `NpcSlopeSlide` | the slide: start (not uphill), wall look-ahead, held on the ground, off an edge into NpcJumpFall's fall; logs `[NpcSlide]` |
-| `NpcLedgeClimb` | ledge climbs (`LedgeService.ProbeNpcClimb`) and ladders (NavMesh links, root lift per animation) |
+| `NpcLedgeClimb` | ledge climbs (`LedgeService.ProbeNpcClimb`; a blocked walk or run, a chase below its target) and ladders (NavMesh links, root lift per animation) |
 | `NpcAnimationSequence` | animations one after another for a landing or a climb |
 
 The rules: `Domain/Npc/NpcFallDomain` (can it move, fall damage, safe height, lying depth), `SlopeSlideDomain`
