@@ -425,6 +425,41 @@ namespace Gothic.Core.Manager
             });
         }
 
+        /// <summary>
+        /// Marks a dialog info as told or not, like the engine's oCInfo.told: The Chronicles Of Myrtana's
+        /// SetDialogueToldProperty (Q108: Kurt's DIA_Kurt_Q108_AfterPlants comes again). A told non-permanent info
+        /// isn't offered any more, Npc_KnowsInfo answers it. Saved with the savegame's info states.
+        /// </summary>
+        public void SetInfoTold(int informationIndex, bool isTold)
+        {
+            var symbol = _gameStateService.GothicVm.GetSymbolByIndex(informationIndex);
+            if (symbol == null)
+            {
+                Logger.LogWarning($"[Dialog] SetInfoTold: no symbol {informationIndex} - nothing changed.",
+                    LogCat.Dialog);
+                return;
+            }
+
+            if (isTold)
+            {
+                AddNpcInfoTold(informationIndex);
+            }
+            else
+            {
+                var state = _saveGameService.Save.State;
+                for (var i = 0; i < state.InfoStateCount; i++)
+                {
+                    if (state.GetInfoState(i).Name != symbol.Name)
+                        continue;
+                    state.SetInfoState(i, new SaveInfoState { Name = symbol.Name, Told = false });
+                    break;
+                }
+            }
+
+            Logger.Log($"[Dialog] Info {symbol.Name} is {(isTold ? "told" : "not told")} now (script).",
+                LogCat.Dialog);
+        }
+
         public void ExtAiProcessInfos(NpcInstance npc)
         {
             var props = GetProperties(npc);

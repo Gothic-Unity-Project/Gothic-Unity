@@ -48,6 +48,7 @@ namespace Gothic.Core.Domain.Vm
 
         private VmVirtualMemory _memory;
         private VmLeGoFrameFunctionsDomain _frameFunctions;
+        private readonly VmEngineCallDomain _engineCalls = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
         private readonly VmLeGoHookEngineDomain _hookEngine = new();
@@ -109,6 +110,7 @@ namespace Gothic.Core.Domain.Vm
             SetupDiagnosticFunctions();
             SetupHookEngineFunctions();
             SetupVisualFunctions();
+            _engineCalls.Init(_guard, (address, function) => IsHooked(address, function) != 0);
             SetupTrialogeFunctions();
             SetupFrameFunctions();
             SetupKmLibFunctions();
@@ -206,6 +208,7 @@ namespace Gothic.Core.Domain.Vm
 
             _frameFunctions?.Stop();
             _hookEngine.Stop();
+            _engineCalls.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
             Logger.AreStackTracesOff = false;
         }
