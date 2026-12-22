@@ -49,10 +49,11 @@ namespace Gothic.Core.Domain.Vm
         private NpcService _npcService;
         private int _npcSize;
         private int _depth;
-        private bool _isRunLogged;
 
         // Engine address -> the Daedalus functions scripts hooked there.
         private readonly Dictionary<int, List<string>> _hooks = new();
+        // The engine addresses whose hooks ran, logged once each.
+        private readonly HashSet<int> _runLogged = new();
         // The descriptor of a hit between its two hook points.
         private readonly Dictionary<DamageDescriptor, int> _descriptors = new();
         // The hit whose hooks run now, the hero's attack animation of his last melee hit.
@@ -73,10 +74,13 @@ namespace Gothic.Core.Domain.Vm
                 ? (int)npcClass.ClassSize
                 : 4;
             SetupRegistry(hasParameters, getFunctionName);
+            GlobalEventDispatcher.SettingsMenuClosed.RemoveListener(OnSettingsMenuClosed);
+            GlobalEventDispatcher.SettingsMenuClosed.AddListener(OnSettingsMenuClosed);
         }
 
         public void Stop()
         {
+            GlobalEventDispatcher.SettingsMenuClosed.RemoveListener(OnSettingsMenuClosed);
             _hooks.Clear();
             _descriptors.Clear();
             _currentHit = null;
@@ -122,17 +126,51 @@ namespace Gothic.Core.Domain.Vm
             if (functions.Contains(function, StringComparer.OrdinalIgnoreCase))
                 return;
             functions.Add(function);
-            var runs = address is ZenGineAddresses.OnDamage or ZenGineAddresses.OnDamageApplied ? "runs on every hit" : "doesn't run";
-            Logger.Log($"[LeGo] {api}(0x{address:X}) -> {function} registered ({runs} in Gothic Unity)",
-                LogCat.ZenKit);
+            Logger.Log($"[LeGo] {api}(0x{address:X}) -> {function} registered ({GetRunPlace(address)} in Gothic " +
+                       "Unity)", LogCat.ZenKit);
+        }
+
+        private static string GetRunPlace(int address)
+        {
+            if (address is ZenGineAddresses.OnDamage or ZenGineAddresses.OnDamageApplied)
+                return "runs on every hit";
+            return Array.IndexOf(ZenGineAddresses.ApplySomeSettings, address) >= 0
+                ? "runs when the options menu closes"
+                : "doesn't run";
         }
 
         /// <summary>
-        /// The functions hooked at an engine address, a copy (the caller may run them, they may hook more).
+        /// The engine reached this address: the functions the scripts hooked there run, like LeGo's patched machine
+        /// code calls them. self/other/victim/item are the caller's again afterwards. A failing hook is logged, the
+        /// others still run.
         /// </summary>
-        public IReadOnlyList<string> GetHooks(int address)
+        /// <returns>How many ran.</returns>
+        public int RunHooks(int engineAddress)
         {
-            return _hooks.TryGetValue(address, out var functions) ? functions.ToArray() : Array.Empty<string>();
+            if (!HasHooks(engineAddress))
+                return 0;
+
+            using (VmGlobalsScope.Keep(_vm))
+                return CallHooks(engineAddress);
+        }
+
+        /// <summary>
+        /// Like the engine's CGameManager::ApplySomeSettings when its options menu closes: the scripts' hooks read
+        /// their options again, so an option changed in our menu applies right away - before, only at the next game
+        /// start or load (INIT_GAMESTART). Only in a running world: the hooks touch the hero. The event isn't raised
+        /// for a new game's menus, so no hook runs while a game is being loaded.
+        /// </summary>
+        private void OnSettingsMenuClosed()
+        {
+            if (_vm.GetHeroContainer()?.Go == null)
+                return;
+
+            var count = 0;
+            foreach (var address in ZenGineAddresses.ApplySomeSettings)
+                count += RunHooks(address);
+            if (count > 0)
+                Logger.Log($"[LeGo] Options menu closed - {count} ApplySomeSettings hooks ran (options read again).",
+                    LogCat.ZenKit);
         }
 
         /// <summary>
@@ -205,10 +243,7 @@ namespace Gothic.Core.Domain.Vm
             {
                 using (new VmGlobalsScope(_vm, descriptor.Victim.Instance, descriptor.Attacker.Instance,
                            descriptor.Victim.Instance))
-                {
-                    foreach (var function in _hooks[engineAddress].ToArray())
-                        Call(engineAddress, function);
-                }
+                    CallHooks(engineAddress);
             }
             finally
             {
@@ -222,14 +257,28 @@ namespace Gothic.Core.Domain.Vm
             ApplyScriptChanges(npcs, descriptor.Victim);
         }
 
-        private void Call(int engineAddress, string function)
+        /// <summary>
+        /// Over a copy: a hook may hook or unhook more.
+        /// </summary>
+        private int CallHooks(int engineAddress)
+        {
+            var count = 0;
+            foreach (var function in _hooks[engineAddress].ToArray())
+            {
+                if (Call(engineAddress, function))
+                    count++;
+            }
+            return count;
+        }
+
+        private bool Call(int engineAddress, string function)
         {
             var symbol = _vm.GetSymbolByName(function);
             if (symbol is not { Type: DaedalusDataType.Function } || symbol.Size != 0)
             {
                 Logger.LogWarningOnce($"LeGo.Hook.{function}", $"[LeGo] Engine hook {function} (0x{engineAddress:X}) " +
                                       "isn't a function without parameters - not run (logged once).", LogCat.ZenKit);
-                return;
+                return false;
             }
 
             try
@@ -240,14 +289,13 @@ namespace Gothic.Core.Domain.Vm
             {
                 Logger.LogWarningOnce($"LeGo.Hook.Error.{function}", $"[LeGo] Engine hook {function} " +
                                       $"(0x{engineAddress:X}) failed: {e.Message} (logged once).", LogCat.ZenKit);
-                return;
+                return false;
             }
 
-            if (_isRunLogged)
-                return;
-            _isRunLogged = true;
-            Logger.Log($"[LeGo] Engine hook {function} (0x{engineAddress:X}) runs on a hit (logged once).",
-                LogCat.ZenKit);
+            if (_runLogged.Add(engineAddress))
+                Logger.Log($"[LeGo] Engine hook {function} (0x{engineAddress:X}) runs (logged once per address).",
+                    LogCat.ZenKit);
+            return true;
         }
 
         private int AddressOfNpc(NpcContainer npc)

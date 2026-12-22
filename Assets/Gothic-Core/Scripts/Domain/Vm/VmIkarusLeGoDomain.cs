@@ -59,7 +59,8 @@ namespace Gothic.Core.Domain.Vm
         private readonly KmLogPagesDomain _logPages = new();
         private readonly VmEngineCallDomain _engineCalls = new();
 
-        // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
+        // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits, the ApplySomeSettings ones when the
+        // options menu closes.
         private readonly VmLeGoHookEngineDomain _hookEngine = new();
         private VmExternalGuard _guard;
 
@@ -138,7 +139,6 @@ namespace Gothic.Core.Domain.Vm
             SafeOverride<int, int, int, int>("SETSKYSTATEPRESETLIGHT", (state, red, green, blue) =>
                 ReflexProjectInstaller.DIContainer.Resolve<SkyService>().SetStateLight(state, red, green, blue));
             StartLoopGuard();
-            GlobalEventDispatcher.MenuClosed.AddListener(RunApplySettingsHooks);
         }
 
         /// <summary>
@@ -277,7 +277,6 @@ namespace Gothic.Core.Domain.Vm
                 _unityMonoService.StopCoroutine(coroutine);
             _coroutines.Clear();
 
-            GlobalEventDispatcher.MenuClosed.RemoveListener(RunApplySettingsHooks);
             _frameFunctions?.Stop();
             _hookEngine.Stop();
             _screen.Stop();
@@ -971,42 +970,6 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The menu closed: like the engine's CGameManager::ApplySomeSettings, the functions hooked there run, so an
-        /// option changed in our menu applies right away - before, only at the next game start or load (the scripts
-        /// read their options once, INIT_GAMESTART). Only while a game runs: the hooks touch the hero's world.
-        /// </summary>
-        private void RunApplySettingsHooks()
-        {
-            var vm = _gameStateService.GothicVm;
-            if (vm?.GlobalHero == null)
-                return;
-
-            var count = 0;
-            foreach (var address in ZenGineAddresses.ApplySomeSettings)
-            {
-                foreach (var function in _hookEngine.GetHooks(address))
-                {
-                    if (vm.GetSymbolByName(function) is not { Type: DaedalusDataType.Function, Size: 0 } symbol)
-                        continue;
-                    try
-                    {
-                        vm.Call(symbol.Index);
-                        count++;
-                    }
-                    catch (Exception e)
-                    {
-                        Logger.LogError($"[LeGo] ApplySomeSettings hook {function} failed: {e.Message}", LogCat.ZenKit);
-                    }
-                }
-            }
-
-            if (count > 0)
-                Logger.Log($"[LeGo] Menu closed - {count} ApplySomeSettings hooks ran (options read again).",
-                    LogCat.ZenKit);
-        }
-
-
-        /// <summary>
         /// The address behind an instance variable: the memory it was made from. NPCs, items, ... of the game have none
         /// in scripts' memory - each variable gets a stable one, what scripts read there is 0.
         /// </summary>
@@ -1138,12 +1101,7 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            var arrayOffset = (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember;
-            var countOffset = (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember;
-            var array = _memory.ReadInt(stream + arrayOffset);
-            var elements = new int[Math.Max(0, _memory.ReadInt(stream + countOffset))];
-            for (var i = 0; i < elements.Length; i++)
-                elements[i] = _memory.ReadInt(array + i * 4);
+            var elements = _memory.ReadZCArray(stream);
             var breakValue = vm.GetSymbolByName("RBREAK")?.GetInt(0) ?? -42;
 
             _nestedCalls++;
@@ -1180,17 +1138,11 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            var array = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember);
-            var count = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember);
-            var elements = new int[Math.Max(0, count)];
-            for (var i = 0; i < elements.Length; i++)
-                elements[i] = _memory.ReadInt(array + i * 4);
+            var elements = _memory.ReadZCArray(stream);
 
             // The script body: a call by index doesn't run overrides, and fnc is the mod's own function.
             var order = Comparer<int>.Create((a, b) => Math.Sign(vm.Call<int, int, int>(function.Index, a, b)));
-            var sorted = elements.OrderBy(element => element, order).ToArray();
-            for (var i = 0; i < sorted.Length; i++)
-                _memory.WriteInt(array + i * 4, sorted[i]);
+            _memory.WriteZCArray(stream, elements.OrderBy(element => element, order).ToArray());
         }
 
         private void CallFunction(int symbolIndex)

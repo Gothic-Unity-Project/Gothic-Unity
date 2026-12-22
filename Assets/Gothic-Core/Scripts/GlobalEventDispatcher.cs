@@ -451,6 +451,9 @@ namespace Gothic.Core
         public static readonly UnityEvent<TradeSession> TradeCommitted = new();
         // Game menu (MenuHandler) got closed completely.
         public static readonly UnityEvent MenuClosed = new();
+        // The options menu (a SettingsMenu, not a new game's menu) was left - to another menu or out of the menus
+        // (MenuHandler). The engine's CGameManager::ApplySomeSettings point: LeGo mods read their options again there.
+        public static readonly UnityEvent SettingsMenuClosed = new();
 
         // Facts other areas can react to (achievements first). Raised once, where they happen.
 
