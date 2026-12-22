@@ -323,10 +323,6 @@ namespace Gothic.Core
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
         public static readonly UnityEvent<int> FistSwung = new();
 
-        // Fists (VR): a punch hit an NPC - raised right before its FightHit (VrFistDomain).
-        // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
-        // 2. bool -> the punch is spared, only a bump (a friend in a fight, FightService.IsHeroHitSpared)
-        public static readonly UnityEvent<int, bool> FistPunchLanded = new();
 
         // The hero's weapon hit took its damage (MeleeDamageDomain) - VR feels a full hit apart from a weak one.
         // 1. ItemInstance -> the weapon of the hit (FightHit)

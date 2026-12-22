@@ -17,8 +17,8 @@ namespace Gothic.Core.Domain.Npc
     /// <summary>
     /// Who reacts to a hit: the victim (PERC_ASSESSDAMAGE), the witnesses around the attacker
     /// (PERC_ASSESSOTHERSDAMAGE / PERC_ASSESSFIGHTSOUND, monsters B_MM_ReactToOthersDamage), the hero's monster party
-    /// members (AIV_MM_PARTYMEMBER - his summons: ZS_MM_Attack). His other companions (NpcHelperService.IsHeroCompanion:
-    /// escorts, AIV_PARTYMEMBER) are humans: their scripts react as witnesses.
+    /// members (AIV_MM_PARTYMEMBER - his summons: ZS_MM_Attack). His other companions (escorts, AIV_PARTYMEMBER;
+    /// NpcHelperService.IsOnHeroSide) are humans: their scripts react as witnesses.
     /// </summary>
     public class DamagePerceptionDomain
     {
@@ -255,7 +255,7 @@ namespace Gothic.Core.Domain.Npc
                 candidate.Props.TargetNpc?.Index != heroIndex ||
                 _npcAiService.ExtNpcCanSeeNpc(candidate.Instance, hero.Instance, false) ||
                 candidate.Instance.Guild == attacker.Instance.Guild ||
-                _npcHelperService.IsHeroCompanion(attacker.Instance) ||
+                _npcHelperService.IsOnHeroSide(attacker) ||
                 _npcAiService.ExtGetAttitude(candidate.Instance, attacker.Instance) == VmGothicEnums.Attitude.Friendly)
                 return;
 
