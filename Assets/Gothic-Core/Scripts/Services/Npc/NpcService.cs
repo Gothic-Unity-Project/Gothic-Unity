@@ -466,6 +466,16 @@ namespace Gothic.Core.Services.Npc
             // seconds in ZS_MM_SummonedByPC_Loop).
             if (attributeId == (int)NpcAttribute.HitPoints && value < 0)
             {
+                // Like the engine (OpenGothic Npc::changeAttribute: "immortals are not considered even for script
+                // damage"), no script takes hit points from an immortal NPC or a god-mode hero: The Chronicles'
+                // burning (after a Firestorm) killed an immortal hero between hits.
+                if (npc.IsImmortal() || (npc.IsHero(_gameStateService.GothicVm) && _playerService.IsGodMode))
+                {
+                    Logger.LogEditor($"[NpcService] Npc_ChangeAttribute(hit points, {value}) on immortal " +
+                                     $"{npc.GetName(NpcNameSlot.Slot0)} - skipped", LogCat.Npc);
+                    return;
+                }
+
                 ReduceHitPoints(container, -value);
                 return;
             }
