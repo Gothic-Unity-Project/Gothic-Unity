@@ -50,7 +50,6 @@ namespace Gothic.Core.Const
         public const string AivLastHitByRangedWeapon = "AIV_LASTHITBYRANGEDWEAPON";
         public const string AivPartyMember = "AIV_PARTYMEMBER";
         public const string AivMmPartyMember = "AIV_MM_PARTYMEMBER";
-        public const string NpcTypeFriend = "NPCTYPE_FRIEND";
         public const string NpcTalentMage = "NPC_TALENT_MAGE";
         public const string NpcAttackFinishDistance = "NPC_ATTACK_FINISH_DISTANCE";
         public const string DamCriticalMultiplier = "DAM_CRITICAL_MULTIPLIER";

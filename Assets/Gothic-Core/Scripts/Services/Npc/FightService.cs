@@ -73,7 +73,7 @@ namespace Gothic.Core.Services.Npc
 
         /// <summary>
         /// The NPC the hero's attack in front of him hits (VR's transformed hero): the closest in the cone, an enemy
-        /// before a friend in a fight - the engine's focus would pick the enemy (FriendlyFireDomain).
+        /// before his companion in a fight - the engine's focus would pick the enemy (FriendlyFireDomain).
         /// </summary>
         public NpcContainer GetHeroMeleeTarget(Vector3 origin, Vector3 forward, float maxDistance, float maxAngle)
         {
@@ -81,8 +81,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// A companion, summon or friendly NPC of the hero in a fight: his melee hit on it is a bump or deliberate
-        /// (FriendlyFireDomain). VR lets a swing's enemy go first.
+        /// The hero's companion or summon in a fight: his melee hit on it is a bump or deliberate (FriendlyFireDomain).
+        /// VR lets a swing's enemy go first. Nobody else, and nobody outside a fight.
         /// </summary>
         public bool IsFriendInHeroFight(NpcContainer target)
         {
@@ -281,7 +281,7 @@ namespace Gothic.Core.Services.Npc
             if (IsHitIgnored(attacker, target, isHero))
                 return;
 
-            // The hero's melee hit on a friend in a fight is a bump, also on a knocked out one: no finishing move.
+            // The hero's melee hit on his companion in a fight is a bump, also on a knocked out one: no finishing move.
             var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
             if (isHeroAttacker && damageOverride == null &&
                 _friendlyFireDomain.TryBump(attacker, target, position, strike))
