@@ -218,7 +218,7 @@ namespace Gothic.Core.Domain.SaveGames
 
         /// <summary>
         /// The saved overlays replace the ones the constructor applied. None saved (older save games, NPCs without
-        /// any): the constructor's stay.
+        /// any): the constructor's stay - also when the scripts had removed all of them, the save can't tell.
         /// </summary>
         private static void RestoreOverlays(NpcContainer npc, List<string> overlays)
         {
@@ -228,7 +228,8 @@ namespace Gothic.Core.Domain.SaveGames
             var props = npc.Props;
             props.MdsScriptOverlays.Clear();
             overlays.ForEach(props.ApplyScriptOverlay);
-            Logger.Log($"[SaveGame] {npc.Vob.Name}: overlays {string.Join(", ", overlays)} restored.", LogCat.Loading);
+            Logger.LogEditor($"[SaveGame] {npc.Vob.Name}: overlays {string.Join(", ", overlays)} restored.",
+                LogCat.Loading);
         }
 
         private void RestoreEquipment(NpcContainer npc)
@@ -255,7 +256,8 @@ namespace Gothic.Core.Domain.SaveGames
 
         /// <summary>
         /// The constructor dressed the NPC in its first armor. An armor changed later (Greg in Lobart's clothes,
-        /// Npc_ChangeArmor) is the saved one - its body like EquipDomain.UpdateArmorVisual. The mesh isn't built yet.
+        /// Npc_ChangeArmor) is the saved one - its body like EquipDomain.UpdateArmorVisual. An NPC's mesh isn't built
+        /// yet; the listeners (VR hero body) are told.
         /// </summary>
         private static void RestoreArmorVisual(NpcContainer npc)
         {
@@ -264,6 +266,9 @@ namespace Gothic.Core.Domain.SaveGames
                 return; // No Mdl_SetVisualBody: monsters
 
             var armor = props.EquippedItems.FirstOrDefault(i => i.IsArmor() && !i.IsHelmet());
+            // The constructor's armor, changed later: a new on_unequip of it runs again.
+            if (props.CreationArmor != (armor?.Index ?? -1))
+                props.CreationArmor = -1;
             var mdm = string.IsNullOrEmpty(armor?.VisualChange) ? props.BodyData.Body : armor.VisualChange;
             props.BodyData.Armor = armor?.Index ?? -1;
             if (mdm.EqualsIgnoreCase(props.MdmName))
@@ -272,6 +277,7 @@ namespace Gothic.Core.Domain.SaveGames
             Logger.Log($"[SaveGame] {npc.Vob.Name}: body '{mdm}' of the saved armor instead of '{props.MdmName}'.",
                 LogCat.Loading);
             props.MdmName = mdm;
+            GlobalEventDispatcher.NpcVisualBodyChanged.Invoke(npc);
         }
 
         /// <summary>
