@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Gothic.Core.Const;
 using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -60,9 +61,6 @@ namespace Gothic.Core.Domain.Vm
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
         private readonly VmLeGoHookEngineDomain _hookEngine = new();
-        // Gothic 2's CGameManager::ApplySomeSettings and its end: the engine runs it when the options menu closes, LeGo
-        // mods hook it to read their options again (The Chronicles Of Myrtana: summon bar, untasted dishes, vomiting).
-        private static readonly int[] _applySettingsHookAddresses = { 0x4276B0, 0x42926A };
         private VmExternalGuard _guard;
 
         // Maps symbol index → fake address; used for MEM_InstToPtr round-trips.
@@ -91,15 +89,9 @@ namespace Gothic.Core.Domain.Vm
 
         private readonly List<Coroutine> _coroutines = new();
 
-        // Gothic 1's oCZoneMusic::s_herostatus and the zone playing.
-        private const int _heroMusicStatusAddress = 9299208;
-        private const int _musicZoneAddress = 9299212;
-
         // The Chronicles Of Myrtana's AIV_ArmorRefresh: the armor Npc_ChangeArmor put on.
         private const int _armorRefreshAiVar = 48;
 
-        // Gothic 2's oCNpc::player (Ikarus' oCNpc__player): the pointer to the player's oCNpc.
-        private const int _playerPointerAddress = 11216516;
         // The oCMobInter block behind the player's focus_vob (SeedPlayerFocusMob), 0 if there is none.
         private int _playerFocusMobAddress;
 
@@ -219,7 +211,7 @@ namespace Gothic.Core.Domain.Vm
             }
 
             _playerFocusMobAddress = focusMob;
-            _memory.WriteInt(_playerPointerAddress, player);
+            _memory.WriteInt(ZenGineAddresses.PlayerPointer, player);
             _memory.WriteInt(player + (int)focusVob.OffsetAsMember, focusMob);
             Logger.Log("[Ikarus] The player's oCNpc and focus mob are in the scripts' memory.", LogCat.ZenKit);
         }
@@ -404,8 +396,8 @@ namespace Gothic.Core.Domain.Vm
             while (true)
             {
                 var (zone, situation) = audioService.GetScriptMusicState();
-                _memory.WriteInt(_heroMusicStatusAddress, situation);
-                _memory.WriteInt(_musicZoneAddress, zone);
+                _memory.WriteInt(ZenGineAddresses.Gothic1HeroMusicStatus, situation);
+                _memory.WriteInt(ZenGineAddresses.Gothic1MusicZone, zone);
                 yield return null;
             }
         }
@@ -990,7 +982,7 @@ namespace Gothic.Core.Domain.Vm
                 return;
 
             var count = 0;
-            foreach (var address in _applySettingsHookAddresses)
+            foreach (var address in ZenGineAddresses.ApplySomeSettings)
             {
                 foreach (var function in _hookEngine.GetHooks(address))
                 {

@@ -1,4 +1,5 @@
 using System;
+using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -31,8 +32,6 @@ namespace Gothic.Core.Domain.Vm
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly SaveGameService _saveGameService;
 
-        // Gothic 2's oCNpcInventory::Insert where the item goes into the list - LeGo's HookEngineF address.
-        private const int _inventoryInsertAddress = 0x70C8A8;
         private const string _inventoryInsertHook = "OCNPCINVENTORY__INSERT_HOOK";
         private const string _itemTakenFunction = "B_ONITEMTAKEN";
 
@@ -109,7 +108,7 @@ namespace Gothic.Core.Domain.Vm
         private void OnHeroItemsReceived(int itemIndex, int amount)
         {
             if (_itemTaken == null || _saveGameService.IsRunningInitScriptsOfRestoredWorld ||
-                !_isEngineHooked(_inventoryInsertAddress, _inventoryInsertHook))
+                !_isEngineHooked(ZenGineAddresses.InventoryInsert, _inventoryInsertHook))
                 return;
 
             if (_itemTakenDepth >= _maxItemTakenDepth)
