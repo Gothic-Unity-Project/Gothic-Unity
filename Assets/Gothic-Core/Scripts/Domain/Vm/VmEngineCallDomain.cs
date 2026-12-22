@@ -17,7 +17,7 @@ namespace Gothic.Core.Domain.Vm
     /// Script helpers built around an engine function the scripts call through Ikarus' CALL__thiscall - machine code
     /// that never runs here, so they did nothing - done in C#, and the engine hook on the hero's inventory. The
     /// Chronicles Of Myrtana (a Gothic 2 mod) needs them for quests:
-    ///   - AniIsActive(npc, ani): zCModel::IsAnimationActive - dialog conditions and quest checks wait for one.
+    ///   - AniIsActive is VmIkarusLeGoDomain's (also the VR hero's attack for the OnDamage hooks).
     ///   - Npc_StartAnimation(npc, ani): zCModel::StartAnimation - gestures, the flute player, cutscene moves.
     ///   - SetDialogueToldProperty(info, told): oCInfo.told - Q108 offers Kurt's dialog again.
     ///   - Mob_ChangeFocusName(vob, name): oCMob.name - mining spots run dry, searched places say "nothing".
@@ -55,8 +55,6 @@ namespace Gothic.Core.Domain.Vm
             _vm = _gameStateService.GothicVm;
             _isEngineHooked = isEngineHooked;
 
-            if (_vm.HasSignature("ANIISACTIVE", typeof(int), typeof(NpcInstance), typeof(string)))
-                guard.OverrideFunction<int, NpcInstance, string>("ANIISACTIVE", IsAnimationActive);
             if (_vm.HasSignature("NPC_STARTANIMATION", typeof(int), typeof(NpcInstance), typeof(string)))
                 guard.OverrideFunction<int, NpcInstance, string>("NPC_STARTANIMATION", StartAnimation);
             if (_vm.HasSignature("SETDIALOGUETOLDPROPERTY", null, typeof(int), typeof(int)))
@@ -76,15 +74,6 @@ namespace Gothic.Core.Domain.Vm
             GlobalEventDispatcher.HeroItemsReceived.RemoveListener(OnHeroItemsReceived);
             _itemTaken = null;
             _itemTakenDepth = 0;
-        }
-
-        /// <summary>
-        /// Is the NPC playing that animation now. The hero's body in VR plays none of his - false for him.
-        /// </summary>
-        private int IsAnimationActive(NpcInstance npc, string animationName)
-        {
-            var animationSystem = npc?.GetUserData()?.PrefabProps?.AnimationSystem;
-            return animationSystem != null && animationSystem.IsPlaying(animationName) ? 1 : 0;
         }
 
         /// <summary>

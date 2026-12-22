@@ -405,6 +405,14 @@ namespace Gothic.Core.Domain.Vm
                     Remove(address, getFunctionName(function)));
         }
 
+        /// <summary>
+        /// The scripts hooked this function at this engine address (IsHook* answer the same).
+        /// </summary>
+        public bool IsRegistered(int address, string function)
+        {
+            return IsHooked(address, function) != 0;
+        }
+
         private int IsHooked(int address, string function)
         {
             return _hooks.TryGetValue(address, out var functions) &&

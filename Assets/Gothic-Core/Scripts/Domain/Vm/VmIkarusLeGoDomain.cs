@@ -110,7 +110,7 @@ namespace Gothic.Core.Domain.Vm
             SetupDiagnosticFunctions();
             SetupHookEngineFunctions();
             SetupVisualFunctions();
-            _engineCalls.Init(_guard, (address, function) => IsHooked(address, function) != 0);
+            _engineCalls.Init(_guard, _hookEngine.IsRegistered);
             SetupTrialogeFunctions();
             SetupFrameFunctions();
             SetupKmLibFunctions();
