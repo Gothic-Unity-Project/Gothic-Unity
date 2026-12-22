@@ -34,6 +34,8 @@ namespace Gothic.Core.Domain.Vm
         private const string _informationManagerFlag = "ZSTALKBUGFIX2";
 
         private readonly List<int> _perFrameFunctions = new();
+        // The flag is set at every dialog - its log once per game (one VM) is enough for a build log.
+        private bool _isInformationManagerFlagLogged;
 
         public bool IsKmLib { get; private set; }
 
@@ -101,7 +103,10 @@ namespace Gothic.Core.Domain.Vm
                 return;
 
             flag.SetInt(1, 0);
-            Logger.LogEditor("[KmLib] ZSTALKBUGFIX2 set - the dialog is open (no engine information manager).",
+            if (_isInformationManagerFlagLogged)
+                return;
+            _isInformationManagerFlagLogged = true;
+            Logger.Log("[KmLib] ZSTALKBUGFIX2 set - the dialog is open (no engine information manager). Logged once.",
                 LogCat.Dialog);
         }
     }
