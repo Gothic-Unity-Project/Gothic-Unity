@@ -143,6 +143,7 @@ namespace Gothic.Core.Services.World
             RegisterSection(new SkySaveSection().Inject());
             RegisterSection(new MobStatesSaveSection().Inject());
             RegisterSection(new AchievementRunSaveSection().Inject());
+            RegisterSection(new ScriptLogPagesSaveSection().Inject());
 
             // All NPCs of the world exist now.
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(() =>
