@@ -32,6 +32,9 @@ namespace Gothic.Core.Domain.SaveGames
 
         /// <summary>
         /// Before the world exists: the scripts make the arrays in INIT_GLOBAL, the entries go in when they are read.
+        /// The order of SaveGameService.LoadSavedGame: LoadGameStart makes the new VM, which registers the page source
+        /// (KmLogPagesDomain.Init, synchronously); then SAVEDAT's script globals - the saved, now invalid array handles
+        /// too; then Reset() clears those handles, then Restore() keeps the entries until the arrays exist.
         /// </summary>
         public void Restore(JToken data, int savedVersion)
         {
