@@ -1011,7 +1011,7 @@ namespace Gothic.Core.Domain.Vm
             try
             {
                 var vm = _gameStateService.GothicVm;
-                if (function.Size != 0 || !VmFunctionOverrides.TryCall(vm, function.Index))
+                if (function.Size != 0 || !VmFunctionOverrides.TryCall(vm, function.Index, out _))
                     vm.Call(function.Index);
             }
             finally

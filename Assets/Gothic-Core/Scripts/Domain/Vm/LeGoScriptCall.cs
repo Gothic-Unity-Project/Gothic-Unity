@@ -77,8 +77,13 @@ namespace Gothic.Core.Domain.Vm
             // A function we override in C# (e.g. PrintS): ZenKit would run its script body when called by index.
             var arguments = new object[types.Length];
             for (var i = 0; i < types.Length; i++)
-                arguments[i] = types[i] == 'S' ? Text(i) : Int(i);
-            if (VmFunctionOverrides.TryCall(vm, function.Index, arguments))
+                arguments[i] = types[i] switch
+                {
+                    'S' => Text(i),
+                    'F' => Float(i),
+                    _ => Int(i)
+                };
+            if (VmFunctionOverrides.TryCall(vm, function.Index, out _, arguments))
                 return;
 
             switch (types)
@@ -104,6 +109,9 @@ namespace Gothic.Core.Domain.Vm
                 case "IS":
                     vm.Call(function.Index, Int(0), Text(1));
                     break;
+                case "F":
+                    vm.Call(function.Index, Float(0));
+                    break;
                 default:
                     Logger.LogWarning($"[LeGo] AI_Function: unknown parameters in '{animation}'.", LogCat.Ai);
                     break;
@@ -112,6 +120,15 @@ namespace Gothic.Core.Domain.Vm
             int Int(int parameter)
             {
                 return int.Parse(parts[2 + parameter], NumberStyles.Integer, CultureInfo.InvariantCulture);
+            }
+
+            // A Daedalus float is an int holding its bits (Ikarus' mkf). Written as a decimal number, it is one.
+            float Float(int parameter)
+            {
+                var text = parts[2 + parameter];
+                return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bits)
+                    ? BitConverter.Int32BitsToSingle(bits)
+                    : float.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
             }
 
             // Spaces in a text are escaped by the scripts.
