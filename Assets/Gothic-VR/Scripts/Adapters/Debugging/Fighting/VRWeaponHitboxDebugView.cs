@@ -12,7 +12,7 @@ using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Vobs;
 
-namespace Gothic.VR.Debugging.Fighting
+namespace Gothic.VR.Adapters.Debugging.Fighting
 {
     /// <summary>
     /// Marvin hitbox view (MarvinView.Hitboxes) of the melee weapons in the hero's hands: their colliders - what
