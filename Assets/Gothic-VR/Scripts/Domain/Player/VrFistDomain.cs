@@ -195,10 +195,12 @@ namespace Gothic.VR.Domain.Player
             var side = hitbox.HandSide;
             var targetName = target.Instance.GetName(NpcNameSlot.Slot0);
             var speed = _vrInput.GetControllerVelocity(side).magnitude;
+            // Also in builds: a fist that touched an NPC too slowly is no punch - a playtest's "I swung but nothing
+            // happened" shows here.
             if (speed < Melee.FistPunchVelocity)
             {
-                Logger.LogEditor($"[VRFist] {side} fist touched {targetName} - too slow ({speed:F1} m/s)",
-                    LogCat.Fight);
+                Logger.Log($"[VRFist] {side} fist touched {targetName} - too slow for a punch ({speed:F1} of " +
+                           $"{Melee.FistPunchVelocity:F1} m/s)", LogCat.Fight);
                 return;
             }
             if (_lastPunchTime.TryGetValue(side, out var last) && Time.time - last < Melee.FistPunchCooldownSeconds)
