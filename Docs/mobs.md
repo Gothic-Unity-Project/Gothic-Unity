@@ -163,17 +163,25 @@ The world file stores the string constant's symbol; `VmCacheService.GetMobFocusN
 mobs (`MovableProperties`), `VmCacheService.IsNamedPlainMob` says whether a plain mob has a non-empty one. Counts
 (world files, 2026-12-22): G2 Newworld 112 plain mobs, all named; Addonworld 6 (5 named, all invisible teleport
 platforms); Oldworld 6, all named; G1's world 1, unnamed; The Chronicles Of Myrtana's Archolos 220, 194 named. The world load
-logs the count (`[VobService] N of M plain mobs (oCMOB) have a focus name`).
+logs the hoverable ones (`[VobService] N of M plain mobs (oCMOB) show a focus name when hovered`). A focus name
+without a string constant is logged once (`[VmCache] Focus name '...' is no string constant`).
 
 Once such a mob is built (lazily, when first seen) `VobInitializerDomain` raises `GlobalEventDispatcher.NamedMobBuilt`
-(only with `showVisual`: an invisible one can't be pointed at). A child one (G2 has one below a `zCVob`, the
+if `VmCacheService.ShowsFocusNameOnHover` (named and `showVisual`: an invisible one can't be pointed at). A child one (G2 has one below a `zCVob`, the
 Chronicles ten on movers) gets its own `VobLoader`, so its name is its own. In VR, `VRMobNameService` adds what the
 mob prefabs carry, at runtime (there is no `oCMOB` prefab - see the ADR): `VrInteractable.AddHoverOnly` (a hover-only
-interactable: no hand selects it, the grip grabs nothing) and `VRFocus.AddNameOnly` with the `NameCanvas` the other
-mobs use - the same label, the same brightening. A mob without a solid collider of its own (Spacer's `cdDyn=FALSE`:
-most of the Chronicles' signs, one G2 signpost) gets a box around its meshes on `VobItemSocketedLayer`, which collides
-with nothing and which both hand casts see. `DeveloperConfig.ShowNamesOnHoveredVOBs` off: nothing is added.
-Nothing is saved: the world builds them again after a load.
+interactable: no hand selects it, the grip grabs nothing), the `NameCanvas` the other mobs use and
+`VRFocus.AddNameOnly` - the same label, the same brightening. A mob without a solid collider of its own (Spacer's
+`cdDyn=FALSE`: most of the Chronicles' signs, one G2 signpost) gets a box around its meshes on
+`Constants.HoverOnlyLayer` (for now the socketed items' layer), which collides with nothing and which both hand casts
+see. `DeveloperConfig.ShowNamesOnHoveredVOBs` off: nothing is added. Nothing is saved: the world builds them again
+after a load.
+
+A VR Prefab Variant for `oCMOB` (made in the Editor) would replace the runtime setup. Then these go: the setup in
+`VRMobNameService.OnNamedMobBuilt`, `VRFocus.AddNameOnly` with its second init path (`Init` from `AddNameOnly`, the
+`_nameCanvas == null` guards in `Awake`/`Start`/`OnDisable`), `VrInteractable.AddHoverOnly`/`TryAddHoverBox` (unless
+the variant keeps computing the box) and `XriInteractableBridge.AddHoverOnly` with `_noSelect` (a select filter
+component on the prefab). A dedicated physics layer replaces `HoverOnlyLayer`'s value.
 
 Docs/adr/2026-12-22-vr-signpost-names.md
 
