@@ -244,6 +244,10 @@ namespace Gothic.VR.Services.Context
 
             // PrintScreen() messages in front of the camera
             activeScene.GetComponentInChildren<VRPrintScreen>(true)!.Init();
+
+            // What Ikarus/LeGo scripts draw on the screen (The Chronicles Of Myrtana's crafting panel), beside the
+            // view. In the player scene's root: it stays where it was placed while the player turns.
+            new GameObject("_ScriptScreen").AddComponent<VRScriptScreen>();
         }
 
         /// <summary>

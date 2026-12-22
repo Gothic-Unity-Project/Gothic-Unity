@@ -151,6 +151,7 @@ namespace Gothic.VR.Adapters.UI
 
                 dialogItem.GetComponent<Button>().onClick.AddListener(
                     () => OnDialogClicked(instance, dialogOption.Function));
+                GetHover(dialogItem).OnHovered = () => _dialogService.HighlightChoice(dialogOption);
                 dialogItem.FindChildRecursively("Label").GetComponent<TMP_Text>().text = dialogOption.Text;
             }
 
@@ -170,6 +171,7 @@ namespace Gothic.VR.Adapters.UI
 
                 dialogItem.GetComponent<Button>().onClick.AddListener(
                     () => OnDialogClicked(instance, dialogOption));
+                GetHover(dialogItem).OnHovered = () => _dialogService.HighlightInfo(dialogOption);
                 dialogItem.FindChildRecursively("Label").GetComponent<TMP_Text>().text = dialogOption.Description;
             }
             
@@ -209,8 +211,20 @@ namespace Gothic.VR.Adapters.UI
             foreach (var item in _dialogItems)
             {
                 item.GetComponent<Button>().onClick.RemoveAllListeners();
+                GetHover(item).OnHovered = null;
                 item.FindChildRecursively("Label").GetComponent<TMP_Text>().text = "";
             }
+        }
+
+        /// <summary>
+        /// Pointing at a line highlights it (DialogService - e.g. The Chronicles Of Myrtana's crafting panel).
+        /// Added at runtime: the dialog box prefab doesn't have it.
+        /// </summary>
+        private static VRDialogItemHover GetHover(GameObject dialogItem)
+        {
+            return dialogItem.TryGetComponent<VRDialogItemHover>(out var hover)
+                ? hover
+                : dialogItem.AddComponent<VRDialogItemHover>();
         }
 
         public void DialogSelected(int index)
