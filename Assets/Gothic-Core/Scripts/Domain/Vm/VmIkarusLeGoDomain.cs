@@ -95,6 +95,7 @@ namespace Gothic.Core.Domain.Vm
             if (_configService.Dev.EnableIkarusMemory)
             {
                 VmSymbolTable.Create(_gameStateService.GothicVm, _memory);
+                SeedEngineTimer();
                 SeedEngineMemory();
             }
 
@@ -144,6 +145,22 @@ namespace Gothic.Core.Domain.Vm
             var bitfield = vm.GetSymbolByName("OCNPC.BITFIELD");
             if (bitfield != null)
                 _memory.WriteInt(IkarusLoopCompiler.ScratchNpcAddress + (int)bitfield.OffsetAsMember, 0);
+        }
+
+        /// <summary>
+        /// The engine's zCTimer (Ikarus' MEM_Timer is the object at MEMINT_zTimer_Address, not a pointer): factorMotion
+        /// 1 - the game runs at normal speed. Read as 0, The Chronicles Of Myrtana's smalltalk, gossip and preach loops
+        /// (ZS_SmallTalk_Loop: "MEM_Timer.factorMotion == 1.0") never said a line.
+        /// </summary>
+        private void SeedEngineTimer()
+        {
+            var vm = _gameStateService.GothicVm;
+            var timer = vm.GetSymbolByName("MEMINT_ZTIMER_ADDRESS");
+            var factorMotion = vm.GetSymbolByName("ZCTIMER.FACTORMOTION");
+            if (timer?.Type != DaedalusDataType.Int || factorMotion == null)
+                return;
+
+            _memory.WriteInt(timer.GetInt(0) + (int)factorMotion.OffsetAsMember, BitConverter.SingleToInt32Bits(1f));
         }
 
         private int AllocEngineObject(string className)
