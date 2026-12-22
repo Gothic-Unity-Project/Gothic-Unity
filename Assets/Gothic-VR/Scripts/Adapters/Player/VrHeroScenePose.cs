@@ -115,7 +115,7 @@ namespace Gothic.VR.Adapters.Player
                 _animation = null;
 
             // An overlay of the scripts knows better how he stands. VrHeroLocomotion sets it anew after the shot.
-            var isRelaxed = string.IsNullOrEmpty(animator.ScriptOverlay);
+            var isRelaxed = !animator.HasScriptOverlay;
             animator.OverlayOverride = isRelaxed ? _relaxedOverlay : null;
             if (isRelaxed)
                 MoveNowAndThen(animator);

@@ -121,7 +121,7 @@ namespace Gothic.Core.Adapters.Npc
         private void StartDead()
         {
             var deadAnimation = _animationService.GetTrack(DaedalusConst.AniDeadB, Properties.MdsNameBase,
-                Properties.MdsNameOverlay) != null
+                Properties.MdsOverlays) != null
                 ? DaedalusConst.AniDeadB
                 : _animationService.GetAnimationName(VmGothicEnums.AnimationType.DeadB, NpcData);
             Properties.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(deadAnimation), NpcData));
