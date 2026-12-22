@@ -415,6 +415,12 @@ namespace Gothic.Core
         public static readonly UnityEvent<int> HeroTrueGuildChanged = new();
 
         /// <summary>
+        /// The hero's dialog with an NPC is open (DialogService.StartDialog - also each time it goes on after an
+        /// info). KmLibEmulationDomain sets the mod's information manager flag.
+        /// </summary>
+        public static readonly UnityEvent DialogOpened = new();
+
+        /// <summary>
         /// The player points at another line of the open dialog box (DialogService, from the platform's dialog box),
         /// like Gothic's highlighted choice. null = no line any more (the box closed or a line was chosen).
         /// The Chronicles Of Myrtana show the crafting panel for the highlighted recipe (KmCraftingViewDomain).

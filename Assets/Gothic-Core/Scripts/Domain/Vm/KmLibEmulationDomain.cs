@@ -1,0 +1,108 @@
+using System.Collections.Generic;
+using Gothic.Core.Logging;
+using Gothic.Core.Services;
+using Reflex.Attributes;
+using ZenKit;
+using Logger = Gothic.Core.Logging.Logger;
+
+namespace Gothic.Core.Domain.Vm
+{
+    /// <summary>
+    /// The Chronicles Of Myrtana 2.0 (a Gothic 2 mod) ships KmLib.dll, a native library its scripts call by machine
+    /// code. Everything we do in its place is decided here, from one marker symbol (KMLIB_INITIALIZEGAMESTART):
+    /// - its native functions (music, Steam) are stubbed by VmIkarusLeGoDomain, the music is MusicDomain's;
+    /// - the menu of the running game is MENU_GAME (MenuHandler asks through VmExternalService);
+    /// - KmLib calls KM_PerFrame every frame, which runs the quest and random event managers -
+    ///   VmLeGoFrameFunctionsDomain schedules them;
+    /// - its information manager: an open dialog sets ZSTALKBUGFIX2 (OnDialogOpened).
+    /// One per Gothic VM, owned by VmExternalService.
+    /// </summary>
+    public class KmLibEmulationDomain
+    {
+        [Inject] private readonly GameStateService _gameStateService;
+
+        private const string _marker = "KMLIB_INITIALIZEGAMESTART";
+        private static readonly string[] _nativeFunctions =
+        {
+            "KMLIB_INITIALIZEMENU", "KMLIB_INITIALIZEGAMESTART", "KMLIB_INITIALIZEALWAYS"
+        };
+        private const string _inGameMenuName = "MENU_GAME";
+        // KM_PerFrame runs these two (after checks of engine fields we don't have). 1.x scheduled its quest event
+        // manager as a FrameFunction itself and has no KM_PerFrame.
+        private const string _perFrameFunction = "KM_PERFRAME";
+        private static readonly string[] _perFrameFunctionNames = { "QUESTSEVENTSMANAGER", "RANDOMEVENTSMANAGER" };
+        private const string _informationManagerFlag = "ZSTALKBUGFIX2";
+
+        private readonly List<int> _perFrameFunctions = new();
+
+        public bool IsKmLib { get; private set; }
+
+        /// <summary>
+        /// The mod's menu for the running game, null for every other game.
+        /// </summary>
+        public string InGameMenuName => IsKmLib ? _inGameMenuName : null;
+
+        /// <summary>
+        /// KmLib.dll's functions the scripts declare, stubbed (a missing one is skipped).
+        /// </summary>
+        public IReadOnlyList<string> NativeFunctions => _nativeFunctions;
+
+        /// <summary>
+        /// Symbol indices of the functions KmLib runs every frame (KM_PerFrame), on game time. Empty without KmLib.
+        /// </summary>
+        public IReadOnlyList<int> PerFrameFunctions => _perFrameFunctions;
+
+        /// <summary>
+        /// After the Gothic VM is loaded.
+        /// </summary>
+        public void Init()
+        {
+            var vm = _gameStateService.GothicVm;
+            IsKmLib = vm.GetSymbolByName(_marker) != null;
+            if (!IsKmLib)
+                return;
+
+            Logger.Log("[KmLib] The scripts use KmLib.dll (The Chronicles Of Myrtana) - its natives are emulated.",
+                LogCat.ZenKit);
+            GlobalEventDispatcher.DialogOpened.AddListener(OnDialogOpened);
+
+            if (vm.GetSymbolByName(_perFrameFunction) == null)
+                return;
+            foreach (var name in _perFrameFunctionNames)
+            {
+                var function = vm.GetSymbolByName(name);
+                if (function is { Type: DaedalusDataType.Function, Size: 0 })
+                    _perFrameFunctions.Add(function.Index);
+                else
+                    Logger.LogWarning($"[KmLib] KM_PerFrame: {name} not found - not run.", LogCat.ZenKit);
+            }
+        }
+
+        /// <summary>
+        /// Before another Gothic VM replaces this one.
+        /// </summary>
+        public void Stop()
+        {
+            GlobalEventDispatcher.DialogOpened.RemoveListener(OnDialogOpened);
+            _perFrameFunctions.Clear();
+            IsKmLib = false;
+        }
+
+        /// <summary>
+        /// The engine's oCInformationManager has the talking NPC set while a dialog is open. KM 2.0 reads it through
+        /// Ikarus in ZS_Talk_Loop and keeps the NPC talking until it saw one (ZSTALKBUGFIX2) - we have no engine object
+        /// behind MEM_InformationMan, the NPC stayed in ZS_Talk forever and no other dialog started. The flag stands for
+        /// "the information manager had an NPC" once our dialog is open.
+        /// </summary>
+        private void OnDialogOpened()
+        {
+            var flag = _gameStateService.GothicVm?.GetSymbolByName(_informationManagerFlag);
+            if (flag == null || flag.GetInt(0) != 0)
+                return;
+
+            flag.SetInt(1, 0);
+            Logger.LogEditor("[KmLib] ZSTALKBUGFIX2 set - the dialog is open (no engine information manager).",
+                LogCat.Dialog);
+        }
+    }
+}
