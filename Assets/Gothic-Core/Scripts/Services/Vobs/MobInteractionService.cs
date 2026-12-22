@@ -375,7 +375,10 @@ namespace Gothic.Core.Services.Vobs
 
             var leaveAnim = mds.Animations.FirstOrDefault(a => a.Name.EqualsIgnoreCase($"T_{scheme}_S1_2_S0"));
             var isPutBack = leaveAnim?.EventTags.Any(e => e.Type == EventType.ItemRemove) ?? false;
-            if (isPutBack)
+            // His own item back, or a new one the animation exchanged it for (the forge's hot steel).
+            if (isPutBack && handItem.EqualsIgnoreCase(mob.Item))
+                _playerService.PutBackItem(handItem);
+            else if (isPutBack)
                 _playerService.AddItem(handItem);
 
             Logger.Log($"[MobItem] '{loader.name}' ({scheme}): '{mob.Item}' taken" +
