@@ -116,6 +116,29 @@ Not done (follow-ups): a lever's or wheel's pose after a load or a stop in the m
 rest pose until used again), idle loops of unused mobs (`S_S0`), a light from the forge (the original has none),
 doors, chests and beds (the VR hand moves them), `oCMobFire` (FireService).
 
+## Plain mobs with a name (signposts, signs, graves)
+
+A plain mob (`oCMOB`) can't be used, but it can have a focus name: G2's signposts (`MOBNAME_CITY` = "Do Khorinis",
+visual `NW_MISC_SIGN_01.3DS`), shop signs (`MOBNAME_BOW_01`) and graves (`MOBNAME_GRAVE_*`), The Chronicles Of
+Myrtana's road signs (`MOBNAME_KM_ROAD_02` = "Do miasta") and gate signs near Silbach (`MOBNAME_SIGN_SILBACH_*`).
+The world file stores the string constant's symbol; `VmCacheService.GetMobFocusName` resolves it like for the other
+mobs (`MovableProperties`), `VmCacheService.IsNamedPlainMob` says whether a plain mob has a non-empty one. Counts
+(world files, 2026-12-22): G2 Newworld 112 plain mobs, all named; Addonworld 6 (5 named, all invisible teleport
+platforms); Oldworld 6, all named; G1's world 1, unnamed; The Chronicles Of Myrtana's Archolos 220, 194 named. The world load
+logs the count (`[VobService] N of M plain mobs (oCMOB) have a focus name`).
+
+Once such a mob is built (lazily, when first seen) `VobInitializerDomain` raises `GlobalEventDispatcher.NamedMobBuilt`
+(only with `showVisual`: an invisible one can't be pointed at). A child one (G2 has one below a `zCVob`, the
+Chronicles ten on movers) gets its own `VobLoader`, so its name is its own. In VR, `VRMobNameService` adds what the
+mob prefabs carry, at runtime (there is no `oCMOB` prefab - see the ADR): `VrInteractable.AddHoverOnly` (a hover-only
+interactable: no hand selects it, the grip grabs nothing) and `VRFocus.AddNameOnly` with the `NameCanvas` the other
+mobs use - the same label, the same brightening. A mob without a solid collider of its own (Spacer's `cdDyn=FALSE`:
+most of the Chronicles' signs, one G2 signpost) gets a box around its meshes on `VobItemSocketedLayer`, which collides
+with nothing and which both hand casts see. `DeveloperConfig.ShowNamesOnHoveredVOBs` off: nothing is added.
+Nothing is saved: the world builds them again after a load.
+
+Docs/adr/2026-12-22-vr-signpost-names.md
+
 ## Where does my change go?
 
 | You want to ... | Go to |
@@ -127,3 +150,5 @@ doors, chests and beds (the VR hand moves them), `oCMobFire` (FireService).
 | end an NPC's mob usage on a new path | call `NpcService.ReleaseMob` - never clear `CurrentInteractable` by hand |
 | change what the hero's grab of a mob does | `MobInteractionService.HandleMobGrab` |
 | save more mob state | `MobStatesSaveSection` (`Docs/save-game.md`) |
+| change which plain mobs show a name on hover, or how it's looked up | `VmCacheService.IsNamedPlainMob` / `GetMobFocusName` |
+| change how a named plain mob is hovered in VR | `VRMobNameService`, `VrInteractable.AddHoverOnly`, `VRFocus.AddNameOnly` |
