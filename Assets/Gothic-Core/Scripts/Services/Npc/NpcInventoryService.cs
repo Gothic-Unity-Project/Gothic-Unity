@@ -453,7 +453,7 @@ namespace Gothic.Core.Services.Npc
 
             // Check if the weapon mesh GO exists in the stow slot or the hand slot.
             // The mesh can be lost after combat cycles; if missing, respawn it.
-            var stowSlotName = NpcWeaponMeshBuilder.GetHolsterSlotName(equipped);
+            var stowSlotName = equipped.GetHolsterSlotName();
 
             var stowGo = container.Go.FindChildRecursively(stowSlotName);
             var handGo = container.Go.FindChildRecursively(Constants.SlotRightHand);
@@ -505,7 +505,7 @@ namespace Gothic.Core.Services.Npc
             }
 
             // Ensure weapon mesh exists in the bow/crossbow stow slot.
-            var stowSlotName = NpcWeaponMeshBuilder.GetHolsterSlotName(equipped);
+            var stowSlotName = equipped.GetHolsterSlotName();
             var stowGo = container.Go.FindChildRecursively(stowSlotName);
             var handGo = container.Go.FindChildRecursively(Constants.SlotLeftHand);
 

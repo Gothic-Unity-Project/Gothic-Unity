@@ -66,7 +66,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
         /// </summary>
         public void DestroyWeaponMesh(NpcContainer container, ItemInstance weapon)
         {
-            var holsterSlot = NpcWeaponMeshBuilder.GetHolsterSlotName(weapon);
+            var holsterSlot = weapon.GetHolsterSlotName();
             if (holsterSlot == null || container.Go == null)
                 return;
 
