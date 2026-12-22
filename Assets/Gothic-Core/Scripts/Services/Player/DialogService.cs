@@ -47,6 +47,8 @@ namespace Gothic.Core.Manager
 
         private const float _heroQueueActionTimeout = 30f;
         private bool _isHeroQueueRunning;
+        // Counts the hero queue's runs: a run that isn't the last one stops (a new mob dialog started meanwhile).
+        private int _heroQueueRun;
 
         /// <summary>
         /// A dialog is open or the hero's queue is about to open one (a mob's _S1 queued AI_ProcessInfos). Like the
@@ -81,6 +83,7 @@ namespace Gothic.Core.Manager
         {
             // The hero queue's coroutine stops with the scene without its finally - the flag would block mobs (IsBusy).
             _isHeroQueueRunning = false;
+            _heroQueueRun++;
             var dialogNpc = _gameStateService.Dialogs.CurrentDialogNpc;
             if (!_gameStateService.Dialogs.IsInDialog || dialogNpc == null)
                 return;
@@ -366,6 +369,17 @@ namespace Gothic.Core.Manager
         {
             var isHero = IsHero(npc);
 
+            // He says it to himself, like ExtAiOutput: The Chronicles Of Myrtana's notice board before the first night
+            // (NEWSBOARD_SILBACH_S1: B_Say(hero, hero, "$MARVIN_QuestRefused2") - "Mam ważniejsze sprawy na głowie").
+            // Not in an NPC's queue, and the hero's own queue only runs in mob dialogs: the line was dropped.
+            if (isHero && (target?.GetUserData() == null || IsHero(target)))
+            {
+                Logger.Log($"[Dialog] Hero says {svmName} to himself.", LogCat.Dialog);
+                _unityMonoService.StartCoroutine(RunMonologue(new OutputSvm(
+                    new AnimationAction(int0: 0, string0: svmName), npc.GetUserData())));
+                return;
+            }
+
             // Hero SVM: enqueue on target's queue (hero's queue is never processed); hero container provides voice ID.
             if (isHero && target != null)
             {
@@ -482,21 +496,41 @@ namespace Gothic.Core.Manager
 
             MobDialogAnchor = anchor;
             _isHeroQueueRunning = false;
+            _heroQueueRun++;
             _npcService.GetHeroContainer()?.Props.AnimationQueue.Clear();
         }
 
         /// <summary>
-        /// Called after the mob's [onStateFunc]_S1: if it didn't open a dialog, the anchor goes again.
+        /// Called after the mob's [onStateFunc]_S1: if it didn't open a dialog, the anchor goes again. What _S1 queued
+        /// on the hero without one runs first: The Chronicles Of Myrtana's notice board before the first night
+        /// (NEWSBOARD_SILBACH_S1) refuses with AI_UseMob(hero, -1). Nothing ran it - the anchor stayed and the board
+        /// stayed in use.
         /// </summary>
         public void ReleaseUnusedMobDialogAnchor()
         {
-            var heroQueue = _npcService.GetHeroContainer()?.Props.AnimationQueue;
-            var isDialogPending = _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning ||
-                                  (heroQueue != null && heroQueue.Count > 0);
-            if (MobDialogAnchor == null || isDialogPending)
+            if (MobDialogAnchor == null || _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning)
                 return;
 
+            var hero = _npcService.GetHeroContainer();
+            if (hero != null && hero.Props.AnimationQueue.Count > 0)
+            {
+                Logger.Log("[MobDialog] The mob's _S1 opened no dialog - running its " +
+                           $"{hero.Props.AnimationQueue.Count} hero action(s) before the mob rests.", LogCat.Dialog);
+                _unityMonoService.StartCoroutine(RunHeroQueueAndReleaseAnchor(hero));
+                return;
+            }
+
             DestroyMobDialogAnchor();
+        }
+
+        private IEnumerator RunHeroQueueAndReleaseAnchor(NpcContainer hero)
+        {
+            var anchor = MobDialogAnchor;
+            yield return RunHeroQueue(hero);
+
+            // A queued AI_ProcessInfos opened the dialog after all, or the hero went on to another mob.
+            if (MobDialogAnchor == anchor && !_gameStateService.Dialogs.IsInDialog)
+                DestroyMobDialogAnchor();
         }
 
         /// <summary>
@@ -562,6 +596,7 @@ namespace Gothic.Core.Manager
 
         private IEnumerator RunHeroQueue(NpcContainer hero)
         {
+            var run = ++_heroQueueRun;
             _isHeroQueueRunning = true;
 
             // StartCoroutine runs synchronously until the first yield. Wait a frame, so AI_ProcessInfos(hero) called
@@ -571,13 +606,14 @@ namespace Gothic.Core.Manager
             try
             {
                 var queue = hero.Props.AnimationQueue;
-                while (queue.Count > 0)
+                while (run == _heroQueueRun && queue.Count > 0)
                 {
                     var action = queue.Dequeue();
                     var startTime = Time.time;
                     var isRunning = TryRunHeroAction(action, isStart: true);
 
-                    while (isRunning && !action.IsFinished() && Time.time - startTime < _heroQueueActionTimeout)
+                    while (run == _heroQueueRun && isRunning && !action.IsFinished() &&
+                           Time.time - startTime < _heroQueueActionTimeout)
                     {
                         yield return null;
                         isRunning = TryRunHeroAction(action, isStart: false);
@@ -587,7 +623,9 @@ namespace Gothic.Core.Manager
             finally
             {
                 // Unity does not dispose stopped coroutines (scene change) - PrepareMobDialog resets the flag again.
-                _isHeroQueueRunning = false;
+                // A newer run keeps it.
+                if (run == _heroQueueRun)
+                    _isHeroQueueRunning = false;
             }
         }
 
