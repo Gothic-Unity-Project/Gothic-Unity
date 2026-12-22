@@ -48,6 +48,7 @@ Everything Gothic's format can hold is stored in it (loading original saves stay
 | Rain window of the day | `UNITYSAVE.json` section `core.sky` (`SkyService`; Gothic's sky controller can't be used, see pitfalls) |
 | Current mob states (wheels, levers, open doors and chests) | `UNITYSAVE.json` section `core.mobStates` (`VobContainer.MobState`, per world, by type and position) |
 | VR holster items | `UNITYSAVE.json` section `vr.carriedItems` |
+| A mod's own quest log pages (LeGo arrays: The Chronicles Of Myrtana's bestiary, wanted posters) | `UNITYSAVE.json` section `core.scriptLogPages` (`Docs/script-log-pages.md`) |
 
 Items in the VR hands are inventory (`VRPlayerService.SetGrab()`). They're inside the backpack after loading.
 

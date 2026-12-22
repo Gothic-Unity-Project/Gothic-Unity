@@ -35,7 +35,7 @@ namespace Gothic.Core.Domain.Vm
     ///
     /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>, LeGo's
     /// screen (views, texts, item renders) is <see cref="VmLeGoScreenDomain"/>, Itm_GetPtr
-    /// <see cref="VmLeGoItemDomain"/>.
+    /// <see cref="VmLeGoItemDomain"/>, The Chronicles Of Myrtana's quest log pages <see cref="KmLogPagesDomain"/>.
     ///
     /// Known limitations:
     ///   - MEM_Goto (labels as numbers): not implemented
@@ -53,6 +53,7 @@ namespace Gothic.Core.Domain.Vm
         private KmLibEmulationDomain _kmLib;
         private readonly VmLeGoScreenDomain _screen = new();
         private readonly VmLeGoItemDomain _items = new();
+        private readonly KmLogPagesDomain _logPages = new();
 
         // HookEngine*: engine address -> the Daedalus functions scripts hooked there (registered, not run yet).
         private readonly Dictionary<int, List<string>> _engineHooks = new();
@@ -132,6 +133,7 @@ namespace Gothic.Core.Domain.Vm
                 SafeOverride<int, int>("HLP_IS_OCMOBINTER", address => IsMobInter(address));
             _screen.Init(_guard, _memory);
             _items.Init(_guard, _memory);
+            _logPages.Init(_guard, _memory);
             SetupTrialogeFunctions();
             SetupFrameFunctions();
             SetupKmLibFunctions();
@@ -249,6 +251,7 @@ namespace Gothic.Core.Domain.Vm
             _frameFunctions?.Stop();
             _screen.Stop();
             _items.Stop();
+            _logPages.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
             Logger.AreStackTracesOff = false;
         }
@@ -631,6 +634,9 @@ namespace Gothic.Core.Domain.Vm
             // MEM_ArrayForeach end here. Its script needs recursive locals (LOCALS) and stack tricks - Anim8 never
             // ran, fades stayed black.
             SafeOverride<int, int, int>("MEM_ArrayForeachCond", ArrayForeachCond);
+            // MEM_ArraySortFunc: Ikarus' quicksort calls the compare function through MEM_ReplaceFunc, with labels
+            // and recursive locals - none of it works here, nothing was sorted.
+            SafeOverride<int, int>("MEM_ArraySortFunc", ArraySortFunc);
 
             // MEM_CallByPtr — call a Daedalus function by its bytecode address
             vm.OverrideFunction<int>("MEM_CallByPtr", address =>
@@ -1197,6 +1203,34 @@ namespace Gothic.Core.Domain.Vm
             {
                 _nestedCalls--;
             }
+        }
+
+        /// <summary>
+        /// Sorts the zCArray at stream by fnc(a, b): below 0 a comes first, above 0 b, like Ikarus' quicksort. Stable,
+        /// so equal elements keep their order.
+        /// </summary>
+        private void ArraySortFunc(int stream, int fnc)
+        {
+            var vm = _gameStateService.GothicVm;
+            var function = GetFuncId(fnc) is var f and >= 0 ? vm.GetSymbolByIndex(f) : null;
+            if (stream == 0 || function is not { Type: DaedalusDataType.Function, Size: 2, HasReturn: true })
+            {
+                LogWarningLimited($"[Ikarus] MEM_ArraySortFunc({function?.Name ?? fnc.ToString()}): not callable.",
+                    LogCat.ZenKit);
+                return;
+            }
+
+            var array = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember);
+            var count = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember);
+            var elements = new int[Math.Max(0, count)];
+            for (var i = 0; i < elements.Length; i++)
+                elements[i] = _memory.ReadInt(array + i * 4);
+
+            // The script body: a call by index doesn't run overrides, and fnc is the mod's own function.
+            var order = Comparer<int>.Create((a, b) => Math.Sign(vm.Call<int, int, int>(function.Index, a, b)));
+            var sorted = elements.OrderBy(element => element, order).ToArray();
+            for (var i = 0; i < sorted.Length; i++)
+                _memory.WriteInt(array + i * 4, sorted[i]);
         }
 
         private void CallFunction(int symbolIndex)
