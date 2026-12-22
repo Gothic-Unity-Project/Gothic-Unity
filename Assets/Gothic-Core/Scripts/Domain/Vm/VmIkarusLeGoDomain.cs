@@ -14,6 +14,7 @@ using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.UI;
 using Gothic.Core.Models.Vm;
 using Reflex.Attributes;
@@ -55,8 +56,8 @@ namespace Gothic.Core.Domain.Vm
         private readonly VmLeGoItemDomain _items = new();
         private readonly KmLogPagesDomain _logPages = new();
 
-        // HookEngine*: engine address -> the Daedalus functions scripts hooked there (registered, not run yet).
-        private readonly Dictionary<int, List<string>> _engineHooks = new();
+        // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
+        private readonly VmLeGoHookEngineDomain _hookEngine = new();
         // Gothic 2's CGameManager::ApplySomeSettings and its end: the engine runs it when the options menu closes, LeGo
         // mods hook it to read their options again (The Chronicles Of Myrtana: summon bar, untasted dishes, vomiting).
         private static readonly int[] _applySettingsHookAddresses = { 0x4276B0, 0x42926A };
@@ -238,6 +239,23 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
+        /// A hit, before its damage is taken: the scripts' oCNpc::OnDamage hooks may change it
+        /// (VmLeGoHookEngineDomain).
+        /// </summary>
+        public void RunDamageHooks(DamageDescriptor descriptor)
+        {
+            _hookEngine.RunDamageHooks(descriptor);
+        }
+
+        /// <summary>
+        /// The hit's damage is taken: the scripts' hooks behind it run, the hit ends.
+        /// </summary>
+        public void RunDamageAppliedHooks(DamageDescriptor descriptor)
+        {
+            _hookEngine.RunDamageAppliedHooks(descriptor);
+        }
+
+        /// <summary>
         /// The scripts are replaced (another game start, a save, a mod): nothing of them may go on, or leave its mark on
         /// the next ones - a save loaded in a black scene would stay black.
         /// </summary>
@@ -249,6 +267,7 @@ namespace Gothic.Core.Domain.Vm
 
             GlobalEventDispatcher.MenuClosed.RemoveListener(RunApplySettingsHooks);
             _frameFunctions?.Stop();
+            _hookEngine.Stop();
             _screen.Stop();
             _items.Stop();
             _logPages.Stop();
@@ -860,13 +879,14 @@ namespace Gothic.Core.Domain.Vm
         {
             // HookEngineI — patches a native code address; not applicable in Gothic Unity
             SafeOverride<int, int, int>("HookEngineI", (address, _, funcSymId) =>
-                RegisterEngineHook("HookEngineI", address, GetFunctionName(funcSymId)));
+                _hookEngine.Register("HookEngineI", address, GetFunctionName(funcSymId)));
 
-            // DeveloperConfig.EnableHookEngineRegistry: the other hook functions are registered instead of run. LeGo's
-            // HookEngineF went through MEM_GetFuncID, which fails here - the error ended the whole INIT_GLOBAL of
-            // The Chronicles Of Myrtana (INIT_ALWAYS and its quest event manager never ran).
+            // DeveloperConfig.EnableHookEngineRegistry: the other hook functions are registered, those of
+            // oCNpc::OnDamage run on hits (VmLeGoHookEngineDomain). LeGo's HookEngineF went through MEM_GetFuncID,
+            // which fails here - the error ended the whole INIT_GLOBAL of The Chronicles Of Myrtana (INIT_ALWAYS and
+            // its quest event manager never ran).
             if (_configService.Dev.EnableHookEngineRegistry)
-                SetupHookEngineRegistry();
+                _hookEngine.Init(_memory, HasParameters, GetFunctionName);
 
             SafeOverride<string>("LOG_MOVETOTOP", topic =>
                 LogWarningLimited($"[LeGo] LOG_MOVETOTOP({topic}) — not implemented.", LogCat.ZenKit));
@@ -937,64 +957,6 @@ namespace Gothic.Core.Domain.Vm
             Logger.Log($"[LeGo] Message: {text}", LogCat.Dialog);
         }
 
-        private void SetupHookEngineRegistry()
-        {
-            var vm = _gameStateService.GothicVm;
-            if (HasParameters("HOOKENGINEF", 3))
-                vm.OverrideFunction<int, int, int>("HOOKENGINEF", (address, _, function) =>
-                    RegisterEngineHook("HookEngineF", address, GetFunctionName(function)));
-            if (HasParameters("HOOKENGINE", 3))
-                vm.OverrideFunction<int, int, string>("HOOKENGINE", (address, _, function) =>
-                    RegisterEngineHook("HookEngine", address, function));
-            if (HasParameters("HOOKENGINES", 3))
-                vm.OverrideFunction<int, int, string>("HOOKENGINES", (address, _, function) =>
-                    RegisterEngineHook("HookEngineS", address, function));
-            if (HasParameters("REPLACEENGINEFUNC", 3))
-                vm.OverrideFunction<int, int, string>("REPLACEENGINEFUNC", (address, _, function) =>
-                    RegisterEngineHook("ReplaceEngineFunc", address, function));
-            if (HasParameters("REPLACEENGINEFUNCF", 3))
-                vm.OverrideFunction<int, int, int>("REPLACEENGINEFUNCF", (address, _, function) =>
-                    RegisterEngineHook("ReplaceEngineFuncF", address, GetFunctionName(function)));
-            if (HasParameters("REPLACEENGINEFUNCI", 3))
-                vm.OverrideFunction<int, int, int>("REPLACEENGINEFUNCI", (address, _, function) =>
-                    RegisterEngineHook("ReplaceEngineFuncI", address, GetFunctionName(function)));
-            if (HasParameters("DISABLEENGINEFUNC", 2))
-                vm.OverrideFunction<int, int>("DISABLEENGINEFUNC", (address, _) =>
-                    RegisterEngineHook("DisableEngineFunc", address, string.Empty));
-
-            if (HasParameters("ISHOOKED", 1))
-                vm.OverrideFunction<int, int>("ISHOOKED", address => _engineHooks.ContainsKey(address) ? 1 : 0);
-            if (HasParameters("ISHOOK", 2))
-                vm.OverrideFunction<int, int, string>("ISHOOK", (address, function) => IsHooked(address, function));
-            if (HasParameters("ISHOOKF", 2))
-                vm.OverrideFunction<int, int, int>("ISHOOKF", (address, function) =>
-                    IsHooked(address, GetFunctionName(function)));
-            if (HasParameters("ISHOOKI", 2))
-                vm.OverrideFunction<int, int, int>("ISHOOKI", (address, function) =>
-                    IsHooked(address, GetFunctionName(function)));
-
-            if (HasParameters("REMOVEHOOK", 3))
-                vm.OverrideFunction<int, int, string>("REMOVEHOOK", (address, _, function) =>
-                    RemoveEngineHook(address, function));
-            if (HasParameters("REMOVEHOOKF", 3))
-                vm.OverrideFunction<int, int, int>("REMOVEHOOKF", (address, _, function) =>
-                    RemoveEngineHook(address, GetFunctionName(function)));
-            if (HasParameters("REMOVEHOOKI", 3))
-                vm.OverrideFunction<int, int, int>("REMOVEHOOKI", (address, _, function) =>
-                    RemoveEngineHook(address, GetFunctionName(function)));
-        }
-
-        private void RegisterEngineHook(string api, int address, string function)
-        {
-            if (!_engineHooks.TryGetValue(address, out var functions))
-                _engineHooks[address] = functions = new List<string>();
-            if (functions.Contains(function, StringComparer.OrdinalIgnoreCase))
-                return;
-            functions.Add(function);
-            Logger.Log($"[LeGo] {api}(0x{address:X}) -> {function} registered (engine hooks don't run in Gothic Unity)",
-                LogCat.ZenKit);
-        }
-
         /// <summary>
         /// The menu closed: like the engine's CGameManager::ApplySomeSettings, the functions hooked there run, so an
         /// option changed in our menu applies right away - before, only at the next game start or load (the scripts
@@ -1009,10 +971,7 @@ namespace Gothic.Core.Domain.Vm
             var count = 0;
             foreach (var address in _applySettingsHookAddresses)
             {
-                if (!_engineHooks.TryGetValue(address, out var functions))
-                    continue;
-
-                foreach (var function in functions.ToList())
+                foreach (var function in _hookEngine.GetHooks(address))
                 {
                     if (vm.GetSymbolByName(function) is not { Type: DaedalusDataType.Function, Size: 0 } symbol)
                         continue;
@@ -1031,18 +990,6 @@ namespace Gothic.Core.Domain.Vm
             if (count > 0)
                 Logger.Log($"[LeGo] Menu closed - {count} ApplySomeSettings hooks ran (options read again).",
                     LogCat.ZenKit);
-        }
-
-        private int IsHooked(int address, string function)
-        {
-            return _engineHooks.TryGetValue(address, out var functions) &&
-                   functions.Contains(function, StringComparer.OrdinalIgnoreCase) ? 1 : 0;
-        }
-
-        private void RemoveEngineHook(int address, string function)
-        {
-            if (_engineHooks.TryGetValue(address, out var functions))
-                functions.RemoveAll(f => f.EqualsIgnoreCase(function));
         }
 
 
@@ -1386,6 +1333,29 @@ namespace Gothic.Core.Domain.Vm
                 body.Armor = -1;
                 return body;
             }));
+
+            // AniIsActive(npc, ani) (The Chronicles Of Myrtana): asks zCModel::IsAniActive through machine code that
+            // never runs - every animation was "not active". Its OnDamage hooks read it: the weapon combo, a victim
+            // lying on the ground (Big Ben's special attack, boss tactics), the hero's fist attacks.
+            if (HasParameters("ANIISACTIVE", 2) &&
+                _gameStateService.GothicVm.GetSymbolByName("ANIISACTIVE") is { HasReturn: true })
+                SafeOverride<int, NpcInstance, string>("ANIISACTIVE", (npc, animationName) =>
+                    IsAniActive(npc, animationName) ? 1 : 0);
+        }
+
+        /// <summary>
+        /// An NPC's animation plays (AnimationSystem). The VR hero has none: only his attack while he hits
+        /// (VmLeGoHookEngineDomain.IsHeroAttackAnimation).
+        /// </summary>
+        private bool IsAniActive(NpcInstance npc, string animationName)
+        {
+            var container = npc?.GetUserData();
+            if (container == null || string.IsNullOrEmpty(animationName))
+                return false;
+            if (npc.IsHero(_gameStateService.GothicVm))
+                return _hookEngine.IsHeroAttackAnimation(container, animationName);
+            return container.PrefabProps?.AnimationSystem != null &&
+                   container.PrefabProps.AnimationSystem.IsPlaying(animationName);
         }
 
         private static void ChangeBody(NpcInstance npc, Func<ExtSetVisualBodyData, ExtSetVisualBodyData> change)

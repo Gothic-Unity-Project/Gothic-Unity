@@ -2,6 +2,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
@@ -11,13 +12,16 @@ using UnityEngine;
 using ZenKit.Daedalus;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Player;
+using Gothic.Core.Services.Caches;
+using Gothic.Core.Services.Vm;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Npc
 {
     /// <summary>
-    /// The damage of a melee hit (OpenGothic DamageCalculator::swordDamage): roll, damage types, protection, minimal
-    /// damage, immortality. The game version's formula comes from IMeleeDamageRule (G1/G2 module).
+    /// The damage of a hit (melee: OpenGothic DamageCalculator::swordDamage): roll, damage types, protection, minimal
+    /// damage, immortality, a mod's OnDamage hooks (VmExternalService.RunDamageHooks). The game version's formula
+    /// comes from IMeleeDamageRule (G1/G2 module).
     /// </summary>
     public class MeleeDamageDomain
     {
@@ -26,6 +30,8 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly ContextMeleeDamageRuleService _meleeDamageRule;
         [Inject] private readonly PlayerService _playerService;
+        [Inject] private readonly VmExternalService _vmExternalService;
+        [Inject] private readonly VmCacheService _vmCacheService;
 
         private int? _minimalDamage;
 
@@ -34,13 +40,18 @@ namespace Gothic.Core.Domain.Npc
         /// The hit takes the target's hit points. IsDown: they are gone - the caller decides: knocked out or dead.
         /// IsFullHit: a melee hit with Gothic's roll won and the weapon's requirements met (VR feels it apart from the
         /// weak one); a spell's or projectile's hit counts as full. A spell or projectile passes its damage
-        /// (damageOverride) - only the protection of its type (overrideProtectionIndex) is taken off. heroWeapon: the
-        /// weapon of the hero's melee hit (FightHit), null for fists - NPCs hit with their equipped weapon.
-        /// isForcedWeak: Gothic's weak hit whatever the roll (VR: a swing while the weapon recovered, MeleeStrike).
+        /// (damageOverride) and what it is (overrideMode: magic or range) - only the protection of its type
+        /// (overrideProtectionIndex) is taken off. heroWeapon: the weapon of the hero's melee hit (FightHit), null for
+        /// fists - NPCs hit with their equipped weapon. isForcedWeak: Gothic's weak hit whatever the roll (VR: a swing
+        /// while the weapon recovered, MeleeStrike). Like the engine's oCNpc::OnDamage, a mod's OnDamage hooks see the
+        /// hit first (DamageDescriptor) and may change each damage type's damage; IsDamageDontKill: a hook decided the
+        /// hit knocks out instead of killing. The hooks behind the damage run after the hit points are taken - IsDown
+        /// is what they leave.
         /// </summary>
-        public (bool IsDown, bool IsFullHit) ApplyHit(NpcContainer attacker, NpcContainer target,
-            int? damageOverride = null, int overrideProtectionIndex = (int)DamageType.Fire,
-            ItemInstance heroWeapon = null, bool isForcedWeak = false)
+        public (bool IsDown, bool IsFullHit, bool IsDamageDontKill) ApplyHit(NpcContainer attacker,
+            NpcContainer target, int? damageOverride = null, int overrideProtectionIndex = (int)DamageType.Fire,
+            ItemInstance heroWeapon = null, bool isForcedWeak = false,
+            DamageWeaponMode overrideMode = DamageWeaponMode.Magic)
         {
             var hitPoints = target.Vob.GetAttribute((int)NpcAttribute.HitPoints);
             var maxHP = target.Vob.GetAttribute((int)NpcAttribute.HitPointsMax);
@@ -49,16 +60,19 @@ namespace Gothic.Core.Domain.Npc
             bool isImmune;
             var isFullHit = true;
             var isRequirementCapped = false;
+            DamageDescriptor descriptor;
             if (damageOverride.HasValue)
             {
                 // FIXME: spells use their own damage type (overrideProtectionIndex stays Fire for them).
-                var protection = target.Vob.GetProtection(overrideProtectionIndex);
-                isImmune = protection < 0;
-                damage = isImmune ? 0 : Mathf.Max(0, damageOverride.Value - protection);
+                descriptor = CreateOverrideDescriptor(attacker, target, damageOverride.Value, overrideProtectionIndex,
+                    overrideMode);
+                _vmExternalService.RunDamageHooks(descriptor);
+                damage = target.ApplyProtection(descriptor.DamageTypes,
+                    (type, protection) => Mathf.Max(0, descriptor.Damage[type] - protection), out isImmune);
             }
             else
             {
-                var melee = CalculateMeleeDamage(attacker, target, heroWeapon, isForcedWeak);
+                var melee = CalculateMeleeDamage(attacker, target, heroWeapon, isForcedWeak, out descriptor);
                 damage = melee.Damage;
                 isImmune = melee.IsImmune;
                 isRequirementCapped = melee.IsRequirementCapped;
@@ -96,7 +110,31 @@ namespace Gothic.Core.Domain.Npc
             // Health bars follow via GlobalEventDispatcher.NpcAttributeChanged.
             _npcService.SetAttribute(target, NpcAttribute.HitPoints, hitPoints);
 
-            return (hitPoints <= 0, isFullHit);
+            _vmExternalService.RunDamageAppliedHooks(descriptor);
+            if (descriptor.IsDamageDontKill)
+                Logger.Log($"[FightService] A script hook: the hit on {target.Instance.GetName(NpcNameSlot.Slot0)} " +
+                           "doesn't kill", LogCat.Fight);
+            return (target.Vob.GetAttribute((int)NpcAttribute.HitPoints) <= 0, isFullHit, descriptor.IsDamageDontKill);
+        }
+
+        /// <summary>
+        /// A spell's or projectile's hit: its damage in its one damage type. A spell carries the caster's active spell.
+        /// </summary>
+        private DamageDescriptor CreateOverrideDescriptor(NpcContainer attacker, NpcContainer target, int damage,
+            int protectionIndex, DamageWeaponMode mode)
+        {
+            var descriptor = new DamageDescriptor(attacker, target, mode)
+            {
+                DamageTypes = 1 << protectionIndex
+            };
+            descriptor.Damage[protectionIndex] = damage;
+            if (mode != DamageWeaponMode.Magic || attacker.ActiveSpell <= 0)
+                return descriptor;
+
+            descriptor.SpellId = attacker.ActiveSpell;
+            descriptor.SpellLevel = attacker.ActiveSpellLevel;
+            descriptor.SpellCategory = _vmCacheService.TryGetSpellData(attacker.ActiveSpell)?.SpellType ?? 0;
+            return descriptor;
         }
 
         /// <summary>
@@ -140,6 +178,30 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
+        /// A melee hit: each type's damage before strength and protection (the NPC's damage[] + the weapon's damage[]
+        /// and damageTotal) - what a mod's OnDamage hook may change.
+        /// </summary>
+        private static DamageDescriptor CreateMeleeDescriptor(NpcContainer attacker, NpcContainer target,
+            ItemInstance weapon, int damageTypes)
+        {
+            var descriptor = new DamageDescriptor(attacker, target,
+                weapon != null ? DamageWeaponMode.Melee : DamageWeaponMode.Fist)
+            {
+                DamageTypes = damageTypes,
+                Weapon = weapon
+            };
+            for (var type = 0; type < DamageDescriptor.TypeCount; type++)
+            {
+                if ((damageTypes & (1 << type)) != 0)
+                    descriptor.Damage[type] = attacker.Instance.GetDamage((DamageType)type) +
+                                              (weapon != null
+                                                  ? weapon.GetDamage((DamageType)type) + weapon.DamageTotal
+                                                  : 0);
+            }
+            return descriptor;
+        }
+
+        /// <summary>
         /// Like the engine (OpenGothic DamageCalculator::swordDamage). Per damage type of the weapon (or the NPC's own
         /// damagetype: fists, claws - wolves bite DAM_EDGE): strength + the NPC's damage[] + the weapon's damage[] and
         /// damageTotal - the target's protection of that type; immune types (protection -1) are left out.
@@ -149,7 +211,8 @@ namespace Gothic.Core.Domain.Npc
         /// he hit with his strength alone (an NPC in heavy armor took 30 instead of 80). Swung without its requirements
         /// (cond_atr/cond_value, e.g. 50 strength), every hit does only 1 damage.
         private (int Damage, bool IsImmune, bool IsRollSuccess, bool IsRequirementCapped) CalculateMeleeDamage(
-            NpcContainer attacker, NpcContainer target, ItemInstance heroWeapon, bool isForcedWeak)
+            NpcContainer attacker, NpcContainer target, ItemInstance heroWeapon, bool isForcedWeak,
+            out DamageDescriptor descriptor)
         {
             var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
             // The hero: the hit's weapon decides, not his FightMode - in VR one hand can punch while the other holds a
@@ -173,12 +236,12 @@ namespace Gothic.Core.Domain.Npc
                                 _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
             var strength = attacker.Vob.GetAttribute((int)NpcAttribute.Strength);
 
-            var damage = target.ApplyProtection(mask, (type, protection) =>
-            {
-                var typeDamage = attacker.Instance.GetDamage((DamageType)type) +
-                                 (weapon != null ? weapon.GetDamage((DamageType)type) + weapon.DamageTotal : 0);
-                return _meleeDamageRule.TypeDamage(strength, typeDamage, protection, isRollSuccess);
-            }, out var isImmune);
+            var hit = CreateMeleeDescriptor(attacker, target, weapon, mask);
+            _vmExternalService.RunDamageHooks(hit);
+            descriptor = hit;
+
+            var damage = target.ApplyProtection(hit.DamageTypes, (type, protection) =>
+                _meleeDamageRule.TypeDamage(strength, hit.Damage[type], protection, isRollSuccess), out var isImmune);
 
             var isRequirementCapped = false;
 

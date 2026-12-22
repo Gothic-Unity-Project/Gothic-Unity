@@ -1,6 +1,7 @@
 using Gothic.Core.Domain.Vm;
 using Gothic.Core.Extensions;
 using ZenKit.Daedalus;
+using Gothic.Core.Models.Npc;
 
 namespace Gothic.Core.Services.Vm
 {
@@ -41,6 +42,23 @@ namespace Gothic.Core.Services.Vm
         public void RefreshItemDescription(ItemInstance item)
         {
             _kmLibDomain?.RefreshItemDescription(item);
+        }
+
+        /// <summary>
+        /// A hit, before its damage is taken: a mod's oCNpc::OnDamage hooks (LeGo) may change its damage and whether
+        /// it kills. Nothing without Ikarus.
+        /// </summary>
+        public void RunDamageHooks(DamageDescriptor descriptor)
+        {
+            _ikarusLeGoDomain?.RunDamageHooks(descriptor);
+        }
+
+        /// <summary>
+        /// The hit's damage is taken: the mod's hooks behind it run (life steal, ...). Ends the hit.
+        /// </summary>
+        public void RunDamageAppliedHooks(DamageDescriptor descriptor)
+        {
+            _ikarusLeGoDomain?.RunDamageAppliedHooks(descriptor);
         }
 
         /// <summary>

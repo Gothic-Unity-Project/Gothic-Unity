@@ -80,12 +80,15 @@ namespace Gothic.Core.Domain.Vm
             public readonly int LoopCount;
             /// <summary>Functions whose loops look different from what Ikarus expects. Left as they are.</summary>
             public readonly IReadOnlyList<int> SkippedAddresses;
+            /// <summary>Accesses of oCNpc fields that read the C_NPC field now (RedirectNpcScriptFields).</summary>
+            public readonly int NpcFieldCount;
 
-            public Result(byte[] data, int loopCount, IReadOnlyList<int> skippedAddresses)
+            public Result(byte[] data, int loopCount, IReadOnlyList<int> skippedAddresses, int npcFieldCount = 0)
             {
                 Data = data;
                 LoopCount = loopCount;
                 SkippedAddresses = skippedAddresses;
+                NpcFieldCount = npcFieldCount;
             }
         }
 
@@ -127,6 +130,9 @@ namespace Gothic.Core.Domain.Vm
             public readonly HashSet<int> OwnClasses = new();
             /// <summary>Calls of _@ with an instance.</summary>
             public readonly List<int> InstanceAddresses = new();
+            /// <summary>Fields of Ikarus' oCNpc and of C_NPC: symbol, offset in the oCNpc, type, elements.</summary>
+            public readonly List<(int Symbol, int Offset, int Type, int Count)> EngineNpcFields = new();
+            public readonly List<(int Symbol, int Offset, int Type, int Count)> ScriptNpcFields = new();
         }
 
         private sealed class Jump
@@ -156,12 +162,13 @@ namespace Gothic.Core.Domain.Vm
 
         public static Result Compile(byte[] dat)
         {
-            var unchanged = new Result(dat, 0, Array.Empty<int>());
             var script = Parse(dat);
             if (script == null)
-                return unchanged;
+                return new Result(dat, 0, Array.Empty<int>());
 
             RedirectNpcBitfieldAccess(dat, script);
+            var npcFieldCount = RedirectNpcScriptFields(dat, script);
+            var unchanged = new Result(dat, 0, Array.Empty<int>(), npcFieldCount);
             if (script.End < 0 || script.While < 0 && script.Repeat < 0)
                 return unchanged;
 
@@ -171,7 +178,9 @@ namespace Gothic.Core.Domain.Vm
             var jumps = new List<Jump>();
             var loops = FindLoops(dat, script, jumps, skipped);
             var count = loops.Count + jumps.Count;
-            return count == 0 ? unchanged : new Result(Write(dat, script, loops, jumps), count, skipped);
+            return count == 0
+                ? unchanged
+                : new Result(Write(dat, script, loops, jumps), count, skipped, npcFieldCount);
         }
 
         /// <summary>
@@ -254,6 +263,46 @@ namespace Gothic.Core.Domain.Vm
             }
         }
 
+        /// <summary>
+        /// Ikarus' oCNpc is the engine's NPC object, and C_NPC lies inside it: oCNpc.attribute is C_NPC.attribute, at
+        /// the same offset (oCNpc.aiscriptvars is C_NPC.aivar, ...). ZenKit refuses oCNpc's fields on the game's NPC
+        /// ("illegal access of unbound member") - an engine hook (The Chronicles Of Myrtana's OnDamage hooks:
+        /// attacker.protection of "var oCNpc attacker") read 0 and its writes were lost. Such an access reads the C_NPC
+        /// field instead: on the game's NPC that is the NPC itself, on an oCNpc in our memory (a script class over an
+        /// address) the same bytes as before. Fields without a C_NPC twin (bitfield, focus_vob, ...) stay as they are.
+        /// Same sizes: only the field's symbol in "pushv" / "pusharr" changes.
+        /// </summary>
+        /// <returns>The number of instructions changed.</returns>
+        private static int RedirectNpcScriptFields(byte[] dat, Script script)
+        {
+            var twins = new Dictionary<int, int>();
+            foreach (var engineField in script.EngineNpcFields)
+            {
+                foreach (var scriptField in script.ScriptNpcFields)
+                {
+                    if (scriptField.Offset != engineField.Offset || scriptField.Type != engineField.Type ||
+                        scriptField.Count < engineField.Count)
+                        continue;
+                    twins[engineField.Symbol] = scriptField.Symbol;
+                    break;
+                }
+            }
+            if (twins.Count == 0)
+                return 0;
+
+            var count = 0;
+            var end = script.CodeStart + script.CodeSize;
+            for (var position = script.CodeStart; position < end; position += SizeOf(dat[position]))
+            {
+                if (dat[position] is not (_opPushVar or _opPushArrayElement) ||
+                    !twins.TryGetValue(BitConverter.ToInt32(dat, position + 1), out var scriptField))
+                    continue;
+                BitConverter.GetBytes(scriptField).CopyTo(dat, position + 1);
+                count++;
+            }
+            return count;
+        }
+
         private static Script Parse(byte[] dat)
         {
             var script = new Script();
@@ -274,12 +323,17 @@ namespace Gothic.Core.Domain.Vm
                     position = end + 1;
                 }
 
+                var offset = BitConverter.ToInt32(dat, position);
                 var properties = BitConverter.ToInt32(dat, position + 4);
                 position += 28; // Offset, properties, five values about the source file
                 var count = properties & 0xFFF;
                 var type = (properties >> 12) & 0xF;
                 var flags = (properties >> 16) & 0x3F;
                 var value = 0;
+                if ((flags & _flagMember) != 0 && name.StartsWith("OCNPC.", StringComparison.Ordinal))
+                    script.EngineNpcFields.Add((i, offset, type, count));
+                else if ((flags & _flagMember) != 0 && name.StartsWith("C_NPC.", StringComparison.Ordinal))
+                    script.ScriptNpcFields.Add((i, offset, type, count));
 
                 if ((flags & _flagMember) == 0)
                 {

@@ -2,6 +2,7 @@ using System;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Services.Context;
 using Reflex.Attributes;
 using UnityEngine;
@@ -20,10 +21,10 @@ namespace Gothic.Core.Domain.Npc
     {
         [Inject] private readonly ContextRangedCombatService _contextRangedCombatService;
 
-        private readonly Action<NpcContainer, NpcContainer, Vector3, int, int> _applyHit;
+        private readonly Action<NpcContainer, NpcContainer, Vector3, int, int, DamageWeaponMode> _applyHit;
 
 
-        public RangedHitDomain(Action<NpcContainer, NpcContainer, Vector3, int, int> applyHit)
+        public RangedHitDomain(Action<NpcContainer, NpcContainer, Vector3, int, int, DamageWeaponMode> applyHit)
         {
             _applyHit = applyHit;
         }
@@ -47,7 +48,7 @@ namespace Gothic.Core.Domain.Npc
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)} raw={damage} prot[{protectionIndex}]",
                 LogCat.Fight);
 
-            _applyHit(shooter, target, pos, damage, protectionIndex);
+            _applyHit(shooter, target, pos, damage, protectionIndex, DamageWeaponMode.Range);
         }
     }
 }
