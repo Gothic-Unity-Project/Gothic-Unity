@@ -16,7 +16,7 @@ The Chronicles also have a Hardcore mode with nine pages of settings. Their scri
 2. **The original games keep their menus as they are,** also Gothic 2's own "new game?" question, which still starts right away, and the yes/no questions of the other mods we skip (Dolina Zombie, Świat Skazańców). Not chosen: the generic look for every menu without a look of ours, which would also open Gothic 2's extended options and The Chronicles' second options page (a separate decision).
 3. **Choices and sliders of those menus write Gothic.ini like the options menu does,** under the mod's section and name, so the mod's scripts read them when the game starts.
 4. **Opening New Balance's "Gothic" or "Nightmare" menu writes the difficulty into Gothic.ini, like its plugin,** and New Balance's scripts can read and write Gothic.ini numbers. A short list of its menus, not a general rule: the mods are few.
-5. **The Chronicles' Hardcore pages work the same way when their value is set, but nothing sets it yet.** Open question for the team: how does a player get to the Hardcore mode (an option of ours, always, never)?
+5. **The Chronicles' Hardcore mode is never on in Gothic-Unity VR.** Their own program turns it on (probably when the Hardcore add-on is owned on Steam), we don't; the Hardcore pages would work the same way if it were on. Not chosen: an option of ours or always on - not wanted for now.
 
 ## Consequences
 
