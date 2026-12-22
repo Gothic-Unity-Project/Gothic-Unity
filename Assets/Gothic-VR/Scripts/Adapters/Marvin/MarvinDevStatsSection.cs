@@ -22,6 +22,11 @@ namespace Gothic.VR.Adapters.Marvin
         private readonly ToggleButton _focusButton;
         private readonly ToggleButton _lastSpawnedButton;
 
+        private readonly RectTransform _content;
+        // The rows start below the top row; the Dev area ends where the status line of the other sections ends.
+        private readonly float _contentTop = TopRowY - TopRowHeight / 2 - 5;
+        private readonly float _availableHeight = TopRowY - TopRowHeight / 2 - 5 - (StatusY - StatusHeight / 2);
+
         private NpcContainer _npc;
         private ToggleButton _npcButton;
         private bool _isHeroShown = true;
@@ -42,10 +47,10 @@ namespace Gothic.VR.Adapters.Marvin
                 buttonSize, () => ShowNpc(_devService.GetLastSpawned(), "No spawned NPC alive", _lastSpawnedButton));
 
             // The rows start at the top left corner below the buttons.
-            var content = factory.CreateArea(root, "Properties", Vector2.zero, new Vector2(Width, 310));
-            content.pivot = new Vector2(0, 1);
-            content.anchoredPosition = new Vector2(-Width / 2, TopRowY - TopRowHeight / 2 - 5);
-            _propertyList = new MarvinPropertyListView(content, resourceCacheService, hoverHaptics);
+            _content = factory.CreateArea(root, "Properties", Vector2.zero, new Vector2(Width, 310));
+            _content.pivot = new Vector2(0, 1);
+            _content.anchoredPosition = new Vector2(-Width / 2, _contentTop);
+            _propertyList = new MarvinPropertyListView(_content, resourceCacheService, hoverHaptics);
         }
 
         public override void OnShown()
@@ -81,7 +86,7 @@ namespace Gothic.VR.Adapters.Marvin
             _isHeroShown = true;
             _npc = null;
             SetButtons(_heroButton);
-            _propertyList.Show(_devService.CollectHeroStats());
+            ShowRows(_devService.CollectHeroStats());
         }
 
         private void ShowNpc(NpcContainer npc, string missingText, ToggleButton button)
@@ -90,9 +95,20 @@ namespace Gothic.VR.Adapters.Marvin
             _npc = npc;
             _npcButton = button;
             SetButtons(button);
-            _propertyList.Show(npc != null
+            ShowRows(npc != null
                 ? _devService.CollectNpcStats(npc)
                 : new List<object> { new MarvinPropertyHeader(missingText) });
+        }
+
+        /// <summary>
+        /// A long list (G1 hero: skill and value per weapon talent) shrinks towards the top left to stay inside the
+        /// Dev area.
+        /// </summary>
+        private void ShowRows(IReadOnlyList<object> rows)
+        {
+            var usedHeight = _propertyList.Show(rows);
+            var scale = Mathf.Min(1f, _availableHeight / usedHeight);
+            _content.localScale = new Vector3(scale, scale, 1f);
         }
 
         private void SetButtons(ToggleButton active)
