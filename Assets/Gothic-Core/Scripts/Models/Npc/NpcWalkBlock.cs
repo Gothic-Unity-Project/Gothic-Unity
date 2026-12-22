@@ -13,6 +13,8 @@ namespace Gothic.Core.Models.Npc
         public float LastTickTime = float.MinValue;
         public float SampleTime;
         public Vector3 SamplePosition;
+        // No samples until then: a new slide turns and speeds up first.
+        public float SettleUntil = float.MinValue;
 
         // Walking along an obstacle (the engine's bounce): this heading until SlideUntil, no turn to the target.
         public float SlideUntil = float.MinValue;
@@ -23,10 +25,14 @@ namespace Gothic.Core.Models.Npc
         public Vector3 TriesOrigin;
         public float TriesUntil = float.MinValue;
 
-        // Gave up: the NPC stands here while it still wants to go this way (until StopUntil).
+        // Gave up: the NPC stands here while the same kind of walk still wants to go this way (until StopUntil).
         public float StopUntil = float.MinValue;
         public Vector3 StopPosition;
         public Vector3 StopDirection;
+        public NpcGoToHint StopHint;
+
+        // Blocked with nothing in front (another NPC, deep water): logged again only after this.
+        public float NextUnknownBlockLogTime = float.MinValue;
 
         public bool IsSliding(float now) => now < SlideUntil;
     }

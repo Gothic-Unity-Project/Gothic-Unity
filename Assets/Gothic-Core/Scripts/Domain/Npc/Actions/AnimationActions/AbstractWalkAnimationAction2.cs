@@ -104,7 +104,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             RefreshWalkAnimationForWater();
 
-            if (HandleJumpFallAndLadders())
+            var jumpFall = _npcJumpFallFactory.Get(NpcContainer);
+            if (HandleJumpFallAndLadders(jumpFall))
                 return;
 
             // Do not rotate when a destination is reached this frame. Either rotate next frame (e.g. GoToWP.nextRoute)
@@ -115,9 +116,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return;
             }
 
-            // One destination per frame: GoToNpc's eases its approach direction on every call.
+            // GetWalkDestination isn't free (GoToNpc eases its approach direction on each call): once for both.
             var toDestination = (_ladderStart ?? GetWalkDestination()) - NpcTransform.position;
-            if (!HandleObstacle(toDestination))
+            if (!HandleObstacle(jumpFall, toDestination))
                 TurnTowards(toDestination);
         }
 
@@ -125,9 +126,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// Gets past what blocks the walk (NpcWalkObstacleDomain): climbs it, walks along it, or stands. True while it
         /// steers or stands itself - no turn to the destination then.
         /// </summary>
-        private bool HandleObstacle(Vector3 toDestination)
+        private bool HandleObstacle(INpcJumpFall jumpFall, Vector3 toDestination)
         {
-            if (!IsBlockedByObstacles || _startedWalkAnimationName == null)
+            if (!IsBlockedByObstacles || _startedWalkAnimationName == null || jumpFall == null)
                 return false;
 
             var block = Props.WalkBlock;
@@ -135,17 +136,13 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             var position = NpcTransform.position;
             if (_isHeldByObstacle)
             {
-                if (NpcWalkObstacleDomain.IsHeld(block, position, toDestination, now))
+                if (NpcWalkObstacleDomain.IsHeld(block, GoToHint, position, toDestination, now))
                     return true;
 
                 _isHeldByObstacle = false;
                 StartWalk();
                 return false;
             }
-
-            var jumpFall = _npcJumpFallFactory.Get(NpcContainer);
-            if (jumpFall == null)
-                return false;
 
             var speed = NpcWalkObstacleDomain.IsSampleDue(block, now)
                 ? PrefabProps.AnimationSystem.GetMovementSpeed(_startedWalkAnimationName)
@@ -219,9 +216,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// <summary>
         /// True while falling/climbing (the walk waits) or right when a ladder climb starts.
         /// </summary>
-        private bool HandleJumpFallAndLadders()
+        private bool HandleJumpFallAndLadders(INpcJumpFall jumpFall)
         {
-            var jumpFall = _npcJumpFallFactory.Get(NpcContainer);
             if (jumpFall == null)
                 return false;
 

@@ -49,6 +49,7 @@ namespace Gothic.Core.Domain.Npc
         private bool _hasSteerPoint;
         private Vector3 _steerPoint;
         private bool _isTargetReachable = true;
+        private INpcJumpFall _jumpFall;
 
         private float _chaseTimer;
         private float _heroStopTimer;
@@ -147,7 +148,8 @@ namespace Gothic.Core.Domain.Npc
 
         private NpcWalkObstacleDomain.Step TickObstacle(Vector3 myPosition, Vector3 toTarget, string runAnimationName)
         {
-            var jumpFall = _npcJumpFallFactory.Get(_npc);
+            // One run step is half a second: the handler is looked up once (Get adds and wakes it).
+            var jumpFall = _jumpFall ??= _npcJumpFallFactory.Get(_npc);
             if (jumpFall == null)
                 return NpcWalkObstacleDomain.Step.Free;
 

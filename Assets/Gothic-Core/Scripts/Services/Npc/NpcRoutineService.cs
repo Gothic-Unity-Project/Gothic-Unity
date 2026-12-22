@@ -1,10 +1,12 @@
 using System;
 using System.Linq;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
+using Gothic.Core.Creator;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
+using Gothic.Core.Models.Vob.WayNet;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.World;
@@ -22,6 +24,7 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
+        [Inject] private readonly WayNetService _wayNetService;
 
 
         private DaedalusVm _vm => _gameStateService.GothicVm;
@@ -47,6 +50,16 @@ namespace Gothic.Core.Services.Npc
         /// </summary>
         /// <param name="endRoutineStates">False after a time jump: the time-skip reset starts the visible NPCs over
         /// itself, an _End started here would be cut off by it half-way.</param>
+        /// <summary>
+        /// Where the NPC's routine wants it right now - where it starts over (culled and back, time skip, lost below
+        /// the world). Null without a routine or if the routine names a waypoint the world doesn't have.
+        /// </summary>
+        public WayNetPoint GetRoutineWayPoint(NpcContainer npc)
+        {
+            var name = npc.Props.RoutineCurrent?.Waypoint;
+            return name.NotNullOrEmpty() ? _wayNetService.GetWayNetPoint(name) : null;
+        }
+
         public void RecalculateAllNpcRoutines(bool endRoutineStates)
         {
             foreach (var npc in _multiTypeCacheService.NpcCache)

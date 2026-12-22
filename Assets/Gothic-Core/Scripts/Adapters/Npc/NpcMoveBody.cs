@@ -37,11 +37,9 @@ namespace Gothic.Core.Adapters.Npc
         public const float WallLookAhead = 0.3f;
 
         private const float _groundProbeExtra = 0.1f;
-        // A wall ray hit with a normal.y above this (~80 deg) is a slope rising ahead or beside, not a wall.
+        // A wall ray hit of a fall or slide with a normal.y above this (~80 deg) is a slope rising ahead or beside, not
+        // a wall. Not the walk's wall (Constants.NpcWallMaxNormalY): a falling body lands on steeper ground.
         private const float _wallMaxNormalY = 0.17f;
-        // The walk's obstacle probe: the root motion's wall sphere (AnimationSystem), its "not a floor" limit (~60 deg).
-        private const float _obstacleProbeRadius = 0.3f;
-        private const float _obstacleMaxNormalY = 0.5f;
         private const float _kneeClearance = 0.05f;
 
         public readonly NpcContainer Npc;
@@ -116,12 +114,12 @@ namespace Gothic.Core.Adapters.Npc
                 return false;
             direction.Normalize();
 
-            var radius = Mathf.Min(_obstacleProbeRadius, RestHeight * 0.5f);
+            var radius = Constants.GetNpcWallProbeRadius(RestHeight);
             var position = Transform.position;
             // A sphere already touching the obstacle doesn't see it: the plain rays reach as far as the sphere's front.
             var rayDistance = distance + radius;
             if ((Physics.SphereCast(position, radius, direction, out var hit, distance, 1 << Constants.DefaultLayer,
-                     QueryTriggerInteraction.Ignore) && hit.normal.y < _obstacleMaxNormalY) ||
+                     QueryTriggerInteraction.Ignore) && hit.normal.y < Constants.NpcWallMaxNormalY) ||
                 IsObstacleRay(position, direction, rayDistance, out hit) ||
                 IsObstacleRay(Feet + Vector3.up * (Rules.StepHeight + _kneeClearance), direction, rayDistance, out hit))
             {
@@ -135,7 +133,7 @@ namespace Gothic.Core.Adapters.Npc
         private static bool IsObstacleRay(Vector3 origin, Vector3 direction, float distance, out RaycastHit hit)
         {
             return Physics.Raycast(origin, direction, out hit, distance, 1 << Constants.DefaultLayer,
-                QueryTriggerInteraction.Ignore) && hit.normal.y < _obstacleMaxNormalY;
+                QueryTriggerInteraction.Ignore) && hit.normal.y < Constants.NpcWallMaxNormalY;
         }
 
         private static Vector3 Flatten(Vector3 normal, Vector3 direction)
