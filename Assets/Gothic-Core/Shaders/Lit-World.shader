@@ -39,7 +39,7 @@ Shader "Lit/World"
             struct appdata
             {
                 float4 vertex : POSITION;
-                half3 color : COLOR;
+                half4 color : COLOR; // a: the texture animation of world polygons (GothicAnimateTexture)
                 half4 normal : NORMAL; // w = 1 on outdoor polygons (WorldMeshBuilder) - they follow the time of day
                 float4 uv : TEXCOORD0; // uv, array slice, max mip level
                 // Lightmap uv, lightmap array slice, w = -1 on light mapped polygons. A mesh without this channel
@@ -126,11 +126,12 @@ Shader "Lit/World"
 #else
                 o.vertex = TransformObjectToHClip(v.vertex.xyz);
 #endif
-                o.uv = float4(v.uv.xy * REFERENCE_TEX_ARRAY_SIZE * _MainTex_TexelSize.xy, v.uv.zw);
+                float2 uvScale = REFERENCE_TEX_ARRAY_SIZE * _MainTex_TexelSize.xy;
+                o.uv = GothicAnimateTexture(float4(v.uv.xy * uvScale, v.uv.zw), uvScale, v.color.a);
                 o.lightmapUv = v.lightmapUv;
                 o.normal = half4(TransformObjectToWorldNormal(v.normal.xyz), v.normal.w * (1 - _VobLightTint.a));
                 // Gothic's baked vertex light; outdoor polygons follow the time of day.
-                o.baseLight = v.color * lerp(half3(1, 1, 1), _DayLightColor, v.normal.w);
+                o.baseLight = v.color.rgb * lerp(half3(1, 1, 1), _DayLightColor, v.normal.w);
                 // A VOB standing in a cave/house takes the light of the floor below it, like the engine's VOB lighting.
                 o.baseLight = lerp(o.baseLight, _VobLightTint.rgb, _VobLightTint.a);
                 return o;

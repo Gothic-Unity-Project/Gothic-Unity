@@ -29,6 +29,29 @@ float CalcMipLevel(float2 uv)
     return max(0.0, 0.5 * log2(delta_max_sqr));
 }
 
+// Animated textures of the world's solid materials (waterfalls, lava), one table per world (WorldMeshBuilder):
+// xy = scroll in vertex uv per millisecond, z = frame count (array slices from the first one on), w = fps.
+// Water animates per vertex instead (Lit-Water). Only the color passes animate: depth and shadows keep the first frame
+// (waterfalls cast no shadow worth it, and depth priming is off).
+#define GOTHIC_MAX_TEXTURE_ANIMATIONS 32
+float4 _GothicTextureAnimations[GOTHIC_MAX_TEXTURE_ANIMATIONS];
+float _GothicTextureAnimationCount;
+
+// uv: the array uv (xy scaled by uvScale, z = slice, w = max mip level). marker: the vertex color's alpha, the
+// table entry + 1 of world polygons - 0 (and VOB meshes' colors) match none, the uv stays.
+float4 GothicAnimateTexture(float4 uv, float2 uvScale, half marker)
+{
+    int index = (int)(marker * 255.0 + 0.5) - 1;
+    if (index < 0 || index >= (int)_GothicTextureAnimationCount)
+        return uv;
+
+    float4 animation = _GothicTextureAnimations[index];
+    // The array slice repeats every 1 in uv: the offset wraps, so it keeps its precision over hours of play.
+    uv.xy += frac(animation.xy * uvScale * (_Time.y * 1000.0));
+    uv.z += floor(fmod(_Time.y * animation.w, max(animation.z, 1.0)));
+    return uv;
+}
+
 // Lamps and fires: a bit stronger than their Gothic color - the light sum stops at 1 (GothicClampLight), so pools
 // next to each other don't burn out.
 #define STATIONARY_LIGHT_STRENGTH 1.4
