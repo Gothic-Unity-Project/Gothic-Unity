@@ -341,8 +341,8 @@ namespace Gothic.Core.Services.Vobs
             // Logged once per world load (Quest 2 cost: only the named ones get hover components).
             int plainMobs = 0, namedPlainMobs = 0;
             PreLoadVobs(vobs, ref plainMobs, ref namedPlainMobs);
-            Logger.Log($"[VobService] {namedPlainMobs} of {plainMobs} plain mobs (oCMOB) have a focus name " +
-                       "(signposts, shop signs, graves) - hovered, they show it.", LogCat.Vob);
+            Logger.Log($"[VobService] {namedPlainMobs} of {plainMobs} plain mobs (oCMOB) show a focus name when " +
+                       "hovered (signposts, shop signs, graves).", LogCat.Vob);
         }
 
         private void PreLoadVobs(List<IVirtualObject> vobs, ref int plainMobs, ref int namedPlainMobs)
@@ -355,7 +355,7 @@ namespace Gothic.Core.Services.Vobs
                 if (vob.Type == VirtualObjectType.oCMOB)
                 {
                     plainMobs++;
-                    if (_vmCacheService.IsNamedPlainMob(vob))
+                    if (_vmCacheService.ShowsFocusNameOnHover(vob))
                         namedPlainMobs++;
                 }
                 PreLoadVobs(vob.Children, ref plainMobs, ref namedPlainMobs);
