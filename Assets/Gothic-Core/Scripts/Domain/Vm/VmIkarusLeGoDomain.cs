@@ -56,6 +56,9 @@ namespace Gothic.Core.Domain.Vm
 
         // HookEngine*: engine address -> the Daedalus functions scripts hooked there (registered, not run yet).
         private readonly Dictionary<int, List<string>> _engineHooks = new();
+        // Gothic 2's CGameManager::ApplySomeSettings and its end: the engine runs it when the options menu closes, LeGo
+        // mods hook it to read their options again (The Chronicles Of Myrtana: summon bar, untasted dishes, vomiting).
+        private static readonly int[] _applySettingsHookAddresses = { 0x4276B0, 0x42926A };
         private VmExternalGuard _guard;
 
         // Maps symbol index → fake address; used for MEM_InstToPtr round-trips.
@@ -136,6 +139,7 @@ namespace Gothic.Core.Domain.Vm
             SafeOverride<int, int, int, int>("SETSKYSTATEPRESETLIGHT", (state, red, green, blue) =>
                 ReflexProjectInstaller.DIContainer.Resolve<SkyService>().SetStateLight(state, red, green, blue));
             StartLoopGuard();
+            GlobalEventDispatcher.MenuClosed.AddListener(RunApplySettingsHooks);
         }
 
         /// <summary>
@@ -241,6 +245,7 @@ namespace Gothic.Core.Domain.Vm
                 _unityMonoService.StopCoroutine(coroutine);
             _coroutines.Clear();
 
+            GlobalEventDispatcher.MenuClosed.RemoveListener(RunApplySettingsHooks);
             _frameFunctions?.Stop();
             _screen.Stop();
             _items.Stop();
@@ -760,9 +765,12 @@ namespace Gothic.Core.Domain.Vm
         {
             var vm = _guard;
 
-            // Section is ignored since our config is a flat key→value dictionary
+            // Section is ignored since our config is a flat key→value dictionary. Options VR can't use are off for
+            // the scripts (KmLibEmulationDomain).
             vm.OverrideFunction<string, string, string>("MEM_GetGothOpt", (_, key) =>
-                _configService.Gothic.GetString(key, string.Empty));
+                _kmLib.TryGetForcedOption(key, out var forced)
+                    ? forced
+                    : _configService.Gothic.GetString(key, string.Empty));
 
             // Ikarus: MEM_SetGothOpt(var string sectionname, var string optionname, var string value).
             // Stored as given (like zCOption) and written into Gothic.ini, a missing key is created there.
@@ -979,6 +987,44 @@ namespace Gothic.Core.Domain.Vm
             functions.Add(function);
             Logger.Log($"[LeGo] {api}(0x{address:X}) -> {function} registered (engine hooks don't run in Gothic Unity)",
                 LogCat.ZenKit);
+        }
+
+        /// <summary>
+        /// The menu closed: like the engine's CGameManager::ApplySomeSettings, the functions hooked there run, so an
+        /// option changed in our menu applies right away - before, only at the next game start or load (the scripts
+        /// read their options once, INIT_GAMESTART). Only while a game runs: the hooks touch the hero's world.
+        /// </summary>
+        private void RunApplySettingsHooks()
+        {
+            var vm = _gameStateService.GothicVm;
+            if (vm?.GlobalHero == null)
+                return;
+
+            var count = 0;
+            foreach (var address in _applySettingsHookAddresses)
+            {
+                if (!_engineHooks.TryGetValue(address, out var functions))
+                    continue;
+
+                foreach (var function in functions.ToList())
+                {
+                    if (vm.GetSymbolByName(function) is not { Type: DaedalusDataType.Function, Size: 0 } symbol)
+                        continue;
+                    try
+                    {
+                        vm.Call(symbol.Index);
+                        count++;
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.LogError($"[LeGo] ApplySomeSettings hook {function} failed: {e.Message}", LogCat.ZenKit);
+                    }
+                }
+            }
+
+            if (count > 0)
+                Logger.Log($"[LeGo] Menu closed - {count} ApplySomeSettings hooks ran (options read again).",
+                    LogCat.ZenKit);
         }
 
         private int IsHooked(int address, string function)

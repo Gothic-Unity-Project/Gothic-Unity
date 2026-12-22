@@ -1,5 +1,6 @@
 using Gothic.Core.Domain.Vm;
 using Gothic.Core.Extensions;
+using ZenKit.Daedalus;
 
 namespace Gothic.Core.Services.Vm
 {
@@ -32,6 +33,15 @@ namespace Gothic.Core.Services.Vm
         /// The menu of the running game KmLib.dll names (The Chronicles Of Myrtana), null for every other game.
         /// </summary>
         public string KmLibInGameMenuName => _kmLibDomain?.InGameMenuName;
+
+        /// <summary>
+        /// Before an item's description is shown: a mod's description function updates it (The Chronicles Of Myrtana:
+        /// untasted dishes, known recipes). Nothing for other games.
+        /// </summary>
+        public void RefreshItemDescription(ItemInstance item)
+        {
+            _kmLibDomain?.RefreshItemDescription(item);
+        }
 
         /// <summary>
         /// Before another Gothic VM replaces the running one.
