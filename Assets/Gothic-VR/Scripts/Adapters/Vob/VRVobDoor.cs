@@ -5,12 +5,14 @@ using Gothic.Core.Manager;
 using Gothic.Core.Services.Caches;
 using Gothic.Core;
 using Gothic.Core.Extensions;
+using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Ports;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Vobs;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Adapters.Vob
 {
@@ -32,21 +34,29 @@ namespace Gothic.VR.Adapters.Vob
             _hinge = VrHinges.Find(this);
             PrepareSounds(_door.VobAs<IDoor>());
             VRMobHinge.Follow(_hinge, _door);
-            GlobalEventDispatcher.MobHingeMovedByNpc.AddListener(OnMovedByNpc);
+            GlobalEventDispatcher.DoorMovedByNpc.AddListener(OnMovedByNpc);
         }
 
         private void OnDestroy()
         {
-            GlobalEventDispatcher.MobHingeMovedByNpc.RemoveListener(OnMovedByNpc);
+            GlobalEventDispatcher.DoorMovedByNpc.RemoveListener(OnMovedByNpc);
         }
 
         /// <summary>
-        /// An NPC opens (B_MoveMob's AI_UseMob(DOOR, 1)) or shuts this door: the leaf swings like the engine's T_S0_2_S1.
+        /// An NPC opens (B_MoveMob's AI_UseMob(DOOR, 1)) or shuts this door: the leaf swings like the engine's
+        /// T_S0_2_S1.
         /// </summary>
         private void OnMovedByNpc(VobContainer mob, int state)
         {
-            if (mob != _door || _hinge == null)
+            if (mob != _door)
                 return;
+            if (_hinge == null)
+            {
+                Logger.LogWarningOnce($"VRVobDoor.NoHinge.{_door.Vob.Name}",
+                    $"[NpcDoor] Door '{_door.Vob.Name}' has no hinge - an NPC opened it, the leaf doesn't move.",
+                    LogCat.VR);
+                return;
+            }
 
             _hinge.SwingTo(state > 0);
         }

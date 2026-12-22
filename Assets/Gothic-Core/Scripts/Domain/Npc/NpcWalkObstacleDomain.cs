@@ -69,6 +69,10 @@ namespace Gothic.Core.Domain.Npc
         private const float _doorProbeSeconds = 0.25f;
         private const float _doorProbeDistance = 1.6f;
         private const float _doorReachDistance = 0.7f;
+        // The leaf must still be in front (cos 45 deg): the NPC may have turned away since the last probe.
+        private const float _doorAheadMinDot = 0.7f;
+        // A door it stopped at stops it again (without a new PERC_MOVEMOB) only after this.
+        private const float _doorEventSeconds = 10f;
 
         // Blocked this many times within this distance of the first block and this time: gives up there.
         public const int MaxTries = 3;
@@ -139,8 +143,8 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
-        /// A closed door is right ahead, closer than the goal. The engine's walk collides with the door leaf; ours passes
-        /// through it, so it looks for doors a few times a second (one ray) and stops in front of a closed one.
+        /// A closed door is right ahead, closer than the goal. The engine's walk collides with the door leaf; ours
+        /// passes through it, so it looks for doors a few times a second (one ray) and stops in front of a closed one.
         /// </summary>
         private static bool TryReachClosedDoor(NpcWalkBlock state, INpcJumpFall body, Vector3 position,
             Vector3 forward, Vector3 toGoal, float now)
@@ -158,8 +162,10 @@ namespace Gothic.Core.Domain.Npc
                 return false;
 
             // A goal before the door (a waypoint in front of it) doesn't need it opened.
-            var distance = Flat(state.DoorAheadPoint - position).magnitude;
-            return distance <= _doorReachDistance && distance < Flat(toGoal).magnitude;
+            var toDoor = Flat(state.DoorAheadPoint - position);
+            var distance = toDoor.magnitude;
+            return distance <= _doorReachDistance && distance < Flat(toGoal).magnitude &&
+                   (distance < 0.0001f || Vector3.Dot(toDoor / distance, Flat(forward).normalized) >= _doorAheadMinDot);
         }
 
         /// <summary>
@@ -177,7 +183,7 @@ namespace Gothic.Core.Domain.Npc
             if (!isNewEvent)
                 return Step.Stopped;
 
-            state.DoorEventUntil = now + HeldSeconds;
+            state.DoorEventUntil = now + _doorEventSeconds;
             return Step.Door;
         }
 

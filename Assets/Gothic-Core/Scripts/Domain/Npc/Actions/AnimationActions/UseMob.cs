@@ -86,8 +86,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return;
             }
 
-            // A locked door opens only with its key (MobLockService) - the NPC stays where it is.
-            if (container.Vob.IsDoor() && !_mobLockService.TryOpenAsNpc(container.Vob, NpcContainer))
+            // A door with a pick lock opens only with its key (MobLockService) - the NPC stays where it is.
+            if (container.Vob.IsDoor() && !_mobLockService.CanNpcOpen(container.Vob, NpcContainer))
             {
                 IsFinishedFlag = true;
                 return;
@@ -333,15 +333,22 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// <summary>
         /// One step towards the target state. Leaving a door (-1), the NPC steps out of its open state at once when its
         /// model has T_DOOR_FRONT_S1_2_STAND (OpenGothic canQuitAtState) - through S0 it would shut the door again
-        /// (G2's B_MoveMob: "NSC muss sich am Mobsi abmelden, da sonst die Tuer wieder zu geht"). Other mobs keep
-        /// stepping through every state.
+        /// (G2's B_MoveMob: "NSC muss sich am Mobsi abmelden, da sonst die Tuer wieder zu geht"). OpenGothic does it
+        /// for every mob; ours keep stepping through each state (sitting, smithing) until that is played through.
         /// </summary>
         private int GetNextState(int current)
         {
-            if (TargetState < 0 && current > 0 && _mobContainer != null && _mobContainer.Vob.IsDoor() &&
-                PrefabProps.AnimationSystem.HasAnimation(GetMobAnimationName(tag =>
-                    MobStateNames.GetUserTransitionName(_mobsiScheme, tag, current, TargetState))))
-                return TargetState;
+            if (TargetState < 0 && current > 0 && _mobContainer != null && _mobContainer.Vob.IsDoor())
+            {
+                var quitName = GetMobAnimationName(tag =>
+                    MobStateNames.GetUserTransitionName(_mobsiScheme, tag, current, TargetState));
+                if (PrefabProps.AnimationSystem.HasAnimation(quitName))
+                    return TargetState;
+
+                var npcName = NpcContainer.Instance?.GetName(ZenKit.Daedalus.NpcNameSlot.Slot0);
+                Logger.LogWarningOnce($"UseMob.DoorQuit.{quitName}",
+                    $"[NpcDoor] No {quitName} ({npcName}): it steps back through the shut state.", LogCat.Ai);
+            }
 
             return current + (TargetState > current ? +1 : -1);
         }

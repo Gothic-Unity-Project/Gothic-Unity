@@ -100,7 +100,7 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`: `setDetectedMob` + `PERC_M
 1. A door leaf (VobItem layer) doesn't stop the walk's root motion, so `NpcWalkObstacleDomain.Tick` looks for it: every
    0.25 s one ray (`INpcJumpFall.TryGetDoorAhead`, `NpcMoveBody`: hip height, `Constants.MobLockableMask`, the first
    hit a door's `VobLoader`) up to 1.6 m ahead. A closed door (`VobContainer.IsClosedDoor`: not a bed, `MobState`
-   <= 0) within 0.7 m and closer than the goal: the NPC stops like at a wall (`NpcWalkBlock.StopDoor`, held 10 s,
+   <= 0) within 0.7 m, still in front (45 deg) and closer than the goal: the NPC stops like at a wall (`NpcWalkBlock.StopDoor`, held 10 s,
    released at once when the door opens) - `Step.Door` the first time per door in 10 s, else `Stopped`.
 2. `Step.Door`: the walk (`AbstractWalkAnimationAction2`) and the fight's run (`NpcChaseMovement`) call
    `NpcAiService.PerceiveDoorInTheWay`: `NpcProperties.DetectedMob` = the door, then `PERC_MOVEMOB` to itself
@@ -111,17 +111,19 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`: `setDetectedMob` + `PERC_M
    (the detected mob first), `Npc_ClearAIQueue`, `AI_UseMob(DOOR, 1)`, `AI_UseMob(DOOR, -1)`, `AI_ContinueRoutine`.
    G1: `AIV_MOVINGMOB` 0 -> `AI_UseMob(DOOR, 1)`, else `ZS_WaitForPassage` (`Npc_IsWayBlocked` answers 0, so it ends
    at once).
-4. `UseMob` takes the detected door, `MobLockService.TryOpenAsNpc` (locked: only with its key, which unlocks it), the
+4. `UseMob` takes the detected door, `MobLockService.CanNpcOpen` (OpenGothic: a pick lock only with its key; the
+   lock stays, `VrHinge` holds the leaf again once shut), the
    nearest slot (`ZS_POS0_FRONT`/`_BACK`, `VobService.GetSlots` finds them below the leaf too), then
    `T_DOOR_FRONT_STAND_2_S0`, `T_DOOR_FRONT_S0_2_S1`; `MobAnimationService.OnStateChanged` raises
-   `GlobalEventDispatcher.MobHingeMovedByNpc` and the VR hinge swings (`VRVobDoor` -> `IVrHinge.SwingTo`). Leaving
+   `GlobalEventDispatcher.DoorMovedByNpc` and the VR hinge swings (`VRVobDoor` -> `IVrHinge.SwingTo`). Leaving
    (-1) from S1 uses `T_DOOR_FRONT_S1_2_STAND` directly (OpenGothic `canQuitAtState`), so the door stays open;
    `ReleaseMob` keeps a hinge mob's state. G1 never sends -1: the next walk leaves the door first
    (`AbstractWalkAnimationAction2.Start`).
 
 Doors are usable mobs now (`VobService.RegisterUsableMob`, `VobsInteractable["DOOR"]`), like the engine's
 `availableMob`. Per walking NPC: one ray every 0.25 s plus a few vector operations per frame. Saved: the door's state
-(`MobStatesSaveSection`), a lock opened by an NPC's key (the VOB). Not saved: the detected mob and the stop.
+(`MobStatesSaveSection`; a locked door saved open stays open, `VrHinge.Lock`). Not saved: the detected mob and the
+stop. Not tested in EditMode: the door rules need a `VobContainer` (a native ZenKit VOB).
 
 ## Feature switches
 
@@ -148,7 +150,7 @@ features of the port on or off - check them before you assume a behaviour comes 
 | change how an NPC runs after its target (stuck, ladders, give up) | `NpcChaseMovement` |
 | change where a fleeing NPC runs (walls, cliffs, cornered) | `Flee`, the drop rule in `NpcFallDomain` |
 | change what a blocked walk does (climb, walk along, stop) | `NpcWalkObstacleDomain` (with `NpcWalkObstacleDomainTest`), the walk's goto hint in its action |
-| change how NPCs find, stop at and open doors | `NpcWalkObstacleDomain` (door probe, stop), `NpcAiService.PerceiveDoorInTheWay` (`PERC_MOVEMOB`), `UseMob` + `MobLockService.TryOpenAsNpc` (open, locks) |
+| change how NPCs find, stop at and open doors | `NpcWalkObstacleDomain` (door probe, stop), `NpcAiService.PerceiveDoorInTheWay` (`PERC_MOVEMOB`), `UseMob` + `MobLockService.CanNpcOpen` (open, locks) |
 | change melee damage | `MeleeDamageDomain`, G1/G2 formula in the module's `*MeleeDamageRule` |
 | change spell effects or an NPC's spell cast | `SpellHitDomain` |
 | change arrows and bolts | `ProjectileService` (flight), `RangedHitDomain` + `*RangedCombatService` (damage) |

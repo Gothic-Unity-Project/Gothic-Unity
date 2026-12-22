@@ -1706,11 +1706,13 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// A closed door stops the NPC's walk (NpcWalkObstacleDomain), like the engine's onMoveFailed against a door: the
-        /// door becomes its detected mob (Npc_GetDetectedMob) and it perceives PERC_MOVEMOB itself (other = self). The
-        /// scripts' B_MoveMob decides: G2 and mods AI_UseMob(DOOR, 1), AI_UseMob(DOOR, -1), AI_ContinueRoutine; G1
+        /// A closed door stops the NPC's walk (NpcWalkObstacleDomain), like the engine's onMoveFailed against a door:
+        /// the door becomes its detected mob (Npc_GetDetectedMob) and it perceives PERC_MOVEMOB itself (other = self).
+        /// The scripts' B_MoveMob decides: G2 and mods AI_UseMob(DOOR, 1), AI_UseMob(DOOR, -1), AI_ContinueRoutine; G1
         /// AI_UseMob(DOOR, 1), or ZS_WaitForPassage on the next try. False: no PERC_MOVEMOB (monsters, fight states) -
         /// it stands at the door. Logged once per door event.
+        /// Runs the script at once, like the engine: B_MoveMob's Npc_ClearAIQueue may replace the caller's action (the
+        /// walk) - callers return right after and touch nothing of theirs if Props.CurrentAction isn't them anymore.
         /// </summary>
         public bool PerceiveDoorInTheWay(NpcContainer npc, VobContainer door)
         {

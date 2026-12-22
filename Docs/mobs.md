@@ -17,7 +17,7 @@ format keeps). Scripts read it with `Wld_GetMobState` (never below 0).
 | `UseMob` (`AI_UseMob`) | each finished transition of its user moves the state one step towards the target (`UpdateState`), a linked mover is opened/closed |
 | `NpcService.ReleaseMob` | the last NPC still in one of the mob's states leaves it without `AI_UseMob(-1)` (`AI_StandUp`, death, starting over when culled or re-enabled): -1. Not doors and chests: their leaf stays where it is |
 | `MobInteractionService` | the hero uses a lever/wheel with a target: 0 -> 1 triggers, 1 -> 0 untriggers (the trigger branch); the hero uses a self-animating mob (`MobHeroUseDomain`, see below) |
-| `VRMobHinge` (VR) | the hand opens (1) or closes (0) a door or chest lid - also when an NPC's `UseMob` swings it (`MobHingeMovedByNpc` -> `IVrHinge.SwingTo`) |
+| `VRMobHinge` (VR) | the hand opens (1) or closes (0) a door or chest lid - also when an NPC's `UseMob` swings it (`DoorMovedByNpc` -> `IVrHinge.SwingTo`) |
 | `MobStatesSaveSection` | a loaded game restores the states > 0 (section `core.mobStates`, per world, by type and position) |
 
 Saving: only the state is saved, not a running animation. A mob built in a state > 0 (a loaded game, a revisited
@@ -149,9 +149,10 @@ event timeline (`AnimationTrackInstance`) and the baked tracks of `AnimationServ
   pose (and through a way back after it), without sounds - a pillar culled while falling lies as a bridge.
 - `ShowPose`: the last frame of a track at once (a state's pose after a load), the sound and particles stopped.
 
-Doors and chest lids have no animator: an NPC's state change raises `GlobalEventDispatcher.MobHingeMovedByNpc`
-(`OnStateChanged`) and the platform swings the hinge (VR: `VRVobDoor`, 90 deg/s, with the door's sounds). NPCs open
-doors on their way (`PERC_MOVEMOB`, `Docs/npc-ai.md` > Doors on the way); a chest lid doesn't listen yet.
+Doors and chest lids have no animator: an NPC's state change of a door raises `GlobalEventDispatcher.DoorMovedByNpc`
+(`OnStateChanged`) and the platform swings the hinge (VR: `VRVobDoor`, 90 deg/s, with the door's sounds; always to
+its one open side). NPCs open doors on their way (`PERC_MOVEMOB`, `Docs/npc-ai.md` > Doors on the way); a chest lid
+doesn't follow an NPC yet.
 
 Not done (follow-ups): idle loops of unused mobs (`S_S0`), a light from the forge (the original has none), the chest
 lid an NPC opens (no listener), beds, `oCMobFire` (FireService), the `rewind` flag (OpenGothic: a mob without

@@ -22,7 +22,7 @@ namespace Gothic.VR.Interaction.Ports
         Rigidbody Rigidbody { get; }
 
         /// <summary>
-        /// Stops the hinge from rotating (locked door/chest).
+        /// Stops the hinge from rotating (locked door/chest). A leaf open already (an NPC opened it) is held once shut.
         /// </summary>
         void Lock();
 
@@ -35,7 +35,8 @@ namespace Gothic.VR.Interaction.Ports
 
         /// <summary>
         /// An NPC opens or shuts the leaf: it swings there at its own speed, with the sounds and the Opened/Closed
-        /// events. A hand taking or pushing the leaf stops it. Opening frees a locked leaf (the NPC had the key).
+        /// events. A hand taking or pushing the leaf stops it. A locked leaf opens too (the NPC may open it) and is
+        /// held by its lock again once it is shut.
         /// </summary>
         void SwingTo(bool isOpen);
 
