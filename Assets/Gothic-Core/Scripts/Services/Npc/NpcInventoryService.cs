@@ -448,6 +448,7 @@ namespace Gothic.Core.Services.Npc
                 }
 
                 container.Props.EquippedItems.Add(equipped);
+                GlobalEventDispatcher.NpcEquipmentChanged.Invoke(container);
                 Logger.Log($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: equipped '{equipped.Name}' dmg={bestDamage}", LogCat.Npc);
             }
 
@@ -501,6 +502,7 @@ namespace Gothic.Core.Services.Npc
                 }
 
                 container.Props.EquippedItems.Add(equipped);
+                GlobalEventDispatcher.NpcEquipmentChanged.Invoke(container);
                 Logger.Log($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: equipped '{equipped.Name}'", LogCat.Npc);
             }
 
@@ -552,6 +554,7 @@ namespace Gothic.Core.Services.Npc
 
             container.Props.EquippedItems.RemoveAll(i =>
                 i.MainFlag is (int)ItemFlags.ItemKatNf or (int)ItemFlags.ItemKatFf);
+            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(container);
 
             // Like after AI_RemoveWeapon, a drawn weapon is gone and follow-up animations are weaponless. Fists stay.
             var weaponState = (WeaponState)container.Vob.FightMode;

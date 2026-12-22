@@ -34,7 +34,8 @@ namespace Gothic.VR.Adapters.Player
     /// dead / asleep body and camera, Accessibility option heroFallMode), VrHeroLocomotion (legs/torso animation, with
     /// VrHeroSwimPose for the water), VrHeroSleeves (rolled-up sleeves, arm meshes), VrHeroBodyMeshCutter (mesh
     /// cuts), VrHeroArmIk (arms), VrHeroKneel (kneeling at a chest), VrHeroCrouchHeight (the crouch button's camera
-    /// height: the eyes of the sneak or kneel pose). VRHeroBody places the body and orchestrates them.
+    /// height: the eyes of the sneak or kneel pose), VrHeroBodyWeapons (the equipped weapons at the belt and on the
+    /// back while not in a hand). VRHeroBody places the body and orchestrates them.
     /// </summary>
     public class VRHeroBody : MonoBehaviour
     {
@@ -107,6 +108,9 @@ namespace Gothic.VR.Adapters.Player
         // The crouch button's camera height: the eyes of the sneak or kneel pose (VrHeroCrouchHeight).
         private VrHeroCrouchHeight _crouchHeight;
 
+        // The equipped weapons on the body's slots (belt, back) while they aren't in a hand or holster.
+        private VrHeroBodyWeapons _weapons;
+
         private SkinnedMeshRenderer _bodyRenderer;
 
         /// <summary>
@@ -127,6 +131,8 @@ namespace Gothic.VR.Adapters.Player
             _kneel = new VrHeroKneel().Inject();
             _crouchHeight = new VrHeroCrouchHeight(_neckBelowEyes);
             _sleeves = new VrHeroSleeves(_meshCutter, _handMeshes).Inject();
+            _weapons = new VrHeroBodyWeapons().Inject();
+            _weapons.Initialize();
             GlobalEventDispatcher.NpcVisualBodyChanged.AddListener(OnNpcVisualBodyChanged);
             GlobalEventDispatcher.BackpackInHandChanged.AddListener(OnBackpackInHandChanged);
         }
@@ -146,6 +152,7 @@ namespace Gothic.VR.Adapters.Player
             _hands.RestoreHeldItemAttachPoints();
             _meshCutter.DestroyCreatedMeshes();
             _hands.Dispose();
+            _weapons.Dispose();
             if (_rig != null)
                 _rig.CrouchHeightOverride = null;
         }
@@ -222,6 +229,7 @@ namespace Gothic.VR.Adapters.Player
             {
                 _kneel.Reset();
                 _hands.UpdateHeldItemAttachPoints(false);
+                _weapons.Update(false, camera.transform.position);
                 return;
             }
 
@@ -234,6 +242,7 @@ namespace Gothic.VR.Adapters.Player
             if (_downPose.UpdateDown(head, feetY, _standingScale, rig))
             {
                 _kneel.Reset();
+                _weapons.Update(true, head.position);
                 return;
             }
             // Crouching (sneaking) lowers the head, not the body size - keep the standing scale then. The crouch
@@ -265,6 +274,7 @@ namespace Gothic.VR.Adapters.Player
             }
 
             SolveArms();
+            _weapons.Update(true, head.position);
         }
 
         private void SolveArms()
@@ -375,6 +385,7 @@ namespace Gothic.VR.Adapters.Player
                 _body = null;
                 _builtVisual = visualKey; // don't retry (only on the next visual change)
                 _downPose.Bind(null, null, null, null, null);
+                _weapons.Bind(null);
                 return;
             }
 
@@ -437,6 +448,7 @@ namespace Gothic.VR.Adapters.Player
             _downPose.Bind(_body, _animator, _headBone, _leftArm, _rightArm);
             _crouchHeight.Bind(_body.transform, _headBone, _animator, bones);
             _sleeves.SetRolledUp(_isBackpackInHand, _hands.AreShown);
+            _weapons.Bind(_body);
             Logger.Log($"[VRHeroBody] Built {props.MdmName} (head height {_modelHeadHeight:F2} m, " +
                        $"animated: {_animator.IsValid}, bare forearms: {_sleeves.BareForearms.Count}).", LogCat.VR);
         }

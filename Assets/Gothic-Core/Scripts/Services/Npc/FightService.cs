@@ -676,6 +676,7 @@ namespace Gothic.Core.Services.Npc
 
             // Remove from equipped list (visual/logic) so loot menu doesn't show it
             npc.Props.EquippedItems.Remove(weapon);
+            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc);
 
             // Remove from Daedalus packed inventory so TakeItem→ExtCreateInvItems doesn't duplicate it
             _npcInventoryService.ExtRemoveInvItems(npc.Instance, weapon.Index, 1);
