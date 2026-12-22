@@ -216,7 +216,10 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
             // No casting while knocked out, asleep or frozen (HeroSpellStateDomain).
             if (HeroSpellStateDomain.IsCastBlocked(_npcService.GetHeroContainer()))
+            {
+                _telekinesis?.PausePreview();
                 return;
+            }
 
             bool triggered;
             if (_vrInput.IsSimulator)
@@ -239,12 +242,14 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                     _fightService.CheckHeroRuneCircle(_item, true);
                     _hapticsService.Vibrate(CastHand, VrHapticPreset.Error);
                 }
+                _telekinesis?.PausePreview();
                 return;
             }
 
             // Telekinesis uses a 2-trigger system and skips Daedalus entirely.
             if (_telekinesis != null)
             {
+                _telekinesis.Tick();
                 if (triggered && _telekinesis.OnTrigger())
                     _castThisGrab = true;
                 return;
