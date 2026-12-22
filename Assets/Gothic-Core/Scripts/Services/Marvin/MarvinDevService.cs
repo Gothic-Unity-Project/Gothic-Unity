@@ -251,7 +251,7 @@ namespace Gothic.Core.Services.Marvin
             {
                 properties.Add(new MarvinProperty<int>($"{talent.ToString().TrimStart('_')} %",
                     () => _npcHelperService.GetTalentPercent(hero, (int)talent),
-                    percent => _npcService.SetTalentPercent(hero, talent, percent), 0, _maxTalentPercent));
+                    percent => _npcHelperService.SetTalentPercent(hero, talent, percent), 0, _maxTalentPercent));
             }
             return properties;
         }

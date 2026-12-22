@@ -53,7 +53,7 @@ the console (spawn, level-ups, teleport, god mode).
 - **Stats**: `MarvinProperty` lists, shown by `MarvinPropertyListView` (shared with the Inspector) and refreshed
   every 0.25 s without calling the setters. Attributes go through `NpcService.SetAttribute`; level up =
   `MarvinCheatDomain.AddLevels` (learning points, maximum hit points), down = only the number. Weapon talents:
-  `NpcService.SetTalentPercent` - with `B_AddFightSkill` in the scripts (G2) the difference goes through it (hit
+  `NpcHelperService.SetTalentPercent` - with `B_AddFightSkill` in the scripts (G2) the difference goes through it (hit
   chance and skill tier), otherwise (G1) the talent value is the percentage.
 - **Quiet spot**: `IContextGameVersionService.TryGetDevSpot(world)`. G1 `WORLD`: `WP_INTRO_WI01` (the plateau above
   the game start, nobody within 50 m). G2 `NEWWORLD`: `NW_BIGFARM_CROSS` (open crossing by Onar's fields, field

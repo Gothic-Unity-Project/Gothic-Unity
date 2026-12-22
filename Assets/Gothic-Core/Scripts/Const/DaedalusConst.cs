@@ -60,6 +60,7 @@ namespace Gothic.Core.Const
         public const string ZsAttackLoop = "ZS_ATTACK_LOOP";
         public const string ZsMmAttack = "ZS_MM_ATTACK";
         public const string BMmReactToOthersDamage = "B_MM_REACTTOOTHERSDAMAGE";
+        public const string BAddFightSkill = "B_AddFightSkill";
         public const string GCanNotCast = "G_CanNotCast";
         public const string GCanNotUse = "G_CanNotUse";
         public const string PlayerPlunderIsEmpty = "player_plunder_is_empty";

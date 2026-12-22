@@ -255,52 +255,6 @@ namespace Gothic.Core.Services.Npc
             return _initializerDomain.SpawnNpcRuntime(npcIndex, position, rotation, summonedBy);
         }
 
-        public void ExtNpcSetTalentValue(NpcInstance npc, VmGothicEnums.Talent talent, int level)
-        {
-            var vob = npc.GetUserData()!.Vob;
-            var existing = vob.GetTalent((int)talent);
-            vob.SetTalent((int)talent, new Talent
-            {
-                Type  = (int)talent,
-                Skill = existing?.Skill ?? 0,
-                Value = level
-            });
-        }
-
-        /// <summary>
-        /// Sets the percentage NpcHelperService.GetTalentPercent shows. For the weapon talents a script helper that adds
-        /// fight skill (G2's B_AddFightSkill: hitchance and the skill level that goes with it) gets the difference, so
-        /// the scripts' rule applies - mods included. Without one (G1) the talent value is the percentage.
-        /// </summary>
-        public void SetTalentPercent(NpcContainer npc, VmGothicEnums.Talent talent, int percent)
-        {
-            var difference = percent - _npcHelperService.GetTalentPercent(npc, (int)talent);
-            if (difference == 0)
-                return;
-
-            var vm = _gameStateService.GothicVm;
-            var addFightSkill = talent <= VmGothicEnums.Talent.Crossbow ? vm.GetSymbolByName("B_AddFightSkill") : null;
-            if (addFightSkill != null)
-                vm.Call(addFightSkill.Index, npc.Instance, (int)talent, difference);
-            else
-                ExtNpcSetTalentValue(npc.Instance, talent, percent);
-            Logger.Log($"[NpcService] {npc.Instance.GetName(NpcNameSlot.Slot0)}: talent {talent} {percent}% " +
-                       $"({(addFightSkill != null ? "B_AddFightSkill" : "talent value")})", LogCat.Npc);
-        }
-
-        // FIXME - In OpenGothic it adds MDS overlays based on skill level.
-        public void ExtNpcSetTalentSkill(NpcInstance npc, VmGothicEnums.Talent talent, int skillValue)
-        {
-            var vob = npc.GetUserData()!.Vob;
-            var existing = vob.GetTalent((int)talent);
-            vob.SetTalent((int)talent, new Talent
-            {
-                Type  = (int)talent,
-                Skill = skillValue,
-                Value = existing?.Value ?? 0
-            });
-        }
-
         public void ExtMdlSetVisual(NpcInstance npc, string visual)
         {
             var props = npc.GetUserData().Props;
