@@ -78,6 +78,9 @@ namespace Gothic.Core.Domain.Vm
 
         private readonly List<Coroutine> _coroutines = new();
 
+        // The Chronicles Of Myrtana's AIV_ArmorRefresh: the armor Npc_ChangeArmor put on.
+        private const int _armorRefreshAiVar = 48;
+
 
         public VmIkarusLeGoDomain()
         {
@@ -1166,15 +1169,21 @@ namespace Gothic.Core.Domain.Vm
         /// <summary>
         /// Npc_ChangeArmor, Npc_ChangeFace (Chronicles): they read the NPC's body out of the engine's memory (oCNpc) to call
         /// Mdl_SetVisualBody with it. The exception ended the whole quest event manager - Jorn never talked again.
-        /// AIVAR[48], the armor B_RefreshAtInsert puts on again, stays empty: our NPCs keep theirs.
+        /// Npc_ChangeArmor also keeps the armor in AIV_ArmorRefresh for B_RefreshAtInsert, like the script. Only script
+        /// calls (the VM's call instruction) come here - ZenKit's Call() from C# runs the script's own code, which still
+        /// can't read the oCNpc.
         /// </summary>
         private void SetupVisualFunctions()
         {
-            SafeOverride<NpcInstance, int>("NPC_CHANGEARMOR", (npc, armor) => ChangeBody(npc, body =>
+            SafeOverride<NpcInstance, int>("NPC_CHANGEARMOR", (npc, armor) =>
             {
-                body.Armor = armor;
-                return body;
-            }));
+                ChangeBody(npc, body =>
+                {
+                    body.Armor = armor;
+                    return body;
+                });
+                npc?.SetAiVar(_armorRefreshAiVar, armor);
+            });
             SafeOverride<NpcInstance, int>("NPC_CHANGEFACE", (npc, headTexture) => ChangeBody(npc, body =>
             {
                 body.HeadTexNr = headTexture;
