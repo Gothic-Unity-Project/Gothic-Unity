@@ -54,6 +54,35 @@ namespace Gothic.Core.Services.Caches
         }
 
         /// <summary>
+        /// The name a mob shows in the focus: the world file stores the string constant's symbol (MOBNAME_CHEST,
+        /// MOBNAME_CITY), sometimes without its prefix (CHEST), like the engine looks it up. Empty if there is none
+        /// or the constant is empty (G2's MOBNAME_BENCH) or missing (G2's MOBNAME_GRAVETEAM_15).
+        /// </summary>
+        [NotNull]
+        public string GetMobFocusName([CanBeNull] IMovableObject mob)
+        {
+            var focusName = mob?.FocusName;
+            if (string.IsNullOrEmpty(focusName))
+                return string.Empty;
+
+            var vm = _gameStateService.GothicVm;
+            var nameSymbol = vm.GetSymbolByName(focusName) ?? vm.GetSymbolByName($"MOBNAME_{focusName}");
+            return nameSymbol is { Type: DaedalusDataType.String }
+                ? nameSymbol.GetString(0) ?? string.Empty
+                : string.Empty;
+        }
+
+        /// <summary>
+        /// A plain mob (oCMOB, nothing to use) with a name in the focus: signposts ("Do Khorinis"), shop signs and
+        /// graves. Hovered, it shows its name - nothing else (Docs/mobs.md).
+        /// </summary>
+        public bool IsNamedPlainMob([CanBeNull] IVirtualObject vob)
+        {
+            return vob is IMovableObject { Type: VirtualObjectType.oCMOB } mob &&
+                   !string.IsNullOrEmpty(GetMobFocusName(mob));
+        }
+
+        /// <summary>
         /// Hint: Instances only need to be initialized once in ZenKit.
         /// There are two ways of getting Item data. Via INSTANCE name or symbolIndex inside VM.
         /// </summary>

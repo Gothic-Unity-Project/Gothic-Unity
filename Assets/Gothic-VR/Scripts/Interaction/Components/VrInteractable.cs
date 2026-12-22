@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Gothic.Core.Const;
 using Gothic.Core.Logging;
 using Gothic.VR.Interaction.Backends.Xri;
 using Gothic.VR.Interaction.Models;
@@ -19,6 +20,8 @@ namespace Gothic.VR.Interaction.Components
     /// </summary>
     public class VrInteractable : MonoBehaviour
     {
+        private const string _hoverBoxName = "HoverBox";
+
         public event Action<VrGrabArgs> HoverEntered;
         public event Action<VrGrabArgs> HoverExited;
         public event Action<VrGrabArgs> BeforeGrabbed;
@@ -156,6 +159,78 @@ namespace Gothic.VR.Interaction.Components
             grab.SetUpAsHandle();
             go.AddComponent<XriInteractableBridge>().SetGrabTriggers(grabTrigger);
             return interactable;
+        }
+
+        /// <summary>
+        /// Makes a built Gothic object only hoverable by hand, near and far: nothing grabs or uses it (a signpost
+        /// shows its name, VRFocus). Adds VrInteractable and the backend's hover-only interactable with its bridge - in
+        /// this order, their Awake looks for each other. The bridge's Start collects the colliders below go.
+        /// Without a solid collider of its own (Spacer's cdDyn=FALSE: most of The Chronicles Of Myrtana's signs) the
+        /// object gets a hover box around its meshes on VobItemSocketedLayer: it collides with nothing, only the hands'
+        /// casts find it. null (logged) if go has no mesh to hover.
+        /// </summary>
+        public static VrInteractable AddHoverOnly(GameObject go)
+        {
+            if (!HasSolidCollider(go) && !TryAddHoverBox(go))
+                return null;
+
+            var interactable = go.AddComponent<VrInteractable>();
+            XriInteractableBridge.AddHoverOnly(go);
+            return interactable;
+        }
+
+        private static bool HasSolidCollider(GameObject go)
+        {
+            foreach (var goCollider in go.GetComponentsInChildren<Collider>())
+            {
+                if (goCollider.enabled && !goCollider.isTrigger)
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// A box around the object's meshes, in its own space (it turns with it).
+        /// </summary>
+        private static bool TryAddHoverBox(GameObject go)
+        {
+            var root = go.transform;
+            var hasBounds = false;
+            var bounds = new Bounds();
+            foreach (var meshFilter in go.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = meshFilter.sharedMesh;
+                if (mesh == null)
+                    continue;
+
+                var meshBounds = mesh.bounds;
+                for (var corner = 0; corner < 8; corner++)
+                {
+                    var point = meshBounds.center + Vector3.Scale(meshBounds.extents, new Vector3(
+                        (corner & 1) == 0 ? -1f : 1f, (corner & 2) == 0 ? -1f : 1f, (corner & 4) == 0 ? -1f : 1f));
+                    point = root.InverseTransformPoint(meshFilter.transform.TransformPoint(point));
+                    if (hasBounds)
+                        bounds.Encapsulate(point);
+                    else
+                        bounds = new Bounds(point, Vector3.zero);
+                    hasBounds = true;
+                }
+            }
+
+            if (!hasBounds)
+            {
+                Logger.LogWarning($"[VrInteractable] {go.name} has no collider and no mesh - it can't be hovered.",
+                    LogCat.VR);
+                return false;
+            }
+
+            var boxGo = new GameObject(_hoverBoxName) { layer = Constants.VobItemSocketedLayer };
+            boxGo.transform.SetParent(root, false);
+            var box = boxGo.AddComponent<BoxCollider>();
+            box.center = bounds.center;
+            box.size = bounds.size;
+            return true;
         }
 
         /// <summary>

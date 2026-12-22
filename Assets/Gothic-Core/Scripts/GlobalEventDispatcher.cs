@@ -70,6 +70,13 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer, NpcLoader, bool, bool> NpcMeshCullingChanged = new();
         public static readonly UnityEvent<GameObject> VobMeshCullingChanged = new();
 
+        /// <summary>
+        /// A plain mob with a focus name (VmCacheService.IsNamedPlainMob: signposts, shop signs, graves) got its mesh,
+        /// once per world load when it's first seen. VobContainer - the mob's own, GameObject - its mesh root.
+        /// Raised by VobInitializerDomain. VR makes it hoverable to show the name.
+        /// </summary>
+        public static readonly UnityEvent<VobContainer, GameObject> NamedMobBuilt = new();
+
         public static readonly UnityEvent<INpc> CreateNpc = new();
 
         /// <summary>
