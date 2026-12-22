@@ -1,11 +1,17 @@
+using Gothic.Core.Extensions;
+using Gothic.Core.Logging;
 using Gothic.Core.Models.UI;
+using Gothic.Core.Services.Config;
+using Reflex.Attributes;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Vm
 {
     /// <summary>
     /// Proof of concept for New Balance (Gothic 2 mod): the script functions its Union plugin adds (UNION_ABI.DLL), as far
     /// as we have them. Registered only when the running scripts declare them - no other game or mod does. So far its
-    /// messages on the screen: experience, log entries, bonuses, refusals, place names.
+    /// messages on the screen: experience, log entries, bonuses, refusals, place names, and its Gothic.ini access
+    /// (Menu_ReadInt/WriteInt: the difficulty chosen in the new game menus).
     /// The plugin's colors, icons and times aren't taken over.
     /// </summary>
     public class VmNewBalanceExternalDomain
@@ -24,10 +30,13 @@ namespace Gothic.Core.Domain.Vm
         // AI_NoticePrint counts in Gothic's virtual pixels.
         private const float _virtualScreenSize = 8192f;
 
+        [Inject] private readonly ConfigService _configService;
+
         private readonly VmUiExternalDomain _ui;
 
         public VmNewBalanceExternalDomain(VmUiExternalDomain ui)
         {
+            this.Inject();
             _ui = ui;
         }
 
@@ -54,6 +63,32 @@ namespace Gothic.Core.Domain.Vm
                     (item, message, seconds, kind) => Show(message, _messageRow));
             if (vm.GetSymbolByName("AI_NoticePrint") != null)
                 vm.RegisterExternal<int, int, string>("AI_NoticePrint", AI_NoticePrint);
+
+            if (vm.GetSymbolByName("Menu_ReadInt") != null)
+                vm.RegisterExternal<int, string, string>("Menu_ReadInt", Menu_ReadInt);
+            if (vm.GetSymbolByName("Menu_WriteInt") != null)
+                vm.RegisterExternal<string, string, int>("Menu_WriteInt", Menu_WriteInt);
+        }
+
+        /// <summary>
+        /// A Gothic.ini value (e.g. [AST] bMainDiff, the difficulty), 0 if missing. Our ini has no sections when read,
+        /// like MEM_GetGothOpt.
+        /// </summary>
+        private int Menu_ReadInt(string section, string key)
+        {
+            var text = _configService.Gothic.GetString(key, null);
+            if (int.TryParse(text, out var value))
+                return value;
+
+            if (text != null)
+                Logger.LogWarning($"[NewBalance] Menu_ReadInt([{section}] {key}): >{text}< is no number - 0",
+                    LogCat.Ui);
+            return 0;
+        }
+
+        private void Menu_WriteInt(string section, string key, int value)
+        {
+            _configService.Gothic.SetInt(section, key, value);
         }
 
         private void RegisterMessage(VmExternalGuard vm, string name, int row)
