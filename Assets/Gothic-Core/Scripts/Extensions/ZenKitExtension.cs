@@ -224,6 +224,31 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// A triggered loop mover (windmill, mill wheel) keeps running - also in save games, like Gothic's moverState
+        /// Opening. A world file stores no mover state (ZenKit's default is Open), so on a fresh world it only comes
+        /// from a trigger.
+        /// </summary>
+        public static bool IsLoopRunning(this IMover mover)
+        {
+            return mover.Behavior == MoverBehavior.Loop &&
+                   mover.MoverState == (int)VmGothicEnums.MoverState.Opening;
+        }
+
+        /// <summary>
+        /// Stores a running loop in the mover's save fields: the segment from key on and the position inside it
+        /// (progress 0...1). Also for a loop triggered before its GO exists (lazy loading) - MoverAdapter starts it.
+        /// </summary>
+        public static void SetLoopRunning(this IMover mover, int key, float progress)
+        {
+            var keyCount = Math.Max(1, mover.Keyframes.Count);
+            mover.ActKeyframe = key;
+            mover.NextKeyframe = (key + 1) % keyCount;
+            mover.ActKeyframeF = key + progress;
+            mover.AdvanceDir = 1;
+            mover.MoverState = (int)VmGothicEnums.MoverState.Opening;
+        }
+
+        /// <summary>
         /// A visual name is either extracted from Visual.Name or Name of VOB itself.
         /// </summary>
         public static string GetVisualName([CanBeNull] this IVirtualObject vob)

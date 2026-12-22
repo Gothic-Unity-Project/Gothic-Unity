@@ -17,6 +17,7 @@ namespace Gothic.Core.Adapters.Vob
     /// <summary>
     /// Drives zCMover movement along its ZenKit keyframes (gates, drawbridges, lifts), segment by segment.
     /// Open() moves to the last keyframe, Close() back to the first one, Toggle() switches between both.
+    /// Loop movers (windmills, mill wheels, rocking boats) run through their keys endlessly once triggered.
     /// Triggered by mobs (wheels, levers) via VRMobUseService.HandleMobGrab and by the trigger system
     /// (VobService.DispatchTrigger). When it arrives, it opens/closes its chained target mover(s) as well,
     /// or sends a trigger event if the target isn't a mover.
@@ -34,6 +35,14 @@ namespace Gothic.Core.Adapters.Vob
         private const float _lowRotationSpeed = 0.006f;
         private const float _lowRotationSpeedFactor = 300f;
 
+        // OpenGothic: G2's rocking harbour boats keep their slow speed (factor 7, measured) - with 300 they shook.
+        // Like them The Chronicles Of Myrtana's (Gothic 2 mod) boats in its harbour and at the coast.
+        private const float _boatRotationSpeedFactor = 7f;
+        private static readonly string[] _boatNamePrefixes =
+        {
+            "NW_HARBOUR_BOAT_", "HARBOURBOAT", "Q308_MOVER_BOAT_", "P17_BOAT_"
+        };
+
         private IMover _mover;
         private string _chainTarget;
 
@@ -43,6 +52,8 @@ namespace Gothic.Core.Adapters.Vob
         private float[] _segmentSeconds;
         private bool _isOpen;
         private bool _isMoving;
+        // A triggered loop mover: it runs while its GO is active (culling stops the coroutine, OnEnable resumes).
+        private bool _isLooping;
         private int _currentKeyIndex;
 
         // Key restored from a save game, applied in Start() (after the child VOBs are created).
@@ -87,6 +98,19 @@ namespace Gothic.Core.Adapters.Vob
         // Moved to another parent: the parent mover is looked up again.
         private void OnTransformParentChanged() => _isParentMoverResolved = false;
 
+        // Culling deactivates the GO and stops its coroutine: a loop goes on where it stopped once it's back.
+        private void OnEnable()
+        {
+            if (_isLooping && !_isMoving)
+                StartCoroutine(Loop(_segmentProgress));
+        }
+
+        private void OnDisable()
+        {
+            if (_isLooping)
+                _isMoving = false;
+        }
+
         private void Start()
         {
             if (_keyframes == null || _savedKeyIndex < 0 || _savedKeyIndex >= _keyframes.Length)
@@ -114,6 +138,12 @@ namespace Gothic.Core.Adapters.Vob
             if (_mover == null)
                 return;
 
+            if (_isLooping)
+            {
+                _mover.SetLoopRunning(_currentKeyIndex, _segmentProgress);
+                return;
+            }
+
             if (_isMoving)
             {
                 _mover.ActKeyframe = _segmentStart;
@@ -140,6 +170,17 @@ namespace Gothic.Core.Adapters.Vob
         /// </summary>
         private void ResumeSavedMove()
         {
+            // A running loop (saved, or triggered before this GO was created) goes on inside its segment.
+            if (_mover.IsLoopRunning())
+            {
+                if (_isLooping)
+                    return;
+
+                _currentKeyIndex = Mathf.Clamp(_mover.ActKeyframe, 0, _keyframes.Length - 1);
+                StartLoop(Mathf.Clamp01(_mover.ActKeyframeF - _currentKeyIndex));
+                return;
+            }
+
             var state = (VmGothicEnums.MoverState)_mover.MoverState;
             var step = Mathf.RoundToInt(_mover.AdvanceDir);
             var from = _mover.ActKeyframe;
@@ -260,7 +301,7 @@ namespace Gothic.Core.Adapters.Vob
         /// <summary>
         /// Gothic's mover speed is cm per millisecond for moving segments (OpenGothic: ticks = length / speed).
         /// Rotation-only segments treat it as rotations per second (slow ones scaled up, see OpenGothic
-        /// scaleRotSpeed - its per-world boat exception isn't ported).
+        /// scaleRotSpeed - boats less, IsBoat()).
         /// </summary>
         private float CalculateSegmentSeconds(int from, int to, float speed)
         {
@@ -276,22 +317,46 @@ namespace Gothic.Core.Adapters.Vob
             else
             {
                 var angle = Quaternion.Angle(_keyframes[from].rot, _keyframes[to].rot);
-                var rotationSpeed = speed < _lowRotationSpeed ? speed * _lowRotationSpeedFactor : speed;
+                var rotationSpeed = IsBoat() ? speed * _boatRotationSpeedFactor
+                    : speed < _lowRotationSpeed ? speed * _lowRotationSpeedFactor
+                    : speed;
                 milliseconds = angle / 360f * 1000f / rotationSpeed;
             }
 
             return Mathf.Max(1f, milliseconds) / 1000f;
         }
 
+        private bool IsBoat()
+        {
+            var name = _mover.Name ?? string.Empty;
+            foreach (var prefix in _boatNamePrefixes)
+            {
+                if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Trigger event, behaves per zCMover behavior (OpenGothic MoveTrigger::onTrigger).
         /// SingleKeys movers ignore it - they are driven by goto messages only (GoToKey*).
-        /// Loop movers toggle only; continuous looping isn't implemented.
+        /// Loop movers start their endless loop (StartLoop).
+        /// A culled mover (inactive GO) only takes a loop start - the other moves need it active.
         /// </summary>
         public void OnTrigger()
         {
             // Switched off by a message filter (VobService.DispatchEnable), like the engine's disabled trigger.
             if (!_mover.IsEnabled)
+                return;
+
+            if (_mover.Behavior == MoverBehavior.Loop)
+            {
+                StartLoop(0f);
+                return;
+            }
+
+            if (!isActiveAndEnabled)
                 return;
 
             switch (_mover.Behavior)
@@ -302,9 +367,64 @@ namespace Gothic.Core.Adapters.Vob
                     break;
                 case MoverBehavior.SingleKeys:
                     break;
-                default: // Toggle, Loop
+                default: // Toggle
                     Toggle();
                     break;
+            }
+        }
+
+        /// <summary>
+        /// OpenGothic's Loop state: once triggered, a loop mover never stops (further triggers change nothing).
+        /// Without two keys or speed it can't move, like there.
+        /// </summary>
+        private void StartLoop(float startProgress)
+        {
+            if (_isLooping || _keyframes == null || _keyframes.Length < 2 || _segmentSeconds[0] <= 0f)
+                return;
+
+            _isLooping = true;
+            _segmentProgress = startProgress;
+            Logger.Log($"[MoverAdapter] {_mover.Name} loops from key {_currentKeyIndex} ({startProgress:P0}).",
+                LogCat.Vob);
+            if (isActiveAndEnabled)
+                StartCoroutine(Loop(startProgress));
+        }
+
+        /// <summary>
+        /// Key after key, the last one back to the first, without an end: no start/end sounds, and only the
+        /// Segment* speed types ease (OpenGothic calcProgress: a loop has no first or last segment).
+        /// startProgress (0...1) continues inside the current segment.
+        /// </summary>
+        private IEnumerator Loop(float startProgress)
+        {
+            _isMoving = true;
+            _moveStep = 1;
+            var count = _keyframes.Length;
+            var progress = startProgress;
+            while (true)
+            {
+                var segmentStart = _currentKeyIndex;
+                var segmentEnd = (segmentStart + 1) % count;
+                var duration = _segmentSeconds[segmentStart];
+                _segmentStart = segmentStart;
+                _segmentEnd = segmentEnd;
+                _moveDestination = segmentEnd;
+
+                var (startPos, startRot) = _keyframes[segmentStart];
+                var (endPos, endRot) = _keyframes[segmentEnd];
+                var elapsed = progress * duration;
+                while (elapsed < duration)
+                {
+                    elapsed += Time.deltaTime;
+                    _segmentProgress = Mathf.Clamp01(elapsed / duration);
+                    var t = ApplySpeedCurve(_segmentProgress, false, false);
+                    SetPose(Vector3.Lerp(startPos, endPos, t), Quaternion.Slerp(startRot, endRot, t));
+                    yield return null;
+                }
+
+                progress = 0f;
+                _segmentProgress = 0f;
+                CurrentKeyIndex = segmentEnd;
             }
         }
 

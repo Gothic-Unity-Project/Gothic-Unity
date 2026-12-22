@@ -960,7 +960,19 @@ namespace Gothic.Core.Services.Vobs
                 {
                     if (mover?.Go == null || !mover.Go)
                         continue;
-                    mover.Go.GetComponentInChildren<MoverAdapter>()?.OnTrigger();
+
+                    // Culled movers too: a loop (G2's windmills, started at world start) must not miss it.
+                    var adapter = mover.Go.GetComponentInChildren<MoverAdapter>(true);
+                    if (adapter != null)
+                        adapter.OnTrigger();
+                    else if (mover.Vob is IMover { Behavior: MoverBehavior.Loop, IsEnabled: true } loopMover &&
+                             !loopMover.IsLoopRunning())
+                    {
+                        // Not created yet (lazy loading): the mover starts looping when it's created.
+                        loopMover.SetLoopRunning(0, 0f);
+                        Logger.Log($"[VobService] Loop mover '{name}' triggered before it was created.",
+                            LogCat.Vob);
+                    }
                 }
                 return;
             }
