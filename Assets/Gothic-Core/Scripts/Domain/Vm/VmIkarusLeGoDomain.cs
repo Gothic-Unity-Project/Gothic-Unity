@@ -138,7 +138,7 @@ namespace Gothic.Core.Domain.Vm
             _screen.Init(_guard, _memory);
             _items.Init(_guard, _memory);
             _logPages.Init(_guard, _memory);
-            _engineCalls.Init(_guard, (address, function) => IsHooked(address, function) != 0);
+            _engineCalls.Init(_guard, _hookEngine.IsRegistered);
             SetupTrialogeFunctions();
             SetupFrameFunctions();
             SetupKmLibFunctions();
