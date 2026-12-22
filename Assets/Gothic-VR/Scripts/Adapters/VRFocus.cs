@@ -72,23 +72,15 @@ namespace Gothic.VR.Adapters
         private RectTransform _nameCanvasRect;
         private bool _isNpc;
         private VrInteractable _interactable;
+        private bool _isInitialized;
 
         /// <summary>
-        /// A plain mob with a focus name (signpost, shop sign, grave - VRMobNameService) has no VR prefab: it becomes
-        /// hoverable (VrInteractable.AddHoverOnly) and shows its name like the other mobs. nameCanvas: an instance of
-        /// the mob prefabs' NameCanvas, made a child of mobGo (destroyed if mobGo can't be hovered: null, logged).
+        /// A plain mob with a focus name (signpost, shop sign, grave) has no VR prefab: VRMobNameService made it
+        /// hoverable (VrInteractable.AddHoverOnly) and gives it the mob prefabs' NameCanvas, a child of mobGo. Its name
+        /// shows like the other mobs'.
         /// </summary>
         public static VRFocus AddNameOnly(GameObject mobGo, GameObject nameCanvas)
         {
-            if (VrInteractable.AddHoverOnly(mobGo) == null)
-            {
-                Destroy(nameCanvas);
-                return null;
-            }
-
-            // Hidden until hovered - not even for the frame before Start.
-            nameCanvas.SetActive(false);
-            nameCanvas.transform.SetParent(mobGo.transform, false);
             var focus = mobGo.AddComponent<VRFocus>().Inject();
             focus._nameCanvas = nameCanvas;
             focus.Init();
@@ -102,8 +94,15 @@ namespace Gothic.VR.Adapters
                 Init();
         }
 
+        /// <summary>
+        /// Once: an AddNameOnly on an inactive mob runs Awake (with the canvas set) only when it's activated.
+        /// </summary>
         private void Init()
         {
+            if (_isInitialized)
+                return;
+            _isInitialized = true;
+
             _isNpc = GetComponent<VRNpc>() != null;
             _nameCanvasScale = _nameCanvas.transform.localScale;
             _nameCanvasRect = _nameCanvas.transform as RectTransform;
