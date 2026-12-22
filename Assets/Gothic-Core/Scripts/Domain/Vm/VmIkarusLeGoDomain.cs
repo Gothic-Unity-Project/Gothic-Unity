@@ -36,7 +36,8 @@ namespace Gothic.Core.Domain.Vm
     ///
     /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>, LeGo's
     /// screen (views, texts, item renders) is <see cref="VmLeGoScreenDomain"/>, Itm_GetPtr
-    /// <see cref="VmLeGoItemDomain"/>, The Chronicles Of Myrtana's quest log pages <see cref="KmLogPagesDomain"/>.
+    /// <see cref="VmLeGoItemDomain"/>, The Chronicles Of Myrtana's quest log pages <see cref="KmLogPagesDomain"/>,
+    /// script helpers around engine calls and the inventory hook <see cref="VmEngineCallDomain"/>.
     ///
     /// Known limitations:
     ///   - MEM_Goto (labels as numbers): not implemented
@@ -55,6 +56,7 @@ namespace Gothic.Core.Domain.Vm
         private readonly VmLeGoScreenDomain _screen = new();
         private readonly VmLeGoItemDomain _items = new();
         private readonly KmLogPagesDomain _logPages = new();
+        private readonly VmEngineCallDomain _engineCalls = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
         private readonly VmLeGoHookEngineDomain _hookEngine = new();
@@ -116,6 +118,7 @@ namespace Gothic.Core.Domain.Vm
             if (_configService.Dev.EnableIkarusMemory)
             {
                 VmSymbolTable.Create(_gameStateService.GothicVm, _memory);
+                SeedEngineTimer();
                 SeedEngineMemory();
                 if (_kmLib.IsKmLib)
                     SeedPlayerFocusMob();
@@ -135,6 +138,7 @@ namespace Gothic.Core.Domain.Vm
             _screen.Init(_guard, _memory);
             _items.Init(_guard, _memory);
             _logPages.Init(_guard, _memory);
+            _engineCalls.Init(_guard, (address, function) => IsHooked(address, function) != 0);
             SetupTrialogeFunctions();
             SetupFrameFunctions();
             SetupKmLibFunctions();
@@ -176,6 +180,22 @@ namespace Gothic.Core.Domain.Vm
             var bitfield = vm.GetSymbolByName("OCNPC.BITFIELD");
             if (bitfield != null)
                 _memory.WriteInt(IkarusLoopCompiler.ScratchNpcAddress + (int)bitfield.OffsetAsMember, 0);
+        }
+
+        /// <summary>
+        /// The engine's zCTimer (Ikarus' MEM_Timer is the object at MEMINT_zTimer_Address, not a pointer): factorMotion
+        /// 1 - the game runs at normal speed. Read as 0, The Chronicles Of Myrtana's smalltalk, gossip and preach loops
+        /// (ZS_SmallTalk_Loop: "MEM_Timer.factorMotion == 1.0") never said a line.
+        /// </summary>
+        private void SeedEngineTimer()
+        {
+            var vm = _gameStateService.GothicVm;
+            var timer = vm.GetSymbolByName("MEMINT_ZTIMER_ADDRESS");
+            var factorMotion = vm.GetSymbolByName("ZCTIMER.FACTORMOTION");
+            if (timer?.Type != DaedalusDataType.Int || factorMotion == null)
+                return;
+
+            _memory.WriteInt(timer.GetInt(0) + (int)factorMotion.OffsetAsMember, BitConverter.SingleToInt32Bits(1f));
         }
 
         /// <summary>
@@ -271,6 +291,7 @@ namespace Gothic.Core.Domain.Vm
             _screen.Stop();
             _items.Stop();
             _logPages.Stop();
+            _engineCalls.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
             Logger.AreStackTracesOff = false;
         }
