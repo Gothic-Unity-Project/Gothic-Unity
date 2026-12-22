@@ -47,10 +47,11 @@ namespace Gothic.Core.Domain.Npc
 
         /// <summary>
         /// The target's hit points are gone: true if he is knocked out, false if he dies. Nobody swimming is knocked
-        /// out. Gothic 2 (and its mods) ask the scripts like the engine: C_DropUnconscious with self = the target,
-        /// other = the attacker (monsters, bandits and the like kill; The Chronicles Of Myrtana keeps its important
-        /// NPCs alive against monsters there). Gothic 1 has no such function: only true humans go down unconscious,
-        /// a human is killed if the attacker hates him (permanent attitude hostile). NPC archers always kill.
+        /// out (Gothic 1 as well). Games and mods whose scripts define C_DropUnconscious (Gothic 2 and its mods) ask
+        /// the scripts like the engine: self = the target, other = the attacker (monsters, bandits and the like kill;
+        /// The Chronicles Of Myrtana keeps its important NPCs alive against monsters there). If that call fails, or
+        /// without such a function (Gothic 1), the old rule applies: only true humans go down unconscious, a human is
+        /// killed if the attacker hates him (permanent attitude hostile). NPC archers always kill.
         /// </summary>
         public bool IsKnockout(NpcContainer attacker, NpcContainer target)
         {
@@ -61,13 +62,22 @@ namespace Gothic.Core.Domain.Npc
             var dropUnconscious = vm.GetSymbolByName(_dropUnconsciousFunction);
             if (dropUnconscious is { Type: DaedalusDataType.Function, HasReturn: true, Size: 0 })
             {
-                bool isKnockout;
-                using (new VmGlobalsScope(vm, target.Instance, attacker.Instance, null))
-                    isKnockout = vm.Call<int>(dropUnconscious.Index) != 0;
-                Logger.Log($"[FightService] {target.Instance.GetName(NpcNameSlot.Slot0)} down by " +
-                           $"{attacker.Instance.GetName(NpcNameSlot.Slot0)} - C_DropUnconscious: {isKnockout}",
-                    LogCat.Fight);
-                return isKnockout;
+                try
+                {
+                    bool isKnockout;
+                    using (new VmGlobalsScope(vm, target.Instance, attacker.Instance, null))
+                        isKnockout = vm.Call<int>(dropUnconscious.Index) != 0;
+                    Logger.Log($"[FightService] {target.Instance.GetName(NpcNameSlot.Slot0)} down by " +
+                               $"{attacker.Instance.GetName(NpcNameSlot.Slot0)} - C_DropUnconscious: {isKnockout}",
+                        LogCat.Fight);
+                    return isKnockout;
+                }
+                catch (System.Exception e)
+                {
+                    // A broken script of a mod must not stop the fight: the old rule decides instead.
+                    Logger.LogWarning($"[FightService] C_DropUnconscious failed, using the attitude rule instead: {e}",
+                        LogCat.Fight);
+                }
             }
 
             if (!target.IsHuman())
