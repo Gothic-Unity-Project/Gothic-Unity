@@ -119,5 +119,31 @@ namespace Gothic.Tests.PlayMode
             expected.AddRange(System.Text.Encoding.ASCII.GetBytes("r\r\n  SubTitles=0\r\n"));
             CollectionAssert.AreEqual(expected, File.ReadAllBytes(iniPath));
         }
+
+        [Test]
+        public void FindsFirstSectionAfterUtf8Bom()
+        {
+            var iniPath = Path.Combine(_systemDir, "Gothic.ini");
+            File.WriteAllText(iniPath, "[GAME]\nsubTitles=1\n", new System.Text.UTF8Encoding(true));
+
+            new GothicIniWriter(iniPath).WriteSetting("GAME", "playLogoVideos", "0");
+
+            Assert.AreEqual("[GAME]\nsubTitles=1\nplayLogoVideos=0\n", File.ReadAllText(iniPath));
+        }
+
+        [Test]
+        public void RefusesKeysAndValuesThatBreakTheFile()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            var iniPath = Path.Combine(_systemDir, "Gothic.ini");
+            File.WriteAllText(iniPath, "[GAME]\nsubTitles=1\n");
+            var writer = new GothicIniWriter(iniPath);
+
+            writer.WriteSetting("", "a", "1");
+            writer.WriteSetting("GAME", "a=b", "1");
+            writer.WriteSetting("GAME", "name", "x\n[EVIL]");
+
+            Assert.AreEqual("[GAME]\nsubTitles=1\nname=x [EVIL]\n", File.ReadAllText(iniPath));
+        }
     }
 }
