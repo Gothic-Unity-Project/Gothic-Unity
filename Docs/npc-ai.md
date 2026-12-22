@@ -45,7 +45,8 @@ unless a module is named. Decisions: `Docs/adr/2026-10-31-npc-ai-port.md`.
 | `Actions/AnimationActions/Attack` | `AI_Attack`: picks the fight move (`FightAiMove`) and queues `AttackPlayAni` |
 | `Actions/AnimationActions/AttackPlayAni` | one fight move: hit frame, engine combo, run attack, strafe, ranged follow-up, swimming |
 | `Domain/Npc/NpcChaseMovement` (one per AttackPlayAni) | running after the target: NavMesh steering, climb, ladder, drop, give-up timer |
-| `Actions/AnimationActions/AbstractWalkAnimationAction2` | walking to WP/FP/NPC/item/mob, incl. ladders on the way |
+| `Actions/AnimationActions/AbstractWalkAnimationAction2` | walking to WP/FP/NPC/item/mob, incl. ladders and obstacles on the way |
+| `Domain/Npc/NpcWalkObstacleDomain` (static, state in `NpcProperties.WalkBlock`) | a walk or run that is blocked: climb, walk along (bounce), stop - see below |
 | `Adapters/Npc/NpcJumpFall` (via `INpcJumpFallFactory`) | falling, climbing, ladders, throws - only the tick; rules in `Domain/Npc/NpcFallDomain` and `Services/Movement/LedgeService` |
 | `Services/Npc/NpcNavMeshService` | NavMesh steer points and ladder links |
 
@@ -55,6 +56,36 @@ Platform and game version ports (in `Services/Context/`, registered in the modul
   `heroBlock` in Gothic.ini [GOTHIC_VR_IMMERSION]), Flat has its own.
 - `IContextRangedCombatService`: ranged damage, hit chance and the bow's reference range (also its weapon range). `Gothic1/.../G1RangedCombatService`, `Gothic2/...`.
 - `IMeleeDamageRule`: G1 critical hit vs G2 hit chance. `G1MeleeDamageRule`, `G2MeleeDamageRule`.
+
+## Obstacles on the way
+
+Like the engine (OpenGothic `MoveAlgo::onMoveFailed`, `Npc::tryJump`), always on. Decisions:
+`Docs/adr/2026-12-22-npc-walk-obstacles.md`.
+
+1. Every walk tick (`AbstractWalkAnimationAction2.HandleObstacle`, the fight's run in `NpcChaseMovement.Steer`) calls
+   `NpcWalkObstacleDomain.Tick` with the NPC's `NpcWalkBlock` (on the NPC, so the fight's 0.5 s run steps share it).
+   Every 0.3 s it compares the way made with the walk animation's speed (`AnimationSystem.GetMovementSpeed`, read
+   only when a sample is due); a gap between ticks (the NPC stood) starts the sampling over.
+2. Less than 30 %: blocked. One probe, `INpcJumpFall.TryGetObstacleAhead` (`NpcMoveBody`: the root motion's wall
+   sphere at hip height, a ray at hip and knee height, Default layer).
+3. Glancing (`|dot(side, normal)| >= 0.4`): turn 5..35 deg to the first free side and hold that heading 1.5 s
+   (`NpcWalkBlock.SlideDirection`, no turn to the goal meanwhile). Head-on: climb (`INpcJumpFall.TryStartClimb`,
+   JumpUpLow/Mid) if the goto hint allows it, else the same turns. The hints (`NpcGoToHint`, the engine's):
+   `Way` (GoToWp, GoToFp, GoToNpc) and `Enemy` (chase) climb; `Item` (GoToItem) and `Flee` only turn; `NextFp`
+   (GoToNextFp) ends its walk head-on. UseMob's walk ignores obstacles (`IsBlockedByObstacles`): it walks into the
+   mob.
+4. No free side, or the 4th block within 1.5 m and 8 s: stop. The action decides how (`OnBlockedByObstacle`):
+   walks stand while `NpcWalkObstacleDomain.IsHeld` (same spot, goal within 30 deg, at most 10 s); GoToNextFp ends;
+   Flee waits like cornered; the chase returns `Unreachable`. No teleport.
+5. One log line per block: `[NpcWalk] <npc> blocked -> climbs X m / slides +N deg / stops (reason)` (LogCat.Ai).
+
+Lost NPCs: an NPC falling 100 m without ground (`NpcJumpFall`) goes back with
+`NpcService.ReturnLostNpcToWayPoint` (routine waypoint, `self.wp`, `CurrentWayPoint`, `CurrentFreePoint`, nearest)
+and starts over (`ReEnableNpc`), logged `[NpcLost]`. Culled NPCs with a routine come back at its waypoint anyway
+(`NpcMeshCullingDomain`, `AiHandler.ReEnableNpc`).
+
+Per-frame cost per walking NPC: a few vector operations; probes (up to ~45 rays/sphere casts) only once per block.
+Nothing is saved.
 
 ## Feature switches
 
@@ -79,6 +110,7 @@ features of the port on or off - check them before you assume a behaviour comes 
 | change which parade an NPC shows (Gothic 1 and 2 names) | `AnimationService.GetParadeAnimationName` |
 | change how an NPC stumbles when hit (front: a step back) | `FightService.OnHitChangeAnimation` |
 | change how an NPC runs after its target (stuck, ladders, give up) | `NpcChaseMovement` |
+| change what a blocked walk does (climb, walk along, stop) | `NpcWalkObstacleDomain` (with `NpcWalkObstacleDomainTest`), the walk's goto hint in its action |
 | change melee damage | `MeleeDamageDomain`, G1/G2 formula in the module's `*MeleeDamageRule` |
 | change spell effects or an NPC's spell cast | `SpellHitDomain` |
 | change arrows and bolts | `ProjectileService` (flight), `RangedHitDomain` + `*RangedCombatService` (damage) |
