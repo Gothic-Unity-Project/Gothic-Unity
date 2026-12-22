@@ -1,0 +1,153 @@
+using System;
+using Gothic.Core.Extensions;
+using Gothic.Core.Logging;
+using Gothic.Core.Manager;
+using Gothic.Core.Services;
+using Gothic.Core.Services.Caches;
+using Gothic.Core.Services.Vobs;
+using Gothic.Core.Services.World;
+using Reflex.Attributes;
+using ZenKit;
+using ZenKit.Daedalus;
+using Logger = Gothic.Core.Logging.Logger;
+
+namespace Gothic.Core.Domain.Vm
+{
+    /// <summary>
+    /// Script helpers built around an engine function the scripts call through Ikarus' CALL__thiscall - machine code
+    /// that never runs here, so they did nothing - done in C#, and the engine hook on the hero's inventory. The
+    /// Chronicles Of Myrtana (a Gothic 2 mod) needs them for quests:
+    ///   - AniIsActive(npc, ani): zCModel::IsAnimationActive - dialog conditions and quest checks wait for one.
+    ///   - Npc_StartAnimation(npc, ani): zCModel::StartAnimation - gestures, the flute player, cutscene moves.
+    ///   - SetDialogueToldProperty(info, told): oCInfo.told - Q108 offers Kurt's dialog again.
+    ///   - Mob_ChangeFocusName(vob, name): oCMob.name - mining spots run dry, searched places say "nothing".
+    ///   - oCNpcInventory::Insert hooked to B_OnItemTaken(item): SQ118's weeds, teleport runes, item conversions.
+    /// Each one only when the scripts declare it with the expected signature. One per Gothic VM, owned by
+    /// VmIkarusLeGoDomain.
+    /// </summary>
+    public class VmEngineCallDomain
+    {
+        [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly VmCacheService _vmCacheService;
+        [Inject] private readonly SaveGameService _saveGameService;
+
+        // Gothic 2's oCNpcInventory::Insert where the item goes into the list - LeGo's HookEngineF address.
+        private const int _inventoryInsertAddress = 0x70C8A8;
+        private const string _inventoryInsertHook = "OCNPCINVENTORY__INSERT_HOOK";
+        private const string _itemTakenFunction = "B_ONITEMTAKEN";
+
+        // B_OnItemTaken converts items (removes one, creates another): that runs it again. Deeper is a loop.
+        private const int _maxItemTakenDepth = 4;
+
+        private DaedalusVm _vm;
+        private Func<int, string, bool> _isEngineHooked;
+        private DaedalusSymbol _itemTaken;
+        private int _itemTakenDepth;
+
+        public VmEngineCallDomain()
+        {
+            this.Inject();
+        }
+
+        /// <param name="isEngineHooked">Whether the scripts hooked that engine address with that function.</param>
+        public void Init(VmExternalGuard guard, Func<int, string, bool> isEngineHooked)
+        {
+            _vm = _gameStateService.GothicVm;
+            _isEngineHooked = isEngineHooked;
+
+            if (_vm.HasSignature("ANIISACTIVE", typeof(int), typeof(NpcInstance), typeof(string)))
+                guard.OverrideFunction<int, NpcInstance, string>("ANIISACTIVE", IsAnimationActive);
+            if (_vm.HasSignature("NPC_STARTANIMATION", typeof(int), typeof(NpcInstance), typeof(string)))
+                guard.OverrideFunction<int, NpcInstance, string>("NPC_STARTANIMATION", StartAnimation);
+            if (_vm.HasSignature("SETDIALOGUETOLDPROPERTY", null, typeof(int), typeof(int)))
+                guard.OverrideFunction<int, int>("SETDIALOGUETOLDPROPERTY", SetDialogueTold);
+            if (_vm.HasSignature("MOB_CHANGEFOCUSNAME", typeof(int), typeof(string), typeof(string)))
+                guard.OverrideFunction<int, string, string>("MOB_CHANGEFOCUSNAME", ChangeFocusName);
+
+            if (_vm.HasSignature(_itemTakenFunction, null, typeof(ItemInstance)))
+            {
+                _itemTaken = _vm.GetSymbolByName(_itemTakenFunction);
+                GlobalEventDispatcher.HeroItemsReceived.AddListener(OnHeroItemsReceived);
+            }
+        }
+
+        public void Stop()
+        {
+            GlobalEventDispatcher.HeroItemsReceived.RemoveListener(OnHeroItemsReceived);
+            _itemTaken = null;
+            _itemTakenDepth = 0;
+        }
+
+        /// <summary>
+        /// Is the NPC playing that animation now. The hero's body in VR plays none of his - false for him.
+        /// </summary>
+        private int IsAnimationActive(NpcInstance npc, string animationName)
+        {
+            var animationSystem = npc?.GetUserData()?.PrefabProps?.AnimationSystem;
+            return animationSystem != null && animationSystem.IsPlaying(animationName) ? 1 : 0;
+        }
+
+        /// <summary>
+        /// Plays the animation right away, not queued - like Npc_PlayAni (gestures in talks, the flute player, bosses
+        /// reacting to a hit).
+        /// </summary>
+        private int StartAnimation(NpcInstance npc, string animationName)
+        {
+            var animationSystem = npc?.GetUserData()?.PrefabProps?.AnimationSystem;
+            return animationSystem != null && animationSystem.PlayAnimation(animationName) ? 1 : 0;
+        }
+
+        private void SetDialogueTold(int info, int isTold)
+        {
+            // Resolved when called - injected, the dialogs closed a DI cycle through VmExternalService.
+            ReflexProjectInstaller.DIContainer.Resolve<DialogService>().SetInfoTold(info, isTold != 0);
+        }
+
+        /// <returns>FALSE if the name is no symbol of the scripts (the script's own answer), else TRUE.</returns>
+        private int ChangeFocusName(string vobName, string nameSymbol)
+        {
+            if (_vm.GetSymbolByName(nameSymbol) == null)
+                return 0;
+
+            ReflexProjectInstaller.DIContainer.Resolve<VobService>().Visibility.SetFocusName(vobName, nameSymbol);
+            return 1;
+        }
+
+        /// <summary>
+        /// Like the engine's hooked oCNpcInventory::Insert: the scripts see each item the hero gets. Not while the
+        /// world startup scripts of a loaded save run again - the items came from the save, they were taken before.
+        /// </summary>
+        private void OnHeroItemsReceived(int itemIndex, int amount)
+        {
+            if (_itemTaken == null || _saveGameService.IsRunningInitScriptsOfRestoredWorld ||
+                !_isEngineHooked(_inventoryInsertAddress, _inventoryInsertHook))
+                return;
+
+            if (_itemTakenDepth >= _maxItemTakenDepth)
+            {
+                Logger.LogWarningOnce($"ItemTaken.Depth.{itemIndex}",
+                    $"[Ikarus] {_itemTakenFunction} runs {_maxItemTakenDepth} levels deep - item {itemIndex} skipped.",
+                    LogCat.ZenKit);
+                return;
+            }
+
+            var item = _vmCacheService.TryGetItemData(itemIndex);
+            if (item == null)
+                return;
+
+            _itemTakenDepth++;
+            try
+            {
+                _vm.Call(_itemTaken.Index, item);
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"[Ikarus] {_itemTakenFunction}({item.Name}) failed: {e.Message}", LogCat.ZenKit);
+            }
+            finally
+            {
+                _itemTakenDepth--;
+            }
+        }
+    }
+}

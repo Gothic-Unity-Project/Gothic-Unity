@@ -35,7 +35,8 @@ namespace Gothic.Core.Domain.Vm
     ///
     /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>, LeGo's
     /// screen (views, texts, item renders) is <see cref="VmLeGoScreenDomain"/>, Itm_GetPtr
-    /// <see cref="VmLeGoItemDomain"/>.
+    /// <see cref="VmLeGoItemDomain"/>, script helpers around engine calls and the inventory hook
+    /// <see cref="VmEngineCallDomain"/>.
     ///
     /// Known limitations:
     ///   - MEM_Goto (labels as numbers): not implemented
@@ -53,6 +54,7 @@ namespace Gothic.Core.Domain.Vm
         private KmLibEmulationDomain _kmLib;
         private readonly VmLeGoScreenDomain _screen = new();
         private readonly VmLeGoItemDomain _items = new();
+        private readonly VmEngineCallDomain _engineCalls = new();
 
         // HookEngine*: engine address -> the Daedalus functions scripts hooked there (registered, not run yet).
         private readonly Dictionary<int, List<string>> _engineHooks = new();
@@ -129,6 +131,7 @@ namespace Gothic.Core.Domain.Vm
                 SafeOverride<int, int>("HLP_IS_OCMOBINTER", address => IsMobInter(address));
             _screen.Init(_guard, _memory);
             _items.Init(_guard, _memory);
+            _engineCalls.Init(_guard, (address, function) => IsHooked(address, function) != 0);
             SetupTrialogeFunctions();
             SetupFrameFunctions();
             SetupKmLibFunctions();
@@ -244,6 +247,7 @@ namespace Gothic.Core.Domain.Vm
             _frameFunctions?.Stop();
             _screen.Stop();
             _items.Stop();
+            _engineCalls.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
             Logger.AreStackTracesOff = false;
         }
