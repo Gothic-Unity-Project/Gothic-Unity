@@ -63,20 +63,29 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             // The instance's tactic: scripts change it there (The Chronicles Of Myrtana's bosses switch tactics when
             // hit, ONDAMAGE_RANDOMFAI), the VOB has the one of the start until the next save.
             var tactic = UpdateSpellMonsterMelee(out var meleeTactic) ? meleeTactic : NpcInstance.FightTactic;
-            // The hero starts a hit - the FA_ENEMY_(STORM)PREHIT table (parry,
-            // jump back, strafe). A tactic without one fights on with its normal table.
-            var prehitTemplate = FindPrehitTemplate();
+            // Like the engine (OpenGothic FightAlgo::fillQueue), the first table that has a move: after a hit it took
+            // FA_MY_W_STRAFE, the hero starting a hit FA_ENEMY_(STORM)PREHIT (parry, jump back, strafe), else the one
+            // of range and focus.
+            var hitMove = TakeAfterHitMove(tactic);
+            var prehitTemplate = hitMove == FightAiMove.Nop ? FindPrehitTemplate() : null;
             var prehitAi = prehitTemplate != null ? VmCacheService.TryGetFightAiData(prehitTemplate, tactic) : null;
             var prehitMove = prehitAi?.GetRandomMove() ?? FightAiMove.Nop;
-            var aiFunctionTemplate = prehitMove != FightAiMove.Nop ? prehitTemplate : FindAiFunctionTemplate();
-            // Null when the FIGHT VM couldn't be loaded at all (e.g. a mod DAT ZenKit can't parse and
-            // no loose fallback existed — see ResourceCacheService.TryGetDaedalusVm). Plain Attack
-            // keeps combat functional without move tables, instead of NRE-ing the whole AiHandler.
-            var fightAi = prehitMove != FightAiMove.Nop ? prehitAi : VmCacheService.TryGetFightAiData(aiFunctionTemplate, tactic);
-            _move = prehitMove != FightAiMove.Nop ? prehitMove : fightAi?.GetRandomMove() ?? FightAiMove.Attack;
-            if (prehitMove != FightAiMove.Nop)
+            if (hitMove != FightAiMove.Nop)
+                _move = hitMove;
+            else if (prehitMove != FightAiMove.Nop)
+            {
+                _move = prehitMove;
                 Logger.Log($"[Prehit] {NpcInstance.GetName(NpcNameSlot.Slot0)} reacts to the hero's swing: " +
                            $"{string.Format(prehitTemplate, tactic)} -> {_move}", LogCat.Fight);
+            }
+            else
+            {
+                // Null when the FIGHT VM couldn't be loaded at all (e.g. a mod DAT ZenKit can't parse and
+                // no loose fallback existed — see ResourceCacheService.TryGetDaedalusVm). Plain Attack
+                // keeps combat functional without move tables, instead of NRE-ing the whole AiHandler.
+                var fightAi = VmCacheService.TryGetFightAiData(FindAiFunctionTemplate(), tactic);
+                _move = fightAi?.GetRandomMove() ?? FightAiMove.Attack;
+            }
             _move = AvoidBlockedShot(_move);
             Logger.Log($"[Attack] {NpcInstance.GetName(NpcNameSlot.Slot0)} move={_move} fightMode={(VmGothicEnums.WeaponState)Vob.FightMode} tactic={tactic}" +
                        (NpcContainer.IsSpellMonsterInMelee ? " (spell monster in melee)" : ""), LogCat.Ai);
@@ -254,6 +263,25 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         private const float _spellMonsterMeleeRangeFactor = 2f;
 
         /// <summary>
+        /// Like the engine (OpenGothic Npc::takeDamage -> FightAlgo::onTakeHit, fillQueue): the first fight move after
+        /// a hit the NPC took comes from FA_MY_W_STRAFE - The Chronicles Of Myrtana's strong tactics parry there,
+        /// Gothic 2's few tactics with one strafe. Without a move there the usual tables decide.
+        /// </summary>
+        private FightAiMove TakeAfterHitMove(int tactic)
+        {
+            if (!Props.HasTakenFightHit)
+                return FightAiMove.Nop;
+
+            Props.HasTakenFightHit = false;
+            var move = VmCacheService.TryGetFightAiData(FightConst.AttackActions.MyWStrafe, tactic)?.GetRandomMove() ??
+                       FightAiMove.Nop;
+            if (move != FightAiMove.Nop)
+                Logger.Log($"[Attack] {NpcInstance.GetName(NpcNameSlot.Slot0)} answers the hit it took: " +
+                           $"{string.Format(FightConst.AttackActions.MyWStrafe, tactic)} -> {move}", LogCat.Fight);
+            return move;
+        }
+
+        /// <summary>
         /// OpenGothic FightAlgo::fillQueue: the enemy is in his "prehit" (an attack started, before its hit frame), in
         /// his weapon range, both face each other -> FA_ENEMY_STORMPREHIT while he runs, else FA_ENEMY_PREHIT.
         /// Only the hero has a prehit here - his swing in VR (GlobalEventDispatcher.HeroMeleeSwing).
@@ -418,36 +446,14 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 // Some attacks have no action. Therefore TryGetFightAiData() returns Nop as fallback.
                 case FightAiMove.Nop:
                     break;
+                // The chains of swings (Docs/adr/2026-12-22-npc-attack-chains.md): one swing per queued move, a swing
+                // asked for in the combo window of the one before goes on from there (AttackPlayAni).
                 case FightAiMove.AttackSide:
-                    if (Random.Range(0, 2) == 0)
-                        _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackL), _move, _enemy);
-                    else
-                        _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackR), _move, _enemy);
-                    break;
-                // Combo attacks chain multiple hit windows in sequence, matching the original Gothic engine.
-                // Each PlayAttackAni call enqueues one swing; they play back-to-back before the next AI_Attack loop.
                 case FightAiMove.AttackFront:
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackL), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackR), FightAiMove.Attack, _enemy);
-                    break;
                 case FightAiMove.AttackTriple:
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.Attack), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackL), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackR), FightAiMove.Attack, _enemy);
-                    break;
                 case FightAiMove.AttackWhirl:
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackL), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackR), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackL), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackR), FightAiMove.Attack, _enemy);
-                    break;
                 case FightAiMove.AttackMaster:
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackL), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackR), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.Attack), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackL), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackR), FightAiMove.Attack, _enemy);
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.Attack), FightAiMove.Attack, _enemy);
+                    PlaySwings(GetSwings(_move));
                     break;
                 case FightAiMove.Parry:
                     _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackBlock), _move, _enemy);
@@ -473,6 +479,100 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             }
             
             IsFinishedFlag = true;
+        }
+
+        // The engine's swings of a fight move (OpenGothic FightAlgo::nextFromQueue): Attack = the front combo
+        // (S_*ATTACK, continued part by part), AttackL/AttackR = the side swings (T_*ATTACKL/R).
+        private static readonly VmGothicEnums.AnimationType[] _sideSwings =
+            { VmGothicEnums.AnimationType.AttackL, VmGothicEnums.AnimationType.AttackR };
+        private static readonly VmGothicEnums.AnimationType[] _frontSwingsLeft =
+            { VmGothicEnums.AnimationType.AttackL, VmGothicEnums.AnimationType.Attack };
+        private static readonly VmGothicEnums.AnimationType[] _frontSwingsRight =
+            { VmGothicEnums.AnimationType.AttackR, VmGothicEnums.AnimationType.Attack };
+        private static readonly VmGothicEnums.AnimationType[] _tripleSwingsFrontFirst =
+        {
+            VmGothicEnums.AnimationType.Attack, VmGothicEnums.AnimationType.AttackR,
+            VmGothicEnums.AnimationType.AttackL
+        };
+        private static readonly VmGothicEnums.AnimationType[] _tripleSwingsSideFirst =
+        {
+            VmGothicEnums.AnimationType.AttackL, VmGothicEnums.AnimationType.AttackR,
+            VmGothicEnums.AnimationType.Attack
+        };
+        private static readonly VmGothicEnums.AnimationType[] _whirlSwings =
+        {
+            VmGothicEnums.AnimationType.AttackL, VmGothicEnums.AnimationType.AttackR,
+            VmGothicEnums.AnimationType.AttackL, VmGothicEnums.AnimationType.AttackR
+        };
+        private static readonly VmGothicEnums.AnimationType[] _masterSwings =
+        {
+            VmGothicEnums.AnimationType.AttackL, VmGothicEnums.AnimationType.AttackR,
+            VmGothicEnums.AnimationType.Attack, VmGothicEnums.AnimationType.Attack,
+            VmGothicEnums.AnimationType.Attack, VmGothicEnums.AnimationType.Attack
+        };
+
+        private static VmGothicEnums.AnimationType[] GetSwings(FightAiMove move)
+        {
+            return move switch
+            {
+                FightAiMove.AttackSide => _sideSwings,
+                FightAiMove.AttackFront => Random.Range(0, 2) == 0 ? _frontSwingsLeft : _frontSwingsRight,
+                FightAiMove.AttackTriple => Random.Range(0, 2) == 0 ? _tripleSwingsFrontFirst : _tripleSwingsSideFirst,
+                FightAiMove.AttackWhirl => _whirlSwings,
+                _ => _masterSwings
+            };
+        }
+
+        /// <summary>
+        /// Queues the swings of a fight move. Like the engine (OpenGothic Npc::implAttack), a side swing out of the
+        /// weapon range is left out. The log names the MDS each swing plays from - an overlay's own swing (The
+        /// Chronicles Of Myrtana's Humans_SpecialCombo_* kicks) shows there.
+        /// </summary>
+        private void PlaySwings(VmGothicEnums.AnimationType[] swings)
+        {
+            var isInWRange = _fightService.GetFightDistance(NpcContainer, _enemy.GetUserData()) <=
+                             GetAttackRange(NpcContainer.IsSpellMonsterInMelee);
+            var log = new System.Text.StringBuilder();
+            foreach (var swing in swings)
+            {
+                if (swing != VmGothicEnums.AnimationType.Attack && !isInWRange)
+                    continue;
+
+                var name = GetSwingAnimName(swing);
+                _npcAiService.PlayAttackAni(NpcInstance, name, FightAiMove.Attack, _enemy);
+                if (log.Length > 0)
+                    log.Append(", ");
+                log.Append(name).Append(" (")
+                    .Append(AnimationService.ResolveMds(name, Props.MdsNameBase, Props.MdsOverlays) ?? "-").Append(')');
+            }
+
+            Logger.Log($"[Attack] {NpcInstance.GetName(NpcNameSlot.Slot0)} {_move}: " +
+                       (log.Length > 0 ? log.ToString() : "no swing - out of weapon range"), LogCat.Fight);
+        }
+
+        /// <summary>
+        /// A side swing the model doesn't have is its front swing: Gothic's monsters and fist fighters only have
+        /// S_FISTATTACK (the engine plays it for every swing of a fist fight), The Chronicles Of Myrtana gives some of
+        /// them T_FISTATTACKL/R.
+        /// </summary>
+        private string GetSwingAnimName(VmGothicEnums.AnimationType swing)
+        {
+            if (swing == VmGothicEnums.AnimationType.Attack)
+                return GetAnimName(swing);
+
+            // Asked with the weapon mode: no fallback warning for a model without it.
+            var fightMode = (VmGothicEnums.WeaponState)Vob.FightMode;
+            var name = AnimationService.GetAnimationName(swing, NpcContainer, fightMode);
+            if (AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsOverlays) != null)
+                return name;
+            if (fightMode != VmGothicEnums.WeaponState.Fist)
+            {
+                // Monsters with a weapon mode but fist animations (gobbos with a mace).
+                name = AnimationService.GetAnimationName(swing, NpcContainer, VmGothicEnums.WeaponState.Fist);
+                if (AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsOverlays) != null)
+                    return name;
+            }
+            return GetAnimName(VmGothicEnums.AnimationType.Attack);
         }
 
         private float GetDistance()
