@@ -150,8 +150,12 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             if (!animationName.EqualsIgnoreCase(Action.String0))
             {
-                // Another attack animation (left/right): it starts fresh, the old one goes.
+                // Another attack animation (left/right): it starts fresh, the old one goes, its combo starts anew
+                // (OpenGothic Pose::continueCombo).
                 PrefabProps.AnimationSystem.StopAnimation(animationName);
+                Props.AttackComboLength = 0;
+                Logger.Log($"[Combo] {NpcInstance.GetName(NpcNameSlot.Slot0)} {animationName} -> {Action.String0} " +
+                           "in its combo window", LogCat.Animation);
                 return false;
             }
 
@@ -181,9 +185,11 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             if (!_hasHitFired)
                 return;
 
+            // Like the engine (OpenGothic Pose::continueCombo), a swing asked for in the window goes on from there: the
+            // same animation with its next part, another one (a side swing after the front combo) right away.
             var hasNextPart = _comboIndex + 1 < animationSystem.OptimalFrameCount;
             var isComboLeft = Props.AttackComboLength < animationSystem.ComboWindowCount;
-            if (hasNextPart && isComboLeft && Props.AnimationQueue.Count > 0 &&
+            if ((hasNextPart || IsOtherSwingQueued()) && isComboLeft && Props.AnimationQueue.Count > 0 &&
                 animationSystem.IsComboWindowOpen(Action.String0, _comboIndex))
             {
                 Props.AttackComboLength++;
@@ -201,6 +207,15 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 animationSystem.StopAnimation(Action.String0);
                 IsFinishedFlag = true;
             }
+        }
+
+        /// <summary>
+        /// The next queued move is a melee swing with another animation.
+        /// </summary>
+        private bool IsOtherSwingQueued()
+        {
+            return Props.AnimationQueue.Count > 0 && Props.AnimationQueue.Peek() is AttackPlayAni next &&
+                   next.IsMeleeAttackMove() && !next.Action.String0.EqualsIgnoreCase(Action.String0);
         }
 
         private bool IsSwimming()
