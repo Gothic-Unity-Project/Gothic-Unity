@@ -47,6 +47,7 @@ namespace Gothic.Core.Domain.SaveGames
             npc.Vob.CopyStatsFromInstance(npc.Instance);
             FlushAiVars(npc);
             FlushEquipment(npc);
+            FlushOverlays(npc);
         }
 
         /// <summary>
@@ -68,6 +69,7 @@ namespace Gothic.Core.Domain.SaveGames
             var xp = vob.Xp;
             var xpNextLevel = vob.XpNextLevel;
             var lp = vob.Lp;
+            var overlays = vob.Overlays;
 
             initInstance();
 
@@ -87,6 +89,7 @@ namespace Gothic.Core.Domain.SaveGames
 
             // The constructor equipped its default items (EquipItem).
             RestoreEquipment(npc);
+            RestoreOverlays(npc, overlays);
 
             // Npc_IsDead() checks the body state, which isn't part of a save game.
             if (npc.Instance.GetAttribute(NpcAttribute.HitPoints) <= 0)
@@ -201,6 +204,33 @@ namespace Gothic.Core.Domain.SaveGames
             }
         }
 
+        /// <summary>
+        /// The overlays the scripts applied (Mdl_ApplyOverlayMds), oldest first - like the engine's oCNpc. Many come
+        /// later than the constructor: The Chronicles Of Myrtana's wounded Jorn gets HUMANS_HURT.mds from his changed
+        /// armor's script, which doesn't run again after loading.
+        /// </summary>
+        private static void FlushOverlays(NpcContainer npc)
+        {
+            npc.Vob.ClearOverlays();
+            foreach (var overlay in npc.Props.MdsScriptOverlays)
+                npc.Vob.AddOverlay(overlay);
+        }
+
+        /// <summary>
+        /// The saved overlays replace the ones the constructor applied. None saved (older save games, NPCs without
+        /// any): the constructor's stay.
+        /// </summary>
+        private static void RestoreOverlays(NpcContainer npc, List<string> overlays)
+        {
+            if (overlays == null || overlays.Count == 0)
+                return;
+
+            var props = npc.Props;
+            props.MdsScriptOverlays.Clear();
+            overlays.ForEach(props.ApplyScriptOverlay);
+            Logger.Log($"[SaveGame] {npc.Vob.Name}: overlays {string.Join(", ", overlays)} restored.", LogCat.Loading);
+        }
+
         private void RestoreEquipment(NpcContainer npc)
         {
             npc.Props.EquippedItems.Clear();
@@ -219,6 +249,29 @@ namespace Gothic.Core.Domain.SaveGames
 
                 npc.Props.EquippedItems.Add(itemData);
             }
+
+            RestoreArmorVisual(npc);
+        }
+
+        /// <summary>
+        /// The constructor dressed the NPC in its first armor. An armor changed later (Greg in Lobart's clothes,
+        /// Npc_ChangeArmor) is the saved one - its body like EquipDomain.UpdateArmorVisual. The mesh isn't built yet.
+        /// </summary>
+        private static void RestoreArmorVisual(NpcContainer npc)
+        {
+            var props = npc.Props;
+            if (string.IsNullOrEmpty(props.BodyData.Body))
+                return; // No Mdl_SetVisualBody: monsters
+
+            var armor = props.EquippedItems.FirstOrDefault(i => i.IsArmor() && !i.IsHelmet());
+            var mdm = string.IsNullOrEmpty(armor?.VisualChange) ? props.BodyData.Body : armor.VisualChange;
+            props.BodyData.Armor = armor?.Index ?? -1;
+            if (mdm.EqualsIgnoreCase(props.MdmName))
+                return;
+
+            Logger.Log($"[SaveGame] {npc.Vob.Name}: body '{mdm}' of the saved armor instead of '{props.MdmName}'.",
+                LogCat.Loading);
+            props.MdmName = mdm;
         }
 
         /// <summary>
