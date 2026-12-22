@@ -190,7 +190,7 @@ namespace Gothic.Core.Domain.Npc
                 DamageTypes = damageTypes,
                 Weapon = weapon
             };
-            for (var type = 0; type < DamageDescriptor.TypeCount; type++)
+            for (var type = 0; type < FightConst.DamageTypeCount; type++)
             {
                 if ((damageTypes & (1 << type)) != 0)
                     descriptor.Damage[type] = attacker.Instance.GetDamage((DamageType)type) +

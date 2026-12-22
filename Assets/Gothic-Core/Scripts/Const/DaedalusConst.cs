@@ -85,6 +85,9 @@ namespace Gothic.Core.Const
         public const int SplSendStop = 3;
         public const int SplNextLevel = 4;
 
+        // C_NPC.attribute[ATR_INDEX_MAX]: hit points, their max, mana, its max, strength, dexterity, regeneration.
+        public const int AttributeCount = 8;
+
         public static class Svm
         {
             // SVM keys the engine's oCMobLockable::CanOpen uses (output via DialogService.HeroSaySvm / OutputSvm).

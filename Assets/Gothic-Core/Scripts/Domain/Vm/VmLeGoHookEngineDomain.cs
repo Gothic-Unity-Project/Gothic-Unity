@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -14,6 +15,7 @@ using UnityEngine;
 using ZenKit;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
+using Descriptor = Gothic.Core.Const.ZenGineAddresses.DamageDescriptorOffsets;
 
 namespace Gothic.Core.Domain.Vm
 {
@@ -35,33 +37,12 @@ namespace Gothic.Core.Domain.Vm
     {
         [Inject] private readonly GameStateService _gameStateService;
 
-        // Gothic 2 Addon: oCNpc::OnDamage(oSDamageDescriptor&) and the place behind the hit points' change.
-        private const int _onDamageAddress = 6709472;
-        private const int _onDamageAppliedAddress = 6742560;
-
-        // oSDamageDescriptor of the engine (Ikarus' class has the same offsets).
-        private const int _descriptorSize = 256;
-        private const int _vobAttackerOffset = 4;
-        private const int _npcAttackerOffset = 8;
-        private const int _vobHitOffset = 12;
-        private const int _itemWeaponOffset = 20;
-        private const int _spellIdOffset = 24;
-        private const int _spellCategoryOffset = 28;
-        private const int _spellLevelOffset = 32;
-        private const int _damageTypesOffset = 36;
-        private const int _weaponModeOffset = 40;
-        private const int _damageOffset = 44;
-        private const int _damageTotalOffset = 76;
-        private const int _damageMultiplierOffset = 80;
-        private const int _damageDontKillOffset = 140;
-
         // A hook's stack: [ESP] the return address, [ESP + 4] the descriptor.
         private const int _stackSize = 16;
         private const int _argumentOffset = 4;
 
         // A hook's damage hits again (a spell it casts): hooks inside hooks, but not forever.
         private const int _maxDepth = 4;
-        private const int _attributeCount = 8;
 
         private DaedalusVm _vm;
         private VmVirtualMemory _memory;
@@ -141,7 +122,7 @@ namespace Gothic.Core.Domain.Vm
             if (functions.Contains(function, StringComparer.OrdinalIgnoreCase))
                 return;
             functions.Add(function);
-            var runs = address is _onDamageAddress or _onDamageAppliedAddress ? "runs on every hit" : "doesn't run";
+            var runs = address is ZenGineAddresses.OnDamage or ZenGineAddresses.OnDamageApplied ? "runs on every hit" : "doesn't run";
             Logger.Log($"[LeGo] {api}(0x{address:X}) -> {function} registered ({runs} in Gothic Unity)",
                 LogCat.ZenKit);
         }
@@ -152,16 +133,16 @@ namespace Gothic.Core.Domain.Vm
         public void RunDamageHooks(DamageDescriptor descriptor)
         {
             // No registry without DeveloperConfig.EnableHookEngineRegistry: only HookEngineI registers.
-            if (_vm == null || (!HasHooks(_onDamageAddress) && !HasHooks(_onDamageAppliedAddress)))
+            if (_vm == null || (!HasHooks(ZenGineAddresses.OnDamage) && !HasHooks(ZenGineAddresses.OnDamageApplied)))
                 return;
 
             RememberHeroAttack(descriptor);
             var address = WriteDescriptor(descriptor);
             _descriptors[descriptor] = address;
-            if (!HasHooks(_onDamageAddress))
+            if (!HasHooks(ZenGineAddresses.OnDamage))
                 return;
 
-            Run(_onDamageAddress, descriptor, address);
+            Run(ZenGineAddresses.OnDamage, descriptor, address);
             ReadDescriptor(descriptor, address);
         }
 
@@ -173,8 +154,8 @@ namespace Gothic.Core.Domain.Vm
             if (!_descriptors.Remove(descriptor, out var address))
                 return;
 
-            if (HasHooks(_onDamageAppliedAddress))
-                Run(_onDamageAppliedAddress, descriptor, address);
+            if (HasHooks(ZenGineAddresses.OnDamageApplied))
+                Run(ZenGineAddresses.OnDamageApplied, descriptor, address);
             _memory.Free(address);
         }
 
@@ -268,28 +249,28 @@ namespace Gothic.Core.Domain.Vm
 
         private int WriteDescriptor(DamageDescriptor descriptor)
         {
-            var address = _memory.Alloc(_descriptorSize);
+            var address = _memory.Alloc(Descriptor.Size);
             var attacker = AddressOfNpc(descriptor.Attacker);
-            _memory.WriteInt(address + _vobAttackerOffset, attacker);
-            _memory.WriteInt(address + _npcAttackerOffset, attacker);
-            _memory.WriteInt(address + _vobHitOffset, AddressOfNpc(descriptor.Victim));
-            _memory.WriteInt(address + _itemWeaponOffset,
+            _memory.WriteInt(address + Descriptor.VobAttacker, attacker);
+            _memory.WriteInt(address + Descriptor.NpcAttacker, attacker);
+            _memory.WriteInt(address + Descriptor.VobHit, AddressOfNpc(descriptor.Victim));
+            _memory.WriteInt(address + Descriptor.ItemWeapon,
                 descriptor.Weapon != null ? _memory.AddressOfItem(descriptor.Weapon) : 0);
-            _memory.WriteInt(address + _spellIdOffset, descriptor.SpellId);
-            _memory.WriteInt(address + _spellCategoryOffset, descriptor.SpellCategory);
-            _memory.WriteInt(address + _spellLevelOffset, descriptor.SpellLevel);
-            _memory.WriteInt(address + _damageTypesOffset, descriptor.DamageTypes);
-            _memory.WriteInt(address + _weaponModeOffset, (int)descriptor.WeaponMode);
+            _memory.WriteInt(address + Descriptor.SpellId, descriptor.SpellId);
+            _memory.WriteInt(address + Descriptor.SpellCategory, descriptor.SpellCategory);
+            _memory.WriteInt(address + Descriptor.SpellLevel, descriptor.SpellLevel);
+            _memory.WriteInt(address + Descriptor.DamageTypes, descriptor.DamageTypes);
+            _memory.WriteInt(address + Descriptor.WeaponMode, (int)descriptor.WeaponMode);
 
             var total = 0;
-            for (var i = 0; i < DamageDescriptor.TypeCount; i++)
+            for (var i = 0; i < FightConst.DamageTypeCount; i++)
             {
-                _memory.WriteInt(address + _damageOffset + i * 4, descriptor.Damage[i]);
+                _memory.WriteInt(address + Descriptor.Damage + i * 4, descriptor.Damage[i]);
                 if ((descriptor.DamageTypes & (1 << i)) != 0)
                     total += descriptor.Damage[i];
             }
-            _memory.WriteInt(address + _damageTotalOffset, BitConverter.SingleToInt32Bits(total));
-            _memory.WriteInt(address + _damageMultiplierOffset, BitConverter.SingleToInt32Bits(1f));
+            _memory.WriteInt(address + Descriptor.DamageTotal, BitConverter.SingleToInt32Bits(total));
+            _memory.WriteInt(address + Descriptor.DamageMultiplier, BitConverter.SingleToInt32Bits(1f));
             return address;
         }
 
@@ -299,10 +280,10 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         private void ReadDescriptor(DamageDescriptor descriptor, int address)
         {
-            for (var i = 0; i < DamageDescriptor.TypeCount; i++)
-                descriptor.Damage[i] = _memory.ReadInt(address + _damageOffset + i * 4);
-            descriptor.DamageTypes = _memory.ReadInt(address + _damageTypesOffset);
-            descriptor.IsDamageDontKill = _memory.ReadInt(address + _damageDontKillOffset) != 0;
+            for (var i = 0; i < FightConst.DamageTypeCount; i++)
+                descriptor.Damage[i] = _memory.ReadInt(address + Descriptor.Damage + i * 4);
+            descriptor.DamageTypes = _memory.ReadInt(address + Descriptor.DamageTypes);
+            descriptor.IsDamageDontKill = _memory.ReadInt(address + Descriptor.DamageDontKill) != 0;
         }
 
         /// <summary>
@@ -316,11 +297,11 @@ namespace Gothic.Core.Domain.Vm
                 if (npc?.Instance == null || npc.Vob == null || npcs.Exists(entry => entry.Item1 == npc))
                     continue;
 
-                var attributes = new int[_attributeCount];
-                var protections = new int[DamageDescriptor.TypeCount];
-                for (var i = 0; i < _attributeCount; i++)
+                var attributes = new int[DaedalusConst.AttributeCount];
+                var protections = new int[FightConst.DamageTypeCount];
+                for (var i = 0; i < DaedalusConst.AttributeCount; i++)
                     attributes[i] = npc.Instance.GetAttribute((NpcAttribute)i);
-                for (var i = 0; i < DamageDescriptor.TypeCount; i++)
+                for (var i = 0; i < FightConst.DamageTypeCount; i++)
                     protections[i] = npc.Instance.GetProtection((DamageType)i);
                 npcs.Add((npc, attributes, protections));
             }
@@ -341,13 +322,13 @@ namespace Gothic.Core.Domain.Vm
             foreach (var (npc, attributes, protections) in npcs)
             {
                 var hadHitPoints = npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) > 0;
-                for (var i = 0; i < _attributeCount; i++)
+                for (var i = 0; i < DaedalusConst.AttributeCount; i++)
                 {
                     var value = npc.Instance.GetAttribute((NpcAttribute)i);
                     if (value != attributes[i])
                         _npcService.SetAttribute(npc, (NpcAttribute)i, value);
                 }
-                for (var i = 0; i < DamageDescriptor.TypeCount; i++)
+                for (var i = 0; i < FightConst.DamageTypeCount; i++)
                 {
                     var value = npc.Instance.GetProtection((DamageType)i);
                     if (value != protections[i])
