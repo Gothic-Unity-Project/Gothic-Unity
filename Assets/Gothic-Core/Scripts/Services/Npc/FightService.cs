@@ -377,7 +377,11 @@ namespace Gothic.Core.Services.Npc
             if (hit.IsDown)
                 GoDown(attacker, target, isHero, damageOverride, hit.IsDamageDontKill);
             else
+            {
+                // Like the engine (OpenGothic takeDamage -> FightAlgo::onTakeHit): its next fight move answers the hit.
+                target.Props.HasTakenFightHit = true;
                 ReactToHurt(attacker, target, isHeroAttacker);
+            }
 
             _damagePerceptionDomain.BroadcastDamagePerceptions(attacker, target);
         }
