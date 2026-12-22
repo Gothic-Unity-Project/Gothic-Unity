@@ -38,6 +38,15 @@ namespace Gothic.Core.Services.Vm
         public string KmLibInGameMenuName => _kmLibDomain?.InGameMenuName;
 
         /// <summary>
+        /// After STARTUP_GLOBAL and before INIT_GLOBAL: our options a mod's scripts read from their variables (The
+        /// Chronicles Of Myrtana's advanced enemy behaviour). Nothing for other games.
+        /// </summary>
+        public void ApplyModGameOptions()
+        {
+            _kmLibDomain?.ApplyGameOptions();
+        }
+
+        /// <summary>
         /// Before an item's description is shown: a mod's description function updates it (The Chronicles Of Myrtana:
         /// untasted dishes, known recipes). Nothing for other games.
         /// </summary>
