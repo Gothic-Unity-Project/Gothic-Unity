@@ -96,8 +96,8 @@ namespace Gothic.Core.Services.Npc
         private const float _detectedMobKeepDistance = 0.5f;
 
         /// <summary>
-        /// The engine's detectedMob (Npc_GetDetectedMob, AI_UseMob, Wld_GetMobState): the mob the NPC uses, else the one
-        /// it ran into (a closed door, PERC_MOVEMOB) while it still stands there.
+        /// The engine's detectedMob (Npc_GetDetectedMob, AI_UseMob, Wld_GetMobState): the mob the NPC uses, else the
+        /// one it ran into (a closed door, PERC_MOVEMOB) while it still stands there.
         /// </summary>
         [CanBeNull]
         public VobContainer GetDetectedMob([CanBeNull] NpcContainer npc)

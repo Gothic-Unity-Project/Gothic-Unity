@@ -15,7 +15,7 @@ format keeps). Scripts read it with `Wld_GetMobState` (never below 0).
 | `UseMob` (`AI_UseMob`) | each finished transition of its user moves the state one step towards the target (`UpdateState`), a linked mover is opened/closed |
 | `NpcService.ReleaseMob` | the last NPC still in one of the mob's states leaves it without `AI_UseMob(-1)` (`AI_StandUp`, death, starting over when culled or re-enabled): -1. Not doors and chests: their leaf stays where it is |
 | `MobInteractionService` | the hero uses a lever/wheel with a target: 0 -> 1 triggers, 1 -> 0 untriggers (the trigger branch) |
-| `VRMobHinge` (VR) | the hand opens (1) or closes (0) a door or chest lid - also when an NPC's `UseMob` swings it (`MobHingeMovedByNpc` -> `IVrHinge.SwingTo`) |
+| `VRMobHinge` (VR) | the hand opens (1) or closes (0) a door or chest lid - also when an NPC's `UseMob` swings it (`DoorMovedByNpc` -> `IVrHinge.SwingTo`) |
 | `MobStatesSaveSection` | a loaded game restores the states > 0 (section `core.mobStates`, per world, by type and position) |
 
 Saving: only the state is saved. Nothing about a mob's animation is: it starts again with the next use after a load.
