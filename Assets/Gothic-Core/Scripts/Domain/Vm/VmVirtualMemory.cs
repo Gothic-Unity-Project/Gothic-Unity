@@ -9,7 +9,8 @@ namespace Gothic.Core.Domain.Vm
     /// <summary>
     /// The 32-bit memory Ikarus and LeGo scripts believe in. Three kinds of addresses:
     ///   - Heap (MEM_Alloc): blocks of real bytes. "ptr to instance" puts a script class over them: a field lies at its
-    ///     offset in the class, so every instance made from the same pointer sees the same values.
+    ///     offset in the class, so every instance made from the same pointer sees the same values. A mapped block
+    ///     (AllocMapped) is an object of the game: its mapped int fields read and write that object.
     ///   - Script variables (_@): reading or writing the address reads or writes the variable.
     ///   - The symbol table (VmSymbolTable): a list of pointers, looked up when read.
     ///   - Anything else is Gothic's own memory, which we don't have. It reads 0 until a script writes there.
@@ -41,6 +42,8 @@ namespace Gothic.Core.Domain.Vm
         private readonly Dictionary<int, string> _strings = new();
         private readonly Dictionary<int, int> _charactersOf = new();
         private readonly Dictionary<int, int> _engineValues = new();
+        // Block start -> the game object behind it (AllocMapped).
+        private readonly Dictionary<int, IMemoryMapped> _mapped = new();
 
         private sealed class Variable
         {
@@ -96,12 +99,25 @@ namespace Gothic.Core.Domain.Vm
             return address;
         }
 
+        /// <summary>
+        /// A block of size bytes whose fields <paramref name="fields"/> maps to an object of the game (an engine
+        /// object the scripts found: MEM_SearchVobByName). Its other fields are plain bytes.
+        /// </summary>
+        public int AllocMapped(int size, IMemoryMapped fields)
+        {
+            var address = Alloc(size);
+            if (address != 0)
+                _mapped[address] = fields;
+            return address;
+        }
+
         /// <returns>False if no block starts there.</returns>
         public bool Free(int address)
         {
             if (!_heap.TryGetValue(address, out var block))
                 return false;
 
+            _mapped.Remove(address);
             RemoveStrings(address, block.Length);
             _instanceIds.Remove(address);
             _heap.Remove(address);
@@ -128,7 +144,9 @@ namespace Gothic.Core.Domain.Vm
             if (TryReadStringField(address, out var field))
                 return field;
             if (TryGetBlock(address, 4, out var block, out var offset))
-                return BitConverter.ToInt32(block, offset);
+                return TryGetMapped(address, offset, out var fields) && fields.TryRead(offset, out var mapped)
+                    ? mapped
+                    : BitConverter.ToInt32(block, offset);
             if (TryGetVariable(address, out var variable, out var element))
                 return variable.Symbol.Type switch
                 {
@@ -149,7 +167,8 @@ namespace Gothic.Core.Domain.Vm
         {
             if (TryGetBlock(address, 4, out var block, out var offset))
             {
-                BitConverter.TryWriteBytes(new Span<byte>(block, offset, 4), value);
+                if (!TryGetMapped(address, offset, out var fields) || !fields.TryWrite(offset, value))
+                    BitConverter.TryWriteBytes(new Span<byte>(block, offset, 4), value);
             }
             else if (TryGetVariable(address, out var variable, out var element))
             {
@@ -479,6 +498,13 @@ namespace Gothic.Core.Domain.Vm
             block = _heap.Values[index];
             offset = address - _heap.Keys[index];
             return offset + size <= block.Length;
+        }
+
+        /// <param name="offset">The address' offset in its heap block (TryGetBlock).</param>
+        private bool TryGetMapped(int address, int offset, out IMemoryMapped fields)
+        {
+            fields = null;
+            return _mapped.Count > 0 && _mapped.TryGetValue(address - offset, out fields);
         }
 
         private bool TryGetVariable(int address, out Variable variable, out ushort element)
