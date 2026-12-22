@@ -237,23 +237,10 @@ namespace Gothic.Core.Domain.Vm
         /// <summary>
         /// The instance symbols in the page's array (LeGo zCArray behind a PermMem handle), empty without one.
         /// </summary>
-        private List<int> ReadEntries(string prefix)
+        private int[] ReadEntries(string prefix)
         {
-            var entries = new List<int>();
             var handle = GetEntriesHandle(prefix, false);
-            var array = _vm.GetSymbolByName("ZCARRAY.ARRAY");
-            var count = _vm.GetSymbolByName("ZCARRAY.NUMINARRAY");
-            if (handle == 0 || array == null || count == null)
-                return entries;
-
-            var pointer = GetPointer(handle);
-            if (pointer == 0)
-                return entries;
-            var elements = _memory.ReadInt(pointer + (int)array.OffsetAsMember);
-            var size = Math.Min(_memory.ReadInt(pointer + (int)count.OffsetAsMember), 10_000);
-            for (var i = 0; i < size; i++)
-                entries.Add(_memory.ReadInt(elements + i * 4));
-            return entries;
+            return handle == 0 ? Array.Empty<int>() : _memory.ReadZCArray(GetPointer(handle));
         }
 
         /// <param name="create">Let the scripts make the array if there is none (INIT_BESTIARY runs in INIT_GLOBAL).
