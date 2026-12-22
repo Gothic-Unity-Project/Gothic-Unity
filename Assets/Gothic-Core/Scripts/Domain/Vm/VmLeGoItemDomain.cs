@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -69,12 +70,16 @@ namespace Gothic.Core.Domain.Vm
                     break;
                 _itemFields.Add(field);
                 var elementSize = field.Type == DaedalusDataType.String ? _stringSize : 4;
-                end = System.Math.Max(end, (int)field.OffsetAsMember + elementSize * (int)field.Size);
+                end = Math.Max(end, (int)field.OffsetAsMember + elementSize * (int)field.Size);
             }
 
             var engineClass = _vm.GetSymbolByName(_engineItemClass);
-            _blockSize = System.Math.Max(end, engineClass is { Type: DaedalusDataType.Class }
-                ? (int)engineClass.ClassSize : 0);
+            var engineSize = engineClass is { Type: DaedalusDataType.Class } ? (int)engineClass.ClassSize : 0;
+            // Ikarus' oCItem holds C_Item at the same offsets: smaller means another layout, oCItem fields read wrong.
+            if (engineSize > 0 && engineSize < end)
+                Logger.LogWarning($"[LeGo] Itm_GetPtr: oCItem ({engineSize} bytes) is smaller than C_Item's fields " +
+                                  $"({end} bytes) - oCItem fields may read the wrong values.", LogCat.ZenKit);
+            _blockSize = Math.Max(end, engineSize);
             return _itemFields.Count > 0;
         }
 
@@ -103,7 +108,7 @@ namespace Gothic.Core.Domain.Vm
                 {
                     CopyField(field, item, address + (int)field.OffsetAsMember);
                 }
-                catch (System.Exception e)
+                catch (Exception e)
                 {
                     // The field stays 0 in the block, the others are copied.
                     Logger.LogWarningOnce($"LeGoItem.{field.Name}",
@@ -121,7 +126,7 @@ namespace Gothic.Core.Domain.Vm
                     _memory.WriteString(offset + element * _stringSize, field.GetString(element, item));
                 else if (field.Type == DaedalusDataType.Float)
                     _memory.WriteInt(offset + element * 4,
-                        System.BitConverter.SingleToInt32Bits(field.GetFloat(element, item)));
+                        BitConverter.SingleToInt32Bits(field.GetFloat(element, item)));
                 else
                     _memory.WriteInt(offset + element * 4, field.GetInt(element, item));
             }

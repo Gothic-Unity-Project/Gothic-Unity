@@ -49,13 +49,17 @@ drawn), `ViewPtr_SetColor/SetAlpha/Move/Resize`, `ViewPtr_AddText`, `Print_GetTe
 - Only open elements are drawn; a view over the whole screen (`IsScreenTint`, KM's fade view) is not - the fade is
   `ScriptFadeChanged`.
 - The panel is the bounding box of what is drawn, 0.8 mm per script pixel, 1 m away, 25 degrees left of the view and
-  15 cm below the eyes. Placed when the first element appears, kept until all are gone.
+  15 cm below the eyes. In a dialog (player pinned) placed when the first element appears and kept until all are
+  gone; outside a dialog (a mod's HUD text) it follows the head every frame.
 - Views: `RawImage` with the Gothic texture; clicking one raises `ScriptScreenElementClicked(pointer)`.
 - Texts: Gothic font sprites (`GothicText`, tinted), font size = the `.fnt` line height in script pixels. zColor
   alpha 0 counts as opaque.
 - Item renders: the item's mesh (`VobService.CreateItemMesh`, colliders removed), centered, 80 % of its view,
   4 cm in front of the panel, turning. The same item is kept across redraws.
-- Left stick sideways (moving is locked in a dialog): `ScriptScreenNavigated(-1/1)`.
+- Left stick sideways, only in a dialog (moving is locked then): `ScriptScreenNavigated(-1/1)`.
+- Redrawn (all children made again) only after a change, in `LateUpdate`; 30 redraws in a row log a warning once
+  (a script changing the screen every frame - then reuse by element id is the next step).
+- Virtual <-> pixel conversion: `ScriptScreenService.ToVirtual/ToPixel` only (also LeGo's `Print_ToVirtual/ToPixel`).
 
 ## The Chronicles Of Myrtana's crafting panel
 
@@ -75,7 +79,9 @@ it runs when the highlighted dialog line changes:
 - Tabs: `ScriptScreenNavigated` or a click on `CRAFTINGVIEW_NAVL/NAVR` toggles `CRAFTINGVIEW_SELECTEDTAB` and shows
   `CV_CURRENTITEM/MODE/AMOUNT` again (`CRAFTINGVIEW_TABSWITCHER`).
 - Empty recipe arrays (their init didn't run) are filled once with `CRAFTINGVIEW_SETUPRECIPESARRAY`.
-- Script functions run with self = the dialog partner, other = the hero, restored after; a failing call is logged
+- A `CRAFTINGVIEW_ISOPEN` from a savegame without our views is reset instead of hiding views that don't exist.
+- The tables (nr ranges, variable names) are from KM 2.0's scripts of 2026-12; missing symbols are warned at start.
+- Script functions run with self = the dialog partner (also for tab switches and hiding: the last highlighted line), other = the hero, restored after; a failing call is logged
   once and doesn't break the dialog.
 
 ## Save/load

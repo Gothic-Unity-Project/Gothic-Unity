@@ -3,6 +3,7 @@ using System.Globalization;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Dialog;
 using Gothic.Core.Services;
+using Gothic.Core.Services.UI;
 using Reflex.Attributes;
 using ZenKit;
 using ZenKit.Daedalus;
@@ -24,6 +25,7 @@ namespace Gothic.Core.Domain.Vm
     public class KmCraftingViewDomain
     {
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly ScriptScreenService _screenService;
 
         private const string _showFunction = "CRAFTINGVIEW_SHOW";
         private const string _hideFunction = "CRAFTINGVIEW_HIDE";
@@ -32,6 +34,8 @@ namespace Gothic.Core.Domain.Vm
         private const string _maxFunction = "PC_CRAFTRECIPEITEM_MAX";
         private const int _modeNoTabs = 2;
 
+        // Taken from The Chronicles Of Myrtana 2.0's GOTHIC.DAT (CRAFTINGVIEW_UPDATE, 2026-12). A newer version that
+        // moves a range or renames a variable: Init warns about missing symbols.
         // CRAFTINGVIEW_UPDATE's ranges of C_Info.nr: recipe array, its first nr, CRAFTINGVIEW_SHOW's mode.
         private static readonly (int From, int To, string Recipes, int Mode)[] _recipeRanges =
         {
@@ -61,6 +65,8 @@ namespace Gothic.Core.Domain.Vm
         private DaedalusSymbol _show;
         private DaedalusSymbol _hide;
         private bool _isRecipeSetupChecked;
+        // The highlighted line the panel shows: a tab switch draws it again with the same self.
+        private DialogHighlight _highlight;
 
         public bool IsActive { get; private set; }
 
@@ -82,6 +88,25 @@ namespace Gothic.Core.Domain.Vm
             GlobalEventDispatcher.DialogOptionHighlighted.AddListener(OnHighlighted);
             GlobalEventDispatcher.ScriptScreenNavigated.AddListener(OnNavigated);
             GlobalEventDispatcher.ScriptScreenElementClicked.AddListener(OnElementClicked);
+            WarnMissingSymbols();
+        }
+
+        private void WarnMissingSymbols()
+        {
+            var names = new System.Collections.Generic.List<string>();
+            foreach (var (_, _, recipes, _) in _recipeRanges)
+                names.Add(recipes);
+            names.AddRange(_choiceRecipeVariables);
+            names.AddRange(new[]
+            {
+                "CRAFTINGVIEW_ISOPEN", "CRAFTINGVIEW_DLG", "CRAFTINGVIEW_SELECTEDTAB", "CV_CURRENTITEM",
+                "CV_CURRENTMODE", "CV_CURRENTAMOUNT", "CRAFTINGVIEW_DIALOGMODE"
+            });
+            var missing = names.FindAll(name => _vm.GetSymbolByName(name) == null);
+            if (missing.Count > 0)
+                Logger.LogWarning("[KmCraftingView] Symbols of the mod's CRAFTINGVIEW_UPDATE missing (another mod " +
+                                  $"version?): {string.Join(", ", missing)} - those lines show no panel.",
+                    LogCat.Dialog);
         }
 
         /// <summary>
@@ -94,6 +119,7 @@ namespace Gothic.Core.Domain.Vm
             GlobalEventDispatcher.ScriptScreenElementClicked.RemoveListener(OnElementClicked);
             IsActive = false;
             _isRecipeSetupChecked = false;
+            _highlight = null;
         }
 
         private void OnHighlighted(DialogHighlight highlight)
@@ -101,16 +127,18 @@ namespace Gothic.Core.Domain.Vm
             if (highlight == null)
             {
                 HideIfOpen();
+                _highlight = null;
                 return;
             }
 
-            RunAsDialog(highlight, () => Update(highlight));
+            _highlight = highlight;
+            RunAsDialog(highlight, () => ShowForLine(highlight));
         }
 
         /// <summary>
         /// CRAFTINGVIEW_UPDATE for one highlighted line.
         /// </summary>
-        private void Update(DialogHighlight highlight)
+        private void ShowForLine(DialogHighlight highlight)
         {
             EnsureRecipes();
             var text = highlight.Text ?? string.Empty;
@@ -214,6 +242,9 @@ namespace Gothic.Core.Domain.Vm
             return false;
         }
 
+        /// <summary>
+        /// Two tabs: either direction switches to the other one, like the mod's strafe keys.
+        /// </summary>
         private void OnNavigated(int direction)
         {
             SwitchTab();
@@ -230,13 +261,13 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         private void SwitchTab()
         {
-            if (GetInt("CRAFTINGVIEW_ISOPEN") != 1 || GetInt("CV_CURRENTMODE") == _modeNoTabs)
+            if (!IsPanelOpen() || GetInt("CV_CURRENTMODE") == _modeNoTabs)
                 return;
 
             var tab = _vm.GetSymbolByName("CRAFTINGVIEW_SELECTEDTAB");
             tab?.SetInt(tab.GetInt(0) == 0 ? 1 : 0, 0);
             Logger.Log($"[KmCraftingView] Tab switched to {tab?.GetInt(0)}", LogCat.Dialog);
-            RunAsDialog(null, () =>
+            RunAsDialog(_highlight, () =>
                 Show(GetInt("CV_CURRENTITEM"), GetInt("CV_CURRENTMODE"), GetInt("CV_CURRENTAMOUNT")));
         }
 
@@ -255,8 +286,27 @@ namespace Gothic.Core.Domain.Vm
 
         private void HideIfOpen()
         {
-            if (GetInt("CRAFTINGVIEW_ISOPEN") == 1)
-                RunAsDialog(null, () => _vm.Call(_hide.Index));
+            if (IsPanelOpen())
+                RunAsDialog(_highlight, () => _vm.Call(_hide.Index));
+        }
+
+        /// <summary>
+        /// CRAFTINGVIEW_ISOPEN with its views on our screen. The flag is a script variable and comes back with a
+        /// savegame, the views don't (ScriptScreenService is cleared with the VM): a stale flag is reset instead of
+        /// hiding views that don't exist.
+        /// </summary>
+        private bool IsPanelOpen()
+        {
+            if (GetInt("CRAFTINGVIEW_ISOPEN") != 1)
+                return false;
+            if (_screenService.Contains(GetInt("CRAFTINGVIEW_DLG")))
+                return true;
+
+            _vm.GetSymbolByName("CRAFTINGVIEW_ISOPEN")?.SetInt(0, 0);
+            Logger.LogWarningOnce("KmCraftingView.StaleOpen",
+                "[KmCraftingView] CRAFTINGVIEW_ISOPEN was set without its views (from a savegame?) - reset " +
+                "(logged once).", LogCat.Dialog);
+            return false;
         }
 
         /// <summary>
