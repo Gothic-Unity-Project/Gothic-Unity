@@ -1,5 +1,6 @@
 using Gothic.Core.Domain.Vm;
 using Gothic.Core.Extensions;
+using Gothic.Core.Models.Npc;
 
 namespace Gothic.Core.Services.Vm
 {
@@ -32,6 +33,23 @@ namespace Gothic.Core.Services.Vm
         /// The menu of the running game KmLib.dll names (The Chronicles Of Myrtana), null for every other game.
         /// </summary>
         public string KmLibInGameMenuName => _kmLibDomain?.InGameMenuName;
+
+        /// <summary>
+        /// A hit, before its damage is taken: a mod's oCNpc::OnDamage hooks (LeGo) may change its damage and whether
+        /// it kills. Nothing without Ikarus.
+        /// </summary>
+        public void RunDamageHooks(DamageDescriptor descriptor)
+        {
+            _ikarusLeGoDomain?.RunDamageHooks(descriptor);
+        }
+
+        /// <summary>
+        /// The hit's damage is taken: the mod's hooks behind it run (life steal, ...). Ends the hit.
+        /// </summary>
+        public void RunDamageAppliedHooks(DamageDescriptor descriptor)
+        {
+            _ikarusLeGoDomain?.RunDamageAppliedHooks(descriptor);
+        }
 
         /// <summary>
         /// Before another Gothic VM replaces the running one.

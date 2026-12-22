@@ -301,16 +301,17 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// A spell or projectile hit (SpellHitDomain, RangedHitDomain): its damage and protection index.
+        /// A spell or projectile hit (SpellHitDomain, RangedHitDomain): its damage, protection index and what it is.
         /// </summary>
         private void ApplyHit(NpcContainer attacker, NpcContainer target, Vector3 position, int damage,
-            int protectionIndex)
+            int protectionIndex, DamageWeaponMode mode)
         {
-            OnHit(attacker, target, position, damage, protectionIndex);
+            OnHit(attacker, target, position, damage, protectionIndex, overrideMode: mode);
         }
 
         private void OnHit(NpcContainer attacker, NpcContainer target, Vector3 position, int? damageOverride,
-            int overrideProtectionIndex = (int)DamageType.Fire, MeleeStrike strike = default)
+            int overrideProtectionIndex = (int)DamageType.Fire, MeleeStrike strike = default,
+            DamageWeaponMode overrideMode = DamageWeaponMode.Magic)
         {
             // Co-op spectator: the host runs this (Docs/coop.md).
             if (!_coopService.IsScriptAuthority)
@@ -348,7 +349,7 @@ namespace Gothic.Core.Services.Npc
             Logger.Log($"[FightService.OnHit] *** {attacker.Instance.GetName(NpcNameSlot.Slot0)} HIT " +
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
             var hit = _meleeDamageDomain.ApplyHit(attacker, target, damageOverride, overrideProtectionIndex,
-                heroWeapon, strike.IsForcedWeak);
+                heroWeapon, strike.IsForcedWeak, overrideMode);
 
             // Only now - not for a parried or blocked hit. After the damage, which tells a full hit from Gothic's weak
             // one.
@@ -356,7 +357,7 @@ namespace Gothic.Core.Services.Npc
                 RaiseMeleeHitLanded(attacker, target, position, strike, hit.IsFullHit);
 
             if (hit.IsDown)
-                GoDown(attacker, target, isHero, damageOverride);
+                GoDown(attacker, target, isHero, damageOverride, hit.IsDamageDontKill);
             else
                 ReactToHurt(attacker, target, isHeroAttacker);
 
@@ -466,18 +467,21 @@ namespace Gothic.Core.Services.Npc
         /// The hit took the last hit points. The hero goes down by the same rule as everybody (OpenGothic
         /// checkHealth): monsters and humans hostile to him kill him, the others knock him out. A berzerk is always
         /// only stopped. Like the engine (OpenGothic takeDamage: dontKill only without a bullet or spell) arrows, bolts
-        /// and spells (they pass their damage) always kill - the hero too, only melee knocks out. A knockout by
-        /// the hero's summon counts as the hero's (GetCreditedAttacker); a kill is the summon's own - ZS_Dead pays the
-        /// hero through its AIV_MM_PARTYMEMBER like the engine (OpenGothic: other = lastHit).
+        /// and spells (they pass their damage) always kill - the hero too, only melee knocks out. A mod's OnDamage
+        /// hook can say the hit doesn't kill (bDamageDontKill: The Chronicles Of Myrtana's quest NPCs hit by magic): a
+        /// human or the hero is knocked out then. A knockout by the hero's summon counts as the hero's
+        /// (GetCreditedAttacker); a kill is the summon's own - ZS_Dead pays the hero through its AIV_MM_PARTYMEMBER
+        /// like the engine (OpenGothic: other = lastHit).
         /// </summary>
-        private void GoDown(NpcContainer attacker, NpcContainer target, bool isHero, int? damageOverride)
+        private void GoDown(NpcContainer attacker, NpcContainer target, bool isHero, int? damageOverride,
+            bool isDamageDontKill)
         {
             var isMelee = !damageOverride.HasValue;
-            var isKnockedOut = isMelee && (isHero
+            var isKnockedOut = (isDamageDontKill && (isHero || target.IsHuman())) || (isMelee && (isHero
                 ? _knockoutDomain.IsKnockout(attacker, target)
                 : target.IsHuman() &&
                   (DamagePerceptionDomain.IsBerzerk(target) ||
-                   _knockoutDomain.IsKnockout(_damagePerceptionDomain.GetCreditedAttacker(attacker), target)));
+                   _knockoutDomain.IsKnockout(_damagePerceptionDomain.GetCreditedAttacker(attacker), target))));
             if (isHero && isKnockedOut)
             {
                 Logger.LogWarning("[FightService] Hero knocked out!", LogCat.Fight);
