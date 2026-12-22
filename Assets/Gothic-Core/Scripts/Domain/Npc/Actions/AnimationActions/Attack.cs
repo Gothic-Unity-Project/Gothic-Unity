@@ -60,7 +60,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             if (TryHandleOutOfMeleeHeight())
                 return;
 
-            var tactic = UpdateSpellMonsterMelee(out var meleeTactic) ? meleeTactic : Vob.FightTactic;
+            // The instance's tactic: scripts change it there (The Chronicles Of Myrtana's bosses switch tactics when
+            // hit, ONDAMAGE_RANDOMFAI), the VOB has the one of the start until the next save.
+            var tactic = UpdateSpellMonsterMelee(out var meleeTactic) ? meleeTactic : NpcInstance.FightTactic;
             // The hero starts a hit - the FA_ENEMY_(STORM)PREHIT table (parry,
             // jump back, strafe). A tactic without one fights on with its normal table.
             var prehitTemplate = FindPrehitTemplate();
