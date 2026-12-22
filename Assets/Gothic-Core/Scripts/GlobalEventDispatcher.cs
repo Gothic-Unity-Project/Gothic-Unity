@@ -454,6 +454,13 @@ namespace Gothic.Core
         public static readonly UnityEvent DialogOpened = new();
 
         /// <summary>
+        /// An NPC started its dialog (AI_ProcessInfos) but the hero was too far to read it (DialogService.StartDialog).
+        /// In the engine the dialog would have opened and closed. KmLibEmulationDomain sets the mod's information
+        /// manager flag, so the NPC's ZS_Talk ends and it asks again once the hero is near.
+        /// </summary>
+        public static readonly UnityEvent DialogStartRefused = new();
+
+        /// <summary>
         /// The player points at another line of the open dialog box (DialogService, from the platform's dialog box),
         /// like Gothic's highlighted choice. null = no line any more (the box closed or a line was chosen).
         /// The Chronicles Of Myrtana show the crafting panel for the highlighted recipe (KmCraftingViewDomain).

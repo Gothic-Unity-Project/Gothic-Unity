@@ -125,6 +125,7 @@ namespace Gothic.Core.Manager
                 Logger.Log($"[Dialog] {npcContainer.Instance.GetName(NpcNameSlot.Slot0)}: hero farther than " +
                            $"{_heroHoldDomain.GetStartMaxDistance(isFreeMovement)} m - dialog not started",
                     LogCat.Dialog);
+                GlobalEventDispatcher.DialogStartRefused.Invoke();
                 // Not the cleanup of a dialog with someone else that is going on.
                 if (!_gameStateService.Dialogs.IsInDialog || _gameStateService.Dialogs.CurrentDialogNpc == npcContainer)
                     StopDialog(npcContainer);
