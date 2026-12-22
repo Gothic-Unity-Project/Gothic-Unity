@@ -527,11 +527,99 @@ namespace Gothic.Core.Services.Npc
                 using (new VmGlobalsScope(vm, npc, vm.GlobalHero, null))
                     LeGoScriptCall.Run(vm, call);
             });
+            RunOrQueue(npc, action);
+        }
 
+        /// <summary>
+        /// AI_Snd_Play3D: the sound at the origin NPC once it's its turn in the NPC's queue (The Chronicles Of Myrtana:
+        /// fake chests, cutscenes).
+        /// </summary>
+        public void ExtAiSndPlay3D(NpcInstance npc, NpcInstance origin, string soundName)
+        {
+            var container = npc?.GetUserData();
+            if (container == null)
+            {
+                Logger.LogWarning($"[AI_Snd_Play3D] {soundName}: the NPC isn't in the world - not played.", LogCat.Ai);
+                return;
+            }
+
+            RunOrQueue(npc, new RunCallback(container, () =>
+            {
+                var go = (origin ?? npc).GetUserData()?.Go;
+                if (go != null)
+                    _audioService.PlaySound3D(soundName, go.transform.position);
+            }));
+        }
+
+        /// <summary>
+        /// AI_SetNpcsToState: once it's its turn in the NPC's queue, every living NPC within radiusCm around it starts
+        /// the state - like OpenGothic (AI_StartState(state, 1) of each), the NPC as their other. G2's fear spell
+        /// (ZS_MagicFlee), The Chronicles Of Myrtana's exploding swamp drone. Not the hero: he runs no states.
+        /// </summary>
+        public void ExtAiSetNpcsToState(NpcInstance npc, int state, int radiusCm)
+        {
+            var container = npc?.GetUserData();
+            if (container == null || state <= 0)
+            {
+                // The state's name only for a real symbol index: GetSymbolByIndex(0 or less) isn't one.
+                var stateName = state > 0 ? _gameStateService.GothicVm.GetSymbolByIndex(state)?.Name : null;
+                Logger.LogWarning($"[AI_SetNpcsToState] {npc?.GetName(NpcNameSlot.Slot0) ?? "no NPC"}, state " +
+                                  $"{stateName ?? state.ToString()}: no NPC or no state - nobody changes.", LogCat.Ai);
+                return;
+            }
+
+            RunOrQueue(npc, new RunCallback(container, () => SetNpcsToState(container, state, radiusCm / 100f)));
+        }
+
+        private void SetNpcsToState(NpcContainer sender, int state, float radius)
+        {
+            if (sender.Go == null)
+                return;
+
+            var vm = _gameStateService.GothicVm;
+            var center = sender.Go.transform.position;
+            var count = 0;
+            // A copy: the started states may wake or cull NPCs.
+            foreach (var other in _npcMeshCullingService.AwakeNpcs.ToList())
+            {
+                if (other == sender || other?.Go == null || other.Vob.Player || other.Props.IsDead)
+                    continue;
+                if (Vector3.Distance(center, other.Go.transform.position) > radius)
+                    continue;
+
+                using (new VmGlobalsScope(vm, other.Instance, sender.Instance, vm.GlobalVictim))
+                    ExtAiStartState(other.Instance, state, true, string.Empty);
+                count++;
+            }
+
+            Logger.Log($"[AI_SetNpcsToState] {sender.Instance.GetName(NpcNameSlot.Slot0)}: " +
+                       $"{vm.GetSymbolByIndex(state)?.Name} for {count} NPC(s) within {radius:F1} m", LogCat.Ai);
+        }
+
+        /// <summary>
+        /// AI_ShootAt: one arrow/bolt of the drawn ranged weapon at the target (ShootAt). The VR hero shoots himself.
+        /// </summary>
+        public void ExtAiShootAt(NpcInstance npc, NpcInstance target)
+        {
+            var container = npc?.GetUserData();
+            if (container == null || target == null || npc.IsHero(_gameStateService.GothicVm))
+            {
+                Logger.LogWarning($"[AI_ShootAt] {npc?.GetName(NpcNameSlot.Slot0)} -> " +
+                                  $"{target?.GetName(NpcNameSlot.Slot0)}: no NPC, no target or the hero - no shot.",
+                    LogCat.Fight);
+                return;
+            }
+
+            container.Props.AnimationQueue.Enqueue(new ShootAt(new AnimationAction(instance0: target), container));
+        }
+
+        // Nobody runs the VR hero's queue - his callbacks run right away.
+        private void RunOrQueue(NpcInstance npc, RunCallback action)
+        {
             if (npc.IsHero(_gameStateService.GothicVm))
                 action.Start();
             else
-                container.Props.AnimationQueue.Enqueue(action);
+                npc.GetUserData().Props.AnimationQueue.Enqueue(action);
         }
 
         public void PlayAttackAni(NpcInstance npc, string name, FightAiMove move, NpcInstance moveTarget)
