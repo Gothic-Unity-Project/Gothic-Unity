@@ -23,6 +23,7 @@ using Gothic.Core.Services.Vm;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
 using Gothic.Core.Extensions;
+using JetBrains.Annotations;
 using MyBox;
 using Reflex.Attributes;
 using UnityEngine;
@@ -199,19 +200,20 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Spawns the NPC instance with the given Daedalus symbol name during gameplay.
+        /// Spawns the NPC instance with the given Daedalus symbol name during gameplay. Null if it isn't an instance.
         /// </summary>
-        public bool SpawnNpcByName(string symbolName, Vector3 position, Quaternion rotation)
+        [CanBeNull]
+        public NpcContainer SpawnNpcByName(string symbolName, Vector3 position, Quaternion rotation)
         {
             var symbol = _gameStateService.GothicVm.GetSymbolByName(symbolName);
             if (symbol == null || symbol.Type != DaedalusDataType.Instance)
             {
                 Logger.LogWarning($"[NpcService] SpawnNpcByName: '{symbolName}' is no Daedalus instance", LogCat.Npc);
-                return false;
+                return null;
             }
 
-            _initializerDomain.SpawnNpcRuntime(symbol.Index, position, rotation);
-            return true;
+            _initializerDomain.SpawnNpcRuntime(symbol.Index, position, rotation, out var spawned);
+            return spawned;
         }
 
         public async Task CreateWorldNpcs(LoadingService loading)
@@ -263,6 +265,27 @@ namespace Gothic.Core.Services.Npc
                 Skill = existing?.Skill ?? 0,
                 Value = level
             });
+        }
+
+        /// <summary>
+        /// Sets the percentage NpcHelperService.GetTalentPercent shows. For the weapon talents a script helper that adds
+        /// fight skill (G2's B_AddFightSkill: hitchance and the skill level that goes with it) gets the difference, so
+        /// the scripts' rule applies - mods included. Without one (G1) the talent value is the percentage.
+        /// </summary>
+        public void SetTalentPercent(NpcContainer npc, VmGothicEnums.Talent talent, int percent)
+        {
+            var difference = percent - _npcHelperService.GetTalentPercent(npc, (int)talent);
+            if (difference == 0)
+                return;
+
+            var vm = _gameStateService.GothicVm;
+            var addFightSkill = talent <= VmGothicEnums.Talent.Crossbow ? vm.GetSymbolByName("B_AddFightSkill") : null;
+            if (addFightSkill != null)
+                vm.Call(addFightSkill.Index, npc.Instance, (int)talent, difference);
+            else
+                ExtNpcSetTalentValue(npc.Instance, talent, percent);
+            Logger.Log($"[NpcService] {npc.Instance.GetName(NpcNameSlot.Slot0)}: talent {talent} {percent}% " +
+                       $"({(addFightSkill != null ? "B_AddFightSkill" : "talent value")})", LogCat.Npc);
         }
 
         // FIXME - In OpenGothic it adds MDS overlays based on skill level.

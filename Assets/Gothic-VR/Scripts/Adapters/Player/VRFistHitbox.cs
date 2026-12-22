@@ -1,4 +1,5 @@
 ﻿using System;
+using Gothic.Core.Adapters.Debugging.Fighting;
 using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Const;
 using Gothic.VR.Interaction.Models;
@@ -28,23 +29,19 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// DeveloperConfig.ShowNpcColliders: the punch volume as a see-through sphere, to check where the fist hits.
+        /// Marvin hitbox view (MarvinView.Hitboxes): the punch volume as a see-through sphere, to check where the fist
+        /// hits. It only exists while the hand makes a fist.
         /// </summary>
         public void SetDebugVisible(bool isVisible)
         {
-            if (isVisible && _debugSphere == null)
+            if (isVisible && _debugSphere == null && ColliderDebugVisual.BaseMaterial != null)
             {
-                _debugSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                _debugSphere.name = "FistHitboxDebug";
-                Destroy(_debugSphere.GetComponent<Collider>());
-                _debugSphere.transform.SetParent(transform, false);
-                _debugSphere.transform.localScale = Vector3.one * (_radius * 2f);
-                var debugRenderer = _debugSphere.GetComponent<Renderer>();
-                _debugMaterial = new Material(debugRenderer.sharedMaterial)
+                _debugMaterial = new Material(ColliderDebugVisual.BaseMaterial)
                 {
                     color = new Color(1f, 0.2f, 0.2f, 0.35f)
                 };
-                debugRenderer.sharedMaterial = _debugMaterial;
+                _debugSphere = ColliderDebugVisual.Create(GetComponent<SphereCollider>(), transform, _debugMaterial,
+                    "FistHitboxDebug").gameObject;
             }
             if (_debugSphere != null && _debugSphere.activeSelf != isVisible)
                 _debugSphere.SetActive(isVisible);

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Gothic.Core.Debugging.Fighting
+namespace Gothic.Core.Adapters.Debugging.Fighting
 {
     /// <summary>
     /// Added to NPC bone GameObjects by NpcColliderDebugAdapter.

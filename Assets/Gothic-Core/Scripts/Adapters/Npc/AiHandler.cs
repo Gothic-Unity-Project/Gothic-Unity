@@ -157,6 +157,15 @@ namespace Gothic.Core.Adapters.Npc
                 return;
             }
 
+            // Marvin's freeze: no perceptions and no states - only what's queued plays out (it stands up when frozen).
+            if (Properties.IsDevFrozen)
+            {
+                TickCurrentAction();
+                if (IsCurrentActionFinished() && Properties.AnimationQueue.Count > 0)
+                    PlayNextAnimation(Properties.AnimationQueue.Dequeue());
+                return;
+            }
+
             _npcAiService.DeliverPassivePerceptions(NpcData);
             ExecuteActivePerceptions();
             ExecuteStates();

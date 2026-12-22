@@ -110,6 +110,50 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
+        /// The hand that holds nothing - the right one first (Marvin's panel sits on the left controller), the right one
+        /// too if both hold something.
+        /// </summary>
+        public VrHandSide GetFreeHandSide()
+        {
+            var isRightFree = true;
+            var isLeftFree = true;
+            foreach (var grabber in GetHandGrabbers())
+            {
+                if (grabber.Held == null)
+                    continue;
+                if (grabber.HandSide == VrHandSide.Right)
+                    isRightFree = false;
+                else
+                    isLeftFree = false;
+            }
+            return !isRightFree && isLeftFree ? VrHandSide.Left : VrHandSide.Right;
+        }
+
+        /// <summary>
+        /// A new loose item at the hand. Put it in with TryPutIntoHand a frame later: XRI makes a freshly created item
+        /// grabbable only in its Start.
+        /// </summary>
+        public VobContainer CreateItemAtHand(string itemInstance, VrHandSide side)
+        {
+            var container = _vobService.CreateItem(itemInstance, 1);
+            var hand = GetHandModelGo(side);
+            if (container?.Go != null && hand != null)
+                container.Go.transform.position = hand.transform.position;
+            return container;
+        }
+
+        /// <summary>
+        /// Puts the item into the hand as if grabbed: it counts into the inventory like any grabbed item (SetGrab). The
+        /// hand lets go of what it holds. false: no rig, no grabbable or not grabbable yet.
+        /// </summary>
+        public bool TryPutIntoHand(VrHandSide side, VobContainer container)
+        {
+            var interactable = container?.Go != null ? container.Go.GetComponentInChildren<VrInteractable>() : null;
+            var rig = Rig;
+            return interactable != null && rig != null && rig.TryGrabIntoHand(side, interactable);
+        }
+
+        /// <summary>
         /// Puts an item from the hands into the hero's inventory - like putting it into the backpack - and removes the
         /// world item. Also fine for an item that isn't (or no longer) held.
         /// </summary>

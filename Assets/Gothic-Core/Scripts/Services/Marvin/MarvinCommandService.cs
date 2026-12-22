@@ -160,6 +160,9 @@ namespace Gothic.Core.Services.Marvin
             root.Add("goto").Add("forward").Describe("4 m forward where you look and 1 m up, through walls")
                 .Runs(_ => _cheatDomain.BlinkForward());
 
+            root.Add("show").Add("hitboxes").Describe("Hit volumes of fists, weapons and NPCs, NPC reach (toggle)")
+                .Runs(_ => _cheatDomain.ToggleView(MarvinView.Hitboxes));
+
             root.Add("kill").Describe("The NPC you look at dies (not immortal ones)")
                 .Runs(_ => _cheatDomain.KillFocusNpc());
 

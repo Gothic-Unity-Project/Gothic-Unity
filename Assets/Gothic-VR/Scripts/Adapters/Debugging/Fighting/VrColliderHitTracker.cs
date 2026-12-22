@@ -1,4 +1,4 @@
-using Gothic.Core.Debugging.Fighting;
+using Gothic.Core.Adapters.Debugging.Fighting;
 
 namespace Gothic.VR.Adapters.Debugging.Fighting
 {

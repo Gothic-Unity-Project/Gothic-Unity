@@ -54,6 +54,29 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// The fight mode the item is drawn in: W1H, W2H (ITEM_2HD_SWD / ITEM_2HD_AXE), Bow, CBow - NoWeapon for
+        /// anything else. A ranged flag wins over a melee one.
+        /// </summary>
+        public static WeaponState GetWeaponState(this ItemInstance item)
+        {
+            return item == null ? WeaponState.NoWeapon : GetWeaponState(item.MainFlag, item.Flags);
+        }
+
+        /// <summary>
+        /// GetWeaponState from C_ITEM.mainflag and C_ITEM.flags.
+        /// </summary>
+        public static WeaponState GetWeaponState(int mainFlag, int flags)
+        {
+            var main = (ItemFlags)mainFlag;
+            var weapon = (ItemFlags)flags;
+            if ((main & ItemFlags.ItemKatFf) != 0)
+                return (weapon & ItemFlags.ItemCrossbow) != 0 ? WeaponState.CBow : WeaponState.Bow;
+            if ((main & ItemFlags.ItemKatNf) == 0)
+                return WeaponState.NoWeapon;
+            return (weapon & (ItemFlags.Item2HdSwd | ItemFlags.Item2HdAxe)) != 0 ? WeaponState.W2H : WeaponState.W1H;
+        }
+
+        /// <summary>
         /// Bows and crossbows get colliders fitted to their parts, melee weapons (IsMeleeWeapon) too while
         /// pre-caching, everything else (arrows and bolts too) sliced ones. A ranged flag wins over a melee one.
         /// </summary>
