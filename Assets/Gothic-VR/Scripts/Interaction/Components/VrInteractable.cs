@@ -158,8 +158,8 @@ namespace Gothic.VR.Interaction.Components
         /// shows its name, VRFocus). Adds VrInteractable and the backend's hover-only interactable with its bridge - in
         /// this order, their Awake looks for each other. The bridge's Start collects the colliders below go.
         /// Without a solid collider of its own (Spacer's cdDyn=FALSE: most of The Chronicles Of Myrtana's signs) the
-        /// object gets a hover box around its meshes on VobItemSocketedLayer: it collides with nothing, only the hands'
-        /// casts find it. null (logged) if go has no mesh to hover.
+        /// object gets a hover box around its meshes on Constants.HoverOnlyLayer: it collides with nothing, only the
+        /// hands' casts find it. null (logged) if go has no mesh to hover.
         /// </summary>
         public static VrInteractable AddHoverOnly(GameObject go)
         {
@@ -217,7 +217,7 @@ namespace Gothic.VR.Interaction.Components
                 return false;
             }
 
-            var boxGo = new GameObject(_hoverBoxName) { layer = Constants.VobItemSocketedLayer };
+            var boxGo = new GameObject(_hoverBoxName) { layer = Constants.HoverOnlyLayer };
             boxGo.transform.SetParent(root, false);
             var box = boxGo.AddComponent<BoxCollider>();
             box.center = bounds.center;

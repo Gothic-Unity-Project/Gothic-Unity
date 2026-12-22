@@ -30,6 +30,8 @@ namespace Gothic.Core.Services.Caches
         private readonly Dictionary<string, EffectBaseInstance> _vfxDataCache = new();
         private readonly Dictionary<string, ParticleEffectEmitKeyInstance> _vfxEmitKeyCache = new();
         private readonly Dictionary<int, SpellInstance> _spellDataCache = new();
+        // Focus names without a string constant (G2's MOBNAME_GRAVETEAM_15), logged once each.
+        private readonly HashSet<string> _loggedMissingFocusNames = new();
 
         // The dig functions - everything else used with a melee tool opens a
         // mob dialog (Mroczne Tajemnice's anvil SMITHERY with the sledgehammer, G2's Goldhacken/Stomp) and is used like
@@ -67,9 +69,13 @@ namespace Gothic.Core.Services.Caches
 
             var vm = _gameStateService.GothicVm;
             var nameSymbol = vm.GetSymbolByName(focusName) ?? vm.GetSymbolByName($"MOBNAME_{focusName}");
-            return nameSymbol is { Type: DaedalusDataType.String }
-                ? nameSymbol.GetString(0) ?? string.Empty
-                : string.Empty;
+            if (nameSymbol is { Type: DaedalusDataType.String })
+                return nameSymbol.GetString(0) ?? string.Empty;
+
+            if (_loggedMissingFocusNames.Add(focusName))
+                Logger.Log($"[VmCache] Focus name '{focusName}' is no string constant of the scripts - the mob shows " +
+                           "no name.", LogCat.Vob);
+            return string.Empty;
         }
 
         /// <summary>
@@ -80,6 +86,15 @@ namespace Gothic.Core.Services.Caches
         {
             return vob is IMovableObject { Type: VirtualObjectType.oCMOB } mob &&
                    !string.IsNullOrEmpty(GetMobFocusName(mob));
+        }
+
+        /// <summary>
+        /// A named plain mob the hand can point at to see its name: a visible one (showVisual=FALSE draws no mesh and
+        /// has no collider - G2's teleport platforms).
+        /// </summary>
+        public bool ShowsFocusNameOnHover([CanBeNull] IVirtualObject vob)
+        {
+            return vob is { ShowVisual: true } && IsNamedPlainMob(vob);
         }
 
         /// <summary>

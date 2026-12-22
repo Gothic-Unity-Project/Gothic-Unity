@@ -315,9 +315,8 @@ namespace Gothic.Core.Domain.Vobs
             if (!isRootVob)
                 EnsureOwnVobLoader(vob, go, parentVob);
 
-            // A signpost, shop sign or grave shows its name when hovered (the platform decides how). An invisible one
-            // (showVisual=FALSE: no mesh drawn, no collider) can't be pointed at.
-            if (vob.ShowVisual && _vmCacheService.IsNamedPlainMob(vob))
+            // A signpost, shop sign or grave shows its name when hovered (the platform decides how).
+            if (_vmCacheService.ShowsFocusNameOnHover(vob))
             {
                 ownContainer ??= go.GetComponentInParent<VobLoader>()?.Container;
                 if (ownContainer?.Vob == vob)
