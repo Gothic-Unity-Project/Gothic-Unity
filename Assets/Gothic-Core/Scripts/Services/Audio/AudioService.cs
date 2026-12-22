@@ -161,9 +161,8 @@ namespace Gothic.Core.Manager
         {
             foreach (var npc in _npcMeshCullingService.AwakeNpcs)
             {
-                if (npc == hero || npc.Vob == null || npc.Props?.TargetNpc == null || npc.Props.IsDead ||
-                    npc.Props.TargetNpc.Index != hero.Instance.Index ||
-                    npc.Vob.FightMode == (int)VmGothicEnums.WeaponState.NoWeapon)
+                if (npc == hero || npc.Props?.TargetNpc == null ||
+                    npc.Props.TargetNpc.Index != hero.Instance.Index || !npc.IsInAttackState())
                     continue;
 
                 // Shaken off: he still runs after the hero somewhere back there (a horde of zombies did for minutes).
@@ -171,9 +170,7 @@ namespace Gothic.Core.Manager
                     .sqrMagnitude > _maxFightMusicDistance * _maxFightMusicDistance)
                     continue;
 
-                var state = npc.Vob.CurrentStateName;
-                if (state.EqualsIgnoreCase("ZS_ATTACK") || state.EqualsIgnoreCase("ZS_MM_ATTACK"))
-                    return true;
+                return true;
             }
 
             return false;

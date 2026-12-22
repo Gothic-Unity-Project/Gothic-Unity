@@ -10,6 +10,7 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Npc;
 using Gothic.VR.Models.Vob;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
@@ -17,6 +18,7 @@ using Gothic.VR.Services;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit;
+using ZenKit.Daedalus;
 using EventType = ZenKit.EventType;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -31,6 +33,7 @@ namespace Gothic.VR.Domain.Player
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly IVrInput _vrInput;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly FightService _fightService;
 
         private const int _twoHandedFlags = (int)VmGothicEnums.ItemFlags.Item2HdAxe | (int)VmGothicEnums.ItemFlags.Item2HdSwd;
 
@@ -78,6 +81,11 @@ namespace Gothic.VR.Domain.Player
         private readonly HashSet<NpcContainer> _hitTargets = new();
         // Hits to dispatch (VRWeaponService.DispatchHits), in the order they happened.
         private readonly List<(NpcContainer Target, Vector3 Position)> _pendingHits = new();
+        // Spared NPCs (a friend in a fight) the attack touched: they wait SparedContactHoldSeconds - an enemy hit by
+        // the same attack drops them ("enemies first").
+        private readonly List<(NpcContainer Target, Vector3 Position, float Time)> _heldSparedHits = new();
+        // The attack hit an enemy: later spared contacts of it are dropped at once.
+        private bool _hasHitEnemy;
         // NPCs the blade touched outside an attack: a swing is recognized near its end (ContactBeforeSwingSeconds).
         private readonly List<(NpcContainer Target, Vector3 Position, float Time)> _recentContacts = new();
         // Seconds the sampler hasn't seen a swing: a new swing needs a short pause (SwingReArmSeconds), so a swing
@@ -228,6 +236,7 @@ namespace Gothic.VR.Domain.Player
             _notSwingingSeconds = float.MaxValue;
             _recentContacts.Clear();
             _pendingHits.Clear();
+            _heldSparedHits.Clear();
             // Samples of an earlier hold (a throw, the weapon flying into the hand) started the next swing at once.
             _swing.Stop();
         }
@@ -313,6 +322,8 @@ namespace Gothic.VR.Domain.Player
                 _attackElapsed += Time.fixedDeltaTime;
                 if (_attackElapsed >= _recoverySeconds)
                     EndAttack();
+                else
+                    ReleaseHeldSparedHits(Time.time - VRConstants.Melee.SparedContactHoldSeconds);
             }
 
             if (!_swing.IsSwinging())
@@ -356,7 +367,10 @@ namespace Gothic.VR.Domain.Player
             _recoverySeconds = Is2HD()
                 ? VRConstants.Melee.TwoHandedRecoverySeconds
                 : VRConstants.Melee.OneHandedRecoverySeconds;
+            // A held spared hit of the attack this swing cut short still lands.
+            ReleaseHeldSparedHits(float.MaxValue);
             _hitTargets.Clear();
+            _hasHitEnemy = false;
 
             // Which values made this a swing (to tune the thresholds from). Built inside the call: LogEditor is
             // stripped in release, its arguments then cost nothing.
@@ -385,6 +399,7 @@ namespace Gothic.VR.Domain.Player
                 return;
 
             _isAttacking = false;
+            ReleaseHeldSparedHits(float.MaxValue);
             _hitTargets.Clear();
             GlobalEventDispatcher.HeroWeaponRecovered.Invoke(_owner, WeaponVobContainer);
         }
@@ -425,10 +440,58 @@ namespace Gothic.VR.Domain.Player
             _recentContacts.Add((target, position, now));
         }
 
+        /// <summary>
+        /// Each NPC once per attack. Enemies first: a spared NPC (FightService.IsHeroHitSpared) waits
+        /// SparedContactHoldSeconds and is dropped when the attack hits an enemy - the drowner, not the companion next
+        /// to him, like the engine's focus.
+        /// </summary>
         private void QueueHit(NpcContainer target, Vector3 position)
         {
-            if (_hitTargets.Add(target))
+            if (!_hitTargets.Add(target))
+                return;
+
+            if (!_fightService.IsHeroHitSpared(target))
+            {
+                DropHeldSparedHits();
+                _hasHitEnemy = true;
                 _pendingHits.Add((target, position));
+            }
+            else if (_hasHitEnemy)
+            {
+                Logger.LogEditor($"[VrSwing] {target.Instance.GetName(NpcNameSlot.Slot0)} spared - the attack hit " +
+                                 "an enemy", LogCat.Fight);
+            }
+            else
+            {
+                _heldSparedHits.Add((target, position, Time.time));
+            }
+        }
+
+        private void DropHeldSparedHits()
+        {
+            foreach (var held in _heldSparedHits)
+                Logger.LogEditor($"[VrSwing] {held.Target.Instance.GetName(NpcNameSlot.Slot0)} spared - the attack " +
+                                 "hit an enemy", LogCat.Fight);
+            _heldSparedHits.Clear();
+        }
+
+        /// <summary>
+        /// Held spared hits touched until touchedBefore land now (FightService bumps them).
+        /// </summary>
+        private void ReleaseHeldSparedHits(float touchedBefore)
+        {
+            for (var i = 0; i < _heldSparedHits.Count;)
+            {
+                var held = _heldSparedHits[i];
+                if (held.Time > touchedBefore)
+                {
+                    i++;
+                    continue;
+                }
+
+                _pendingHits.Add((held.Target, held.Position));
+                _heldSparedHits.RemoveAt(i);
+            }
         }
 
         /// <summary>

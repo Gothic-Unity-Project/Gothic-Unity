@@ -50,6 +50,7 @@ namespace Gothic.Core.Services.Npc
         private readonly MeleeDamageDomain _meleeDamageDomain = new MeleeDamageDomain().Inject();
         private readonly HitEffectDomain _hitEffectDomain;
         private readonly HeroBlockDomain _heroBlockDomain;
+        private readonly FriendlyFireDomain _friendlyFireDomain;
         private readonly DamagePerceptionDomain _damagePerceptionDomain = new DamagePerceptionDomain().Inject();
         private readonly FightRangeDomain _fightRangeDomain = new FightRangeDomain().Inject();
         private readonly HeroInterruptDomain _heroInterruptDomain = new HeroInterruptDomain().Inject();
@@ -65,6 +66,16 @@ namespace Gothic.Core.Services.Npc
             // Hits and the hero's block play their clash the same way.
             _hitEffectDomain = new HitEffectDomain().Inject();
             _heroBlockDomain = new HeroBlockDomain(_hitEffectDomain).Inject();
+            _friendlyFireDomain = new FriendlyFireDomain(_hitEffectDomain).Inject();
+        }
+
+        /// <summary>
+        /// Would the hero's melee hit on target be spared right now - a companion, his summon or a friendly NPC in a
+        /// fight (FriendlyFireDomain)? VR lets a swing's enemy go first.
+        /// </summary>
+        public bool IsHeroHitSpared(NpcContainer target)
+        {
+            return _friendlyFireDomain.IsSpared(target);
         }
 
         /// <summary>
@@ -298,6 +309,13 @@ namespace Gothic.Core.Services.Npc
             if (IsHitIgnored(attacker, target, isHero))
                 return;
 
+            // The hero's melee hit on a friend in a fight is a bump, also on a knocked out one: no finishing move.
+            var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
+            if (isHeroAttacker && damageOverride == null &&
+                _friendlyFireDomain.TryBump(attacker, target, position, strike))
+                return;
+            _friendlyFireDomain.RememberFight(attacker, target);
+
             if (!isHero && target.IsKnockedOut())
             {
                 OnHitOnKnockedOut(attacker, target, position, damageOverride, strike);
@@ -308,8 +326,6 @@ namespace Gothic.Core.Services.Npc
             // comparison needed; attacker is directly the enemy party members should engage.
             if (isHero)
                 _damagePerceptionDomain.AlertPartyMembersToDefendHero(attacker);
-
-            var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
 
             var heroWeapon = strike.HeroWeapon;
             if (IsHitBlocked(attacker, target, isHero, isHeroAttacker, damageOverride, heroWeapon))
@@ -595,6 +611,7 @@ namespace Gothic.Core.Services.Npc
         private void OnLoadGameStart()
         {
             _knockoutDomain.CancelHeroRecovery();
+            _friendlyFireDomain.Reset();
             _contextInteractionService.UnlockPlayer(PlayerLocks.Knockout | PlayerLocks.Death);
         }
 

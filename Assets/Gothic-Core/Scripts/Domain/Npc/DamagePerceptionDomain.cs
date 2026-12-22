@@ -16,8 +16,9 @@ namespace Gothic.Core.Domain.Npc
 {
     /// <summary>
     /// Who reacts to a hit: the victim (PERC_ASSESSDAMAGE), the witnesses around the attacker
-    /// (PERC_ASSESSOTHERSDAMAGE / PERC_ASSESSFIGHTSOUND, monsters B_MM_ReactToOthersDamage), the hero's party members
-    /// (AIV_MM_PARTYMEMBER: ZS_MM_Attack).
+    /// (PERC_ASSESSOTHERSDAMAGE / PERC_ASSESSFIGHTSOUND, monsters B_MM_ReactToOthersDamage), the hero's monster party
+    /// members (AIV_MM_PARTYMEMBER - his summons: ZS_MM_Attack). His other companions (NpcHelperService.IsHeroCompanion:
+    /// escorts, AIV_PARTYMEMBER) are humans: their scripts react as witnesses.
     /// </summary>
     public class DamagePerceptionDomain
     {
@@ -25,6 +26,7 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly NpcService _npcService;
         [Inject] private readonly NpcAiService _npcAiService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
+        [Inject] private readonly NpcHelperService _npcHelperService;
 
 
         /// <summary>
@@ -76,7 +78,7 @@ namespace Gothic.Core.Domain.Npc
             // Party member was hit by a non-hero — only defend itself once it has no alive primary
             // target to stay committed to (see HasAlivePrimaryTarget). Otherwise an incidental hit from
             // a bystander would pull it off whatever the hero is actually attacking.
-            if (IsPartyMember(target) && attacker.Instance.Index != heroIndex && !HasAlivePrimaryTarget(target))
+            if (IsMonsterPartyMember(target) && attacker.Instance.Index != heroIndex && !HasAlivePrimaryTarget(target))
             {
                 ActivatePartyMemberAttack(target, attacker);
                 Logger.Log($"[DamagePerceptionDomain] Party member {target.Instance.GetName(NpcNameSlot.Slot0)} " +
@@ -96,7 +98,7 @@ namespace Gothic.Core.Domain.Npc
             var awakeNpcs = _npcMeshCullingService.AwakeNpcs;
             foreach (var candidate in awakeNpcs)
             {
-                if (!IsPartyMember(candidate)) continue;
+                if (!IsMonsterPartyMember(candidate)) continue;
                 if (candidate.IsDown()) continue;
                 if (candidate.Go == null || !candidate.Go.activeInHierarchy) continue;
 
@@ -173,7 +175,7 @@ namespace Gothic.Core.Domain.Npc
                 var sensesRangeM = candidate.Instance.SensesRange / 100f;
 
                 // Party members follow the hero — measure distance to hero (anchor), not to attacker.
-                if (IsPartyMember(candidate))
+                if (IsMonsterPartyMember(candidate))
                 {
                     if (TryJoinHeroFight(candidate, attacker, target, heroIndex, sensesRangeM))
                         broadcasted++;
@@ -239,9 +241,9 @@ namespace Gothic.Core.Domain.Npc
         /// Skip Friendly attackers — otherwise a guard who loses sight of the hero for a
         /// moment redirects onto the ally guard standing next to them instead. Same-guild
         /// excluded unconditionally too (no vanilla precedent for guild-mates fighting each other).
-        /// Party members excluded as well — a bystander that's lost sight of the hero should
-        /// keep trying to reacquire the hero, not settle on the summon that's visibly fighting
-        /// nearby instead.
+        /// The hero's companions excluded as well (summons, escorts, AIV_PARTYMEMBER) — a bystander that's lost sight
+        /// of the hero should keep trying to reacquire the hero, not settle on the summon or the guide that's visibly
+        /// fighting nearby instead.
         /// Not when the attacker hits the hero himself - he's on the bystander's side (Rangar beat the hero,
         /// the citizen fighting the hero turned on Rangar).
         /// </summary>
@@ -253,7 +255,7 @@ namespace Gothic.Core.Domain.Npc
                 candidate.Props.TargetNpc?.Index != heroIndex ||
                 _npcAiService.ExtNpcCanSeeNpc(candidate.Instance, hero.Instance, false) ||
                 candidate.Instance.Guild == attacker.Instance.Guild ||
-                IsPartyMember(attacker) ||
+                _npcHelperService.IsHeroCompanion(attacker.Instance) ||
                 _npcAiService.ExtGetAttitude(candidate.Instance, attacker.Instance) == VmGothicEnums.Attitude.Friendly)
                 return;
 
@@ -305,7 +307,11 @@ namespace Gothic.Core.Domain.Npc
             return false;
         }
 
-        private bool IsPartyMember(NpcContainer npc)
+        /// <summary>
+        /// A companion with monster AI (AIV_MM_PARTYMEMBER: the hero's summons): ZS_MM_Attack steers it. Human
+        /// companions aren't put into the monster state - it ends their escort routine.
+        /// </summary>
+        private bool IsMonsterPartyMember(NpcContainer npc)
         {
             var sym = _gameStateService.GothicVm.GetSymbolByName(DaedalusConst.AivMmPartyMember);
             if (sym == null) return false;
