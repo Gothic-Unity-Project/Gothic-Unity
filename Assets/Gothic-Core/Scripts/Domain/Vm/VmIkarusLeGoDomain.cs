@@ -34,7 +34,8 @@ namespace Gothic.Core.Domain.Vm
     /// common Ikarus patterns (alloc → ptr-to-inst → field access, math, string ops,
     /// config reads, dynamic calls) work without modification.
     ///
-    /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>.
+    /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>,
+    /// MEM_SearchVobByName for movers <see cref="VmIkarusMoverDomain"/>.
     ///
     /// Known limitations:
     ///   - MEM_Goto (labels as numbers): not implemented
@@ -49,6 +50,7 @@ namespace Gothic.Core.Domain.Vm
 
         private VmVirtualMemory _memory;
         private VmLeGoFrameFunctionsDomain _frameFunctions;
+        private readonly VmIkarusMoverDomain _movers = new();
         private readonly VmEngineCallDomain _engineCalls = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
@@ -111,8 +113,10 @@ namespace Gothic.Core.Domain.Vm
             SetupDiagnosticFunctions();
             SetupHookEngineFunctions();
             SetupVisualFunctions();
+            // Before the Trialoge functions: without an Ikarus zCMover their MEM_SearchVobByName stub stays.
+            var isSearchingMovers = _movers.Init(_guard, _memory);
             _engineCalls.Init(_guard, _hookEngine.IsRegistered);
-            SetupTrialogeFunctions();
+            SetupTrialogeFunctions(isSearchingMovers);
             SetupFrameFunctions();
             SetupKmLibFunctions();
             StartLoopGuard();
@@ -209,6 +213,7 @@ namespace Gothic.Core.Domain.Vm
 
             _frameFunctions?.Stop();
             _hookEngine.Stop();
+            _movers.Stop();
             _engineCalls.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
             Logger.AreStackTracesOff = false;
@@ -1171,7 +1176,7 @@ namespace Gothic.Core.Domain.Vm
         // Trialoge (LeGo multi-NPC dialogue system)
         // ─────────────────────────────────────────────────────────────
 
-        private void SetupTrialogeFunctions()
+        private void SetupTrialogeFunctions(bool isSearchingMovers)
         {
             // Resolved when called, see below.
             SafeOverride<NpcInstance, int>("EquipWeapon", (npc, item) =>
@@ -1181,12 +1186,13 @@ namespace Gothic.Core.Domain.Vm
                     (name, _, collStatic, collDynamic, isVisible) =>
                         ReflexProjectInstaller.DIContainer.Resolve<VobService>().Visibility
                             .SetState(name, collStatic != 0 || collDynamic != 0, isVisible != 0));
-            // Pointers to engine objects: none. Scripts that read one get zeros.
-            SafeOverride<int, string>("MEM_SearchVobByName", name =>
-            {
-                WarnOnce($"SearchVob {name}", $"MEM_SearchVobByName({name}): no engine objects - null.");
-                return 0;
-            });
+            // Pointers to engine objects: none (movers: VmIkarusMoverDomain). Scripts that read one get zeros.
+            if (!isSearchingMovers)
+                SafeOverride<int, string>("MEM_SearchVobByName", name =>
+                {
+                    WarnOnce($"SearchVob {name}", $"MEM_SearchVobByName({name}): no engine objects - null.");
+                    return 0;
+                });
 
             // Resolved when called - injected, the dialogs closed a DI cycle through VmExternalService.
             static TrialogueDomain Trialogue() =>
