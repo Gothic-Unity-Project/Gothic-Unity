@@ -40,6 +40,7 @@ Everything Gothic's format can hold is stored in it (loading original saves stay
 | Items in the world (taken, dropped, moved) | world VOB tree (`WorldContainer.Vobs`), position from the item's body |
 | Chest content | `oCMobContainer.Contents` (VR: `VrChestSlots` follows its slots) |
 | Movers (reached key, a move in progress, a running loop: `MoverState` Opening) | `zCMover.ActKeyframe`, `NextKeyframe`, `ActKeyframeF`, `AdvanceDir`, `MoverState` (`MoverAdapter`) |
+| Mover speed a script changed (Ikarus `zCMover.moveSpeed`) | `zCMover.Speed` (`VmMoverMemoryBlock`) |
 | Remaining trigger activations (zCTrigger, oCTriggerScript, zCTriggerList) | `CountCanBeActivated` (`ZenKitExtension.TryConsumeActivation()`) |
 | Trigger list in progress (next target, seconds until it's sent) | `zCTriggerList.ActTarget`, `zCVob.NextOnTimer` (`TriggerListHandler`) |
 | Script globals, infos, log topics, time, guild attitudes | `SAVEDAT.SAV` (`SaveGameDaedalusDomain`) |
