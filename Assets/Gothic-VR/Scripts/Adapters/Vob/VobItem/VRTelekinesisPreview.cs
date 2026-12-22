@@ -14,7 +14,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
     /// Pulling is unchanged: the hand still has to hover the item (VRTelekinesisSpell).
     /// Quest 2 cost: one overlap query at TelekinesisPreviewInterval (4 Hz), at most TelekinesisPreviewMaxNames names
     /// and sight rays, no allocations; nothing runs while the spell isn't drawn. Worker of VRTelekinesisSpell
-    /// (new VRTelekinesisPreview().Inject(), Tick per frame, Stop when the spell ends). Map: Docs/vr-magic.md.
+    /// (new VRTelekinesisPreview().Inject(), Tick per frame, Stop when a pull starts or the spell ends - a missed pull
+    /// keeps it). Map: Docs/vr-magic.md.
     /// </summary>
     public class VRTelekinesisPreview
     {
