@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Models.Vob.WayNet;
@@ -44,6 +45,10 @@ namespace Gothic.Core.Adapters.Properties
         public int ItemAnimationState = -1;
 
         public int CurrentInteractableStateId = -1;
+        // The mob the NPC ran into on its way (PERC_MOVEMOB: a closed door) and where it stood then - the engine's
+        // detectedMob, read by Npc_GetDetectedMob while the NPC is still there (NpcHelperService.GetDetectedMob).
+        public VobContainer DetectedMob;
+        public Vector3 DetectedMobPosition;
 
         // Visual
         public string MdmName;

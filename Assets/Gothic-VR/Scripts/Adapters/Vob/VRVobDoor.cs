@@ -5,7 +5,9 @@ using Gothic.Core.Manager;
 using Gothic.Core.Services.Caches;
 using Gothic.Core;
 using Gothic.Core.Extensions;
+using Gothic.Core.Models.Container;
 using Gothic.VR.Interaction.Components;
+using Gothic.VR.Interaction.Ports;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Vobs;
@@ -20,13 +22,33 @@ namespace Gothic.VR.Adapters.Vob
         
         private static Dictionary<string, AudioClip> _doorOpenedClips = new();
         private static Dictionary<string, AudioClip> _doorClosedClips= new();
-        
+
+        private VobContainer _door;
+        private IVrHinge _hinge;
+
         private void Start()
         {
-            var vobDoor = GetComponentInParent<VobLoader>().Container.VobAs<IDoor>();
-            PrepareSounds(vobDoor);
-            VRMobHinge.Follow(VrHinges.Find(this),
-                GetComponentInParent<VobLoader>().Container);
+            _door = GetComponentInParent<VobLoader>().Container;
+            _hinge = VrHinges.Find(this);
+            PrepareSounds(_door.VobAs<IDoor>());
+            VRMobHinge.Follow(_hinge, _door);
+            GlobalEventDispatcher.MobHingeMovedByNpc.AddListener(OnMovedByNpc);
+        }
+
+        private void OnDestroy()
+        {
+            GlobalEventDispatcher.MobHingeMovedByNpc.RemoveListener(OnMovedByNpc);
+        }
+
+        /// <summary>
+        /// An NPC opens (B_MoveMob's AI_UseMob(DOOR, 1)) or shuts this door: the leaf swings like the engine's T_S0_2_S1.
+        /// </summary>
+        private void OnMovedByNpc(VobContainer mob, int state)
+        {
+            if (mob != _door || _hinge == null)
+                return;
+
+            _hinge.SwingTo(state > 0);
         }
         
         /// <summary>

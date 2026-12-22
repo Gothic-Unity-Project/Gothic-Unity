@@ -76,7 +76,25 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
 
             _isInitialized = true;
             RegisterTouch();
+            GlobalEventDispatcher.MobHingeMovedByNpc.AddListener(OnMovedByNpc);
             StartCoroutine(StartDelayed());
+        }
+
+        private void OnDestroy()
+        {
+            GlobalEventDispatcher.MobHingeMovedByNpc.RemoveListener(OnMovedByNpc);
+        }
+
+        /// <summary>
+        /// An NPC opened the lock with its key (MobLockService.TryOpenAsNpc) and the door: it isn't locked anymore.
+        /// </summary>
+        private void OnMovedByNpc(VobContainer mob, int state)
+        {
+            if (mob != _lockable || !_lockable.Vob.TryGetLock(out var isLocked, out _, out _) || isLocked)
+                return;
+
+            Logger.Log($"[Lock] '{_lockable.Vob.Name}' was unlocked by an NPC - no lock to pick anymore.", LogCat.VR);
+            gameObject.SetActive(false);
         }
 
         private void OnEnable()

@@ -32,6 +32,7 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcNavMeshService _npcNavMeshService;
         [Inject] private readonly INpcJumpFallFactory _npcJumpFallFactory;
+        [Inject] private readonly NpcAiService _npcAiService;
 
         // NavMesh steering while running, recalculated a few times per second.
         private const float _pathUpdateInterval = 0.2f;
@@ -81,6 +82,9 @@ namespace Gothic.Core.Domain.Npc
             {
                 case NpcWalkObstacleDomain.Step.Climbing:
                     return Step.JumpFallStarted;
+                case NpcWalkObstacleDomain.Step.Door:
+                    _npcAiService.PerceiveDoorInTheWay(_npc, _npc.Props.WalkBlock.StopDoor);
+                    return Step.Unreachable;
                 case NpcWalkObstacleDomain.Step.Stopped:
                     return Step.Unreachable;
                 case NpcWalkObstacleDomain.Step.Sliding:

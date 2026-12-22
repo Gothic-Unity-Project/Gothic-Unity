@@ -1572,6 +1572,27 @@ namespace Gothic.Core.Services.Npc
             return true;
         }
 
+        /// <summary>
+        /// A closed door stops the NPC's walk (NpcWalkObstacleDomain), like the engine's onMoveFailed against a door: the
+        /// door becomes its detected mob (Npc_GetDetectedMob) and it perceives PERC_MOVEMOB itself (other = self). The
+        /// scripts' B_MoveMob decides: G2 and mods AI_UseMob(DOOR, 1), AI_UseMob(DOOR, -1), AI_ContinueRoutine; G1
+        /// AI_UseMob(DOOR, 1), or ZS_WaitForPassage on the next try. False: no PERC_MOVEMOB (monsters, fight states) -
+        /// it stands at the door. Logged once per door event.
+        /// </summary>
+        public bool PerceiveDoorInTheWay(NpcContainer npc, VobContainer door)
+        {
+            if (npc?.Go == null || npc.Props == null || door == null)
+                return false;
+
+            npc.Props.DetectedMob = door;
+            npc.Props.DetectedMobPosition = npc.Go.transform.position;
+            var isPerceived = ExecuteSinglePerception(VmGothicEnums.PerceptionType.MoveMob, npc, null, npc.Instance);
+            Logger.Log($"[NpcDoor] {npc.Instance?.GetName(NpcNameSlot.Slot0)}: closed door '{door.Vob.Name}' " +
+                       $"({door.Vob.Visual?.Name}) in the way -> " +
+                       (isPerceived ? "PERC_MOVEMOB (B_MoveMob)" : "stands, no PERC_MOVEMOB"), LogCat.Ai);
+            return isPerceived;
+        }
+
         private bool IsFriendlyNonHumanWarner(NpcContainer receiver, NpcInstance warner, NpcInstance threat)
         {
             return warner != null && threat != null && warner.Guild > _gameStateService.GuildSeparatorHuman &&
