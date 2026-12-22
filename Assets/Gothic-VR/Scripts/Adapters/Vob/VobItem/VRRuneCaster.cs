@@ -214,12 +214,13 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             ReleaseIfLostFromHands();
             if (_item == null || _castThisGrab) return;
 
-            // No casting while knocked out, asleep or frozen (HeroSpellStateDomain).
-            if (HeroSpellStateDomain.IsCastBlocked(_npcService.GetHeroContainer()))
-            {
-                _telekinesis?.PausePreview();
+            // No casting while knocked out, asleep or frozen (HeroSpellStateDomain); a rune of a higher circle than the
+            // hero's doesn't cast either. Telekinesis decides its item preview from both, once per frame.
+            var isCastBlocked = HeroSpellStateDomain.IsCastBlocked(_npcService.GetHeroContainer());
+            var isCircleKnown = !isCastBlocked && _fightService.CheckHeroRuneCircle(_item, false);
+            _telekinesis?.Tick(isCircleKnown);
+            if (isCastBlocked)
                 return;
-            }
 
             bool triggered;
             if (_vrInput.IsSimulator)
@@ -234,7 +235,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
             // A rune of a higher circle than the hero's doesn't cast - a
             // trigger press says how many circles are missing (G_CanNotCast).
-            if (!_fightService.CheckHeroRuneCircle(_item, false))
+            if (!isCircleKnown)
             {
                 if (triggered || _vrInput.GetButton(VrHandSide.Left, VrButton.Trigger).IsJustActivated ||
                     _vrInput.GetButton(VrHandSide.Right, VrButton.Trigger).IsJustActivated)
@@ -242,14 +243,12 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                     _fightService.CheckHeroRuneCircle(_item, true);
                     _hapticsService.Vibrate(CastHand, VrHapticPreset.Error);
                 }
-                _telekinesis?.PausePreview();
                 return;
             }
 
             // Telekinesis uses a 2-trigger system and skips Daedalus entirely.
             if (_telekinesis != null)
             {
-                _telekinesis.Tick();
                 if (triggered && _telekinesis.OnTrigger())
                     _castThisGrab = true;
                 return;

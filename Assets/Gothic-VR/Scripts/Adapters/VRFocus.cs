@@ -63,7 +63,6 @@ namespace Gothic.VR.Adapters
         private TMP_Text _nameText;
         private float _nameAlpha;
         private VobContainer _vobContainer;
-        private bool _isVobContainerSearched;
         private Renderer _cachedObjectRenderer;
         // The name's size at a hand's reach - a locked target's name grows with the distance (LateUpdate).
         private Vector3 _nameCanvasScale;
@@ -182,20 +181,15 @@ namespace Gothic.VR.Adapters
         }
 
         /// <summary>
-        /// A Gothic item lying in the world (oCItem VOB, not held by the player) - what the telekinesis preview shows.
-        /// The VOB is looked up once.
+        /// The VOB this focus belongs to, null for NPCs (or before the VOB is loaded). Looked up once it is found.
         /// </summary>
-        public bool IsPreviewableItem
+        public VobContainer VobContainer
         {
             get
             {
-                if (!_isVobContainerSearched)
-                {
-                    _isVobContainerSearched = true;
+                if (_vobContainer == null && !_isNpc)
                     _vobContainer = GetComponentInParent<VobLoader>()?.Container;
-                }
-                return _vobContainer?.Vob != null && _vobContainer.Vob.Type == ZenKit.Vobs.VirtualObjectType.oCItem &&
-                       !_vobContainer.IsHeldByPlayer;
+                return _vobContainer;
             }
         }
 
@@ -226,6 +220,9 @@ namespace Gothic.VR.Adapters
                         _isLocked ? VRConstants.Magic.LockFocusBrightness : _hoverBrightness);
 
                 SetNameFaint(false);
+                // A preview's smaller size goes; a lock sets its own in LateUpdate.
+                if (!_isLocked)
+                    _nameCanvas.transform.localScale = _nameCanvasScale;
                 if (_featureShowName)
                     SetFocusName();
                 return;
@@ -328,13 +325,15 @@ namespace Gothic.VR.Adapters
             _isPreviewed = false;
             SetNameFaint(false);
             _nameCanvas.transform.localScale = _nameCanvasScale;
+            // A culled object's name doesn't hang in the air when it comes back.
+            _nameCanvas.SetActive(false);
         }
 
         private void SetFocusName()
         {
             _nameCanvas.SetActive(true);
 
-            var vobContainer = GetComponentInParent<VobLoader>()?.Container;
+            var vobContainer = VobContainer;
             if (vobContainer != null)
             {
                 _nameText.text = vobContainer.Props.GetFocusName();

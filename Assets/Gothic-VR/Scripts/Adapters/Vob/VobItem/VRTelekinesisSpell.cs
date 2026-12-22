@@ -33,18 +33,17 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         }
 
         /// <summary>
-        /// Every frame while the spell is drawn and can be cast: the item preview.
+        /// Every frame while the spell is drawn - the one place deciding the item preview: on while it can be cast
+        /// (canCast: hero not knocked out, circle known), off once pulled/ended (OnTrigger, OnTelekinesisEnded) or
+        /// gone (Dispose).
         /// </summary>
-        public void Tick()
+        public void Tick(bool canCast)
         {
-            if (!_isEnded)
+            if (canCast && !_isEnded)
                 _preview.Tick();
+            else
+                _preview.Stop();
         }
-
-        /// <summary>
-        /// The spell can't be cast right now (hero knocked out, circle too high): the preview names go off.
-        /// </summary>
-        public void PausePreview() => _preview.Stop();
 
         /// <summary>
         /// The cast trigger was pressed. True once the item is pulled - the grab's cast is used up.
@@ -63,8 +62,11 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 return false;
             }
 
-            // Trigger 2: pull whatever the ForceGrabber is hovering (SFX stops via Grabbed event)
+            // Trigger 2: pull whatever the ForceGrabber is hovering (SFX stops via Grabbed event). The cast is used up
+            // even if nothing was hovered (the caster stops ticking): the preview ends here.
             Logger.Log("[VRTelekinesisSpell] PULL", LogCat.VR);
+            _isEnded = true;
+            _preview.Stop();
             _fx.PlayCastSound();
             _vrPlayerService.TryTelekinesisGrab();
             return true;
