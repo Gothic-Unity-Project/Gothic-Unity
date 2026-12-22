@@ -1,42 +1,11 @@
-using System;
-
 namespace Gothic.Core.Adapters.UI.Menus.Settings
 {
-    public class SettingsControlsMenu : AbstractMenu
+    /// <summary>
+    /// An options page with a prefab of its own: works like the options menu (SettingsMenu). A mod's page may open
+    /// a further page, e.g. The Chronicles Of Myrtana's "Dalej" (SEL_ACTION_STARTMENU MENU_OPT_GAME_PAGE2) in the
+    /// game options.
+    /// </summary>
+    public class SettingsControlsMenu : SettingsMenu
     {
-        protected override void Undefined(string itemName, string commandName)
-        {
-            throw new NotImplementedException();
-        }
-
-        protected override void StartMenu(string itemName, string commandName)
-        {
-            throw new NotImplementedException();
-        }
-
-        protected override void StartItem(string itemName, string commandName)
-        {
-            throw new NotImplementedException();
-        }
-
-        protected override void Close(string itemName, string commandName)
-        {
-            throw new NotImplementedException();
-        }
-
-        protected override void ConsoleCommand(string itemName, string commandName)
-        {
-            throw new NotImplementedException();
-        }
-
-        protected override void PlaySound(string itemName, string commandName)
-        {
-            throw new NotImplementedException();
-        }
-
-        protected override void ExecuteCommand(string itemName, string commandName)
-        {
-            throw new NotImplementedException();
-        }
     }
 }

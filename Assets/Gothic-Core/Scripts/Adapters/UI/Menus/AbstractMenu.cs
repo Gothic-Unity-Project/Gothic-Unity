@@ -150,7 +150,95 @@ namespace Gothic.Core.Adapters.UI.Menus
             ComputePixelRatios();
             _bigMenuFontSize = GetBigFontSize();
             BuildAllMenuItems();
+            SeparateOverlappingHitAreas();
             SetupPaging();
+        }
+
+        /// <summary>
+        /// Gothic selects menu items with the keys, so their boxes may overlap: The Chronicles Of Myrtana's "Wstecz"
+        /// (x -1000..5192) and "Dalej" (3000..9192) in the game options share a third of their width, a pointer there
+        /// hit "Dalej" (drawn later) right next to the word "Wstecz". Each of two overlapping items gets the part of
+        /// the overlap on its side of the middle between them, by its text's raycastPadding.
+        /// </summary>
+        private void SeparateOverlappingHitAreas()
+        {
+            var targets = MenuItemCache.Values
+                .Where(cached => cached.go.GetComponent<Button>() != null)
+                .Select(cached => (cached.item, text: cached.go.GetComponentInChildren<TMP_Text>()))
+                .Where(target => target.text != null && target.text.raycastTarget)
+                .ToList();
+            var rects = targets.Select(target => GetCanvasRect(target.text.rectTransform)).ToList();
+
+            for (var i = 0; i < targets.Count; i++)
+            {
+                for (var j = i + 1; j < targets.Count; j++)
+                {
+                    // Items of two different pages never show together (SetupPaging).
+                    var pageA = targets[i].item.Page;
+                    var pageB = targets[j].item.Page;
+                    if (pageA.HasValue && pageB.HasValue && pageA != pageB)
+                        continue;
+                    // Only boxes that overlap at their edges: one inside the other is left as it is.
+                    if (!rects[i].Overlaps(rects[j]) || rects[i].Contains(rects[j].center) ||
+                        rects[j].Contains(rects[i].center))
+                        continue;
+
+                    SeparateHitAreas(targets[i].text, rects[i], targets[j].text, rects[j]);
+                }
+            }
+        }
+
+        private void SeparateHitAreas(TMP_Text textA, Rect rectA, TMP_Text textB, Rect rectB)
+        {
+            var delta = rectB.center - rectA.center;
+            var isSideBySide = Mathf.Abs(delta.x) >= Mathf.Abs(delta.y);
+            var middle = (rectA.center + rectB.center) / 2;
+            // raycastPadding: left, bottom, right, top - a positive value shrinks the hit area.
+            if (isSideBySide)
+            {
+                var (left, leftRect, right, rightRect) =
+                    delta.x >= 0 ? (textA, rectA, textB, rectB) : (textB, rectB, textA, rectA);
+                AddHitPadding(left, right: leftRect.xMax - middle.x);
+                AddHitPadding(right, left: middle.x - rightRect.xMin);
+            }
+            else
+            {
+                var (bottom, bottomRect, top, topRect) =
+                    delta.y >= 0 ? (textA, rectA, textB, rectB) : (textB, rectB, textA, rectA);
+                AddHitPadding(bottom, top: bottomRect.yMax - middle.y);
+                AddHitPadding(top, bottom: middle.y - topRect.yMin);
+            }
+
+            Logger.LogEditor($"[Menu] {MenuInstance.Name}: {textA.transform.parent.name} and " +
+                             $"{textB.transform.parent.name} overlap - each is hit on its side.", LogCat.Ui);
+        }
+
+        /// <summary>
+        /// Canvas units in, the text's own units into its raycastPadding; the largest padding of a side stays.
+        /// </summary>
+        private void AddHitPadding(TMP_Text text, float left = 0, float bottom = 0, float right = 0, float top = 0)
+        {
+            var scale = text.rectTransform.lossyScale;
+            var canvasScale = Canvas.transform.lossyScale;
+            var scaleX = Mathf.Approximately(scale.x, 0) ? 1 : canvasScale.x / scale.x;
+            var scaleY = Mathf.Approximately(scale.y, 0) ? 1 : canvasScale.y / scale.y;
+            var padding = text.raycastPadding;
+            text.raycastPadding = new Vector4(
+                Mathf.Max(padding.x, left * scaleX),
+                Mathf.Max(padding.y, bottom * scaleY),
+                Mathf.Max(padding.z, right * scaleX),
+                Mathf.Max(padding.w, top * scaleY));
+        }
+
+        private Rect GetCanvasRect(RectTransform rectTransform)
+        {
+            var corners = new Vector3[4];
+            rectTransform.GetWorldCorners(corners);
+            var canvasTransform = Canvas.transform;
+            var min = canvasTransform.InverseTransformPoint(corners[0]);
+            var max = canvasTransform.InverseTransformPoint(corners[2]);
+            return Rect.MinMaxRect(Mathf.Min(min.x, max.x), Mathf.Min(min.y, max.y), Mathf.Max(min.x, max.x),
+                Mathf.Max(min.y, max.y));
         }
         
         private void BuildAllMenuItems()
