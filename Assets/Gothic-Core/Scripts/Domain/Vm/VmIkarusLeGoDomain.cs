@@ -91,6 +91,11 @@ namespace Gothic.Core.Domain.Vm
         // The Chronicles Of Myrtana's AIV_ArmorRefresh: the armor Npc_ChangeArmor put on.
         private const int _armorRefreshAiVar = 48;
 
+        // Gothic 2's oCNpc::player (Ikarus' oCNpc__player): the pointer to the player's oCNpc.
+        private const int _playerPointerAddress = 11216516;
+        // The oCMobInter block behind the player's focus_vob (SeedPlayerFocusMob), 0 if there is none.
+        private int _playerFocusMobAddress;
+
 
         public VmIkarusLeGoDomain()
         {
@@ -107,6 +112,8 @@ namespace Gothic.Core.Domain.Vm
             {
                 VmSymbolTable.Create(_gameStateService.GothicVm, _memory);
                 SeedEngineMemory();
+                if (_kmLib.IsKmLib)
+                    SeedPlayerFocusMob();
             }
 
             SetupCoreFunctions();
@@ -118,6 +125,8 @@ namespace Gothic.Core.Domain.Vm
             SetupDiagnosticFunctions();
             SetupHookEngineFunctions();
             SetupVisualFunctions();
+            if (_playerFocusMobAddress != 0)
+                SafeOverride<int, int>("HLP_IS_OCMOBINTER", address => IsMobInter(address));
             _screen.Init(_guard, _memory);
             _items.Init(_guard, _memory);
             SetupTrialogeFunctions();
@@ -160,6 +169,53 @@ namespace Gothic.Core.Domain.Vm
             var bitfield = vm.GetSymbolByName("OCNPC.BITFIELD");
             if (bitfield != null)
                 _memory.WriteInt(IkarusLoopCompiler.ScratchNpcAddress + (int)bitfield.OffsetAsMember, 0);
+        }
+
+        /// <summary>
+        /// The player's oCNpc with its focus_vob, the mob he uses (HeroPerceptionService.HeroDetectedMob). The engine
+        /// calls PLAYER_MOB_MISSING_ITEM when the hero lacks a mob's useWithItem: The Chronicles Of Myrtana's version
+        /// reads the item from there (oCNpc::player -> focus_vob -> useWithItem) to print "Brak mi odpowiedniego
+        /// przedmiotu: Wędka" and say "$MISSINGITEM" ("Czym?"). Read as 0, it said nothing at a fishing spot without a
+        /// rod. Only for KmLib's mod: no other script reads the player pointer, and a zero-filled oCNpc there could
+        /// change what other mods' scripts do with it.
+        /// </summary>
+        private void SeedPlayerFocusMob()
+        {
+            var player = AllocEngineObject("OCNPC");
+            var focusMob = AllocEngineObject("OCMOBINTER");
+            var focusVob = _gameStateService.GothicVm.GetSymbolByName("OCNPC.FOCUS_VOB");
+            if (player == 0 || focusMob == 0 || focusVob == null)
+            {
+                Logger.LogWarning("[Ikarus] No oCNpc/oCMobInter classes in the scripts - the player's focus mob " +
+                                  "stays unknown to them (PLAYER_MOB_MISSING_ITEM says nothing).", LogCat.ZenKit);
+                return;
+            }
+
+            _playerFocusMobAddress = focusMob;
+            _memory.WriteInt(_playerPointerAddress, player);
+            _memory.WriteInt(player + (int)focusVob.OffsetAsMember, focusMob);
+            Logger.Log("[Ikarus] The player's oCNpc and focus mob are in the scripts' memory.", LogCat.ZenKit);
+        }
+
+        /// <summary>
+        /// Hlp_Is_oCMobInter(ptr): Ikarus asks the engine object for its class (MEM_GetClassDef, machine code that
+        /// never runs here - false for every pointer). The player's focus mob is one while he uses a mob. The engine
+        /// keeps its fields up to date, here they are copied when a script checks it: KM reads its useWithItem next.
+        /// </summary>
+        private int IsMobInter(int address)
+        {
+            if (address == 0 || address != _playerFocusMobAddress)
+                return 0;
+
+            // Resolved when called - injected, the NPC services closed a DI cycle through VmExternalService.
+            var mob = ReflexProjectInstaller.DIContainer.Resolve<HeroPerceptionService>().HeroDetectedMob;
+            if (mob == null)
+                return 0;
+
+            var useWithItem = _gameStateService.GothicVm.GetSymbolByName("OCMOBINTER.USEWITHITEM");
+            if (useWithItem != null)
+                _memory.WriteString(address + (int)useWithItem.OffsetAsMember, mob.Item ?? string.Empty);
+            return 1;
         }
 
         private int AllocEngineObject(string className)
