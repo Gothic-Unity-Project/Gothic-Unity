@@ -1,5 +1,6 @@
 using System.Linq;
 using Gothic.Core.Adapters.Animations.Morph;
+using Gothic.Core.Const;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
@@ -177,7 +178,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         private string GetRandomGesture()
         {
-            return $"T_DIALOGGESTURE_{Random.Range(1, GetDialogGestureCount() + 1):00}";
+            return $"{DaedalusConst.DialogGesturePrefix}{Random.Range(1, GetDialogGestureCount() + 1):00}";
         }
 
         /// <summary>
@@ -199,7 +200,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 }
 
                 _gameStateService.Dialogs.GestureCount = mds.Animations
-                    .Count(anim => anim.Name.StartsWithIgnoreCase("T_DIALOGGESTURE_"));
+                    .Count(anim => anim.Name.StartsWithIgnoreCase(DaedalusConst.DialogGesturePrefix));
             }
 
             return _gameStateService.Dialogs.GestureCount;
