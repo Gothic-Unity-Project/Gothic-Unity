@@ -1,4 +1,3 @@
-﻿using System.IO;
 using System.Linq;
 using Gothic.Core.Const;
 using Gothic.Core.Extensions;
@@ -41,8 +40,8 @@ namespace Gothic.Core.Adapters.Scenes
                 return;
             }
 
-            var logoVideos = _videoService.VideoFilePathsBik
-                .Where(i => Path.GetFileName(i).StartsWithIgnoreCase("logo"))
+            var logoVideos = _videoService.VideoFileNames
+                .Where(i => i.StartsWithIgnoreCase("logo"))
                 .ToList();
 
             if (logoVideos.IsEmpty())
