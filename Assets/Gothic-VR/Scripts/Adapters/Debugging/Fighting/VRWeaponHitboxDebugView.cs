@@ -26,8 +26,6 @@ namespace Gothic.VR.Adapters.Debugging.Fighting
     {
         [Inject] private readonly MarvinService _marvinService;
 
-        private static readonly Color _color = new(0.2f, 0.6f, 1f, 0.35f);
-
         private IVrRig _rig;
         private Material _material;
         // Per held weapon (one for both hands on it): the objects carrying its colliders and their followers.
@@ -109,7 +107,7 @@ namespace Gothic.VR.Adapters.Debugging.Fighting
                 ColliderDebugVisual.BaseMaterial == null)
                 return;
 
-            _material ??= new Material(ColliderDebugVisual.BaseMaterial) { color = _color };
+            _material ??= new Material(ColliderDebugVisual.BaseMaterial) { color = ColliderDebugVisual.ColorWeapon };
             var followers = new List<(Transform source, Transform follower)>();
             foreach (var itemCollider in interactable.Colliders)
             {

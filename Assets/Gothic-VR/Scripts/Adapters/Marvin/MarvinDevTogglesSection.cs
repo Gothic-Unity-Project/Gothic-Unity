@@ -1,3 +1,4 @@
+using Gothic.Core.Adapters.Debugging.Fighting;
 using Gothic.Core.Adapters.UI;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Marvin;
@@ -15,9 +16,6 @@ namespace Gothic.VR.Adapters.Marvin
     public class MarvinDevTogglesSection : MarvinDevSection
     {
         private const float _refreshSeconds = 0.25f;
-        private const string _legend =
-            "Hitboxes: NPC bodies green (hittable), grey (off) or red (being hit); NPC reach orange " +
-            "(red: you are inside); your fists red, your weapons blue.";
 
         private static readonly Vector2 _buttonSize = new(340, 50);
 
@@ -51,7 +49,7 @@ namespace Gothic.VR.Adapters.Marvin
                 () => _devService.ClearSpawned());
             _teleportButton = factory.CreateButton(root, "Teleport to quiet spot", new Vector2(-185, -5), _buttonSize,
                 Teleport);
-            factory.CreateText(root, _legend, new Vector2(0, -85), new Vector2(Width - 60, 70),
+            factory.CreateText(root, ColliderDebugVisual.BuildLegend(), new Vector2(0, -85), new Vector2(Width - 60, 70),
                 TextAlignmentOptions.Center, true);
             _status = factory.CreateText(root, string.Empty, new Vector2(0, StatusY), new Vector2(Width, StatusHeight),
                 TextAlignmentOptions.Center);

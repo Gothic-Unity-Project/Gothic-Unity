@@ -28,12 +28,6 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
         private const float _fanHeight = 0.05f;
         private const int _fanSegments = 24;
 
-        private static readonly Color _colorInactive = new(1f, 1f, 1f, 0.15f);
-        private static readonly Color _colorActive = new(0f, 1f, 0f, 0.3f);
-        private static readonly Color _colorHit = new(1f, 0f, 0f, 0.6f);
-        private static readonly Color _colorReach = new(1f, 0.55f, 0f, 0.25f);
-        private static readonly Color _colorReachHero = new(1f, 0f, 0f, 0.4f);
-
         // Radius 1, scaled by the reach - no mesh is built per frame.
         private static Mesh _fanMesh;
 
@@ -100,11 +94,11 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
         {
             Color color;
             if (_hitTracker.IsBeingHit)
-                color = _colorHit;
+                color = ColliderDebugVisual.ColorNpcBeingHit;
             else if (_collider.enabled)
-                color = _colorActive;
+                color = ColliderDebugVisual.ColorNpcHittable;
             else
-                color = _colorInactive;
+                color = ColliderDebugVisual.ColorNpcOff;
             _boxMaterial.color = color;
         }
 
@@ -134,7 +128,7 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
             toHero.y = 0f;
             var isHeroInside = toHero.magnitude <= reach &&
                                Vector3.Angle(npcTransform.forward, toHero.normalized) <= maxAngle;
-            _fanMaterial.color = isHeroInside ? _colorReachHero : _colorReach;
+            _fanMaterial.color = isHeroInside ? ColliderDebugVisual.ColorReachHeroInside : ColliderDebugVisual.ColorReach;
         }
 
         private static bool IsMeleeDrawn(NpcContainer npc)

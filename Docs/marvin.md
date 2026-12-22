@@ -74,6 +74,9 @@ value `DeveloperConfig.ShowNpcColliders`; console `show hitboxes`; not saved, st
 | Hero fists | `VRFistHitbox` | red |
 | Weapon in hand (melee) | `VRWeaponHitboxDebugView` on the rig | blue |
 
+The colors are named values on `ColliderDebugVisual`; the legend in the Dev tab is generated from them
+(`ColliderDebugVisual.BuildLegend()`), so this table is the only place to update by hand.
+
 NPCs hit the hero by distance and angle (`AttackPlayAni.TryFireHit`: reach from `GetPreferredAttackDistance`,
 `FightConst.NpcMeleeHitMaxAngle` = 60 degrees to each side), so the fan is the real rule, not a collider.
 

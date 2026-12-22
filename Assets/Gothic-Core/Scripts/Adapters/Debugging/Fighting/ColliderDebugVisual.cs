@@ -10,12 +10,39 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
     {
         private const string _materialPath = "Materials/NpcColliderDebug";
 
+        // Alpha is the see-through strength; the legend only uses the RGB part.
+        public static readonly Color ColorNpcOff = new(0.6f, 0.6f, 0.6f, 0.25f);
+        public static readonly Color ColorNpcHittable = new(0f, 1f, 0f, 0.3f);
+        public static readonly Color ColorNpcBeingHit = new(1f, 0f, 0f, 0.6f);
+        public static readonly Color ColorReach = new(1f, 0.55f, 0f, 0.25f);
+        public static readonly Color ColorReachHeroInside = new(1f, 0f, 0f, 0.4f);
+        public static readonly Color ColorFist = new(1f, 0.2f, 0.2f, 0.35f);
+        public static readonly Color ColorWeapon = new(0.2f, 0.6f, 1f, 0.35f);
+
         private static Material _baseMaterial;
 
         /// <summary>
         /// The see-through debug material, loaded once. Callers make their own instance to color it.
         /// </summary>
         public static Material BaseMaterial => _baseMaterial ??= Resources.Load<Material>(_materialPath);
+
+        /// <summary>
+        /// The legend of the hitbox view as TextMeshPro rich text, each color word in its own color - built from the
+        /// colors above, so it can't drift from them.
+        /// </summary>
+        public static string BuildLegend()
+        {
+            return "Hitboxes: NPC bodies " + Paint("green", ColorNpcHittable) + " (hittable), " +
+                   Paint("grey", ColorNpcOff) + " (off) or " + Paint("red", ColorNpcBeingHit) + " (being hit); " +
+                   "NPC reach " + Paint("orange", ColorReach) + " (" + Paint("red", ColorReachHeroInside) +
+                   ": you are inside); your fists " + Paint("red", ColorFist) + ", your weapons " +
+                   Paint("blue", ColorWeapon) + ".";
+        }
+
+        private static string Paint(string word, Color color)
+        {
+            return $"<color=#{ColorUtility.ToHtmlStringRGB(color)}>{word}</color>";
+        }
 
         /// <summary>
         /// The shape of collider under parent, which has to sit where the collider's object is (the collider's own

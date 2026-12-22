@@ -38,7 +38,7 @@ namespace Gothic.VR.Adapters.Player
             {
                 _debugMaterial = new Material(ColliderDebugVisual.BaseMaterial)
                 {
-                    color = new Color(1f, 0.2f, 0.2f, 0.35f)
+                    color = ColliderDebugVisual.ColorFist
                 };
                 _debugSphere = ColliderDebugVisual.Create(GetComponent<SphereCollider>(), transform, _debugMaterial,
                     "FistHitboxDebug").gameObject;
