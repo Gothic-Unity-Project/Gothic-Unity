@@ -69,8 +69,12 @@ namespace Gothic.Core.Adapters.UI.Menus
             _instanceNameLog, _instanceContentViewer
         };
 
-        // The items of the original MENU_LOG. Mods add more (e.g. The Chronicles Of Myrtana 2.0, a Gothic 2 mod, adds a
-        // bestiary and a bounty log), which their scripts fill through engine hooks we don't run: they stay hidden.
+        // Script symbol only The Chronicles Of Myrtana 2.0 (Gothic 2 mod) has (its KM lib). TODO: replace by the KM lib
+        // emulation's own check once it exists.
+        private const string _chroniclesMarkerSymbol = "KMLIB_INITIALIZEGAMESTART";
+
+        // The items of the original MENU_LOG. The Chronicles Of Myrtana 2.0 adds more (a bestiary and a bounty log),
+        // which its scripts fill through engine hooks we don't run: those stay hidden. Other mods' items stay visible.
         private static readonly string[] _originalMenuItems =
         {
             "MENU_ITEM_SEL_MISSIONS_ACT", "MENU_ITEM_SEL_MISSIONS_OLD", "MENU_ITEM_SEL_MISSIONS_FAILED",
@@ -87,6 +91,7 @@ namespace Gothic.Core.Adapters.UI.Menus
         [Inject] private readonly StoryService _storyService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly SaveGameService _saveGameService;
+        [Inject] private readonly GameStateService _gameStateService;
 
 
         private class ListItemContainer
@@ -171,14 +176,23 @@ namespace Gothic.Core.Adapters.UI.Menus
             // Open Gothic also hides it in its screen init
             MenuItemCache[_instanceContentViewer].go.SetActive(false);
 
-            foreach (var menuItem in MenuItemCache.Where(i => !_originalMenuItems.Contains(i.Key)))
+            if (IsChroniclesMod())
             {
-                menuItem.Value.go.SetActive(false);
-                Logger.Log($"[QuestLog] {menuItem.Key} hidden - a mod's log item, not supported.", LogCat.Ui);
+                foreach (var menuItem in MenuItemCache.Where(i => !_originalMenuItems.Contains(i.Key)))
+                {
+                    menuItem.Value.go.SetActive(false);
+                    Logger.Log($"[QuestLog] {menuItem.Key} hidden - a Chronicles of Myrtana log item, not supported.",
+                        LogCat.Ui);
+                }
             }
 
             CreateLists();
             CreateContentViewer();
+        }
+
+        private bool IsChroniclesMod()
+        {
+            return _gameStateService.GothicVm?.GetSymbolByName(_chroniclesMarkerSymbol) != null;
         }
 
         private void CreateLists()
@@ -347,7 +361,8 @@ namespace Gothic.Core.Adapters.UI.Menus
 
             foreach (var menuItem in MenuItemCache)
             {
-                if (_initiallyDisabledMenuItems.Contains(menuItem.Key) || !_originalMenuItems.Contains(menuItem.Key))
+                if (_initiallyDisabledMenuItems.Contains(menuItem.Key) ||
+                    (IsChroniclesMod() && !_originalMenuItems.Contains(menuItem.Key)))
                 {
                     continue;
                 }
