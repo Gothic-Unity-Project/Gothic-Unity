@@ -56,6 +56,7 @@ namespace Gothic.Core.Const
         public const string AivLastHitByRangedWeapon = "AIV_LASTHITBYRANGEDWEAPON";
         public const string AivPartyMember = "AIV_PARTYMEMBER";
         public const string AivMmPartyMember = "AIV_MM_PARTYMEMBER";
+        public const string NpcTypeFriend = "NPCTYPE_FRIEND";
         public const string NpcTalentMage = "NPC_TALENT_MAGE";
         public const string NpcAttackFinishDistance = "NPC_ATTACK_FINISH_DISTANCE";
         public const string DamCriticalMultiplier = "DAM_CRITICAL_MULTIPLIER";
@@ -64,6 +65,7 @@ namespace Gothic.Core.Const
         public const string GuildSeparatorHuman = "GIL_SEPERATOR_HUM";
         public const string GuildSeparatorOrc = "GIL_SEPERATOR_ORC";
         public const string ZsAttackLoop = "ZS_ATTACK_LOOP";
+        public const string ZsAttack = "ZS_ATTACK";
         public const string ZsMmAttack = "ZS_MM_ATTACK";
         public const string BMmReactToOthersDamage = "B_MM_REACTTOOTHERSDAMAGE";
         public const string GCanNotCast = "G_CanNotCast";

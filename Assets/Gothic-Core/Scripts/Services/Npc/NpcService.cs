@@ -375,12 +375,16 @@ namespace Gothic.Core.Services.Npc
 
         /// <summary>
         /// The closest active, living NPC (not the hero) in a horizontal cone in front of origin. Null if there's none.
+        /// isSecondChoice: such NPCs only when there's no other (FightService.GetHeroMeleeTarget: enemies first).
         /// </summary>
-        public NpcContainer GetClosestNpcInFront(Vector3 origin, Vector3 forward, float maxDistance, float maxAngle)
+        public NpcContainer GetClosestNpcInFront(Vector3 origin, Vector3 forward, float maxDistance, float maxAngle,
+            System.Predicate<NpcContainer> isSecondChoice = null)
         {
             var hero = GetHeroContainer();
             NpcContainer best = null;
+            NpcContainer bestSecond = null;
             var bestDistance = maxDistance;
+            var bestSecondDistance = maxDistance;
             foreach (var npc in _multiTypeCacheService.NpcCache)
             {
                 if (npc == hero || npc?.Go == null || !npc.Go.activeInHierarchy)
@@ -391,12 +395,24 @@ namespace Gothic.Core.Services.Npc
                 var toNpc = npc.Go.transform.position - origin;
                 toNpc.y = 0f;
                 var distance = toNpc.magnitude;
-                if (distance > bestDistance || Vector3.Angle(forward, toNpc) > maxAngle)
+                if ((distance > bestDistance && distance > bestSecondDistance) ||
+                    Vector3.Angle(forward, toNpc) > maxAngle)
+                    continue;
+                if (isSecondChoice != null && isSecondChoice(npc))
+                {
+                    if (distance <= bestSecondDistance)
+                    {
+                        bestSecondDistance = distance;
+                        bestSecond = npc;
+                    }
+                    continue;
+                }
+                if (distance > bestDistance)
                     continue;
                 bestDistance = distance;
                 best = npc;
             }
-            return best;
+            return best ?? bestSecond;
         }
 
         private void RemoveFromWorld(NpcContainer npc)

@@ -507,6 +507,20 @@ namespace Gothic.Core.Services.Npc
             return IsAiVarSet(npc, DaedalusConst.AivPartyMember) || IsAiVarSet(npc, DaedalusConst.AivMmPartyMember);
         }
 
+        /// <summary>
+        /// On the hero's side: the hero himself, his summon (SummonedBy, also one the scripts didn't mark) or his
+        /// companion (IsHeroCompanion).
+        /// </summary>
+        public bool IsOnHeroSide(NpcContainer npc)
+        {
+            var hero = _gameStateService.GothicVm?.GlobalHero;
+            if (npc?.Instance == null || hero == null)
+                return false;
+            if (npc.Instance.Index == hero.Index || (npc.SummonedBy != null && npc.SummonedBy.Index == hero.Index))
+                return true;
+            return IsHeroCompanion(npc.Instance);
+        }
+
         private bool IsAiVarSet(NpcInstance npc, string aivarName)
         {
             var symbol = _gameStateService.GothicVm.GetSymbolByName(aivarName);

@@ -196,6 +196,15 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer, NpcContainer, MeleeHit> MeleeHitLanded = new();
 
         /// <summary>
+        /// The hero's melee hit on a companion, his summon or a friendly NPC in a fight was spared: a bump of 1 damage,
+        /// no stumble, nobody reacts (FightService, FriendlyFireDomain) - VR: a light vibration.
+        /// NpcContainer - the hero
+        /// NpcContainer - who got bumped
+        /// MeleeHit     - with what and where (never a full hit)
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, NpcContainer, MeleeHit> MeleeHitSpared = new();
+
+        /// <summary>
         /// NpcContainer - caster
         /// NpcContainer - target
         /// Vector3      - hit position
@@ -356,9 +365,6 @@ namespace Gothic.Core
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
         public static readonly UnityEvent<int> FistSwung = new();
 
-        // Fists (VR): a punch hit an NPC - raised right before its FightHit (VrFistDomain).
-        // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
-        public static readonly UnityEvent<int> FistPunchLanded = new();
 
         // VR: the hero took a weapon into his hand he lacks the requirements for (FightService prints what's missing).
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)

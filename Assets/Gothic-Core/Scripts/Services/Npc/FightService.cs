@@ -50,6 +50,7 @@ namespace Gothic.Core.Services.Npc
         private readonly MeleeDamageDomain _meleeDamageDomain = new MeleeDamageDomain().Inject();
         private readonly HitEffectDomain _hitEffectDomain;
         private readonly HeroBlockDomain _heroBlockDomain;
+        private readonly FriendlyFireDomain _friendlyFireDomain;
         private readonly DamagePerceptionDomain _damagePerceptionDomain = new DamagePerceptionDomain().Inject();
         private readonly FightRangeDomain _fightRangeDomain = new FightRangeDomain().Inject();
         private readonly HeroInterruptDomain _heroInterruptDomain = new HeroInterruptDomain().Inject();
@@ -65,6 +66,29 @@ namespace Gothic.Core.Services.Npc
             // Hits and the hero's block play their clash the same way.
             _hitEffectDomain = new HitEffectDomain().Inject();
             _heroBlockDomain = new HeroBlockDomain(_hitEffectDomain).Inject();
+            _friendlyFireDomain = new FriendlyFireDomain(_hitEffectDomain).Inject();
+            _isFriendInHeroFight = _friendlyFireDomain.IsFriendInFight;
+        }
+
+        // Cached: GetHeroMeleeTarget passes it on every attack.
+        private readonly System.Predicate<NpcContainer> _isFriendInHeroFight;
+
+        /// <summary>
+        /// The NPC the hero's attack in front of him hits (VR's transformed hero): the closest in the cone, an enemy
+        /// before a friend in a fight - the engine's focus would pick the enemy (FriendlyFireDomain).
+        /// </summary>
+        public NpcContainer GetHeroMeleeTarget(Vector3 origin, Vector3 forward, float maxDistance, float maxAngle)
+        {
+            return _npcService.GetClosestNpcInFront(origin, forward, maxDistance, maxAngle, _isFriendInHeroFight);
+        }
+
+        /// <summary>
+        /// A companion, summon or friendly NPC of the hero in a fight: his melee hit on it is a bump or deliberate
+        /// (FriendlyFireDomain). VR lets a swing's enemy go first.
+        /// </summary>
+        public bool IsFriendInHeroFight(NpcContainer target)
+        {
+            return _friendlyFireDomain.IsFriendInFight(target);
         }
 
         /// <summary>
@@ -88,6 +112,7 @@ namespace Gothic.Core.Services.Npc
             // Scripts (B_KillNpc), drowning and damage zones kill with or without the combat system.
             GlobalEventDispatcher.HitPointsDepleted.AddListener(OnHitPointsDepleted);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(_friendlyFireDomain.Reset);
             // Fall damage hurts also without the combat system - the raisers decide (NpcJumpFall: EnableCombatSystem,
             // HeroFallService: always).
             GlobalEventDispatcher.FallDamage.AddListener(OnFallDamage);
@@ -298,6 +323,13 @@ namespace Gothic.Core.Services.Npc
             if (IsHitIgnored(attacker, target, isHero))
                 return;
 
+            // The hero's melee hit on a friend in a fight is a bump, also on a knocked out one: no finishing move.
+            var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
+            if (isHeroAttacker && damageOverride == null &&
+                _friendlyFireDomain.TryBump(attacker, target, position, strike))
+                return;
+            _friendlyFireDomain.RememberFight(attacker, target);
+
             if (!isHero && target.IsKnockedOut())
             {
                 OnHitOnKnockedOut(attacker, target, position, damageOverride, strike);
@@ -308,8 +340,6 @@ namespace Gothic.Core.Services.Npc
             // comparison needed; attacker is directly the enemy party members should engage.
             if (isHero)
                 _damagePerceptionDomain.AlertPartyMembersToDefendHero(attacker);
-
-            var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
 
             var heroWeapon = strike.HeroWeapon;
             if (IsHitBlocked(attacker, target, isHero, isHeroAttacker, damageOverride, heroWeapon))
@@ -595,6 +625,7 @@ namespace Gothic.Core.Services.Npc
         private void OnLoadGameStart()
         {
             _knockoutDomain.CancelHeroRecovery();
+            _friendlyFireDomain.Reset();
             _contextInteractionService.UnlockPlayer(PlayerLocks.Knockout | PlayerLocks.Death);
         }
 

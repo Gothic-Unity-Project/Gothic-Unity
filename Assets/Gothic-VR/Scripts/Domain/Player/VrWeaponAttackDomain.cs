@@ -10,6 +10,7 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Npc;
 using Gothic.VR.Models.Vob;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
@@ -31,6 +32,7 @@ namespace Gothic.VR.Domain.Player
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly IVrInput _vrInput;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly FightService _fightService;
 
         private const int _twoHandedFlags = (int)VmGothicEnums.ItemFlags.Item2HdAxe | (int)VmGothicEnums.ItemFlags.Item2HdSwd;
 
@@ -77,7 +79,10 @@ namespace Gothic.VR.Domain.Player
         private float _recoverySeconds;
         private readonly HashSet<NpcContainer> _hitTargets = new();
         // Hits to dispatch (VRWeaponService.DispatchHits), in the order they happened.
-        private readonly List<(NpcContainer Target, Vector3 Position)> _pendingHits = new();
+        // Each with its attack's weakness: a friend's hit held from the last attack keeps it.
+        private readonly List<(NpcContainer Target, Vector3 Position, bool IsWeak)> _pendingHits = new();
+        // Friends in a fight the attack touched wait - an enemy hit by the same attack drops them ("enemies first").
+        private readonly VrSparedContactHold _friendHold = new();
         // NPCs the blade touched outside an attack: a swing is recognized near its end (ContactBeforeSwingSeconds).
         private readonly List<(NpcContainer Target, Vector3 Position, float Time)> _recentContacts = new();
         // Seconds the sampler hasn't seen a swing: a new swing needs a short pause (SwingReArmSeconds), so a swing
@@ -228,6 +233,7 @@ namespace Gothic.VR.Domain.Player
             _notSwingingSeconds = float.MaxValue;
             _recentContacts.Clear();
             _pendingHits.Clear();
+            _friendHold.Clear();
             // Samples of an earlier hold (a throw, the weapon flying into the hand) started the next swing at once.
             _swing.Stop();
         }
@@ -313,6 +319,8 @@ namespace Gothic.VR.Domain.Player
                 _attackElapsed += Time.fixedDeltaTime;
                 if (_attackElapsed >= _recoverySeconds)
                     EndAttack();
+                else
+                    ReleaseHeldFriends(Time.time - VRConstants.Melee.SparedContactHoldSeconds);
             }
 
             if (!_swing.IsSwinging())
@@ -356,6 +364,9 @@ namespace Gothic.VR.Domain.Player
             _recoverySeconds = Is2HD()
                 ? VRConstants.Melee.TwoHandedRecoverySeconds
                 : VRConstants.Melee.OneHandedRecoverySeconds;
+            // A friend held by the attack this swing cuts short is still hit.
+            ReleaseHeldFriends(float.MaxValue);
+            _friendHold.Clear();
             _hitTargets.Clear();
 
             // Which values made this a swing (to tune the thresholds from). Built inside the call: LogEditor is
@@ -385,6 +396,8 @@ namespace Gothic.VR.Domain.Player
                 return;
 
             _isAttacking = false;
+            ReleaseHeldFriends(float.MaxValue);
+            _friendHold.Clear();
             _hitTargets.Clear();
             GlobalEventDispatcher.HeroWeaponRecovered.Invoke(_owner, WeaponVobContainer);
         }
@@ -425,10 +438,33 @@ namespace Gothic.VR.Domain.Player
             _recentContacts.Add((target, position, now));
         }
 
+        /// <summary>
+        /// Each NPC once per attack. Enemies first: a friend in a fight (FightService.IsFriendInHeroFight) waits
+        /// SparedContactHoldSeconds and isn't hit when the attack hits an enemy - the drowner, not the companion next
+        /// to him, like the engine's focus.
+        /// </summary>
         private void QueueHit(NpcContainer target, Vector3 position)
         {
-            if (_hitTargets.Add(target))
-                _pendingHits.Add((target, position));
+            if (!_hitTargets.Add(target))
+                return;
+
+            if (_fightService.IsFriendInHeroFight(target))
+            {
+                _friendHold.Hold(target, position, Time.time, _isWeakAttack);
+                return;
+            }
+
+            _friendHold.OnEnemyHit();
+            _pendingHits.Add((target, position, _isWeakAttack));
+        }
+
+        /// <summary>
+        /// Friends held since touchedBefore are hit now (FightService bumps them).
+        /// </summary>
+        private void ReleaseHeldFriends(float touchedBefore)
+        {
+            while (_friendHold.TryTakeDue(touchedBefore, out var friend, out var position, out var isWeak))
+                _pendingHits.Add((friend, position, isWeak));
         }
 
         /// <summary>
@@ -437,15 +473,15 @@ namespace Gothic.VR.Domain.Player
         /// </summary>
         public bool TryTakeHit(out NpcContainer target, out Vector3 position, out bool isWeak)
         {
-            isWeak = _isWeakAttack;
             if (_pendingHits.Count == 0)
             {
                 target = null;
                 position = default;
+                isWeak = false;
                 return false;
             }
 
-            (target, position) = _pendingHits[0];
+            (target, position, isWeak) = _pendingHits[0];
             _pendingHits.RemoveAt(0);
             return true;
         }
