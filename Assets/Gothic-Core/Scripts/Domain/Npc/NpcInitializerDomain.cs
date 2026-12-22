@@ -50,7 +50,10 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly NpcLookService _npcLookService;
-        [Inject] private readonly VmExternalService _vmExternalService;
+        // Resolved when used: VmExternalService -> VmAiExternalDomain -> DialogService -> DialogHeroHoldDomain -> NpcService
+        // -> this domain is a DI cycle (Reflex threw at boot).
+        private static VmExternalService VmExternalService =>
+            ReflexProjectInstaller.DIContainer.Resolve<VmExternalService>();
 
         
         public GameObject RootGo;
@@ -229,7 +232,7 @@ namespace Gothic.Core.Domain.Npc
             if(Vm.GetSymbolByName("STARTUP_GLOBAL") != null)
                 _gameStateService.GothicVm.Call("STARTUP_GLOBAL");
             // Before the world's NPCs are made: a mod's NPC scripts read our options from its variables.
-            _vmExternalService.ApplyModGameOptions();
+            VmExternalService.ApplyModGameOptions();
             
             // Inside Startup.d, it's always STARTUP_{MAPNAME} and INIT_{MAPNAME}
             // FIXME - Inside Startup.d some Startup_*() functions also call Init_*() some not. How to handle properly? (Force calling it here? Even if done twice?)
@@ -274,7 +277,7 @@ namespace Gothic.Core.Domain.Npc
         private void CallInitScripts()
         {
             // A loaded game has the saved variables - our options again before INIT_GLOBAL.
-            _vmExternalService.ApplyModGameOptions();
+            VmExternalService.ApplyModGameOptions();
             if (Vm.GetSymbolByName("INIT_GLOBAL") != null)
                 Vm.Call("INIT_GLOBAL");
 
