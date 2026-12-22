@@ -8,9 +8,9 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 {
     /// <summary>
     /// The Telekinesis spell in VR - a 2-trigger system that skips Daedalus (no mana, no scroll use): trigger 1 extends
-    /// the hand's distance grab (VRPlayerService.ActivateTelekinesis), trigger 2 pulls the hovered item. Only a pull that
-    /// starts uses the cast up - trigger 2 with nothing hovered (by accident into the ground) misses and the spell stays
-    /// prepared for the next try.
+    /// the hand's distance grab (VRPlayerService.ActivateTelekinesis), trigger 2 pulls the hovered item. Only a pull
+    /// that starts uses the cast up - trigger 2 with nothing hovered (by accident into the ground) misses and the spell
+    /// stays prepared for the next try.
     /// While drawn, the item names around show faintly (VRTelekinesisPreview) - pulling still needs the hover.
     /// Worker of VRRuneCaster (new VRTelekinesisSpell(...).Inject(), Tick per frame, Dispose on destroy).
     /// </summary>
@@ -69,12 +69,15 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             // hovered: a miss, nothing is used up and the next trigger tries again.
             if (!_vrPlayerService.TryTelekinesisGrab())
             {
-                Logger.Log("[VRTelekinesisSpell] Missed pull - nothing hovered, the spell stays prepared", LogCat.VR);
+                Logger.Log("[VRTelekinesisSpell] Missed pull - nothing to pull (no item hovered or the free hand is " +
+                           "full), the spell stays prepared", LogCat.VR);
                 return false;
             }
 
-            // The pull started: the cast is used up (the caster stops ticking), the preview ends here.
+            // The pull started: the cast is used up (the caster stops ticking), the preview ends here. The pulled
+            // item's grab ends the telekinesis already (Distance grab) - a near hover's grab doesn't, so end it here.
             Logger.Log("[VRTelekinesisSpell] PULL", LogCat.VR);
+            _vrPlayerService.DeactivateTelekinesis();
             _isEnded = true;
             _preview.Stop();
             _fx.PlayCastSound();
