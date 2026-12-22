@@ -39,5 +39,11 @@ namespace Gothic.Core.Models.Doc
         public int Top;
         public int Right;
         public int Bottom;
+
+        /// <summary>
+        /// The drawing is the world turned 90 degrees clockwise: north (+Z) points right, +X down. The Chronicles Of
+        /// Myrtana's maps (SPRITEMAP_INIT's rotate90). The edges stay Left/Top/Right/Bottom of the unturned world.
+        /// </summary>
+        public bool IsTurned90;
     }
 }

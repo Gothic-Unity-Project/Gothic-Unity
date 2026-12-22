@@ -1,4 +1,5 @@
 using System;
+using Gothic.Core;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -89,14 +90,18 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// A page next to the mob for a Doc_Show of its "[onStateFunc]_S1" (bookstands). Only created if the script
-        /// shows something.
+        /// A page next to the mob for a Doc_Show of its "[onStateFunc]_S1" (bookstands) or of a choice in the dialog it
+        /// opens (The Chronicles Of Myrtana's notice board: "Show the village map"). Only created if the script shows
+        /// something, a new one replaces the old. The target goes with the mob's dialog (MobDialogEnded) - right after
+        /// _S1 if it opens none.
         /// </summary>
         private Action BeginMobDocument(VobLoader loader)
         {
             var isShown = false;
-            _docService.SetDocumentTarget(() =>
+            Func<GameObject> targetFactory = () =>
             {
+                TryCloseMobDocument(loader);
+
                 // worldPositionStays: a scaled mob doesn't scale the page.
                 var documentGo = _resourceCacheService.TryGetPrefabObject(_mobDocumentPrefabPath, "_MobDocument",
                     loader.gameObject);
@@ -105,13 +110,25 @@ namespace Gothic.VR.Services
 
                 documentGo.GetComponent<VRMobDocument>().Init(loader, Head);
                 isShown = true;
+                Logger.Log($"[MobDialog] '{loader.name}' shows a page (Doc_Show).", LogCat.Dialog);
                 return documentGo;
-            });
+            };
+            _docService.SetDocumentTarget(targetFactory);
+
+            // Called after _S1 (MobInteractionService). Its dialog ends later (MobDialogEnded), or right away if
+            // there is none (ReleaseUnusedMobDialogAnchor). Another mob's dialog ends the old one first.
             return () =>
             {
-                _docService.SetDocumentTarget(null);
-                if (isShown)
-                    Logger.Log($"[MobDialog] '{loader.name}' shows a page (Doc_Show).", LogCat.Dialog);
+                void OnMobDialogEnded()
+                {
+                    GlobalEventDispatcher.MobDialogEnded.RemoveListener(OnMobDialogEnded);
+                    _docService.ClearDocumentTarget(targetFactory);
+                    if (isShown)
+                        Logger.Log($"[MobDialog] '{loader.name}': its dialog ended, no more pages from it.",
+                            LogCat.Dialog);
+                }
+
+                GlobalEventDispatcher.MobDialogEnded.AddListener(OnMobDialogEnded);
             };
         }
 

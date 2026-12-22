@@ -56,6 +56,7 @@ namespace Gothic.Core.Domain.Vm
         private readonly VmLeGoScreenDomain _screen = new();
         private readonly VmLeGoItemDomain _items = new();
         private readonly KmLogPagesDomain _logPages = new();
+        private readonly KmSpriteMapDomain _spriteMap = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits, the ApplySomeSettings ones when the
         // options menu closes.
@@ -124,6 +125,7 @@ namespace Gothic.Core.Domain.Vm
             _logPages.Init(_guard, _memory);
             // Before the Trialoge functions: without an Ikarus zCMover their MEM_SearchVobByName stub stays.
             var isSearchingMovers = _movers.Init(_guard, _memory);
+            _spriteMap.Init(_guard);
             _engineCalls.Init(_guard, _hookEngine.IsRegistered);
             SetupTrialogeFunctions(isSearchingMovers);
             SetupFrameFunctions();
@@ -226,6 +228,7 @@ namespace Gothic.Core.Domain.Vm
             _logPages.Stop();
             _hookEngine.Stop();
             _movers.Stop();
+            _spriteMap.Stop();
             _engineCalls.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
             Logger.AreStackTracesOff = false;

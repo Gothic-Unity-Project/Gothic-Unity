@@ -290,6 +290,9 @@ namespace Gothic.Core
 
         // DocModel — document to show; GameObject — item GO to attach the viewer to (may be null in flat mode).
         public static readonly UnityEvent<DocModel, GameObject> DocShow = new();
+        // The scripts took this shown document away again (DocService.HideDoc: The Chronicles Of Myrtana's map, its
+        // "Back" choice or the dialog's end). A page shown next to a mob closes; one held in the hand stays.
+        public static readonly UnityEvent<DocModel> DocHide = new();
 
         // Physical hands (VR): a hand or the item it holds hit something. Once per impact (cooldown and sliding are
         // filtered by VrPhysicsHand).
