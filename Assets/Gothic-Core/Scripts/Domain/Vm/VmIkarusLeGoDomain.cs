@@ -692,10 +692,12 @@ namespace Gothic.Core.Domain.Vm
             vm.OverrideFunction<string, string, string>("MEM_GetGothOpt", (_, key) =>
                 _configService.Gothic.GetString(key, string.Empty));
 
+            // Ikarus: MEM_SetGothOpt(var string sectionname, var string optionname, var string value).
+            // Stored as given (like zCOption) and written into Gothic.ini, a missing key is created there.
             vm.OverrideFunction<string, string, string>("MEM_SetGothOpt", (section, key, value) =>
             {
-                LogWarningLimited($"[Ikarus] MEM_SetGothOpt({section}, {key}, {value}) — in-memory only, not persisted.", LogCat.ZenKit);
-                _configService.Gothic.SetInt(section, key, 0);
+                Logger.Log($"[Ikarus] MEM_SetGothOpt([{section}] {key}={value})", LogCat.ZenKit);
+                _configService.Gothic.SetString(section, key, value);
             });
 
             vm.OverrideFunction<int, string>("MEM_GothOptSectionExists", section =>

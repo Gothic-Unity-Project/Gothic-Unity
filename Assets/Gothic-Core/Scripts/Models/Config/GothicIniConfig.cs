@@ -45,7 +45,7 @@ namespace Gothic.Core.Models.Config
                 return defaultValue;
         }
         
-        private void SetString(string section, string key, string value)
+        public void SetString(string section, string key, string value)
         {
             _config[key] = value;
 
