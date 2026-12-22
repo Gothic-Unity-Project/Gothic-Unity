@@ -34,6 +34,12 @@ namespace Gothic.VR.Interaction.Ports
         void OpenInstantly();
 
         /// <summary>
+        /// An NPC opens or shuts the leaf: it swings there at its own speed, with the sounds and the Opened/Closed
+        /// events. A hand taking or pushing the leaf stops it. Opening frees a locked leaf (the NPC had the key).
+        /// </summary>
+        void SwingTo(bool isOpen);
+
+        /// <summary>
         /// Sounds played by the hinge when it reaches its opened or closed position.
         /// </summary>
         void SetSounds(AudioClip opened, AudioClip closed);

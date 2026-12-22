@@ -7,11 +7,13 @@ using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Extensions;
+using Gothic.Core.Logging;
 using JetBrains.Annotations;
 using MyBox;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Vobs;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 {
@@ -20,6 +22,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly NpcService _npcService;
         [Inject] private readonly MobAnimationService _mobAnimationService;
+        [Inject] private readonly MobLockService _mobLockService;
 
         private VobContainer _mobContainer;
         private GameObject _slotGo;
@@ -83,6 +86,13 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return;
             }
 
+            // A locked door opens only with its key (MobLockService) - the NPC stays where it is.
+            if (container.Vob.IsDoor() && !_mobLockService.TryOpenAsNpc(container.Vob, NpcContainer))
+            {
+                IsFinishedFlag = true;
+                return;
+            }
+
             // Taken right away - the walk (StartNow) can start frames later and
             // another NPC must not pick the same mob meanwhile.
             PrefabProps.CurrentInteractable = container;
@@ -113,6 +123,10 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             if (slot == null)
             {
+                if (_mobContainer.Vob.IsDoor())
+                    Logger.LogWarningOnce($"UseMob.DoorSlot.{_mobContainer.Vob.Name}",
+                        $"[NpcDoor] No free slot (ZS_POS*) at door '{_mobContainer.Vob.Name}' " +
+                        $"({_mobContainer.Vob.Visual?.Name}) - it isn't opened.", LogCat.Ai);
                 // The reservation from Start goes - no free slot. Not a usage yet (state -1), so no ReleaseMob.
                 if (Props.CurrentInteractableStateId == -1 && PrefabProps.CurrentInteractable == _mobContainer)
                     PrefabProps.CurrentInteractable = null;
@@ -218,9 +232,16 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             IsFinishedFlag = true;
         }
 
+        /// <summary>
+        /// The mob the NPC ran into (B_MoveMob: the door in its way), else the nearest free one of the scheme.
+        /// </summary>
         [CanBeNull]
         private VobContainer GetNearestMob()
         {
+            var detected = _npcHelperService.GetDetectedMob(NpcContainer, Action.String0);
+            if (detected != null && detected.Vob.IsDoor())
+                return detected;
+
             var pos = NpcGo.transform.position;
             return VobService.GetFreeInteractableWithin10M(pos, Action.String0, NpcContainer);
         }
@@ -307,10 +328,29 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         // off for it too) - being slowed down at the mob is no obstacle. The engine's GT_Point would climb.
         protected override bool IsBlockedByObstacles => false;
 
+        protected override bool IsLeavingDoorFirst => false;
+
+        /// <summary>
+        /// One step towards the target state. Leaving a door (-1), the NPC steps out of its open state at once when its
+        /// model has T_DOOR_FRONT_S1_2_STAND (OpenGothic canQuitAtState) - through S0 it would shut the door again
+        /// (G2's B_MoveMob: "NSC muss sich am Mobsi abmelden, da sonst die Tuer wieder zu geht"). Other mobs keep
+        /// stepping through every state.
+        /// </summary>
+        private int GetNextState(int current)
+        {
+            if (TargetState < 0 && current > 0 && _mobContainer != null && _mobContainer.Vob.IsDoor() &&
+                PrefabProps.AnimationSystem.HasAnimation(GetMobAnimationName(tag =>
+                    MobStateNames.GetUserTransitionName(_mobsiScheme, tag, current, TargetState))))
+                return TargetState;
+
+            return current + (TargetState > current ? +1 : -1);
+        }
+
         private void UpdateState()
         {
-            var step = Props.CurrentInteractableStateId > TargetState ? -1 : +1;
-            Props.CurrentInteractableStateId += step;
+            var previous = Props.CurrentInteractableStateId;
+            Props.CurrentInteractableStateId = GetNextState(previous);
+            var step = Props.CurrentInteractableStateId > previous ? +1 : -1;
 
             // Like Gothic, the mob keeps the state its user left it in (e.g. a wheel turned by a guard), for
             // Wld_GetMobState() and save games. -1 means the NPC isn't using it anymore.
@@ -342,7 +382,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         private void PlayTransitionAnimation()
         {
             var current = Props.CurrentInteractableStateId;
-            var next = current + (TargetState > current ? +1 : -1);
+            var next = GetNextState(current);
 
             // -1 is the not-in-use state and is named STAND inside the animations (MobStateNames, lookups ignore case).
             // Both directions exist as own animations (e.g. t_Cauldron_Stand_2_S0, t_Cauldron_S0_2_S1, t_Cauldron_S1_2_S0).

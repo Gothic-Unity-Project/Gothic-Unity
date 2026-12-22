@@ -1,4 +1,5 @@
 using Gothic.Core.Adapters.Animations;
+using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
@@ -128,6 +129,31 @@ namespace Gothic.Core.Adapters.Npc
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// One ray at hip height on the world and the solid colliders of doors and chests (the door leaf isn't on the
+        /// Default layer, the walk passes through it): the first hit is a door's.
+        /// </summary>
+        public bool TryGetDoorAhead(Vector3 direction, float distance, out VobContainer door, out Vector3 point)
+        {
+            door = null;
+            point = Vector3.zero;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f)
+                return false;
+
+            if (!Physics.Raycast(Transform.position, direction.normalized, out var hit, distance,
+                    Constants.MobLockableMask, QueryTriggerInteraction.Ignore))
+                return false;
+
+            var mob = hit.collider.GetComponentInParent<VobLoader>()?.Container;
+            if (mob == null || !mob.Vob.IsDoor())
+                return false;
+
+            door = mob;
+            point = hit.point;
+            return true;
         }
 
         private static bool IsObstacleRay(Vector3 origin, Vector3 direction, float distance, out RaycastHit hit)

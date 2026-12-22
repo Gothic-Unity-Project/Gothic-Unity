@@ -75,10 +75,20 @@ namespace Gothic.Core.Services.Vobs
         /// the transition plays, then the state's loop while the user stays; -1 ends the user's usage (Stop). Without
         /// a user (the hero pulled a lever) only the transition plays and the mob rests in its last pose.
         /// A second user of a mob already in the state (or higher) just joins it - the mob goes on for the others.
+        /// A door or chest lid swings on the platform's hinge instead (MobHingeMovedByNpc).
         /// Who uses the mob isn't kept here: it's the NPCs' CurrentInteractable and state (HasOtherUser).
         /// </summary>
         public void OnStateChanged([CanBeNull] VobContainer mob, [CanBeNull] NpcContainer user, int from, int to)
         {
+            // A door or chest lid is the platform's hinge: it swings into the state (an NPC opening a door). Leaving it
+            // (-1) doesn't move it - the door stays open.
+            if (mob != null && mob.Vob.IsHingeMob())
+            {
+                if (to >= 0 && to != from)
+                    GlobalEventDispatcher.MobHingeMovedByNpc.Invoke(mob, to);
+                return;
+            }
+
             if (!IsAnimated(mob))
                 return;
 

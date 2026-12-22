@@ -690,18 +690,15 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The scheme name of the mob the NPC uses (only the hero's is known - HeroPerceptionService), e.g. "CHESTBIG".
+        /// The scheme name of the mob the NPC uses or ran into, e.g. "CHESTBIG": the hero's from HeroPerceptionService,
+        /// an NPC's from NpcHelperService.GetDetectedMob (B_MoveMob: "DOOR").
         /// </summary>
         public string Npc_GetDetectedMob(NpcInstance npc)
         {
-            var mob = _support.IsHero(npc) ? _heroPerceptionService.HeroDetectedMob : null;
-            var visual = mob?.Visual?.Name;
-            if (string.IsNullOrEmpty(visual))
-                return string.Empty;
-            // Like the engine's scheme name: "CHESTBIG_OCCHESTLARGE.MDS" -> "CHESTBIG".
-            var scheme = System.IO.Path.GetFileNameWithoutExtension(visual);
-            var underscore = scheme.IndexOf('_');
-            return (underscore > 0 ? scheme.Substring(0, underscore) : scheme).ToUpperInvariant();
+            var mob = _support.IsHero(npc)
+                ? _heroPerceptionService.HeroDetectedMob
+                : _npcHelperService.GetDetectedMob(npc?.GetUserData())?.Vob;
+            return mob.GetVisualScheme();
         }
 
         /// <summary>
