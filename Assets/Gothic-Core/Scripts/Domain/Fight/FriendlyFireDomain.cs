@@ -17,10 +17,11 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.Core.Domain.Fight
 {
     /// <summary>
-    /// Friendly fire of the hero's melee hits (weapons, fists, the spell puppet). The engine only hits its focus, a VR
-    /// hand hits whatever it touches - the companion next to the drowner too. In a fight a hit on the hero's companions,
-    /// his summons and NPCs friendly to him is spared: a bump of 1 damage, no stumble, nobody reacts. Outside a fight,
-    /// or from the third hit on the same NPC within 5 s, it is a full hit and the scripts react as to any hit.
+    /// Friendly fire of the hero's melee hits (weapons, fists, the spell puppet). The engine only hits its focus, a
+    /// VR hand hits whatever it touches - the companion next to the drowner too. In a fight a hit on the hero's
+    /// companions, his summons and NPCs friendly to him is spared: a bump of 1 damage, no stumble, nobody reacts.
+    /// Outside a fight, or from the third hit on the same NPC within 5 s, it is a full hit and the scripts react as to
+    /// any hit.
     /// Arrows and spells aren't asked. Owned by FightService; Docs/adr/2026-12-22-vr-friendly-fire.md.
     /// </summary>
     public class FriendlyFireDomain
@@ -35,7 +36,8 @@ namespace Gothic.Core.Domain.Fight
 
         // When the hero's side last traded a hit with an NPC not on it (see RememberFight).
         private float _lastFightHitTime = float.MinValue;
-        // The hero's last two hits on each NPC that would be spared: the next one within DeliberateSeconds is the third.
+        // The hero's last two hits on each NPC that would be spared: the next one within DeliberateSeconds is the
+        // third.
         private readonly Dictionary<NpcContainer, (float Older, float Newer)> _sparedHitTimes = new();
         private readonly List<NpcContainer> _staleHitTimes = new();
         // Entries kept before the old ones are dropped.
@@ -47,13 +49,13 @@ namespace Gothic.Core.Domain.Fight
         }
 
         /// <summary>
-        /// Would the hero's melee hit on target be spared right now? VR asks it before a hit to let a swing's enemy go
-        /// first (VrWeaponAttackDomain, VrFistDomain).
+        /// A friend of the hero in a fight: his hit on it is a bump, or - the third within
+        /// FriendlyFireDeliberateSeconds - deliberate. VR asks it before a hit to let a swing's enemy go first
+        /// (VrSparedContactHold).
         /// </summary>
-        public bool IsSpared(NpcContainer target)
+        public bool IsFriendInFight(NpcContainer target)
         {
-            var hero = _npcService.GetHeroContainer();
-            return GetSparedKind(hero, target) != null && !IsDeliberate(target, Time.time);
+            return GetSparedKind(_npcService.GetHeroContainer(), target) != null;
         }
 
         /// <summary>
@@ -82,8 +84,8 @@ namespace Gothic.Core.Domain.Fight
         }
 
         /// <summary>
-        /// A hit that wasn't spared (any weapon, arrows and spells too): the hero, his companion or summon traded it with
-        /// an NPC not on his side and not friendly to him - a fight goes on for FriendlyFireFightMemorySeconds.
+        /// A hit that wasn't spared (any weapon, arrows and spells too): the hero, his companion or summon traded it
+        /// with an NPC not on his side and not friendly to him - a fight goes on for FriendlyFireFightMemorySeconds.
         /// </summary>
         public void RememberFight(NpcContainer attacker, NpcContainer target)
         {
@@ -91,8 +93,8 @@ namespace Gothic.Core.Domain.Fight
             if (hero?.Instance == null || attacker?.Instance == null || target?.Instance == null)
                 return;
 
-            var isAttackerOnHeroSide = IsOnHeroSide(attacker, hero);
-            if (isAttackerOnHeroSide == IsOnHeroSide(target, hero))
+            var isAttackerOnHeroSide = _npcHelperService.IsOnHeroSide(attacker);
+            if (isAttackerOnHeroSide == _npcHelperService.IsOnHeroSide(target))
                 return;
 
             var other = isAttackerOnHeroSide ? target : attacker;
@@ -101,7 +103,7 @@ namespace Gothic.Core.Domain.Fight
         }
 
         /// <summary>
-        /// A loaded game: the old game's fight and hits don't count.
+        /// A loaded game or another world: the old fight and hits don't count.
         /// </summary>
         public void Reset()
         {
@@ -120,10 +122,8 @@ namespace Gothic.Core.Domain.Fight
                 return null;
 
             string kind;
-            if (IsHeroSummon(target, hero))
-                kind = "summon";
-            else if (_npcHelperService.IsHeroCompanion(target.Instance))
-                kind = "companion";
+            if (_npcHelperService.IsOnHeroSide(target))
+                kind = target.SummonedBy != null ? "summon" : "companion";
             else if (IsFriendlyToHero(target, hero))
                 kind = "friend";
             else
@@ -135,8 +135,8 @@ namespace Gothic.Core.Domain.Fight
         }
 
         /// <summary>
-        /// The hero attacks it, or it attacks him: it is hostile to him (the scripts' temporary attitude after his hits)
-        /// or attacks him.
+        /// The hero attacks it, or it attacks him: it is hostile to him (the scripts' temporary attitude after his
+        /// hits) or attacks him.
         /// </summary>
         private bool IsFightingHero(NpcContainer npc, NpcContainer hero)
         {
@@ -173,21 +173,10 @@ namespace Gothic.Core.Domain.Fight
                 var victim = npc.Props.TargetNpc?.GetUserData();
                 if (victim?.Instance == null || victim.IsDown())
                     continue;
-                if (IsOnHeroSide(npc, hero) != IsOnHeroSide(victim, hero))
+                if (_npcHelperService.IsOnHeroSide(npc) != _npcHelperService.IsOnHeroSide(victim))
                     return true;
             }
             return false;
-        }
-
-        private bool IsOnHeroSide(NpcContainer npc, NpcContainer hero)
-        {
-            return npc == hero || IsHeroSummon(npc, hero) ||
-                   _npcHelperService.IsHeroCompanion(npc.Instance);
-        }
-
-        private static bool IsHeroSummon(NpcContainer npc, NpcContainer hero)
-        {
-            return npc.SummonedBy != null && npc.SummonedBy.Index == hero.Instance.Index;
         }
 
         /// <summary>

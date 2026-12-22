@@ -67,15 +67,28 @@ namespace Gothic.Core.Services.Npc
             _hitEffectDomain = new HitEffectDomain().Inject();
             _heroBlockDomain = new HeroBlockDomain(_hitEffectDomain).Inject();
             _friendlyFireDomain = new FriendlyFireDomain(_hitEffectDomain).Inject();
+            _isFriendInHeroFight = _friendlyFireDomain.IsFriendInFight;
+        }
+
+        // Cached: GetHeroMeleeTarget passes it on every attack.
+        private readonly System.Predicate<NpcContainer> _isFriendInHeroFight;
+
+        /// <summary>
+        /// The NPC the hero's attack in front of him hits (VR's transformed hero): the closest in the cone, an enemy
+        /// before a friend in a fight - the engine's focus would pick the enemy (FriendlyFireDomain).
+        /// </summary>
+        public NpcContainer GetHeroMeleeTarget(Vector3 origin, Vector3 forward, float maxDistance, float maxAngle)
+        {
+            return _npcService.GetClosestNpcInFront(origin, forward, maxDistance, maxAngle, _isFriendInHeroFight);
         }
 
         /// <summary>
-        /// Would the hero's melee hit on target be spared right now - a companion, his summon or a friendly NPC in a
-        /// fight (FriendlyFireDomain)? VR lets a swing's enemy go first.
+        /// A companion, summon or friendly NPC of the hero in a fight: his melee hit on it is a bump or deliberate
+        /// (FriendlyFireDomain). VR lets a swing's enemy go first.
         /// </summary>
-        public bool IsHeroHitSpared(NpcContainer target)
+        public bool IsFriendInHeroFight(NpcContainer target)
         {
-            return _friendlyFireDomain.IsSpared(target);
+            return _friendlyFireDomain.IsFriendInFight(target);
         }
 
         /// <summary>
@@ -99,6 +112,7 @@ namespace Gothic.Core.Services.Npc
             // Scripts (B_KillNpc), drowning and damage zones kill with or without the combat system.
             GlobalEventDispatcher.HitPointsDepleted.AddListener(OnHitPointsDepleted);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(_friendlyFireDomain.Reset);
             // Fall damage hurts also without the combat system - the raisers decide (NpcJumpFall: EnableCombatSystem,
             // HeroFallService: always).
             GlobalEventDispatcher.FallDamage.AddListener(OnFallDamage);

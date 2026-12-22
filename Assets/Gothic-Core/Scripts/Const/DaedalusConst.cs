@@ -65,6 +65,7 @@ namespace Gothic.Core.Const
         public const string GuildSeparatorHuman = "GIL_SEPERATOR_HUM";
         public const string GuildSeparatorOrc = "GIL_SEPERATOR_ORC";
         public const string ZsAttackLoop = "ZS_ATTACK_LOOP";
+        public const string ZsAttack = "ZS_ATTACK";
         public const string ZsMmAttack = "ZS_MM_ATTACK";
         public const string BMmReactToOthersDamage = "B_MM_REACTTOOTHERSDAMAGE";
         public const string GCanNotCast = "G_CanNotCast";

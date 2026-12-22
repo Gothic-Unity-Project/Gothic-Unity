@@ -57,8 +57,9 @@ fitting changes).
 4. The hero's weapon stops where it hit for `Melee.HitStopSeconds` (a weak hit `WeakHitStopSeconds`) and blends back
    into the hand (`VRWeaponService` on `MeleeHitLanded` -> `VrWeaponAttackDomain.HoldStillAfterHit` ->
    `VrHeldItemWeight.HoldStill`: XRI doesn't track the hand meanwhile, `VrHeldItemVisual` shows it where it stopped).
-5. `VrHapticsService` hears the fact events (`FistSwung`, `FistPunchLanded`, `HeroBlockStarted`, `HeroBlockedHit`,
-   `StabStuck`, `StabHeld`, `StabFinished`) and vibrates the hand.
+5. `VrHapticsService` hears the fact events (`FistSwung`, `MeleeHitLanded` / `MeleeHitSpared` - the weapon's hand, or
+   the fist's from `MeleeStrike.FistHand` -, `HeroBlockStarted`, `HeroBlockedHit`, `StabStuck`, `StabHeld`,
+   `StabFinished`) and vibrates the hand. A punch vibrates when it lands, like a weapon hit (not when it is parried).
 
 ## When a swing counts
 
@@ -105,8 +106,9 @@ The engine hits only its focus; a VR blade hits whatever it touches. So the hero
 spell puppet's attacks - all `FightHit` with the hero as attacker and no damage override) spare friends in a fight.
 Arrows and spells aren't asked. Always on.
 
-- **Spared** (`FriendlyFireDomain.GetSparedKind`): the hero's summon (`SummonedBy`), his companion
-  (`NpcHelperService.IsHeroCompanion`: escort state, `AIV_PARTYMEMBER`, `AIV_MM_PARTYMEMBER`) or an NPC friendly to him
+- **Spared** (`FriendlyFireDomain.GetSparedKind`): an NPC on the hero's side (`NpcHelperService.IsOnHeroSide`: his
+  summon by `SummonedBy`, his companion by `IsHeroCompanion`: escort state, `AIV_PARTYMEMBER`, `AIV_MM_PARTYMEMBER`)
+  or an NPC friendly to him
   (`Npc_GetAttitude` friendly, or `NPCTYPE_FRIEND` and not hostile) - not one hostile to him or attacking him (its
   attack state with the hero as `TargetNpc`), and only while a fight goes on.
 - **A fight goes on** (`IsFightGoingOn`): the hero's side (hero, companions, summons) traded a non-spared hit of any
@@ -121,12 +123,15 @@ Arrows and spells aren't asked. Always on.
   stumble, no interrupt, no perceptions, no `MeleeHitLanded` (no blood, no hit-stop).
 - **Deliberate**: the third hit on the same spared NPC within `FriendlyFireDeliberateSeconds` (5 s) is a full hit, and
   so is every hit outside a fight; the scripts react as to any hit (`[FriendlyFire]` log on each bump and escalation).
-- **Enemies first** (VR): `VrWeaponAttackDomain.QueueHit` asks `FightService.IsHeroHitSpared`. A spared contact waits
-  `Melee.SparedContactHoldSeconds` (0.15 s) or until the attack ends; an enemy hit by the same attack drops it (and
-  spared contacts after an enemy hit are dropped at once). `VrFistDomain` holds a spared punch per hand the same
-  time without starting the cooldown, so the same punch can still reach the enemy; `FistPunchLanded` says whether the
-  punch was spared (light vibration).
-- Save/load: nothing is saved. The fight memory and hit counts live seconds and are reset on `LoadGameStart`.
+- **Enemies first** (VR, `VrSparedContactHold`): `VrWeaponAttackDomain.QueueHit` asks
+  `FightService.IsFriendInHeroFight` (a friend in a fight, a bump or a deliberate hit alike). The friend's contact
+  waits `Melee.SparedContactHoldSeconds` (0.15 s) or until the attack ends; an enemy hit by the same attack drops it,
+  and friends touched after an enemy hit are dropped at once. A dropped contact is no hit: it doesn't count for the
+  deliberate three. `VrFistDomain` holds one punch per hand the same way without starting the cooldown, so the same
+  punch can still reach the enemy. The transformed hero's attack (`VRSpellTransformPuppet`) picks its target with
+  `FightService.GetHeroMeleeTarget`: the closest in front, an enemy before a friend.
+- Save/load: nothing is saved. The fight memory and hit counts live seconds and are reset on `LoadGameStart` and
+  `WorldSceneLoaded`.
 
 `DamagePerceptionDomain` takes the hero's side from the same rule for a bystander who lost sight of the hero, but sends
 only monster party members (`AIV_MM_PARTYMEMBER`, the summons) into `ZS_MM_Attack`: human companions react through

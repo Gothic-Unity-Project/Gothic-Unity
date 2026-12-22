@@ -50,7 +50,6 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.HeroBlockStarted.AddListener(OnHeroBlockStarted);
             GlobalEventDispatcher.HeroBlockedHit.AddListener(OnHeroBlockedHit);
             GlobalEventDispatcher.FistSwung.AddListener(OnFistSwung);
-            GlobalEventDispatcher.FistPunchLanded.AddListener(OnFistPunchLanded);
             GlobalEventDispatcher.StabStuck.AddListener(OnStabStuck);
             GlobalEventDispatcher.StabHeld.AddListener(OnStabHeld);
             GlobalEventDispatcher.StabFinished.AddListener(OnStabFinished);
@@ -90,7 +89,6 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.HeroBlockStarted.RemoveListener(OnHeroBlockStarted);
             GlobalEventDispatcher.HeroBlockedHit.RemoveListener(OnHeroBlockedHit);
             GlobalEventDispatcher.FistSwung.RemoveListener(OnFistSwung);
-            GlobalEventDispatcher.FistPunchLanded.RemoveListener(OnFistPunchLanded);
             GlobalEventDispatcher.StabStuck.RemoveListener(OnStabStuck);
             GlobalEventDispatcher.StabHeld.RemoveListener(OnStabHeld);
             GlobalEventDispatcher.StabFinished.RemoveListener(OnStabFinished);
@@ -124,23 +122,29 @@ namespace Gothic.VR.Services
             WeaponVibration(_vrWeaponService.GetHandSideOfWeapon(weapon), VrHapticPreset.Swing);
 
         /// <summary>
-        /// The hero's weapon hit landed: strong for a full hit, weaker for Gothic's weak one (G2's near miss, a weapon
-        /// without its requirements). In the hand holding the weapon that hit - fists pulse through FistPunchLanded,
-        /// NPCs' hits not at all.
+        /// The hero's weapon or fist hit landed: strong for a full hit, weaker for Gothic's weak one (G2's near miss, a
+        /// weapon without its requirements). In the hand holding the weapon that hit, or the fist that punched - NPCs'
+        /// hits not at all.
         /// </summary>
         private void OnMeleeHitLanded(NpcContainer attacker, NpcContainer target, MeleeHit hit)
         {
-            var preset = hit.IsFullHit ? VrHapticPreset.Hit : VrHapticPreset.GlancingHit;
-            WeaponVibration(_vrWeaponService.GetHandSideOfWeapon(hit.Strike.HeldWeapon), preset);
+            StrikeVibration(hit.Strike, hit.IsFullHit ? VrHapticPreset.Hit : VrHapticPreset.GlancingHit, 1f);
         }
 
         /// <summary>
-        /// The hero's weapon only bumped a friend in a fight: a light tick in its hand (fists: FistPunchLanded).
+        /// The hero's weapon or fist only bumped a friend in a fight: a light tick in that hand.
         /// </summary>
         private void OnMeleeHitSpared(NpcContainer attacker, NpcContainer target, MeleeHit hit)
         {
-            WeaponVibration(_vrWeaponService.GetHandSideOfWeapon(hit.Strike.HeldWeapon), VrHapticPreset.Contact,
-                VRConstants.Melee.SparedHitAmplitude);
+            StrikeVibration(hit.Strike, VrHapticPreset.Contact, VRConstants.Melee.SparedHitAmplitude);
+        }
+
+        private void StrikeVibration(MeleeStrike strike, VrHapticPreset preset, float amplitudeScale)
+        {
+            if (strike.FistHand.HasValue)
+                Vibrate((VrHandSide)strike.FistHand.Value, preset, amplitudeScale);
+            else
+                WeaponVibration(_vrWeaponService.GetHandSideOfWeapon(strike.HeldWeapon), preset, amplitudeScale);
         }
 
         private void OnHeroGrabbedUnusableWeapon(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Error);
@@ -151,14 +155,6 @@ namespace Gothic.VR.Services
         private void OnHeroBlockedHit(NpcContainer attacker) => BothHandsVibration(VrHapticPreset.Warning);
 
         private void OnFistSwung(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Swing);
-
-        private void OnFistPunchLanded(int handSide, bool isSpared)
-        {
-            if (isSpared)
-                Vibrate((VrHandSide)handSide, VrHapticPreset.Contact, VRConstants.Melee.SparedHitAmplitude);
-            else
-                Vibrate((VrHandSide)handSide, VrHapticPreset.Hit);
-        }
 
         private void OnStabStuck(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Info);
 

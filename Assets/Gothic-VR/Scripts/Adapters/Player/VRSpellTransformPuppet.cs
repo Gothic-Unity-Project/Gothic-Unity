@@ -39,6 +39,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly NpcService _npcService;
+        [Inject] private readonly FightService _fightService;
         [Inject] private readonly NpcWaterService _npcWaterService;
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly AudioService _audioService;
@@ -694,7 +695,7 @@ namespace Gothic.VR.Adapters.Player
         {
             // The puppet itself isn't among the world's NPCs any more (DetachFromWorldNpcs).
             var hero = _npcService.GetHeroContainer();
-            var best = _npcService.GetClosestNpcInFront(_monster.Go.transform.position, _monster.Go.transform.forward,
+            var best = _fightService.GetHeroMeleeTarget(_monster.Go.transform.position, _monster.Go.transform.forward,
                 _attackReach, _attackAngle);
             if (best != null)
                 GlobalEventDispatcher.FightHit.Invoke(hero, best, best.Go.transform.position, default);

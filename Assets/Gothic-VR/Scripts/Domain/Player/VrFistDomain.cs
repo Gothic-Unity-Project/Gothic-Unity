@@ -8,6 +8,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Audio;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
@@ -44,9 +45,9 @@ namespace Gothic.VR.Domain.Player
         private readonly List<(IVrGrabber Hand, VRFistHitbox Hitbox)> _fists = new();
         private readonly Dictionary<VrHandSide, float> _lastPunchTime = new();
         private readonly Dictionary<VrHandSide, bool> _isFistSwinging = new();
-        // A punch on a spared NPC (a friend in a fight) waits SparedContactHoldSeconds per hand: an enemy the same
-        // punch reaches meanwhile takes it instead.
-        private readonly Dictionary<VrHandSide, (NpcContainer Target, Vector3 Position, float Time)> _heldPunches = new();
+        // Per hand (VrHandSide Left, Right): a punch on a friend in a fight waits - an enemy the same punch reaches
+        // meanwhile takes it ("enemies first").
+        private readonly VrSparedContactHold[] _friendHolds = { new(), new() };
         private static readonly VrHandSide[] _handSides = { VrHandSide.Left, VrHandSide.Right };
         private SfxModel _fistSwingSound;
         private bool _isFistSwingSoundResolved;
@@ -67,8 +68,7 @@ namespace Gothic.VR.Domain.Player
             if (NeedsHitboxes() && Time.time >= _nextHitboxRetryTime)
                 CreateFistHitboxes();
 
-            if (_heldPunches.Count > 0)
-                ReleaseHeldPunches();
+            ReleaseHeldPunches();
 
             var isAnyFist = false;
             for (var i = 0; i < _fists.Count; i++)
@@ -205,44 +205,53 @@ namespace Gothic.VR.Domain.Player
                 return;
 
             // Enemies first: a friend in a fight waits, an enemy punched meanwhile takes the punch.
-            if (_fightService.IsHeroHitSpared(target))
+            var hold = _friendHolds[(int)side];
+            if (_fightService.IsFriendInHeroFight(target))
             {
-                if (!_heldPunches.ContainsKey(side))
-                    _heldPunches[side] = (target, position, Time.time);
+                if (hold.IsEmpty)
+                    hold.Hold(target, position, Time.time, isWeak: false);
                 return;
             }
 
-            if (_heldPunches.Remove(side, out var dropped))
-                Logger.LogEditor($"[VRFist] {dropped.Target.Instance.GetName(NpcNameSlot.Slot0)} spared - the " +
-                                 $"punch hit {targetName}", LogCat.Fight);
+            hold.OnEnemyHit();
+            hold.Clear();
             Logger.Log($"[VRFist] {side} punch at {speed:F1} m/s → {targetName}", LogCat.Fight);
-            Punch(side, hero, target, position, isSpared: false);
+            Punch(side, hero, target, position);
         }
 
         /// <summary>
-        /// Held punches no enemy took within SparedContactHoldSeconds land on their spared NPC (FightService bumps).
+        /// A punch held on a friend that no enemy took within SparedContactHoldSeconds lands (FightService bumps it).
+        /// Not by an unconscious hero, not on a friend gone or dead meanwhile.
         /// </summary>
         private void ReleaseHeldPunches()
         {
             var hero = _playerService.HeroContainer;
+            var touchedBefore = Time.time - Melee.SparedContactHoldSeconds;
             foreach (var side in _handSides)
             {
-                if (!_heldPunches.TryGetValue(side, out var held) ||
-                    Time.time - held.Time < Melee.SparedContactHoldSeconds)
+                var hold = _friendHolds[(int)side];
+                if (hold.IsEmpty || !hold.TryTakeDue(touchedBefore, out var friend, out var position, out _))
                     continue;
 
-                _heldPunches.Remove(side);
-                if (hero == null || held.Target.Props.IsDead)
+                hold.Clear();
+                if (hero?.Props == null || hero.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious ||
+                    friend.Props == null || friend.Props.IsDead)
                     continue;
-                Punch(side, hero, held.Target, held.Position, _fightService.IsHeroHitSpared(held.Target));
+                Logger.Log($"[VRFist] {side} punch → {friend.Instance.GetName(NpcNameSlot.Slot0)} (a friend, held)",
+                    LogCat.Fight);
+                Punch(side, hero, friend, position);
             }
         }
 
-        private void Punch(VrHandSide side, NpcContainer hero, NpcContainer target, Vector3 position, bool isSpared)
+        /// <summary>
+        /// The punch hits: FightHit carries the fist's hand - its vibration follows FightService's decision
+        /// (MeleeHitLanded, MeleeHitSpared).
+        /// </summary>
+        private void Punch(VrHandSide side, NpcContainer hero, NpcContainer target, Vector3 position)
         {
             _lastPunchTime[side] = Time.time;
-            GlobalEventDispatcher.FistPunchLanded.Invoke((int)side, isSpared);
-            GlobalEventDispatcher.FightHit.Invoke(hero, target, position, default);
+            GlobalEventDispatcher.FightHit.Invoke(hero, target, position,
+                new MeleeStrike(null, isForcedWeak: false, fistHand: (int)side));
         }
     }
 }
