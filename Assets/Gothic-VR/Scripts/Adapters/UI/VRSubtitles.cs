@@ -1,4 +1,5 @@
 ﻿using Gothic.Core.Adapters.Npc;
+using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Config;
@@ -10,6 +11,7 @@ using Reflex.Attributes;
 using TMPro;
 using UnityEngine;
 using ZenKit.Daedalus;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Adapters.UI
 {
@@ -73,6 +75,9 @@ namespace Gothic.VR.Adapters.UI
                 return;
 
             CancelInvoke(nameof(HideSubtitles));
+            // The scripts can rename an NPC (C_NPC.name) in the middle of a dialog, e.g. once he introduced himself.
+            if (!_isHero && !_isShowingOtherLine)
+                RefreshName();
             gameObject.SetActive(true);
             transform.localScale = _baseScale * VRConstants.GetTextScale(
                 _configService.Gothic.GetInt(VRConstants.IniNames.TextSize, VRConstants.TextSizeDefaultValue));
@@ -84,6 +89,16 @@ namespace Gothic.VR.Adapters.UI
             UpdateCanvas();
             _speaker = _isHero ? _npcService.GetHeroContainer() : NpcData;
             GlobalEventDispatcher.SubtitlesShown.Invoke(_speaker, text);
+        }
+
+        private void RefreshName()
+        {
+            var name = NpcInstance.GetName(NpcNameSlot.Slot0);
+            if (name == _dialogNpcNameText.text)
+                return;
+
+            Logger.Log($"[Dialog] The scripts renamed '{_dialogNpcNameText.text}' to '{name}'.", LogCat.Dialog);
+            _dialogNpcNameText.text = name;
         }
 
         /// <summary>
