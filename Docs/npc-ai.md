@@ -149,6 +149,52 @@ Like the engine, an NPC has a list of overlay model scripts on top of its base M
 - Saved: the whole list, oldest first, in the oCNpc overlay list (Docs/save-game.md).
 - Not done: `Mdl_ApplyOverlayMdsTimed` on NPCs never ends (the hero's speed potion is timed in VR).
 
+## Fight moves and their swings
+
+`Attack` (one per `AI_Attack`) picks one move like the engine (OpenGothic `FightAlgo::fillQueue`), from the first
+table with a move: after a hit the NPC took (`NpcProperties.HasTakenFightHit`, set by `FightService.OnHit`)
+`FA_MY_W_STRAFE`, while the hero starts a hit `FA_ENEMY_(STORM)PREHIT`, else the table of range and focus (W, G, FK).
+Not done: the `*_RUNTO` tables (the NPC runs) - our run ends in a run attack by chance instead. Decisions:
+[NPC attack chains](adr/2026-12-22-npc-attack-chains.md).
+
+An attack move queues its swings (OpenGothic `FightAlgo::nextFromQueue`), one `AttackPlayAni` each:
+
+| Move | Swings (L/R = `T_*ATTACKL/R`, A = the front combo `S_*ATTACK`) |
+|---|---|
+| `Attack` | A |
+| `AttackSide` | L, R |
+| `AttackFront` | L or R, A |
+| `AttackTriple` | A, R, L or L, R, A |
+| `AttackWhirl` | L, R, L, R |
+| `AttackMaster` | L, R, A, A, A, A |
+
+- A side swing out of weapon range is left out. One the model doesn't have is A: Gothic's monsters and fist fighters
+  have only `S_FISTATTACK`; The Chronicles Of Myrtana's monsters have `T_FISTATTACKL/R`.
+- `AttackPlayAni`: a swing queued in the combo window (`DEF_WINDOW`) of the one before goes on there - the same
+  animation with its next part, another one starts at once and its combo counts anew (OpenGothic `Pose::continueCombo`).
+- Log: `[Attack] <name> <move>: t_1hAttackL (<MDS>), ...` names the MDS each swing plays from - an overlay's own swing
+  (a mod's kick) shows there; `[Combo] <name> <old> -> <new> in its combo window`; `[Attack] <name> answers the hit it
+  took: FA_MY_W_STRAFE_<tactic> -> <move>`.
+
+### The Chronicles Of Myrtana's advanced enemy behaviour
+
+The mod's `ONDAMAGE_RANDOMFAI` hook (see below) re-chooses a "strong opponent's" (`AIVAR[49] & 2`) tactic, or every
+enemy's with `HARDCORE_RANDOMFAI`: each 10 % hit points lost (`AIVAR[62]` counts the steps), and only once the NPC
+plays none of its fight or hit animations (`RANDOMFAI_NOFIGHTANIMATION`, `AniIsActive`) - else a LeGo FrameFunction
+(`RANDOMFAI_CHECKFUNC_01..20_APPLY`) waits for that every frame. Humans may get a special combo: tactic
+`FAI_SPECIALCOMBO_01..03` (70-72) or the master/strong one with an overlay `Humans_SpecialCombo_01..04.MDS` whose
+`T_1HATTACKR`/`T_1HATTACKL` (`T_2H*` for 04) is a kick or special swing. Monsters' `*_NOTHARDCORE` overlays
+(applied while `HARDCORE_RANDOMFAI` is off) turn their side attacks back into the normal one.
+
+- Many hits while the NPC keeps fighting stack the waiting FrameFunctions; they all run in the first free frame and
+  each takes one 10 % step: the tactic changes twice at once and the first combo's overlay is gone again (log:
+  `overlay Humans_SpecialCombo_01.MDS applied` right before `... removed`). The mod's own script, kept.
+- Our option `kmAdvancedEnemyBehaviour` (Gothic.ini [GAME], 1 = on, off by default; `KmLibEmulationDomain`) sets
+  `HARDCORE_RANDOMFAI` after `STARTUP_GLOBAL` and before `INIT_GLOBAL` (`NpcInitializerDomain` via
+  `VmExternalService.ApplyModGameOptions`) - only that part of the mod's Hardcore settings. Saved: the variable with
+  the game (the scripts' own), the tactic in the NPC's instance, the overlays in the overlay list. No menu row yet
+  (needs its texts in the localization table).
+
 ## A mod's OnDamage hooks
 
 Ikarus/LeGo mods hook the engine's `oCNpc::OnDamage` (`HookEngineF`) to change hits: The Chronicles Of Myrtana 2.0
@@ -192,7 +238,7 @@ features of the port on or off - check them before you assume a behaviour comes 
 | change which enemy an NPC picks / switches to | `NpcTargetSelectionDomain` |
 | change what an NPC perceives (range, sight, hearing) | `NpcHelperService` (senses: sight in front, hearing all around in the full range unless the other one sneaks, smell 3 m; hearing and smell need no line of sight), `AiHandler.ExecuteActivePerceptions` (tick) |
 | fix an `AI_*` / `Npc_*` external | the family's `Vm*ExternalDomain` registers it, `NpcAiService` implements it |
-| change which fight move an NPC chooses | `Attack` |
+| change which fight move an NPC chooses, or the swings of a move | `Attack` (see Fight moves and their swings) |
 | change how a swing, combo or hit frame plays | `AttackPlayAni` |
 | change what the hero's swing or hit interrupts | `HeroInterruptDomain` (`AttackPlayAni.TryInterrupt*` end the move) |
 | change which parade an NPC shows (Gothic 1 and 2 names) | `AnimationService.GetParadeAnimationName` |
