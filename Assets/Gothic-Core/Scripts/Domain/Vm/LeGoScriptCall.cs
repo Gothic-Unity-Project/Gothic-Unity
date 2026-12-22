@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using ZenKit;
 using ZenKit.Daedalus;
@@ -64,43 +65,32 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            // A function we override in C# (e.g. PrintS): ZenKit would run its script body when called by index.
-            var arguments = new object[types.Length];
-            for (var i = 0; i < types.Length; i++)
-                arguments[i] = types[i] switch
-                {
-                    'S' => Text(i),
-                    'F' => Float(i),
-                    _ => Int(i)
-                };
-            if (VmFunctionOverrides.TryCall(vm, function.Index, out _, arguments))
-                return;
-
+            // A function we override in C# (e.g. PrintS): CallByIndexWithOverrides runs it, not its script body.
             switch (types)
             {
                 case "":
-                    vm.Call(function.Index);
+                    vm.CallByIndexWithOverrides(function.Index);
                     break;
                 case "I":
-                    vm.Call(function.Index, Int(0));
+                    vm.CallByIndexWithOverrides(function.Index, Int(0));
                     break;
                 case "S":
-                    vm.Call(function.Index, Text(0));
+                    vm.CallByIndexWithOverrides(function.Index, Text(0));
                     break;
                 case "II":
-                    vm.Call(function.Index, Int(0), Int(1));
+                    vm.CallByIndexWithOverrides(function.Index, Int(0), Int(1));
                     break;
                 case "SS":
-                    vm.Call(function.Index, Text(0), Text(1));
+                    vm.CallByIndexWithOverrides(function.Index, Text(0), Text(1));
                     break;
                 case "SI":
-                    vm.Call(function.Index, Text(0), Int(1));
+                    vm.CallByIndexWithOverrides(function.Index, Text(0), Int(1));
                     break;
                 case "IS":
-                    vm.Call(function.Index, Int(0), Text(1));
+                    vm.CallByIndexWithOverrides(function.Index, Int(0), Text(1));
                     break;
                 case "F":
-                    vm.Call(function.Index, Float(0));
+                    vm.CallByIndexWithOverrides(function.Index, Float(0));
                     break;
                 default:
                     Logger.LogWarning($"[LeGo] AI_Function: unknown parameters in '{animation}'.", LogCat.Ai);

@@ -223,9 +223,9 @@ namespace Gothic.Core.Domain.Vm
             try
             {
                 if (f.HasData)
-                    vm.Call(f.SymbolIndex, f.Data);
+                    vm.CallByIndexWithOverrides(f.SymbolIndex, f.Data);
                 else
-                    vm.Call(f.SymbolIndex);
+                    vm.CallByIndexWithOverrides(f.SymbolIndex);
                 f.Failures = 0;
             }
             catch (Exception e)
