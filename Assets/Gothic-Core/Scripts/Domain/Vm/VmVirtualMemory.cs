@@ -57,6 +57,7 @@ namespace Gothic.Core.Domain.Vm
         // ZenKit keeps every transient instance alive forever: one per address, not one per "ptr to instance".
         private readonly Dictionary<int, DaedalusInstance> _instances = new();
         private readonly Dictionary<int, int> _itemAddresses = new();
+        private readonly Dictionary<DaedalusInstance, int> _gameObjectAddresses = new();
         private int _lastFieldAddress;
 
         /// <param name="reportEngineAccess">Address and size of an access to memory that isn't ours.</param>
@@ -304,6 +305,19 @@ namespace Gothic.Core.Domain.Vm
             if (!_itemAddresses.TryGetValue(item.Index, out var address))
                 _itemAddresses[item.Index] = address = Alloc(4);
             _instances[address] = item;
+            return address;
+        }
+
+        /// <summary>
+        /// The address of an object of the game the engine hands to scripts (the NPCs of an engine hook: ECX, the
+        /// attacker): "pointer to instance" gives the object itself back, so its fields and externals work on it. A
+        /// block of size bytes lies there, for scripts reading the engine object's other fields (zeros).
+        /// </summary>
+        public int AddressOfGameObject(DaedalusInstance instance, int size)
+        {
+            if (!_gameObjectAddresses.TryGetValue(instance, out var address))
+                _gameObjectAddresses[instance] = address = Alloc(Math.Max(4, size));
+            _instances[address] = instance;
             return address;
         }
 
