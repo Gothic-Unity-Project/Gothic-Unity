@@ -214,8 +214,12 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             ReleaseIfLostFromHands();
             if (_item == null || _castThisGrab) return;
 
-            // No casting while knocked out, asleep or frozen (HeroSpellStateDomain).
-            if (HeroSpellStateDomain.IsCastBlocked(_npcService.GetHeroContainer()))
+            // No casting while knocked out, asleep or frozen (HeroSpellStateDomain); a rune of a higher circle than the
+            // hero's doesn't cast either. Telekinesis decides its item preview from both, once per frame.
+            var isCastBlocked = HeroSpellStateDomain.IsCastBlocked(_npcService.GetHeroContainer());
+            var isCircleKnown = !isCastBlocked && _fightService.CheckHeroRuneCircle(_item, false);
+            _telekinesis?.Tick(isCircleKnown);
+            if (isCastBlocked)
                 return;
 
             bool triggered;
@@ -231,7 +235,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
             // A rune of a higher circle than the hero's doesn't cast - a
             // trigger press says how many circles are missing (G_CanNotCast).
-            if (!_fightService.CheckHeroRuneCircle(_item, false))
+            if (!isCircleKnown)
             {
                 if (triggered || _vrInput.GetButton(VrHandSide.Left, VrButton.Trigger).IsJustActivated ||
                     _vrInput.GetButton(VrHandSide.Right, VrButton.Trigger).IsJustActivated)
