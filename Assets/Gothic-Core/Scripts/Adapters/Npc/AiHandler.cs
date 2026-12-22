@@ -126,6 +126,23 @@ namespace Gothic.Core.Adapters.Npc
         }
 
         /// <summary>
+        /// Ticks the current action and starts the next queued one when it is finished.
+        /// </summary>
+        /// <returns>true when the current action is finished and nothing is queued anymore.</returns>
+        private bool PlayOutQueuedAnimations()
+        {
+            TickCurrentAction();
+
+            if (!IsCurrentActionFinished())
+                return false;
+            if (Properties.AnimationQueue.Count == 0)
+                return true;
+
+            PlayNextAnimation(Properties.AnimationQueue.Dequeue());
+            return false;
+        }
+
+        /// <summary>
         /// Basically:
         /// 1. Send Update (Tick) into current Animation to handle
         /// 2. If finished, then check, if we need to handle the new state. _Start() --> _Loop()
@@ -144,15 +161,8 @@ namespace Gothic.Core.Adapters.Npc
             // enqueued by FightService), then stop any further process logic.
             if (Properties.IsDead)
             {
-                TickCurrentAction();
-
-                if (IsCurrentActionFinished())
-                {
-                    if (Properties.AnimationQueue.Count > 0)
-                        PlayNextAnimation(Properties.AnimationQueue.Dequeue());
-                    else
-                        enabled = false;
-                }
+                if (PlayOutQueuedAnimations())
+                    enabled = false;
 
                 return;
             }
@@ -160,9 +170,7 @@ namespace Gothic.Core.Adapters.Npc
             // Marvin's freeze: no perceptions and no states - only what's queued plays out (it stands up when frozen).
             if (Properties.IsDevFrozen)
             {
-                TickCurrentAction();
-                if (IsCurrentActionFinished() && Properties.AnimationQueue.Count > 0)
-                    PlayNextAnimation(Properties.AnimationQueue.Dequeue());
+                PlayOutQueuedAnimations();
                 return;
             }
 
