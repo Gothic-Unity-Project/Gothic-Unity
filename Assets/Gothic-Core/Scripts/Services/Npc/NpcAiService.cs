@@ -609,8 +609,10 @@ namespace Gothic.Core.Services.Npc
             var container = npc?.GetUserData();
             if (container == null || state <= 0)
             {
-                Logger.LogWarning($"[AI_SetNpcsToState] {_gameStateService.GothicVm.GetSymbolByIndex(state)?.Name}: " +
-                                  "no NPC or no state - nobody changes.", LogCat.Ai);
+                // The state's name only for a real symbol index: GetSymbolByIndex(0 or less) isn't one.
+                var stateName = state > 0 ? _gameStateService.GothicVm.GetSymbolByIndex(state)?.Name : null;
+                Logger.LogWarning($"[AI_SetNpcsToState] {npc?.GetName(NpcNameSlot.Slot0) ?? "no NPC"}, state " +
+                                  $"{stateName ?? state.ToString()}: no NPC or no state - nobody changes.", LogCat.Ai);
                 return;
             }
 
