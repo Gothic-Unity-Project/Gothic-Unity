@@ -2059,34 +2059,6 @@ PrefabInstance:
       propertyPath: m_Colors.m_HighlightedColor.r
       value: 0.14901961
       objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.size
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Mode
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Target
-      value: 
-      objectReference: {fileID: 2007966333875265621}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_CallState
-      value: 2
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_MethodName
-      value: OnLogsTabClicked
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: Gothic.VR.Components.Marvin.MarvinRootHandler, Gothic.VR
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_ObjectArgumentAssemblyTypeName
-      value: UnityEngine.Object, UnityEngine
-      objectReference: {fileID: 0}
     - target: {fileID: 7714362784747067597, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
       propertyPath: m_Name
       value: Logs-Tab
@@ -2730,34 +2702,6 @@ PrefabInstance:
     - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
       propertyPath: m_Colors.m_HighlightedColor.r
       value: 0.14901961
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.size
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Mode
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Target
-      value: 
-      objectReference: {fileID: 2007966333875265621}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_CallState
-      value: 2
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_MethodName
-      value: OnMarvinTabClicked
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: Gothic.VR.Components.Marvin.MarvinRootHandler, Gothic.VR
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_ObjectArgumentAssemblyTypeName
-      value: UnityEngine.Object, UnityEngine
       objectReference: {fileID: 0}
     - target: {fileID: 7714362784747067597, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
       propertyPath: m_Name
@@ -6114,34 +6058,6 @@ PrefabInstance:
     - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
       propertyPath: m_Colors.m_HighlightedColor.r
       value: 0.14901961
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.size
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Mode
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Target
-      value: 
-      objectReference: {fileID: 2007966333875265621}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_CallState
-      value: 2
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_MethodName
-      value: OnTabInspectorClicked
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: Gothic.VR.Components.Marvin.MarvinRootHandler, Gothic.VR
-      objectReference: {fileID: 0}
-    - target: {fileID: 5646672605077290425, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
-      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_ObjectArgumentAssemblyTypeName
-      value: UnityEngine.Object, UnityEngine
       objectReference: {fileID: 0}
     - target: {fileID: 7683939951608395186, guid: bb90991527e1ecd4db09250bba4d0d5d, type: 3}
       propertyPath: m_Enabled
