@@ -62,6 +62,15 @@ namespace Gothic.Core.Domain.Vm
             { "useGothic1Controls", "0" }, { "invCatG1Mode", "0" }, { "camLookaroundInverse", "0" }
         };
 
+        /// <summary>
+        /// Our option (Gothic.ini [GAME], 1 = on, off by default): the mod's "advanced enemy behaviour"
+        /// (HARDCORE_RANDOMFAI) without its other Hardcore parts - every enemy changes its fight tactic each 10 % of
+        /// hit points it loses, humans get the special combos (kicks), monsters their own side attacks (the
+        /// *_NOTHARDCORE overlays stay off). Off: the mod's difficulty decides, like in the original game.
+        /// </summary>
+        public const string AdvancedEnemyBehaviourOption = "kmAdvancedEnemyBehaviour";
+        private const string _randomFaiVariable = "HARDCORE_RANDOMFAI";
+
         private readonly List<int> _perFrameFunctions = new();
         // The flag is set at every dialog - its log once per game (one VM) is enough for a build log.
         private bool _isInformationManagerFlagLogged;
@@ -146,6 +155,25 @@ namespace Gothic.Core.Domain.Vm
             {
                 vm.GlobalItem = oldItem;
             }
+        }
+
+        /// <summary>
+        /// After STARTUP_GLOBAL (it sets the Hardcore parts of a new game from the chosen difficulty) and before
+        /// INIT_GLOBAL (a loaded game has the saved value): our options the scripts read from their variables. Before
+        /// the world's NPCs are made - their B_SetVisuals_* choose the monster overlays by HARDCORE_RANDOMFAI.
+        /// </summary>
+        public void ApplyGameOptions()
+        {
+            if (!IsKmLib || _configService.Gothic.GetInt(AdvancedEnemyBehaviourOption) != 1)
+                return;
+
+            var randomFai = _gameStateService.GothicVm.GetSymbolByName(_randomFaiVariable);
+            if (randomFai == null || randomFai.GetInt(0) == 1)
+                return;
+
+            randomFai.SetInt(1, 0);
+            Logger.Log($"[KmLib] Option {AdvancedEnemyBehaviourOption}: {_randomFaiVariable} = 1 (advanced enemy " +
+                       "behaviour without the other Hardcore parts).", LogCat.Fight);
         }
 
         private void ApplyOptionDefaults()
