@@ -6,7 +6,6 @@ using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
-using Gothic.Core.Services;
 using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Npc;
 using Reflex.Attributes;
@@ -18,15 +17,15 @@ namespace Gothic.Core.Domain.Fight
 {
     /// <summary>
     /// Friendly fire of the hero's melee hits (weapons, fists, the spell puppet). The engine only hits its focus, a
-    /// VR hand hits whatever it touches - the companion next to the drowner too. In a fight a hit on the hero's
-    /// companions, his summons and NPCs friendly to him is spared: a bump of 1 damage, no stumble, nobody reacts.
-    /// Outside a fight, or from the third hit on the same NPC within 5 s, it is a full hit and the scripts react as to
-    /// any hit.
-    /// Arrows and spells aren't asked. Owned by FightService; Docs/adr/2026-12-22-vr-friendly-fire.md.
+    /// VR hand hits whatever it touches - the companion next to the drowner too. In a fight a hit on the hero's party
+    /// (his companions - escort either way, party members - and his summons) is spared: a bump of 1 damage, no
+    /// stumble, nobody reacts. Everybody else (friendly NPCs, guards, monsters), everybody outside a fight, and the
+    /// third hit on the same companion within 5 s take a full hit and the scripts react as to any hit.
+    /// Arrows and spells aren't asked. Owned by FightService; the rules in FriendlyFireRule,
+    /// Docs/adr/2026-12-22-vr-friendly-fire-companions-only.md.
     /// </summary>
     public class FriendlyFireDomain
     {
-        [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcService _npcService;
         [Inject] private readonly NpcAiService _npcAiService;
         [Inject] private readonly NpcHelperService _npcHelperService;
@@ -49,9 +48,9 @@ namespace Gothic.Core.Domain.Fight
         }
 
         /// <summary>
-        /// A friend of the hero in a fight: his hit on it is a bump, or - the third within
+        /// The hero's companion or summon in a fight: his hit on it is a bump, or - the third within
         /// FriendlyFireDeliberateSeconds - deliberate. VR asks it before a hit to let a swing's enemy go first
-        /// (VrSparedContactHold).
+        /// (VrSparedContactHold). False for everybody else and outside a fight: no hold, no bump.
         /// </summary>
         public bool IsFriendInFight(NpcContainer target)
         {
@@ -69,7 +68,7 @@ namespace Gothic.Core.Domain.Fight
                 return false;
 
             var now = Time.time;
-            var isDeliberate = IsDeliberate(target, now);
+            var isDeliberate = FriendlyFireRule.IsDeliberate(GetSparedHitTimes(target), now);
             RememberSparedHit(target, now);
             if (isDeliberate)
             {
@@ -85,7 +84,7 @@ namespace Gothic.Core.Domain.Fight
 
         /// <summary>
         /// A hit that wasn't spared (any weapon, arrows and spells too): the hero, his companion or summon traded it
-        /// with an NPC not on his side and not friendly to him - a fight goes on for FriendlyFireFightMemorySeconds.
+        /// with an NPC not on his side - a fight goes on for FriendlyFireFightMemorySeconds.
         /// </summary>
         public void RememberFight(NpcContainer attacker, NpcContainer target)
         {
@@ -93,12 +92,7 @@ namespace Gothic.Core.Domain.Fight
             if (hero?.Instance == null || attacker?.Instance == null || target?.Instance == null)
                 return;
 
-            var isAttackerOnHeroSide = _npcHelperService.IsOnHeroSide(attacker);
-            if (isAttackerOnHeroSide == _npcHelperService.IsOnHeroSide(target))
-                return;
-
-            var other = isAttackerOnHeroSide ? target : attacker;
-            if (!IsFriendlyToHero(other, hero))
+            if (_npcHelperService.IsOnHeroSide(attacker) != _npcHelperService.IsOnHeroSide(target))
                 _lastFightHitTime = Time.time;
         }
 
@@ -112,26 +106,18 @@ namespace Gothic.Core.Domain.Fight
         }
 
         /// <summary>
-        /// Why the hero's hit on target is spared ("companion", "summon", "friend"), null if it isn't: not on his side,
-        /// fighting him, or no fight goes on.
+        /// Why the hero's hit on target is spared (FriendlyFireRule.Companion, Summon), null if it isn't: not in his
+        /// party, fighting him, or no fight goes on. The fight is only looked for around a companion.
         /// </summary>
         private string GetSparedKind(NpcContainer hero, NpcContainer target)
         {
             if (hero?.Instance == null || target?.Instance == null || target == hero || target.Props == null ||
-                target.Props.IsDead)
+                target.Props.IsDead || !_npcHelperService.IsOnHeroSide(target))
                 return null;
 
-            string kind;
-            if (_npcHelperService.IsOnHeroSide(target))
-                kind = target.SummonedBy != null ? "summon" : "companion";
-            else if (IsFriendlyToHero(target, hero))
-                kind = "friend";
-            else
-                return null;
-
-            if (IsFightingHero(target, hero) || !IsFightGoingOn(hero, target))
-                return null;
-            return kind;
+            var isFightingHero = IsFightingHero(target, hero);
+            return FriendlyFireRule.GetSparedKind(true, target.SummonedBy != null, isFightingHero,
+                !isFightingHero && IsFightGoingOn(hero, target));
         }
 
         /// <summary>
@@ -179,29 +165,9 @@ namespace Gothic.Core.Domain.Fight
             return false;
         }
 
-        /// <summary>
-        /// Friendly to the hero (the scripts' attitude, the temporary one first) or one of the scripts' friends
-        /// (NPCTYPE_FRIEND - G1's B_CombatReactToDamage forgives them the hero's hits).
-        /// </summary>
-        private bool IsFriendlyToHero(NpcContainer npc, NpcContainer hero)
+        private (float Older, float Newer) GetSparedHitTimes(NpcContainer target)
         {
-            var attitude = _npcAiService.ExtGetAttitude(npc.Instance, hero.Instance);
-            if (attitude == VmGothicEnums.Attitude.Friendly)
-                return true;
-            if (attitude == VmGothicEnums.Attitude.Hostile)
-                return false;
-
-            var friendType = _gameStateService.GothicVm?.GetSymbolByName(DaedalusConst.NpcTypeFriend);
-            return friendType != null && (int)npc.Instance.NpcType == friendType.GetInt(0);
-        }
-
-        /// <summary>
-        /// Two hits on it already within FriendlyFireDeliberateSeconds: this is the third.
-        /// </summary>
-        private bool IsDeliberate(NpcContainer target, float now)
-        {
-            return _sparedHitTimes.TryGetValue(target, out var times) &&
-                   now - times.Older <= FightConst.FriendlyFireDeliberateSeconds;
+            return _sparedHitTimes.TryGetValue(target, out var times) ? times : FriendlyFireRule.NoHits;
         }
 
         private void RememberSparedHit(NpcContainer target, float now)
@@ -209,9 +175,9 @@ namespace Gothic.Core.Domain.Fight
             if (!_sparedHitTimes.TryGetValue(target, out var times))
             {
                 DropStaleHitTimes(now);
-                times = (float.MinValue, float.MinValue);
+                times = FriendlyFireRule.NoHits;
             }
-            _sparedHitTimes[target] = (times.Newer, now);
+            _sparedHitTimes[target] = FriendlyFireRule.AddHit(times, now);
         }
 
         private void DropStaleHitTimes(float now)

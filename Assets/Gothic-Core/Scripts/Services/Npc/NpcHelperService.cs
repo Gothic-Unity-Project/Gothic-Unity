@@ -532,8 +532,10 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The hero's company: guides and followers (escort states), party members (AIV_PARTYMEMBER: Mordrag leading
-        /// the hero) and his summons (AIV_MM_PARTYMEMBER). An AIV_* constant the scripts don't have counts as unset.
+        /// The hero's company: guides and followers (escort states - the NPC leads the hero or follows him), party
+        /// members (AIV_PARTYMEMBER: Mordrag leading the hero) and his summons (AIV_MM_PARTYMEMBER, monsters only like
+        /// the scripts' C_NpcIsMonster check: on a G1 human the same aivar is AIV_MOVINGMOB, set while he opens a
+        /// door). An AIV_* constant the scripts don't have counts as unset.
         /// </summary>
         public bool IsHeroCompanion(NpcInstance npc)
         {
@@ -541,7 +543,9 @@ namespace Gothic.Core.Services.Npc
                 return false;
             if (IsInEscortState(npc))
                 return true;
-            return IsAiVarSet(npc, DaedalusConst.AivPartyMember) || IsAiVarSet(npc, DaedalusConst.AivMmPartyMember);
+            if (IsAiVarSet(npc, DaedalusConst.AivPartyMember))
+                return true;
+            return _gameStateService.IsMonsterGuild(npc.Guild) && IsAiVarSet(npc, DaedalusConst.AivMmPartyMember);
         }
 
         /// <summary>

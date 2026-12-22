@@ -132,7 +132,7 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// The hero's weapon or fist only bumped a friend in a fight: a light tick in that hand.
+        /// The hero's weapon or fist only bumped his companion in a fight: a light tick in that hand.
         /// </summary>
         private void OnMeleeHitSpared(NpcContainer attacker, NpcContainer target, MeleeHit hit)
         {

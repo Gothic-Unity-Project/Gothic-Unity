@@ -203,7 +203,7 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer, NpcContainer, MeleeHit> MeleeHitLanded = new();
 
         /// <summary>
-        /// The hero's melee hit on a companion, his summon or a friendly NPC in a fight was spared: a bump of 1 damage,
+        /// The hero's melee hit on his companion or summon in a fight was spared: a bump of 1 damage,
         /// no stumble, nobody reacts (FightService, FriendlyFireDomain) - VR: a light vibration.
         /// NpcContainer - the hero
         /// NpcContainer - who got bumped

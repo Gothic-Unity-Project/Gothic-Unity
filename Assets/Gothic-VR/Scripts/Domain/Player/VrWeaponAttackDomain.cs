@@ -79,7 +79,7 @@ namespace Gothic.VR.Domain.Player
         // Hits to dispatch (VRWeaponService.DispatchHits), in the order they happened.
         // Each with its attack's weakness: a friend's hit held from the last attack keeps it.
         private readonly List<(NpcContainer Target, Vector3 Position, bool IsWeak)> _pendingHits = new();
-        // Friends in a fight the attack touched wait - an enemy hit by the same attack drops them ("enemies first").
+        // Companions in a fight the attack touched wait - an enemy hit by the same attack drops them ("enemies first").
         private readonly VrSparedContactHold _friendHold = new();
         // NPCs the blade touched outside an attack: a swing is recognized near its end (ContactBeforeSwingSeconds).
         private readonly List<(NpcContainer Target, Vector3 Position, float Time)> _recentContacts = new();
@@ -437,7 +437,7 @@ namespace Gothic.VR.Domain.Player
         }
 
         /// <summary>
-        /// Each NPC once per attack. Enemies first: a friend in a fight (FightService.IsFriendInHeroFight) waits
+        /// Each NPC once per attack. Enemies first: a companion in a fight (FightService.IsFriendInHeroFight) waits
         /// SparedContactHoldSeconds and isn't hit when the attack hits an enemy - the drowner, not the companion next
         /// to him, like the engine's focus.
         /// </summary>

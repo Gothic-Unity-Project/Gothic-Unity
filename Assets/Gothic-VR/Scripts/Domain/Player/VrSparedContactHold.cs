@@ -8,10 +8,11 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.VR.Domain.Player
 {
     /// <summary>
-    /// "Enemies first" of one weapon attack or one punch (Docs/vr-melee.md, Friendly fire): a contact with a friend in
-    /// a fight (FightService.IsFriendInHeroFight) waits Melee.SparedContactHoldSeconds; an enemy hit by the same
-    /// attack drops it, and every friend touched after that. Owned by VrWeaponAttackDomain (one per weapon) and
-    /// VrFistDomain (one per hand). No allocations: the list is reused.
+    /// "Enemies first" of one weapon attack or one punch (Docs/vr-melee.md, Friendly fire): a contact with the hero's
+    /// companion or summon in a fight (FightService.IsFriendInHeroFight - nobody else, never outside a fight) waits
+    /// Melee.SparedContactHoldSeconds; an enemy hit by the same attack drops it, and every companion touched after
+    /// that. Owned by VrWeaponAttackDomain (one per weapon) and VrFistDomain (one per hand). No allocations: the list
+    /// is reused.
     /// </summary>
     public class VrSparedContactHold
     {
@@ -82,8 +83,8 @@ namespace Gothic.VR.Domain.Player
 
         private static void LogDropped(NpcContainer friend)
         {
-            Logger.LogEditor($"[VrSwing] {friend.Instance.GetName(NpcNameSlot.Slot0)} not hit - the same attack hit " +
-                             "an enemy", LogCat.Fight);
+            Logger.LogEditor($"[VrSwing] {friend.Instance?.GetName(NpcNameSlot.Slot0)} not hit - the same attack " +
+                             "hit an enemy", LogCat.Fight);
         }
     }
 }
