@@ -191,6 +191,17 @@ namespace Gothic.Core.Manager
             _musicDomain.SetScriptMusicVolume(volume);
         }
 
+        /// <param name="trackName">A MUSICTRACK instance of The Chronicles Of Myrtana (KmLib music).</param>
+        public void OverrideKmMusicTrack(string trackName)
+        {
+            _musicDomain.OverrideKmTrack(trackName);
+        }
+
+        public void DisableKmMusicTrackOverride()
+        {
+            _musicDomain.DisableKmTrackOverride();
+        }
+
         public (int Zone, int Situation) GetScriptMusicState()
         {
             return _musicDomain.GetScriptMusicState();
