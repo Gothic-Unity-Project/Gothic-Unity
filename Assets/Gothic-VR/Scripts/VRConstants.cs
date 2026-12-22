@@ -235,9 +235,9 @@ namespace Gothic.VR
             // thresholds stays one attack.
             public const float SwingReArmSeconds = 0.1f;
 
-            // Friendly fire (Docs/adr/2026-12-22-vr-friendly-fire.md): a weapon or fist touching a friend in a fight
-            // (a companion, summon or friendly NPC, FightService.IsFriendInHeroFight) waits this long. An enemy hit
-            // by the same swing or punch meanwhile drops it.
+            // Friendly fire (Docs/adr/2026-12-22-vr-friendly-fire-companions-only.md): a weapon or fist touching the
+            // hero's companion or summon in a fight (FightService.IsFriendInHeroFight) waits this long. An enemy hit
+            // by the same swing or punch meanwhile drops it. Nobody else is ever held.
             public const float SparedContactHoldSeconds = 0.15f;
 
             // A spared hit's vibration (VrHapticPreset.Contact): a light bump, not a hit.

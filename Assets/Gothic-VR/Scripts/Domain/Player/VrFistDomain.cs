@@ -45,8 +45,8 @@ namespace Gothic.VR.Domain.Player
         private readonly List<(IVrGrabber Hand, VRFistHitbox Hitbox)> _fists = new();
         private readonly Dictionary<VrHandSide, float> _lastPunchTime = new();
         private readonly Dictionary<VrHandSide, bool> _isFistSwinging = new();
-        // Per hand (VrHandSide Left, Right): a punch on a friend in a fight waits - an enemy the same punch reaches
-        // meanwhile takes it ("enemies first").
+        // Per hand (VrHandSide Left, Right): a punch on a companion in a fight waits - an enemy the same punch reaches
+        // meanwhile takes it ("enemies first"). Nobody else is held.
         private readonly VrSparedContactHold[] _friendHolds = { new(), new() };
         private static readonly VrHandSide[] _handSides = { VrHandSide.Left, VrHandSide.Right };
         private SfxModel _fistSwingSound;
@@ -204,7 +204,7 @@ namespace Gothic.VR.Domain.Player
             if (_lastPunchTime.TryGetValue(side, out var last) && Time.time - last < Melee.FistPunchCooldownSeconds)
                 return;
 
-            // Enemies first: a friend in a fight waits, an enemy punched meanwhile takes the punch.
+            // Enemies first: a companion in a fight waits, an enemy punched meanwhile takes the punch.
             var hold = _friendHolds[(int)side];
             if (_fightService.IsFriendInHeroFight(target))
             {
@@ -220,7 +220,7 @@ namespace Gothic.VR.Domain.Player
         }
 
         /// <summary>
-        /// A punch held on a friend that no enemy took within SparedContactHoldSeconds lands (FightService bumps it).
+        /// A punch held on a companion that no enemy took within SparedContactHoldSeconds lands (FightService bumps it).
         /// Not by an unconscious hero, not on a friend gone or dead meanwhile.
         /// </summary>
         private void ReleaseHeldPunches()

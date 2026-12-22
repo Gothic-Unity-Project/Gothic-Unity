@@ -84,12 +84,13 @@ namespace Gothic.Core.Const
         // The hero's facing in VR is his head, which turns more than a body - a bit more room than the engine's 30.
         public const float HeroFocusAngle = 45f;
 
-        // Friendly fire of the hero's melee (FriendlyFireDomain, Docs/adr/2026-12-22-vr-friendly-fire.md). In a fight a
-        // hit on his companion, summon or a friendly NPC is a bump of this much damage (never the last hit point).
+        // Friendly fire of the hero's melee (FriendlyFireDomain,
+        // Docs/adr/2026-12-22-vr-friendly-fire-companions-only.md). In a fight a hit on his companion or summon is a
+        // bump of this much damage (never the last hit point).
         public const int FriendlyFireBumpDamage = 1;
         // A bump's hit sound, quieter than a hit.
         public const float FriendlyFireBumpVolume = 0.4f;
-        // The third hit on the same spared NPC within this time is deliberate: it hits fully from then on.
+        // The third hit on the same companion within this time is deliberate: it hits fully from then on.
         public const int FriendlyFireDeliberateHits = 3;
         public const float FriendlyFireDeliberateSeconds = 5f;
         // A fight goes on while the hero's side traded a hit with an NPC not on it this long ago...
