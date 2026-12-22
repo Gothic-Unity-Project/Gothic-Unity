@@ -246,7 +246,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 return;
             }
 
-            // Telekinesis uses a 2-trigger system and skips Daedalus entirely.
+            // Telekinesis uses a 2-trigger system and skips Daedalus entirely. Only a pull that starts ends this grab's
+            // cast - a missed pull (nothing hovered) leaves it prepared.
             if (_telekinesis != null)
             {
                 if (triggered && _telekinesis.OnTrigger())
