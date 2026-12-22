@@ -80,23 +80,17 @@ namespace Gothic.VR.Services.Context
                         VRConstants.MenuButtonDefaultValue)));
             vrAccessibilityMenu.Items.Add(CreateAccessibilityBackButton(mainMenu));
 
-            // VR hides all of the game menu but its subtitles option: the subtitles' text size and the color vision go
-            // below it.
-            var menuStartY = _vmService.MenuStartY;
+            // The subtitles' text size and the color vision take rows of the game menu VR can't use.
+            AddGameMenuRows(gameMenu,
+                (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize"),
+                    CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize",
+                        VRConstants.IniNames.TextSize, VRConstants.IniSectionImmersion,
+                        VRConstants.TextSizeDefaultValue)),
+                (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision"),
+                    CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision",
+                        VRConstants.IniNames.ColorVision, VRConstants.IniSectionImmersion,
+                        VRConstants.ColorVisionDefaultValue)));
             var menuDY = _vmService.MenuDY;
-            gameMenu.FindMenuItem("MENUITEM_GAME_BACK", out var gameBackIndex);
-            if (gameBackIndex < 0)
-                gameBackIndex = gameMenu.Items.Count;
-            gameMenu.Items.Insert(gameBackIndex, AtPosY(CreateOptionChoice(gameMenu,
-                "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision", VRConstants.IniNames.ColorVision,
-                VRConstants.IniSectionImmersion, VRConstants.ColorVisionDefaultValue), menuStartY + menuDY * 2));
-            gameMenu.Items.Insert(gameBackIndex, AtPosY(CreateOptionLabel(gameMenu,
-                "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision"), menuStartY + menuDY * 2));
-            gameMenu.Items.Insert(gameBackIndex, AtPosY(CreateOptionChoice(gameMenu,
-                "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize", VRConstants.IniNames.TextSize,
-                VRConstants.IniSectionImmersion, VRConstants.TextSizeDefaultValue), menuStartY + menuDY * 1));
-            gameMenu.Items.Insert(gameBackIndex, AtPosY(CreateOptionLabel(gameMenu,
-                "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize"), menuStartY + menuDY * 1));
 
             // FIXME - Add - Setting: ItemCollisionWhileDragged
             var vrImmersionMenu = CreateImmersionMenu(mainMenu);
@@ -347,12 +341,94 @@ namespace Gothic.VR.Services.Context
         }
 
         /// <summary>
-        /// An option row at a fixed height, for Gothic's own menus (no pages).
+        /// Our rows in one of Gothic's option pages, among its own rows at their script positions: each takes the next
+        /// row whose label and value VR disables (DisableGothicMenuSettings), those two leave the page, else it goes
+        /// one row below the last. Rows were fixed at MENU_START_Y + n * MENU_DY before, on top of the page's own
+        /// rows: G2 places them 550 apart, The Chronicles Of Myrtana (Gothic 2 mod) 775 apart from y 800 with rows
+        /// of its own (animated windows, item swell), so their texts were drawn over each other.
         /// </summary>
-        private static MutableMenuItemInstance AtPosY(MutableMenuItemInstance item, int posY)
+        private void AddGameMenuRows(AbstractMenuInstance menu,
+            params (MutableMenuItemInstance label, MutableMenuItemInstance value)[] rows)
         {
-            item.PosY = posY;
-            return item;
+            var disabled = _vmService.DisabledGothicMenuSettings;
+            var pageRows = GetOptionRows(menu);
+            var freeRows = new Queue<(AbstractMenuItemInstance label, AbstractMenuItemInstance value)>(pageRows.Where(
+                row => disabled.Contains(row.label.Name) && disabled.Contains(row.value.Name)));
+            var rowPitch = GetRowPitch(pageRows);
+            var nextRowY = pageRows.Count > 0 ? pageRows[^1].label.PosY + rowPitch : _vmService.MenuStartY;
+
+            foreach (var (label, value) in rows)
+            {
+                // The value's height in its row, like the template's (G2: MENU_CHOICE_YPLUS below the label).
+                var valueOffsetY = value.PosY - label.PosY;
+                int index;
+                if (freeRows.TryDequeue(out var freeRow))
+                {
+                    label.PosY = freeRow.label.PosY;
+                    index = Mathf.Min(menu.Items.IndexOf(freeRow.label), menu.Items.IndexOf(freeRow.value));
+                    menu.Items.Remove(freeRow.label);
+                    menu.Items.Remove(freeRow.value);
+                    Logger.Log($"[Menu] {menu.Name}: {label.Name} takes the row of {freeRow.label.Name} (y " +
+                               $"{label.PosY}), which VR doesn't use.", LogCat.Ui);
+                }
+                else
+                {
+                    label.PosY = nextRowY;
+                    nextRowY += rowPitch;
+                    menu.FindMenuItem("MENUITEM_GAME_BACK", out index);
+                    if (index < 0)
+                        index = menu.Items.Count;
+                    Logger.Log($"[Menu] {menu.Name}: no row VR doesn't use left - {label.Name} goes below the " +
+                               $"page's rows (y {label.PosY}).", LogCat.Ui);
+                }
+
+                value.PosY = label.PosY + valueOffsetY;
+                menu.Items.Insert(index, value);
+                menu.Items.Insert(index, label);
+            }
+        }
+
+        /// <summary>
+        /// A page's option rows, top to bottom: each choicebox or slider with its label, the closest item left of it
+        /// whose box holds the value's top.
+        /// </summary>
+        private static List<(AbstractMenuItemInstance label, AbstractMenuItemInstance value)> GetOptionRows(
+            AbstractMenuInstance menu)
+        {
+            var rows = new List<(AbstractMenuItemInstance label, AbstractMenuItemInstance value)>();
+            foreach (var value in menu.Items.Where(IsOptionValue))
+            {
+                var label = menu.Items
+                    .Where(item => !IsOptionValue(item) && item.PosX < value.PosX && item.PosY <= value.PosY &&
+                                   value.PosY < item.PosY + item.DimY)
+                    .OrderByDescending(item => item.PosY)
+                    .FirstOrDefault();
+                if (label != null)
+                    rows.Add((label, value));
+            }
+
+            return rows.OrderBy(row => row.label.PosY).ToList();
+        }
+
+        private static bool IsOptionValue(AbstractMenuItemInstance item)
+        {
+            return item.MenuItemType is MenuItemType.ChoiceBox or MenuItemType.Slider;
+        }
+
+        /// <summary>
+        /// The smallest distance between two of the page's rows, MENU_DY without rows.
+        /// </summary>
+        private int GetRowPitch(List<(AbstractMenuItemInstance label, AbstractMenuItemInstance value)> rows)
+        {
+            var pitch = int.MaxValue;
+            for (var i = 1; i < rows.Count; i++)
+            {
+                var distance = rows[i].label.PosY - rows[i - 1].label.PosY;
+                if (distance > 0)
+                    pitch = Mathf.Min(pitch, distance);
+            }
+
+            return pitch == int.MaxValue ? _vmService.MenuDY : pitch;
         }
 
         private MutableMenuInstance CreateAccessibilityMenu(AbstractMenuInstance mainMenu)
