@@ -38,7 +38,7 @@ Shader "Lit/AlphaToCoverage"
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
                 float4 uv : TEXCOORD0;
-                half3 color : COLOR;
+                half4 color : COLOR; // a: the texture animation of world polygons (GothicAnimateTexture)
 
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -113,9 +113,10 @@ Shader "Lit/AlphaToCoverage"
 #endif
                 float3 toCamera = o.worldPos - _WorldSpaceCameraPos;
                 o.distance = length(toCamera);
-                o.uv = float4(v.uv.xy * REFERENCE_TEX_ARRAY_SIZE * _MainTex_TexelSize.xy, v.uv.zw);
+                float2 uvScale = REFERENCE_TEX_ARRAY_SIZE * _MainTex_TexelSize.xy;
+                o.uv = GothicAnimateTexture(float4(v.uv.xy * uvScale, v.uv.zw), uvScale, v.color.a);
                 half3 normalWS = TransformObjectToWorldNormal(v.normal);
-                o.sunDiffuse = SunDiffuse(normalWS, v.color);
+                o.sunDiffuse = SunDiffuse(normalWS, v.color.rgb);
                 o.diffuse = DiffuseLighting(normalWS, o.worldPos);
 
                 return o;
