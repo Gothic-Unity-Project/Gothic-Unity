@@ -9,7 +9,6 @@ using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using Reflex.Attributes;
-using UnityEngine;
 using ZenKit;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
@@ -52,9 +51,6 @@ namespace Gothic.Core.Domain.Vm
         private readonly Dictionary<int, List<string>> _hooks = new();
         // The descriptor of a hit between its two hook points.
         private readonly Dictionary<DamageDescriptor, int> _descriptors = new();
-        // The hit whose hooks run now, the hero's attack animation of his last melee hit.
-        private DamageDescriptor _currentHit;
-        private string _heroAttackAnimation;
 
         public VmLeGoHookEngineDomain()
         {
@@ -76,37 +72,6 @@ namespace Gothic.Core.Domain.Vm
         {
             _hooks.Clear();
             _descriptors.Clear();
-            _currentHit = null;
-            _heroAttackAnimation = null;
-        }
-
-        /// <summary>
-        /// The VR hero has no animated body: scripts asking for his attack animation (The Chronicles' weapon combo:
-        /// AniIsActive(hero, "S_1HATTACK")) get it during his melee hit and while his swing lasts (MeleePrehitUntil,
-        /// set by every swing) - the animation of the weapon he hit with last (S_FISTATTACK, S_1HATTACK, S_2HATTACK).
-        /// </summary>
-        public bool IsHeroAttackAnimation(NpcContainer hero, string animationName)
-        {
-            if (_heroAttackAnimation == null || !_heroAttackAnimation.EqualsIgnoreCase(animationName))
-                return false;
-            return _currentHit?.Attacker == hero || (hero.Props != null && Time.time <= hero.Props.MeleePrehitUntil);
-        }
-
-        private void RememberHeroAttack(DamageDescriptor descriptor)
-        {
-            if (descriptor.Attacker == null || !descriptor.Attacker.Instance.IsHero(_vm))
-                return;
-
-            _heroAttackAnimation = descriptor.WeaponMode switch
-            {
-                DamageWeaponMode.Fist => "S_FISTATTACK",
-                DamageWeaponMode.Melee when descriptor.Weapon != null &&
-                                            ((VmGothicEnums.ItemFlags)descriptor.Weapon.Flags &
-                                             (VmGothicEnums.ItemFlags.Item2HdSwd |
-                                              VmGothicEnums.ItemFlags.Item2HdAxe)) != 0 => "S_2HATTACK",
-                DamageWeaponMode.Melee => "S_1HATTACK",
-                _ => null
-            };
         }
 
         /// <summary>
@@ -136,7 +101,6 @@ namespace Gothic.Core.Domain.Vm
                 (!HasHooks(ZenGineAddresses.OnDamage) && !HasHooks(ZenGineAddresses.OnDamageApplied)))
                 return Array.Empty<NpcStatsSnapshot>();
 
-            RememberHeroAttack(descriptor);
             var address = WriteDescriptor(descriptor);
             _descriptors[descriptor] = address;
             if (!HasHooks(ZenGineAddresses.OnDamage))
@@ -195,8 +159,6 @@ namespace Gothic.Core.Domain.Vm
             esp.SetInt(stack, 0);
 
             var npcs = TakeStats(descriptor);
-            var outerHit = _currentHit;
-            _currentHit = descriptor;
             _depth++;
             try
             {
@@ -210,7 +172,6 @@ namespace Gothic.Core.Domain.Vm
             finally
             {
                 _depth--;
-                _currentHit = outerHit;
                 ecx.SetInt(oldEcx, 0);
                 esp.SetInt(oldEsp, 0);
                 _memory.Free(stack);

@@ -1150,29 +1150,6 @@ namespace Gothic.Core.Domain.Vm
                 body.Armor = -1;
                 return body;
             }));
-
-            // AniIsActive(npc, ani) (The Chronicles Of Myrtana): asks zCModel::IsAniActive through machine code that
-            // never runs - every animation was "not active". Its OnDamage hooks read it: the weapon combo, a victim
-            // lying on the ground (Big Ben's special attack, boss tactics), the hero's fist attacks.
-            if (HasParameters("ANIISACTIVE", 2) &&
-                _gameStateService.GothicVm.GetSymbolByName("ANIISACTIVE") is { HasReturn: true })
-                SafeOverride<int, NpcInstance, string>("ANIISACTIVE", (npc, animationName) =>
-                    IsAniActive(npc, animationName) ? 1 : 0);
-        }
-
-        /// <summary>
-        /// An NPC's animation plays (AnimationSystem). The VR hero has none: only his attack while he hits
-        /// (VmLeGoHookEngineDomain.IsHeroAttackAnimation).
-        /// </summary>
-        private bool IsAniActive(NpcInstance npc, string animationName)
-        {
-            var container = npc?.GetUserData();
-            if (container == null || string.IsNullOrEmpty(animationName))
-                return false;
-            if (npc.IsHero(_gameStateService.GothicVm))
-                return _hookEngine.IsHeroAttackAnimation(container, animationName);
-            return container.PrefabProps?.AnimationSystem != null &&
-                   container.PrefabProps.AnimationSystem.IsPlaying(animationName);
         }
 
         private static void ChangeBody(NpcInstance npc, Func<ExtSetVisualBodyData, ExtSetVisualBodyData> change)
