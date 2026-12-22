@@ -384,6 +384,8 @@ namespace Gothic.Core.Domain.Npc
             if (npc.Vob.IsRestored)
             {
                 _saveGameService.InitNpcInstanceFromSave(npc, () => Vm.InitInstance(npc.Instance));
+                // Scripts changing it from now on aren't its constructor (EquipDomain: armor scripts).
+                npc.IsInstanceInitialized = true;
             }
             else if (!npc.IsInstanceInitialized)
             {

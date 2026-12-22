@@ -181,7 +181,7 @@ namespace Gothic.Core.Domain.Inventory
 
         private void RunItemFunction(NpcInstance npc, ItemInstance item, int function, bool defer)
         {
-            if (function <= 0)
+            if (function <= 0 || IsCreationArmor(npc, item))
                 return;
 
             if (!defer)
@@ -228,13 +228,21 @@ namespace Gothic.Core.Domain.Inventory
                    _multiTypeCacheService.NpcCache.Contains(container);
         }
 
+        /// <summary>
+        /// The armor an NPC's instance constructor puts on (Mdl_SetVisualBody, EquipItem) comes with its body - its
+        /// script doesn't run: in Dolina Zombie (Gothic 1 mod) every guard dressing up called an assassin on the hero.
+        /// An armor changed later runs it like the engine (OpenGothic: Inventory::setSlot): in The Chronicles Of
+        /// Myrtana (Gothic 2 mod) the bloodfly-bitten Jorn gets his wounded walk from it (Npc_ChangeArmor ->
+        /// HUMANS_HURT.mds). Decided when equipping - a deferred function runs after the constructor.
+        /// </summary>
+        private static bool IsCreationArmor(NpcInstance npc, ItemInstance item)
+        {
+            var container = npc?.GetUserData();
+            return item.IsArmor() && container?.Vob?.Player != true && container?.IsInstanceInitialized != true;
+        }
+
         private void CallItemFunction(NpcInstance npc, ItemInstance item, int function)
         {
-            // An armor's script is meant for the hero (bonuses, G2's armor sets). NPCs get theirs with their body:
-            // in Dolina Zombie (Gothic 1 mod) every guard dressing up called an assassin on the hero.
-            if (item.IsArmor() && npc.GetUserData()?.Vob?.Player != true)
-                return;
-
             var oldOwner = ItemFunctionOwner;
             ItemFunctionOwner = npc;
             try
