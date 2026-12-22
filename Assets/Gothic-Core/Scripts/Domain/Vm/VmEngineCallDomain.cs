@@ -120,8 +120,11 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// Like the engine's hooked oCNpcInventory::Insert: the scripts see each item the hero gets. Not while the
-        /// world startup scripts of a loaded save run again - the items came from the save, they were taken before.
+        /// Like the engine's hooked oCNpcInventory::Insert: the scripts see each new item the hero gets
+        /// (NpcInventoryService.ExtCreateInvItems) - not his own put back (VR backpack, holsters, a trade's offer
+        /// returned: PutBackInvItems), not a loaded save's inventory (ZenKit's VOB, no Insert), not while the world
+        /// startup scripts of a loaded save run again - those items were taken before. Called from inside the external
+        /// that gave the item (CreateInvItems): self/other/item are the caller's again afterwards.
         /// </summary>
         private void OnHeroItemsReceived(int itemIndex, int amount)
         {
@@ -141,10 +144,12 @@ namespace Gothic.Core.Domain.Vm
             if (item == null)
                 return;
 
+            Logger.Log($"[Ikarus] {_itemTakenFunction}({item.Name} x{amount})", LogCat.ZenKit);
             _itemTakenDepth++;
             try
             {
-                _vm.Call(_itemTaken.Index, item);
+                using (VmGlobalsScope.Keep(_vm))
+                    _vm.Call(_itemTaken.Index, item);
             }
             catch (Exception e)
             {
