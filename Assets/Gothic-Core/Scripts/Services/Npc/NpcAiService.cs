@@ -212,9 +212,10 @@ namespace Gothic.Core.Services.Npc
                         _isIntPerception[perceptionFunction] = isInt;
                     }
                     if (isInt)
-                        return _gameStateService.GothicVm.Call<int>(perceptionFunction) != 0;
+                        return _gameStateService.GothicVm
+                            .CallByIndexWithOverridesReturning<int>(perceptionFunction) != 0;
 
-                    _gameStateService.GothicVm.Call(perceptionFunction);
+                    _gameStateService.GothicVm.CallByIndexWithOverrides(perceptionFunction);
                     return true;
                 }
                 catch (Exception e)
@@ -243,7 +244,7 @@ namespace Gothic.Core.Services.Npc
             if (other != null) _gameStateService.GothicVm.GlobalOther = other;
             if (victim != null) _gameStateService.GothicVm.GlobalVictim = victim;
 
-            try { _gameStateService.GothicVm.Call(symbol.Index); }
+            try { _gameStateService.GothicVm.CallByIndexWithOverrides(symbol.Index); }
             finally
             {
                 _gameStateService.GothicVm.GlobalSelf = oldSelf;

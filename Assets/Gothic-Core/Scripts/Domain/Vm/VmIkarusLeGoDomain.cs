@@ -950,7 +950,7 @@ namespace Gothic.Core.Domain.Vm
             symbol.SetInstance(_memory.InstanceAt(address));
             var constructor = vm.GetSymbolByName(IkarusLoopCompiler.GetConstructorFunction(symbolIndex));
             if (constructor != null)
-                vm.Call(constructor.Index);
+                vm.CallByIndexWithOverrides(constructor.Index);
             return address;
         }
 
@@ -1011,7 +1011,11 @@ namespace Gothic.Core.Domain.Vm
             try
             {
                 var vm = _gameStateService.GothicVm;
-                if (function.Size != 0 || !VmFunctionOverrides.TryCall(vm, function.Index, out _))
+                // A function with parameters finds its arguments on the VM stack, pushed by the script - only the
+                // script body can take them from there.
+                if (function.Size == 0)
+                    vm.CallByIndexWithOverrides(function.Index);
+                else
                     vm.Call(function.Index);
             }
             finally
@@ -1055,11 +1059,11 @@ namespace Gothic.Core.Domain.Vm
             {
                 foreach (var element in elements)
                 {
-                    if (vm.Call<int, int>(condition.Index, element) == 0)
+                    if (vm.CallByIndexWithOverridesReturning<int, int>(condition.Index, element) == 0)
                         continue;
                     if (!function.HasReturn)
-                        vm.Call(function.Index, element);
-                    else if (vm.Call<int, int>(function.Index, element) == breakValue)
+                        vm.CallByIndexWithOverrides(function.Index, element);
+                    else if (vm.CallByIndexWithOverridesReturning<int, int>(function.Index, element) == breakValue)
                         break;
                 }
             }
