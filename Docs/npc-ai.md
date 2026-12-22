@@ -170,9 +170,10 @@ Ikarus' `oCNpc` fields that are `C_NPC` fields (`attribute`, `protection`, ...) 
 game NPC. What a hook writes into an NPC's instance (hit points, protection) the hook domain only reports (the stats it
 took before, `NpcStatsSnapshot`): `MeleeDamageDomain` hands them to `NpcService.TakeOverScriptWrites`, which copies the
 changes to the VOB and lets an NPC other than the victim go down - the victim's hit points are read after the hooks. A
-hit between NPCs of which one is culled runs no hooks. The hook's self/other/victim are victim/attacker/victim. `AniIsActive` (an engine call) asks our animation system; the VR hero has
-no body - only his attack animation plays, during his melee hit and while his swing lasts. Fall damage and finishing
-moves don't run the hooks. Logs: `[LeGo] Engine hook ... runs` once per address, failures once per hook.
+hit between NPCs of which one is culled runs no hooks. The hook's self/other/victim are victim/attacker/victim.
+`AniIsActive` (`VmEngineCallDomain`) asks our animation system; the VR hero has no body - only his attack animation
+plays, during his melee hit and while his swing lasts (`NpcProperties.HeroAttackAnimation`, set by `FightService` on
+each swing and hit). Fall damage and finishing moves don't run the hooks. Logs: `[LeGo] Engine hook ... runs` once per address, failures once per hook.
 
 ## Feature switches
 

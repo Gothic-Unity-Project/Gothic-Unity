@@ -109,6 +109,15 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// A two-handed weapon (ITEM_2HD_SWD or ITEM_2HD_AXE, other flags may be set too - temple guards' swords):
+        /// carried on the back, drawn as W2H, swung with the 2H talent and animations.
+        /// </summary>
+        public static bool IsTwoHanded(this ItemInstance item)
+        {
+            return item != null && ((ItemFlags)item.Flags & (ItemFlags.Item2HdSwd | ItemFlags.Item2HdAxe)) != 0;
+        }
+
+        /// <summary>
         /// A crossbow (ITEM_CROSSBOW) - a ranged weapon that isn't one is a bow.
         /// </summary>
         public static bool IsCrossbow(this ItemInstance item)
