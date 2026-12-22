@@ -67,6 +67,7 @@ namespace Gothic.Core.Domain.Vm
             Logger.Log("[KmLib] The scripts use KmLib.dll (The Chronicles Of Myrtana) - its natives are emulated.",
                 LogCat.ZenKit);
             GlobalEventDispatcher.DialogOpened.AddListener(OnDialogOpened);
+            GlobalEventDispatcher.DialogStartRefused.AddListener(OnDialogStartRefused);
 
             if (vm.GetSymbolByName(_perFrameFunction) == null)
                 return;
@@ -86,6 +87,7 @@ namespace Gothic.Core.Domain.Vm
         public void Stop()
         {
             GlobalEventDispatcher.DialogOpened.RemoveListener(OnDialogOpened);
+            GlobalEventDispatcher.DialogStartRefused.RemoveListener(OnDialogStartRefused);
             _perFrameFunctions.Clear();
             IsKmLib = false;
         }
@@ -98,6 +100,24 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         private void OnDialogOpened()
         {
+            SetInformationManagerFlag("the dialog is open");
+        }
+
+        /// <summary>
+        /// The NPC's dialog didn't start (hero too far, a VR rule): without the flag its ZS_Talk looped forever - G2
+        /// mod Chronicles of Myrtana, Viktor in the Silbach pub never let Q103 go on. In the engine the dialog would
+        /// have opened and closed, so ZS_Talk ends and the NPC asks again once the hero is near.
+        /// </summary>
+        private void OnDialogStartRefused()
+        {
+            // A rare event, logged each time - the opened dialog logs only once.
+            Logger.Log("[KmLib] The dialog didn't start (hero too far) - ZSTALKBUGFIX2 set, the NPC's ZS_Talk ends.",
+                LogCat.Dialog);
+            SetInformationManagerFlag("the dialog didn't start (hero too far)");
+        }
+
+        private void SetInformationManagerFlag(string reason)
+        {
             var flag = _gameStateService.GothicVm?.GetSymbolByName(_informationManagerFlag);
             if (flag == null || flag.GetInt(0) != 0)
                 return;
@@ -106,7 +126,7 @@ namespace Gothic.Core.Domain.Vm
             if (_isInformationManagerFlagLogged)
                 return;
             _isInformationManagerFlagLogged = true;
-            Logger.Log("[KmLib] ZSTALKBUGFIX2 set - the dialog is open (no engine information manager). Logged once.",
+            Logger.Log($"[KmLib] ZSTALKBUGFIX2 set - {reason} (no engine information manager). Logged once.",
                 LogCat.Dialog);
         }
     }
