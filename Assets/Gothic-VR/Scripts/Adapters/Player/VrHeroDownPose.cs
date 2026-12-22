@@ -245,7 +245,7 @@ namespace Gothic.VR.Adapters.Player
 
         private bool IsWholeBodyAnimation(string animation)
         {
-            return _animationService.TryGetRootHeightOffsets(animation, _animator.MdsBase, _animator.MdsOverlay,
+            return _animationService.TryGetRootHeightOffsets(_animator.GetTrack(animation), _animator.MdsBase,
                        out var first, out var last) &&
                    Mathf.Max(Mathf.Abs(first), Mathf.Abs(last)) >= _minScriptRootHeight;
         }
@@ -444,8 +444,7 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private bool UpdateScriptAnimations()
         {
-            var isLooping = _downAnimation != null && _animationService
-                .GetTrack(_downAnimation, _animator.MdsBase, _animator.MdsOverlay)?.IsLooping == true;
+            var isLooping = _downAnimation != null && _animator.GetTrack(_downAnimation)?.IsLooping == true;
             if (_downAnimation != null && !isLooping && !_animator.IsDone(_downAnimation))
                 return false;
 

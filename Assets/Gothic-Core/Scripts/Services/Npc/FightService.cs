@@ -763,9 +763,8 @@ namespace Gothic.Core.Services.Npc
                 Logger.Log($"[FightService] DropReadiedWeapon: removed weapon mesh from '{handSlotName}'", LogCat.Fight);
             }
 
-            // Reset FightMode and combat MDS overlay so NPC returns to walk/run stance
+            // Reset FightMode so NPC returns to walk/run stance
             npc.Vob.FightMode = (int)VmGothicEnums.WeaponState.NoWeapon;
-            npc.Props.MdsNameOverlay = npc.Props.MdsNameRoutineOverlay;
             npc.Props.CurrentItem = -1;
         }
 

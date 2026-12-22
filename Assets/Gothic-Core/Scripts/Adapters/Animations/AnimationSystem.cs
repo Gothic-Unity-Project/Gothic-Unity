@@ -210,16 +210,16 @@ namespace Gothic.Core.Adapters.Animations
             // base MDH instead (e.g. humans.mdh for a skeleton NPC whose bones come from
             // humans_skeleton.mdh) sizes the capsule for the wrong skeleton, causing floating or
             // incorrect terrain contact.
-            var mdsForHeight = string.IsNullOrEmpty(Properties.MdsNameOverlay)
+            var mdsForHeight = string.IsNullOrEmpty(Properties.MdhNameOverlay)
                 ? Properties.MdsNameBase
-                : Properties.MdsNameOverlay;
+                : Properties.MdhNameOverlay;
             var rootHeight = _animationService.GetRootBoneHeight(mdsForHeight);
             if (rootHeight <= 0f)
                 rootHeight = _animationService.GetRootBoneHeight(Properties.MdsNameBase);
             var colliderTransform = PrefabProps.ColliderRootMotion;
 
             Logger.LogEditor($"[SnapDiag] {Go.name} ResizeRootCollider: base={Properties.MdsNameBase} " +
-                $"overlay={Properties.MdsNameOverlay} mdsForHeight={mdsForHeight} rootHeight={rootHeight:F3} " +
+                $"overlays={Properties.MdsOverlays} mdsForHeight={mdsForHeight} rootHeight={rootHeight:F3} " +
                 $"collider={(colliderTransform == null ? "NULL" : "OK")}", LogCat.Animation);
 
             if (rootHeight <= 0f || colliderTransform == null ||
@@ -544,7 +544,7 @@ namespace Gothic.Core.Adapters.Animations
         /// </summary>
         public bool HasAnimation(string animationName)
         {
-            return _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsNameOverlay) != null;
+            return _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsOverlays) != null;
         }
 
         public bool PlayAnimation(string animationName)
@@ -557,7 +557,7 @@ namespace Gothic.Core.Adapters.Animations
             }
 #endif
 
-            var newTrack = _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsNameOverlay);
+            var newTrack = _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsOverlays);
 
             if (newTrack == null)
             {
@@ -697,7 +697,7 @@ namespace Gothic.Core.Adapters.Animations
             }
 
             // Not playing right now - resolve via track cache instead of returning a bogus 0-duration.
-            var track = _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsNameOverlay);
+            var track = _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsOverlays);
             return track?.Duration ?? 0f;
         }
 
@@ -1021,7 +1021,7 @@ namespace Gothic.Core.Adapters.Animations
                 var name = $"T_{scheme}_RANDOM_{i}";
                 if (IsPlaying(name))
                     return; // still taking the last drag
-                if (_animationService.GetTrack(name, Properties.MdsNameBase, Properties.MdsNameOverlay) != null)
+                if (_animationService.GetTrack(name, Properties.MdsNameBase, Properties.MdsOverlays) != null)
                     candidates.Add(name);
             }
             if (candidates.Count > 0)
