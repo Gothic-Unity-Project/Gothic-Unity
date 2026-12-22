@@ -5,6 +5,7 @@ using Gothic.VR.Interaction.Components;
 using Gothic.VR.Interaction.Models;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Filtering;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Climbing;
@@ -22,6 +23,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
     /// </summary>
     public class XriInteractableBridge : MonoBehaviour
     {
+        // Hover-only interactables (AddHoverOnly): no interactor may select them.
+        private static readonly XRSelectFilterDelegate _noSelect = new((_, _) => false);
+
         [Tooltip("Trigger colliders that count for hovering and grabbing by hand anyway (XRI ignores triggers). " +
                  "E.g. the backpack's grab volume, which HVR used, as its hull alone is hard to grab.")]
         [SerializeField]
@@ -225,6 +229,19 @@ namespace Gothic.VR.Interaction.Backends.Xri
         public bool IsJustReleasedByHand(float seconds)
         {
             return Time.time - _lastHandReleaseTime <= seconds;
+        }
+
+        /// <summary>
+        /// For VrInteractable.AddHoverOnly, next to its VrInteractable: an XRSimpleInteractable no one can select (a
+        /// grip on it grabs nothing, like a plain mob in Gothic) and this bridge. The interactable is enabled in Start,
+        /// with the colliders found by then (like in the prefabs).
+        /// </summary>
+        internal static void AddHoverOnly(GameObject go)
+        {
+            var simple = go.AddComponent<XRSimpleInteractable>();
+            simple.enabled = false;
+            simple.selectFilters.Add(_noSelect);
+            go.AddComponent<XriInteractableBridge>();
         }
 
         /// <summary>

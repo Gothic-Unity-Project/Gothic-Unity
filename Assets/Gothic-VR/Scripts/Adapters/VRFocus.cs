@@ -70,7 +70,36 @@ namespace Gothic.VR.Adapters
         private bool _isNpc;
         private VrInteractable _interactable;
 
+        /// <summary>
+        /// A plain mob with a focus name (signpost, shop sign, grave - VRMobNameService) has no VR prefab: it becomes
+        /// hoverable (VrInteractable.AddHoverOnly) and shows its name like the other mobs. nameCanvas: an instance of
+        /// the mob prefabs' NameCanvas, made a child of mobGo (destroyed if mobGo can't be hovered: null, logged).
+        /// </summary>
+        public static VRFocus AddNameOnly(GameObject mobGo, GameObject nameCanvas)
+        {
+            if (VrInteractable.AddHoverOnly(mobGo) == null)
+            {
+                Destroy(nameCanvas);
+                return null;
+            }
+
+            // Hidden until hovered - not even for the frame before Start.
+            nameCanvas.SetActive(false);
+            nameCanvas.transform.SetParent(mobGo.transform, false);
+            var focus = mobGo.AddComponent<VRFocus>().Inject();
+            focus._nameCanvas = nameCanvas;
+            focus.Init();
+            return focus;
+        }
+
         private void Awake()
+        {
+            // Added at runtime (AddNameOnly): initialized once its name canvas is set.
+            if (_nameCanvas != null)
+                Init();
+        }
+
+        private void Init()
         {
             _isNpc = GetComponent<VRNpc>() != null;
             _nameCanvasScale = _nameCanvas.transform.localScale;
@@ -89,7 +118,8 @@ namespace Gothic.VR.Adapters
 
         private void Start()
         {
-            _nameCanvas.SetActive(false);
+            if (_nameCanvas != null)
+                _nameCanvas.SetActive(false);
         }
 
         private void OnDestroy()
@@ -318,6 +348,9 @@ namespace Gothic.VR.Adapters
         /// </summary>
         private void OnDisable()
         {
+            if (_nameCanvas == null)
+                return;
+
             _dynamicMaterialService.ResetAllDynamicValues(gameObject);
 
             _isHovered = false;
