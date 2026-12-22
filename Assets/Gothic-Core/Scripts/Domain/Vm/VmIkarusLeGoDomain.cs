@@ -55,7 +55,8 @@ namespace Gothic.Core.Domain.Vm
         private readonly VmLeGoScreenDomain _screen = new();
         private readonly VmLeGoItemDomain _items = new();
 
-        // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
+        // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits, the ApplySomeSettings ones when the
+        // options menu closes.
         private readonly VmLeGoHookEngineDomain _hookEngine = new();
         private VmExternalGuard _guard;
 
@@ -985,12 +986,7 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            var arrayOffset = (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember;
-            var countOffset = (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember;
-            var array = _memory.ReadInt(stream + arrayOffset);
-            var elements = new int[Math.Max(0, _memory.ReadInt(stream + countOffset))];
-            for (var i = 0; i < elements.Length; i++)
-                elements[i] = _memory.ReadInt(array + i * 4);
+            var elements = _memory.ReadZCArray(stream);
             var breakValue = vm.GetSymbolByName("RBREAK")?.GetInt(0) ?? -42;
 
             _nestedCalls++;

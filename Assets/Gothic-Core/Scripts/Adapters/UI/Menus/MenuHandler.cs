@@ -50,6 +50,10 @@ namespace Gothic.Core.Adapters.UI.Menus
         // MENU_MAIN, or a mod's own menu for the running game (GetRootMenuName).
         private string _rootMenuName;
         private Stack<string> _menuQueue = new();
+        // The menus of a mod's new game (GetNewGameMenuNames), and whether an options menu is open: leaving it raises
+        // GlobalEventDispatcher.SettingsMenuClosed.
+        private HashSet<string> _newGameMenuNames = new();
+        private bool _isSettingsMenuOpen;
 
         // Cached MainMenu tree hierarchy of submenus (load, save, settings) and their children (sub-settings, settings fields)
         public AbstractMenuInstance MainMenuHierarchy { get; private set; }
@@ -81,6 +85,7 @@ namespace Gothic.Core.Adapters.UI.Menus
                 Keyboard.current.onTextInput -= _marvinService.OnTextTyped;
             _marvinService.OnMenuClosed();
 
+            UpdateSettingsMenuState(null);
             GlobalEventDispatcher.MenuClosed.Invoke();
         }
 
@@ -133,7 +138,7 @@ namespace Gothic.Core.Adapters.UI.Menus
             var menuInstanceNames = MainMenuHierarchy.GetMenuInstanceNamesRecursive();
             Logger.Log($"[MenuHandler] Instantiating {menuInstanceNames.Count} menus: " +
                        $"{string.Join(", ", menuInstanceNames)}", LogCat.Ui);
-            var newGameMenuNames = GetNewGameMenuNames();
+            _newGameMenuNames = GetNewGameMenuNames();
 
             foreach (var menuName in menuInstanceNames)
             {
@@ -142,7 +147,7 @@ namespace Gothic.Core.Adapters.UI.Menus
                 if (_menuList.ContainsKey(menuName))
                     continue;
 
-                var go = InstantiateMenuPrefab(menuName, newGameMenuNames);
+                var go = InstantiateMenuPrefab(menuName, _newGameMenuNames);
                 if (go == null)
                     continue;
 
@@ -243,6 +248,7 @@ namespace Gothic.Core.Adapters.UI.Menus
             CloseAllMenus();
             _menuList[menuName].SetActive(true);
             ModMenuOptionDomain.OnMenuOpened(menuName, _gameStateService.GothicVm, _configService.Gothic);
+            UpdateSettingsMenuState(menuName);
 
             GlobalEventDispatcher.MenuOpened.Invoke(_menuList[menuName]);
         }
@@ -271,6 +277,25 @@ namespace Gothic.Core.Adapters.UI.Menus
             Logger.Log($"[MenuHandler] New game in {world}", LogCat.Ui);
             ToggleVisibility();
             _bootstrapService.LoadWorld(world, SaveGameService.SlotId.NewGame, SceneManager.GetActiveScene().name);
+        }
+
+        /// <summary>
+        /// The engine applies its options when the options menu is left (CGameManager::ApplySomeSettings): for another
+        /// menu or out of the menus. Its pages (SettingsMenu) count as one. A new game's menus look like it, but start
+        /// a game instead - leaving them raises nothing.
+        /// </summary>
+        /// <param name="openedMenu">The menu shown now, null: the menus are closed.</param>
+        private void UpdateSettingsMenuState(string openedMenu)
+        {
+            var isSettingsMenu = openedMenu != null && !_newGameMenuNames.Contains(openedMenu) &&
+                                 _menuList.TryGetValue(openedMenu, out var menu) &&
+                                 menu.TryGetComponent<SettingsMenu>(out _);
+            if (_isSettingsMenuOpen && !isSettingsMenu)
+            {
+                Logger.Log("[MenuHandler] Options menu left", LogCat.Ui);
+                GlobalEventDispatcher.SettingsMenuClosed.Invoke();
+            }
+            _isSettingsMenuOpen = isSettingsMenu;
         }
 
         private void CloseAllMenus()
