@@ -184,17 +184,17 @@ namespace Gothic.Core.Domain.Vm
         /// A hit, before its damage is taken: the scripts' oCNpc::OnDamage hooks may change it
         /// (VmLeGoHookEngineDomain).
         /// </summary>
-        public void RunDamageHooks(DamageDescriptor descriptor)
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageHooks(DamageDescriptor descriptor)
         {
-            _hookEngine.RunDamageHooks(descriptor);
+            return _hookEngine.RunDamageHooks(descriptor);
         }
 
         /// <summary>
         /// The hit's damage is taken: the scripts' hooks behind it run, the hit ends.
         /// </summary>
-        public void RunDamageAppliedHooks(DamageDescriptor descriptor)
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageAppliedHooks(DamageDescriptor descriptor)
         {
-            _hookEngine.RunDamageAppliedHooks(descriptor);
+            return _hookEngine.RunDamageAppliedHooks(descriptor);
         }
 
         /// <summary>
