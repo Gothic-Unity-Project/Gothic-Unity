@@ -34,11 +34,6 @@ namespace Gothic.Core.Domain.Vm
         private const int _maxFailures = 3;
         private const double _pauseAfterFailures = 10000.0;
 
-        // The Chronicles Of Myrtana 2.0 (Gothic 2 mod): its KmLib.dll calls KM_PerFrame every frame, which runs these
-        // two (after checks of engine fields we don't have). 1.x scheduled its quest event manager as a FrameFunction.
-        private const string _kmPerFrame = "KM_PERFRAME";
-        private static readonly string[] _kmPerFrameFunctions = { "QUESTSEVENTSMANAGER", "RANDOMEVENTSMANAGER" };
-
         private sealed class FrameFunction
         {
             public int SymbolIndex;
@@ -53,13 +48,18 @@ namespace Gothic.Core.Domain.Vm
         }
 
         private readonly List<FrameFunction> _functions = new();
+        // Tick's snapshot of _functions, reused every frame.
+        private readonly List<FrameFunction> _snapshot = new();
         private double _realTime;
         private double _gameTime;
         private Coroutine _coroutine;
         private bool _isWorldRunning;
 
-        public VmLeGoFrameFunctionsDomain()
+        private readonly KmLibEmulationDomain _kmLib;
+
+        public VmLeGoFrameFunctionsDomain(KmLibEmulationDomain kmLib)
         {
+            _kmLib = kmLib;
             this.Inject();
         }
 
@@ -93,22 +93,12 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// KmLib's per frame call, on game time: KM_PerFrame skips paused games.
+        /// KmLib's per frame call (KmLibEmulationDomain), on game time: KM_PerFrame skips paused games.
         /// </summary>
         private void ApplyKmLibPerFrame()
         {
-            var vm = _gameStateService.GothicVm;
-            if (vm.GetSymbolByName(_kmPerFrame) == null)
-                return;
-
-            foreach (var name in _kmPerFrameFunctions)
-            {
-                var function = vm.GetSymbolByName(name);
-                if (function is { Type: DaedalusDataType.Function, Size: 0 })
-                    Apply(function.Index, 0, -1, true, true, false, 0, "KmLib KM_PerFrame");
-                else
-                    Logger.LogWarning($"[LeGo] KmLib KM_PerFrame: {name} not found - not run.", LogCat.ZenKit);
-            }
+            foreach (var function in _kmLib.PerFrameFunctions)
+                Apply(function, 0, -1, true, true, false, 0, "KmLib KM_PerFrame");
         }
 
         /// <summary>
@@ -195,8 +185,9 @@ namespace Gothic.Core.Domain.Vm
                 return;
 
             // A function can schedule or remove functions (itself too) - run over a snapshot, skip removed ones.
-            var snapshot = _functions.ToArray();
-            foreach (var f in snapshot)
+            _snapshot.Clear();
+            _snapshot.AddRange(_functions);
+            foreach (var f in _snapshot)
             {
                 var now = f.IsGameTime ? _gameTime : _realTime;
                 if (now < f.Next || !_functions.Contains(f))
@@ -215,17 +206,23 @@ namespace Gothic.Core.Domain.Vm
 
                 Call(f);
             }
+            _snapshot.Clear();
         }
 
+        /// <summary>
+        /// Like LeGo's render hook, a frame function sees the globals as they are - and leaves them so: whatever it
+        /// sets self/other/victim to must not leak into the next script call of the frame.
+        /// </summary>
         private void Call(FrameFunction f)
         {
             var vm = _gameStateService.GothicVm;
+            using var globals = new VmGlobalsScope(vm, vm.GlobalSelf, vm.GlobalOther, vm.GlobalVictim);
             try
             {
                 if (f.HasData)
-                    vm.Call(f.SymbolIndex, f.Data);
+                    vm.CallByIndexWithOverrides(f.SymbolIndex, f.Data);
                 else
-                    vm.Call(f.SymbolIndex);
+                    vm.CallByIndexWithOverrides(f.SymbolIndex);
                 f.Failures = 0;
             }
             catch (Exception e)

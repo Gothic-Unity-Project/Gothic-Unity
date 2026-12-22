@@ -48,6 +48,7 @@ namespace Gothic.Core.Domain.Vm
 
         private VmVirtualMemory _memory;
         private VmLeGoFrameFunctionsDomain _frameFunctions;
+        private KmLibEmulationDomain _kmLib;
 
         // HookEngine*: engine address -> the Daedalus functions scripts hooked there (registered, not run yet).
         private readonly Dictionary<int, List<string>> _engineHooks = new();
@@ -89,8 +90,9 @@ namespace Gothic.Core.Domain.Vm
             this.Inject();
         }
 
-        public void Init()
+        public void Init(KmLibEmulationDomain kmLib)
         {
+            _kmLib = kmLib;
             _memory = new VmVirtualMemory(ReportEngineAccess, () => _gameStateService.Encoding);
             _guard = new VmExternalGuard(_gameStateService.GothicVm, () => _gameStateService.Encoding);
 
@@ -244,13 +246,13 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The Chronicles Of Myrtana's own library (KmLib.dll: music, Steam), called by machine code its scripts build. The
-        /// music is MusicDomain's, Steam statistics and achievements are left out.
+        /// The Chronicles Of Myrtana's own library (KmLib.dll: music, Steam), called by machine code its scripts build
+        /// (KmLibEmulationDomain). The music is MusicDomain's, Steam statistics and achievements are left out.
         /// </summary>
         private void SetupKmLibFunctions()
         {
-            Logger.AreStackTracesOff = _gameStateService.GothicVm.GetSymbolByName("KMLIB_INITIALIZEGAMESTART") != null;
-            foreach (var name in new[] { "KMLIB_INITIALIZEMENU", "KMLIB_INITIALIZEGAMESTART", "KMLIB_INITIALIZEALWAYS" })
+            Logger.AreStackTracesOff = _kmLib.IsKmLib;
+            foreach (var name in _kmLib.NativeFunctions)
                 SafeOverride(name, () => { });
         }
 
@@ -950,7 +952,7 @@ namespace Gothic.Core.Domain.Vm
             symbol.SetInstance(_memory.InstanceAt(address));
             var constructor = vm.GetSymbolByName(IkarusLoopCompiler.GetConstructorFunction(symbolIndex));
             if (constructor != null)
-                vm.Call(constructor.Index);
+                vm.CallByIndexWithOverrides(constructor.Index);
             return address;
         }
 
@@ -1011,7 +1013,11 @@ namespace Gothic.Core.Domain.Vm
             try
             {
                 var vm = _gameStateService.GothicVm;
-                if (function.Size != 0 || !VmFunctionOverrides.TryCall(vm, function.Index))
+                // A function with parameters finds its arguments on the VM stack, pushed by the script - only the
+                // script body can take them from there.
+                if (function.Size == 0)
+                    vm.CallByIndexWithOverrides(function.Index);
+                else
                     vm.Call(function.Index);
             }
             finally
@@ -1055,11 +1061,11 @@ namespace Gothic.Core.Domain.Vm
             {
                 foreach (var element in elements)
                 {
-                    if (vm.Call<int, int>(condition.Index, element) == 0)
+                    if (vm.CallByIndexWithOverridesReturning<int, int>(condition.Index, element) == 0)
                         continue;
                     if (!function.HasReturn)
-                        vm.Call(function.Index, element);
-                    else if (vm.Call<int, int>(function.Index, element) == breakValue)
+                        vm.CallByIndexWithOverrides(function.Index, element);
+                    else if (vm.CallByIndexWithOverridesReturning<int, int>(function.Index, element) == breakValue)
                         break;
                 }
             }
@@ -1105,7 +1111,7 @@ namespace Gothic.Core.Domain.Vm
             if (!_configService.Dev.EnableLeGoFrameFunctions || vm.GetSymbolByName("FF_APPLYEXTDATA") == null)
                 return;
 
-            _frameFunctions = new VmLeGoFrameFunctionsDomain();
+            _frameFunctions = new VmLeGoFrameFunctionsDomain(_kmLib);
             _frameFunctions.Init();
             var ff = _frameFunctions;
 

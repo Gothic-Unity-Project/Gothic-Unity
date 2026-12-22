@@ -10,6 +10,7 @@ using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Vm;
 using Gothic.Core.Services.World;
 using MyBox;
 using Reflex.Attributes;
@@ -30,11 +31,9 @@ namespace Gothic.Core.Adapters.UI.Menus
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly MarvinService _marvinService;
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly VmExternalService _vmExternalService;
 
         private const string _mainMenuName = "MENU_MAIN";
-        // The Chronicles Of Myrtana: their scripts have this KmLib function, their menu for the running game is this.
-        private const string _kmLibMarker = "KMLIB_INITIALIZEGAMESTART";
-        private const string _kmInGameMenuName = "MENU_GAME";
         private const string _newGameCommand = "NEW_GAME";
         // Every menu of a mod's new game without its own prefab looks like the options menu (SettingsMenu: buttons,
         // choiceboxes, sliders from Daedalus).
@@ -116,8 +115,13 @@ namespace Gothic.Core.Adapters.UI.Menus
             var vm = _gameStateService.GothicVm;
             var inGameMenu = vm?.GetSymbolByName("INGAME_MENU_INSTANCE")?.GetString(0);
             // 2.0 dropped the constant, its KmLib.dll names the menu itself.
-            if (inGameMenu.IsNullOrEmpty() && vm?.GetSymbolByName(_kmLibMarker) != null)
-                inGameMenu = _kmInGameMenuName;
+            if (inGameMenu.IsNullOrEmpty())
+            {
+                inGameMenu = _vmExternalService.KmLibInGameMenuName;
+                if (!inGameMenu.IsNullOrEmpty() && _gameStateService.MenuVm.GetSymbolByName(inGameMenu) == null)
+                    Logger.LogWarning($"[MenuHandler] KmLib names {inGameMenu} as the menu of the running game, but " +
+                                      $"the menu scripts have none - {_mainMenuName} instead.", LogCat.Ui);
+            }
             if (inGameMenu.IsNullOrEmpty() || _gameStateService.MenuVm.GetSymbolByName(inGameMenu) == null)
                 return _mainMenuName;
 
