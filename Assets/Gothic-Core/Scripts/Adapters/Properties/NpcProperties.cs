@@ -31,6 +31,8 @@ namespace Gothic.Core.Adapters.Properties
 
         // NPC items/talents/...
         public List<ItemInstance> EquippedItems = new();
+        // The armor the instance constructor put on - its on_equip didn't run, its on_unequip won't (EquipDomain).
+        public int CreationArmor = -1;
         // The mesh of the used item in its slot (DEF_INSERT_ITEM: the food, the mob's item). Only this object goes when
         // the item is put away - never the rest of the slot, a drawn weapon in the same hand stays.
         public GameObject UsedItemGo;
@@ -57,16 +59,6 @@ namespace Gothic.Core.Adapters.Properties
         // (MdsNameRoutineOverlay); the others come back when it's removed (Mdl_RemoveOverlayMDS).
         public readonly List<string> MdsScriptOverlays = new();
 
-        /// <summary>
-        /// Mdl_ApplyOverlayMds: applied again, it's the newest one - not there twice, one removal ends it.
-        /// </summary>
-        public void ApplyScriptOverlay(string overlay)
-        {
-            MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlay));
-            MdsScriptOverlays.Add(overlay);
-            MdsNameOverlay = overlay;
-            MdsNameRoutineOverlay = overlay;
-        }
         public string[] MdsNames => new[] { MdsNameBase, MdsNameOverlay };
 
         // An MDS file has always an MDH file named identically
@@ -106,6 +98,17 @@ namespace Gothic.Core.Adapters.Properties
         public bool IsKnowingHero;
 
         public readonly Queue<AbstractAnimationAction> AnimationQueue = new();
+
+        /// <summary>
+        /// Mdl_ApplyOverlayMds: applied again, it's the newest one - not there twice, one removal ends it.
+        /// </summary>
+        public void ApplyScriptOverlay(string overlay)
+        {
+            MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlay));
+            MdsScriptOverlays.Add(overlay);
+            MdsNameOverlay = overlay;
+            MdsNameRoutineOverlay = overlay;
+        }
 
         /// <summary>
         /// Whether an action of this type waits in the AnimationQueue. A foreach over the Queue, unlike LINQ, allocates
