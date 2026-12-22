@@ -79,6 +79,7 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.VisualFxEarthquake.AddListener(OnVisualFxEarthquake);
 
             GlobalEventDispatcher.MeleeHitLanded.AddListener(OnMeleeHitLanded);
+            GlobalEventDispatcher.MeleeHitSpared.AddListener(OnMeleeHitSpared);
             GlobalEventDispatcher.HeroGrabbedUnusableWeapon.AddListener(OnHeroGrabbedUnusableWeapon);
             GlobalEventDispatcher.HeroMeleeHitResolved.AddListener(OnHeroMeleeHitResolved);
             GlobalEventDispatcher.HeroGrabbedUnusableWeapon.AddListener(OnHeroGrabbedUnusableWeapon);
@@ -112,6 +113,7 @@ namespace Gothic.VR.Services
 
             GlobalEventDispatcher.VisualFxEarthquake.RemoveListener(OnVisualFxEarthquake);
             GlobalEventDispatcher.MeleeHitLanded.RemoveListener(OnMeleeHitLanded);
+            GlobalEventDispatcher.MeleeHitSpared.RemoveListener(OnMeleeHitSpared);
             GlobalEventDispatcher.HeroGrabbedUnusableWeapon.RemoveListener(OnHeroGrabbedUnusableWeapon);
             GlobalEventDispatcher.HeroMeleeHitResolved.RemoveListener(OnHeroMeleeHitResolved);
             GlobalEventDispatcher.HeroGrabbedUnusableWeapon.RemoveListener(OnHeroGrabbedUnusableWeapon);
@@ -134,6 +136,15 @@ namespace Gothic.VR.Services
             WeaponVibration(_vrWeaponService.GetHandSideOfWeapon(hit.Strike.HeldWeapon), preset);
         }
 
+        /// <summary>
+        /// The hero's weapon only bumped a friend in a fight: a light tick in its hand (fists: FistPunchLanded).
+        /// </summary>
+        private void OnMeleeHitSpared(NpcContainer attacker, NpcContainer target, MeleeHit hit)
+        {
+            WeaponVibration(_vrWeaponService.GetHandSideOfWeapon(hit.Strike.HeldWeapon), VrHapticPreset.Contact,
+                VRConstants.Melee.SparedHitAmplitude);
+        }
+
         private void OnHeroGrabbedUnusableWeapon(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Error);
 
         // Blocking holds the weapon with both hands
@@ -143,7 +154,13 @@ namespace Gothic.VR.Services
 
         private void OnFistSwung(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Swing);
 
-        private void OnFistPunchLanded(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Hit);
+        private void OnFistPunchLanded(int handSide, bool isSpared)
+        {
+            if (isSpared)
+                Vibrate((VrHandSide)handSide, VrHapticPreset.Contact, VRConstants.Melee.SparedHitAmplitude);
+            else
+                Vibrate((VrHandSide)handSide, VrHapticPreset.Hit);
+        }
 
         private void OnStabStuck(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Info);
 
@@ -201,15 +218,17 @@ namespace Gothic.VR.Services
         /// <summary>
         /// The hand(s) holding the weapon - None (an NPC's weapon, a fist) vibrates nothing.
         /// </summary>
-        private void WeaponVibration(GlobalEventDispatcher.HandSide handSide, VrHapticPreset preset)
+        private void WeaponVibration(GlobalEventDispatcher.HandSide handSide, VrHapticPreset preset,
+            float amplitudeScale = 1f)
         {
             if (handSide == GlobalEventDispatcher.HandSide.Both)
             {
-                BothHandsVibration(preset);
+                Vibrate(VrHandSide.Left, preset, amplitudeScale);
+                Vibrate(VrHandSide.Right, preset, amplitudeScale);
             }
             else if (handSide.TryToVrHandSide(out var vrHandSide))
             {
-                Vibrate(vrHandSide, preset);
+                Vibrate(vrHandSide, preset, amplitudeScale);
             }
         }
 
