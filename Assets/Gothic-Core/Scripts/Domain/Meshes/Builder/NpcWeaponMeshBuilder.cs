@@ -16,25 +16,6 @@ namespace Gothic.Core.Domain.Meshes.Builder
         private VmGothicEnums.ItemFlags _flags;
         private bool _isEquipped;
 
-        /// <summary>
-        /// Where the NPC carries a weapon it hasn't drawn: 2H on the back, 1H on the belt, bow or crossbow on the back.
-        /// Null for an item that is no melee or ranged weapon.
-        /// </summary>
-        public static string GetHolsterSlotName(ItemInstance item)
-        {
-            var mainFlag = (VmGothicEnums.ItemFlags)item.MainFlag;
-            // Any 2H flag, like AiDrawWeapon: a two-hander with any other flag (temple guards' swords) hung at the belt
-            // and drawing it looked for it on the back - the guards attacked empty-handed.
-            var isTwoHanded = item.IsTwoHanded();
-            return mainFlag switch
-            {
-                VmGothicEnums.ItemFlags.ItemKatNf => isTwoHanded ? Constants.SlotLongsword : Constants.SlotSword,
-                VmGothicEnums.ItemFlags.ItemKatFf =>
-                    item.IsCrossbow() ? Constants.SlotCrossbow : Constants.SlotBow,
-                _ => null
-            };
-        }
-
         public void SetWeaponData(GameObject npcGo, ItemInstance itemData, VmGothicEnums.ItemFlags mainFlag,
             VmGothicEnums.ItemFlags flags, bool isEquipped)
         {
@@ -61,7 +42,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
 
         private GameObject EquipMeleeWeapon()
         {
-            var slotName = _isEquipped ? Constants.SlotRightHand : GetHolsterSlotName(_itemData);
+            var slotName = _isEquipped ? Constants.SlotRightHand : _itemData.GetHolsterSlotName();
 
             var weaponSlotGo = _npcGo.FindChildRecursively(slotName);
             if (weaponSlotGo == null)
@@ -100,7 +81,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
 
         private GameObject EquipRangeWeapon()
         {
-            var slotName = GetHolsterSlotName(_itemData);
+            var slotName = _itemData.GetHolsterSlotName();
 
             var weaponSlotGo = _npcGo.FindChildRecursively(slotName);
             if (weaponSlotGo == null)
