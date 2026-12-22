@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Services;
 using Reflex.Attributes;
 using ZenKit;
@@ -10,7 +11,8 @@ namespace Gothic.Core.Domain.Vm
     /// <summary>
     /// The Chronicles Of Myrtana 2.0 (a Gothic 2 mod) ships KmLib.dll, a native library its scripts call by machine
     /// code. Everything we do in its place is decided here, from one marker symbol (KMLIB_INITIALIZEGAMESTART):
-    /// - its native functions (music, Steam) are stubbed by VmIkarusLeGoDomain, the music is MusicDomain's;
+    /// - its native functions (music, Steam) are stubbed by VmIkarusLeGoDomain, the music is MusicDomain's - also the
+    ///   scripts' music override (Music_OverrideTrack, Music_DisableOverride);
     /// - the menu of the running game is MENU_GAME (MenuHandler asks through VmExternalService);
     /// - KmLib calls KM_PerFrame every frame, which runs the quest and random event managers -
     ///   VmLeGoFrameFunctionsDomain schedules them;
@@ -32,6 +34,11 @@ namespace Gothic.Core.Domain.Vm
         private const string _perFrameFunction = "KM_PERFRAME";
         private static readonly string[] _perFrameFunctionNames = { "QUESTSEVENTSMANAGER", "RANDOMEVENTSMANAGER" };
         private const string _informationManagerFlag = "ZSTALKBUGFIX2";
+        // The scripts' functions around KmLib's MusicSystem_OverrideTrack / MusicSystem_DisableTrackOverride and the
+        // track they keep for a loaded game (INIT_MusicSystem_Always plays it again).
+        public const string MusicOverrideFunction = "MUSIC_OVERRIDETRACK";
+        public const string MusicDisableOverrideFunction = "MUSIC_DISABLEOVERRIDE";
+        private const string _musicCurrentOverride = "MUSIC_CURRENTOVERRIDE";
 
         private readonly List<int> _perFrameFunctions = new();
         // The flag is set at every dialog - its log once per game (one VM) is enough for a build log.
@@ -114,6 +121,30 @@ namespace Gothic.Core.Domain.Vm
             Logger.Log("[KmLib] The dialog didn't start (hero too far) - ZSTALKBUGFIX2 set, the NPC's ZS_Talk ends.",
                 LogCat.Dialog);
             SetInformationManagerFlag("the dialog didn't start (hero too far)");
+        }
+
+        /// <summary>
+        /// Music_OverrideTrack(track): KmLib plays the MUSICTRACK instance instead of the zones' music (a cutscene, a
+        /// boss fight, the tavern musicians). The scripts remember it in MUSIC_CURRENTOVERRIDE - saved with the
+        /// globals, INIT_MusicSystem_Always plays it again after loading.
+        /// </summary>
+        public void OverrideMusicTrack(int track)
+        {
+            var vm = _gameStateService.GothicVm;
+            var trackName = vm.GetSymbolByIndex(track)?.Name;
+            vm.GetSymbolByName(_musicCurrentOverride)?.SetInt(track, 0);
+            Logger.Log($"[KmLib] Music_OverrideTrack({trackName ?? track.ToString()})", LogCat.Audio);
+            // Resolved when called: the audio service closes a DI cycle through VmExternalService.
+            ReflexProjectInstaller.DIContainer.Resolve<AudioService>().OverrideKmMusicTrack(trackName);
+        }
+
+        /// <summary>
+        /// Music_DisableOverride(): the zones' music again.
+        /// </summary>
+        public void DisableMusicOverride()
+        {
+            _gameStateService.GothicVm.GetSymbolByName(_musicCurrentOverride)?.SetInt(0, 0);
+            ReflexProjectInstaller.DIContainer.Resolve<AudioService>().DisableKmMusicTrackOverride();
         }
 
         private void SetInformationManagerFlag(string reason)

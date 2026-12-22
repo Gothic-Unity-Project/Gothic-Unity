@@ -63,6 +63,9 @@ namespace Gothic.Core.Domain.Vm
             VmExternalSupport.RegisterIfDeclared(vm, "Mob_CreateItems",
                 () => vm.RegisterExternal<string, int, int>("Mob_CreateItems", Mob_CreateItems));
             vm.RegisterExternal<string>("Snd_Play", Snd_Play);
+            VmExternalSupport.RegisterIfDeclared(vm, "Snd_Play3D",
+                () => vm.RegisterExternal<DaedalusInstance, string>("Snd_Play3D",
+                    (npc, soundName) => Snd_Play3D(_support.AsNpc(npc, "Snd_Play3D"), soundName)));
             vm.RegisterExternal<int, int>("Perc_SetRange", Perc_SetRange);
             // Its result is the one external string that carries game text (names with umlauts, Cyrillic, ...).
             vm.RegisterStringExternal("ConcatStrings", ConcatStrings);
@@ -159,6 +162,22 @@ namespace Gothic.Core.Domain.Vm
         public void Snd_Play(string soundName)
         {
             _audioService.PlaySound2D(soundName);
+        }
+
+        /// <summary>
+        /// The sound at the NPC, like the engine (OpenGothic snd_play3d: at its center), right away - AI_Snd_Play3D is
+        /// the queued one. The Chronicles Of Myrtana: coin pouches, broken legs, deflected hits.
+        /// </summary>
+        public void Snd_Play3D(NpcInstance npc, string soundName)
+        {
+            var go = npc?.GetUserData()?.Go;
+            if (go == null)
+            {
+                Logger.LogWarningOnce($"Snd_Play3D.{soundName}", $"[Snd_Play3D] {soundName}: the NPC isn't in the " +
+                                      "world - not played. Logged once.", LogCat.Audio);
+                return;
+            }
+            _audioService.PlaySound3D(soundName, go.transform.position);
         }
 
         //
