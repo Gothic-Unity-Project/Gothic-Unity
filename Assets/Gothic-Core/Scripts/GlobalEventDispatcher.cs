@@ -428,6 +428,12 @@ namespace Gothic.Core
         public static readonly UnityEvent<int> HeroTrueGuildChanged = new();
 
         /// <summary>
+        /// The hero's dialog with an NPC is open (DialogService.StartDialog - also each time it goes on after an
+        /// info). KmLibEmulationDomain sets the mod's information manager flag.
+        /// </summary>
+        public static readonly UnityEvent DialogOpened = new();
+
+        /// <summary>
         /// A dialog info was told (DialogService), before its info function runs (DialogInfoFinished comes after).
         /// int = info symbol index.
         /// </summary>
