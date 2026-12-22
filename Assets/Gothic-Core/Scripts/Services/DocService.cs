@@ -31,20 +31,35 @@ namespace Gothic.Core.Services
         // The item instance name of that document (DocModel.SourceName).
         private string _pendingItemName;
 
-        // Creates the GO a mob's document belongs to - only called if Doc_Show actually fires.
+        // Creates the GO a mob's document belongs to - only called if Doc_Show actually fires. Set while the mob's
+        // _S1 and its dialog run (a dialog choice can show a document too), cleared by its owner.
         private Func<GameObject> _pendingTargetFactory;
 
         public DocService()
         {
             // Docs belong to the world they were created in - the viewers hold their own DocModel.
-            GlobalEventDispatcher.LoadingSceneLoaded.AddListener(() => _docs.Clear());
+            GlobalEventDispatcher.LoadingSceneLoaded.AddListener(() =>
+            {
+                _docs.Clear();
+                _pendingTargetFactory = null;
+            });
         }
 
         /// <summary>
-        /// The next Doc_Show attaches to the GO the factory creates (a mob's "[onStateFunc]_S1", e.g. a bookstand's
-        /// page). The factory only runs if Doc_Show fires. null = not anymore.
+        /// Every Doc_Show (not of an item) attaches to a GO the factory creates (a mob's "[onStateFunc]_S1", e.g. a
+        /// bookstand's page, and the choices of its dialog, e.g. The Chronicles Of Myrtana's notice board map). The
+        /// factory only runs if Doc_Show fires. null = not anymore.
         /// </summary>
         public void SetDocumentTarget(Func<GameObject> targetFactory) => _pendingTargetFactory = targetFactory;
+
+        /// <summary>
+        /// The factory's mob is done (its dialog ended). Another mob's factory set since then stays.
+        /// </summary>
+        public void ClearDocumentTarget(Func<GameObject> targetFactory)
+        {
+            if (_pendingTargetFactory == targetFactory)
+                _pendingTargetFactory = null;
+        }
 
         /// <summary>
         /// Reads a document item: runs its on_state[0] (Doc_Create, Doc_Print*, Doc_Show) and Doc_Show attaches the
@@ -155,7 +170,38 @@ namespace Gothic.Core.Services
             GlobalEventDispatcher.DocShow.Invoke(doc, targetGo);
             _pendingItemGo = null;
             _pendingItemName = null;
-            _pendingTargetFactory = null;
+        }
+
+        /// <summary>
+        /// A map the scripts show without Doc_* (The Chronicles Of Myrtana's SPRITEMAP_INIT): one page with the
+        /// texture, the world's edges in cm (left, top, right, bottom like Doc_SetLevelCoords, all 0 = none). The hero
+        /// is marked on it if it's a map of the world he is in. Shown like Doc_Show - on the read item or the mob.
+        /// </summary>
+        public DocModel ShowMap(string texture, int left, int top, int right, int bottom, bool isOfCurrentWorld,
+            bool isTurned90)
+        {
+            var id = CreateMap();
+            var doc = Get(id);
+            SetPages(id, 1);
+            SetPage(id, 0, texture, 1);
+            if (left != right && top != bottom)
+                SetLevelCoords(id, left, top, right, bottom);
+            if (isOfCurrentWorld)
+                SetLevel(id, _saveGameService.CurrentWorldName);
+            doc.IsTurned90 = isTurned90;
+            ShowDoc(id);
+            return doc;
+        }
+
+        /// <summary>
+        /// The scripts take a shown document away again (DocHide): a page next to a mob closes.
+        /// </summary>
+        public void HideDoc(DocModel doc)
+        {
+            if (doc == null)
+                return;
+            Logger.Log($"[DocService] Hide doc id={doc.Id}", LogCat.Npc);
+            GlobalEventDispatcher.DocHide.Invoke(doc);
         }
 
         public void SetLevel(int id, string level)

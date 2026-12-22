@@ -37,6 +37,7 @@ namespace Gothic.Core.Domain.Vm
     /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>, LeGo's
     /// screen (views, texts, item renders) is <see cref="VmLeGoScreenDomain"/>, Itm_GetPtr
     /// <see cref="VmLeGoItemDomain"/>, The Chronicles Of Myrtana's quest log pages <see cref="KmLogPagesDomain"/>,
+    /// its maps <see cref="KmSpriteMapDomain"/>,
     /// script helpers around engine calls and the inventory hook <see cref="VmEngineCallDomain"/>.
     ///
     /// Known limitations:
@@ -56,6 +57,7 @@ namespace Gothic.Core.Domain.Vm
         private readonly VmLeGoScreenDomain _screen = new();
         private readonly VmLeGoItemDomain _items = new();
         private readonly KmLogPagesDomain _logPages = new();
+        private readonly KmSpriteMapDomain _spriteMap = new();
         private readonly VmEngineCallDomain _engineCalls = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
@@ -138,6 +140,7 @@ namespace Gothic.Core.Domain.Vm
             _screen.Init(_guard, _memory);
             _items.Init(_guard, _memory);
             _logPages.Init(_guard, _memory);
+            _spriteMap.Init(_guard);
             _engineCalls.Init(_guard, _hookEngine.IsRegistered);
             SetupTrialogeFunctions();
             SetupFrameFunctions();
@@ -291,6 +294,7 @@ namespace Gothic.Core.Domain.Vm
             _screen.Stop();
             _items.Stop();
             _logPages.Stop();
+            _spriteMap.Stop();
             _engineCalls.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
             Logger.AreStackTracesOff = false;
