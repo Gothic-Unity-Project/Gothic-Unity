@@ -338,17 +338,27 @@ namespace Gothic.Core.Services.Vobs
             }
             
             _cutsceneCameraService.SetWorldVobs(vobs);
-            PreLoadVobs(vobs);
+            // Logged once per world load (Quest 2 cost: only the named ones get hover components).
+            int plainMobs = 0, namedPlainMobs = 0;
+            PreLoadVobs(vobs, ref plainMobs, ref namedPlainMobs);
+            Logger.Log($"[VobService] {namedPlainMobs} of {plainMobs} plain mobs (oCMOB) have a focus name " +
+                       "(signposts, shop signs, graves) - hovered, they show it.", LogCat.Vob);
         }
 
-        private void PreLoadVobs(List<IVirtualObject> vobs)
+        private void PreLoadVobs(List<IVirtualObject> vobs, ref int plainMobs, ref int namedPlainMobs)
         {
             foreach (var vob in vobs)
             {
                 PreLoadVob(vob);
                 if (vob is ICutsceneCamera cutsceneCamera)
                     _cutsceneCameraService.Register(cutsceneCamera);
-                PreLoadVobs(vob.Children);
+                if (vob.Type == VirtualObjectType.oCMOB)
+                {
+                    plainMobs++;
+                    if (_vmCacheService.IsNamedPlainMob(vob))
+                        namedPlainMobs++;
+                }
+                PreLoadVobs(vob.Children, ref plainMobs, ref namedPlainMobs);
             }
         }
         
