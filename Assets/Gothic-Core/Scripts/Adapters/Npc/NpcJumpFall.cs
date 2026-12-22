@@ -29,8 +29,12 @@ namespace Gothic.Core.Adapters.Npc
     /// made them so), all others get their physics back.
     /// Lives on the NPC (added on demand), not in an AI action: ZS_Attack_Loop clears the AI queue every ~2 s, an action
     /// would leave the NPC hanging in the air.
-    /// Not saved - a loaded NPC stands on the ground anyway. Falling 100 m without ground (through the world), it
-    /// returns to its waypoint (NpcService.ReturnLostNpcToWayPoint).
+    /// - Ground without physics: an animation's root motion on a kinematic body (every action but a walk, a fight's
+    ///   strafe or jump back too) follows the ground within STEP_HEIGHT and stops at higher ground, like the engine
+    ///   (OpenGothic MoveAlgo::tick: tryMove, then the ground under the new position).
+    /// Not saved - a loaded NPC stands on the ground anyway. Falling 100 m without ground or with no ground within the
+    /// rest of those 100 m below (through the world), it returns to its waypoint (NpcService.ReturnLostNpcToWayPoint).
+    /// Culled while falling (out of the hero's range), the fall ends: the NPC shows up at its waypoint again.
     /// The rules live elsewhere: climbing values and the ledge probe in LedgeService, falling in NpcFallDomain, sliding
     /// in SlopeSlideDomain. This class keeps the state switch, the fall and the landing; its workers do the rest: the
     /// slide NpcSlopeSlide, the climbs NpcLedgeClimb, the landing's and climbs' animations NpcAnimationSequence, what
@@ -46,6 +50,13 @@ namespace Gothic.Core.Adapters.Npc
 
         private const float _maxFallSpeedH = 6f;
         private const float _outOfWorldFallHeight = 100f;
+        // While falling, every this often one ray looks for ground within the rest of _outOfWorldFallHeight below: none
+        // is below the world. Without it the NPC was culled (NpcCullingDistance 50 m) long before it fell 100 m.
+        private const float _lostCheckSeconds = 0.25f;
+        // A thin ray slips through the seam between two floor meshes (NpcMoveBody.TryGetGround): a sphere doesn't.
+        private const float _lostProbeRadius = 0.15f;
+        // At most one "[NpcJumpFall] ... stops at higher ground" line per NPC this often.
+        private const float _groundBlockLogSeconds = 8f;
         // Unloaded vobs (bridges, platforms) far from the hero have no colliders yet - nobody falls through them there.
         private const float _fallCheckMaxHeroDistance = 40f;
         // Standing (or far from the hero) this long: the component sleeps until Get/Wake.
@@ -76,6 +87,8 @@ namespace Gothic.Core.Adapters.Npc
         private float _fallStartFeetY;
         private Vector3 _fallStartPosition;
         private string _fallAnimName;
+        private float _lostCheckTimer;
+        private float _nextGroundBlockLogTime;
         // Thrown by a spell - lands lying and gets up.
         private bool _isThrown;
 
@@ -113,6 +126,20 @@ namespace Gothic.Core.Adapters.Npc
         private void Awake()
         {
             this.Inject();
+        }
+
+        /// <summary>
+        /// Culled (NpcMeshCullingDomain deactivates the NPC) while falling, sliding or climbing: the move ends without
+        /// animations - the NPC shows up at its waypoint again (AiHandler.ReEnableNpc) or, without a routine, where it
+        /// was, with its physics back. Sleeping (enabled = false) keeps the object active: nothing ends then.
+        /// </summary>
+        private void OnDisable()
+        {
+            if (_state == State.None || gameObject.activeInHierarchy || _npc?.PrefabProps?.AnimationSystem == null)
+                return;
+
+            Logger.Log($"[NpcJumpFall] {_body.Name} culled while {_state} - the move ends.", LogCat.Ai);
+            Finish(isIdlePlayed: false);
         }
 
         private void Bind(NpcContainer npc)
@@ -189,12 +216,46 @@ namespace Gothic.Core.Adapters.Npc
 
             if (_body.TryGetGround(transform.position, out var ground))
             {
+                if (_body.IsKinematic && !FollowGround(ground))
+                    return true;
                 if (_slide.TryStart(ground, moved))
                     Enter(State.Sliding);
                 return true;
             }
 
             StartFall(moved / Mathf.Max(Time.deltaTime, 0.001f));
+            return true;
+        }
+
+        /// <summary>
+        /// A kinematic body (AbstractAnimationAction.Start: every action but a walk - a fight's strafe, jump back,
+        /// attack or run) has no capsule that steps it up or keeps it out of the ground: the move keeps to the ground
+        /// within STEP_HEIGHT, up or down; ground higher than a step under it (a ledge, a rock) stops the move where it
+        /// was - like the engine (OpenGothic MoveAlgo::tick: the ground under the new position, else onMoveFailed). A
+        /// bandit's strafe went into a rising cliff until his hips were below it: the ground ray found nothing, and he
+        /// fell through the world. False when the move was stopped. Mob interactions walk into their mob on purpose.
+        /// </summary>
+        private bool FollowGround(RaycastHit ground)
+        {
+            if (_npc.PrefabProps.CurrentInteractable != null)
+                return true;
+
+            var rise = ground.point.y - _body.Feet.y;
+            var stepHeight = _body.Rules.StepHeight;
+            if (rise > stepHeight)
+            {
+                transform.position = new Vector3(_previousPosition.x, transform.position.y, _previousPosition.z);
+                if (Time.time >= _nextGroundBlockLogTime)
+                {
+                    _nextGroundBlockLogTime = Time.time + _groundBlockLogSeconds;
+                    Logger.Log($"[NpcJumpFall] {_body.Name} stops at higher ground ({rise:F2} m, step " +
+                               $"{stepHeight:F2} m) - no physics move climbs it.", LogCat.Ai);
+                }
+                return false;
+            }
+
+            if (Mathf.Abs(rise) > 0.001f)
+                transform.position += Vector3.up * rise;
             return true;
         }
 
@@ -245,13 +306,15 @@ namespace Gothic.Core.Adapters.Npc
             _fallVelocityY = 0f;
             _fallStartFeetY = transform.position.y - RestHeight;
             _fallStartPosition = transform.position;
+            _lostCheckTimer = 0f;
             _npc.Props.BodyState = VmGothicEnums.BodyState.BsFall;
 
             _body.TakeOver();
             _fallAnimName = FallPose.FallDown;
             _body.PlayIfExists(_fallAnimName);
 
-            Logger.Log($"[NpcJumpFall] {_npc.Go.name} falls (speed {_fallVelocityH.magnitude:F1} m/s).", LogCat.Ai);
+            Logger.Log($"[NpcJumpFall] {_body.Name} falls (speed {_fallVelocityH.magnitude:F1} m/s) at " +
+                       $"{_fallStartPosition}.", LogCat.Ai);
         }
 
         /// <summary>
@@ -268,7 +331,7 @@ namespace Gothic.Core.Adapters.Npc
             _fallVelocityH = velocityH;
             _fallVelocityY = velocityY;
             _isThrown = true;
-            Logger.Log($"[NpcJumpFall] {_npc.Go.name} thrown ({velocityH.magnitude:F1} m/s, up {velocityY:F1} m/s).",
+            Logger.Log($"[NpcJumpFall] {_body.Name} thrown ({velocityH.magnitude:F1} m/s, up {velocityY:F1} m/s).",
                 LogCat.Ai);
             return true;
         }
@@ -312,12 +375,30 @@ namespace Gothic.Core.Adapters.Npc
                 _body.PlayIfExists(_fallAnimName);
             }
 
-            if (fallen > _outOfWorldFallHeight)
+            var reason = fallen > _outOfWorldFallHeight ? $"fell {fallen:F0} m without ground"
+                : IsBelowTheWorld(fallen, dt) ? $"fell through the world (no ground within {_outOfWorldFallHeight:F0} m)"
+                : null;
+            if (reason != null)
             {
                 // Through the world: back to its waypoint like in Gothic - it doesn't hang below the world.
                 Finish();
-                _npcService.ReturnLostNpcToWayPoint(_npc, _fallStartPosition, $"fell {fallen:F0} m without ground");
+                _npcService.ReturnLostNpcToWayPoint(_npc, _fallStartPosition, reason);
             }
+        }
+
+        /// <summary>
+        /// No ground (world, solid vobs) within the rest of _outOfWorldFallHeight below: the NPC is below the world -
+        /// e.g. it fell from inside a cliff, whose faces a ray from behind doesn't hit. One ray every _lostCheckSeconds.
+        /// </summary>
+        private bool IsBelowTheWorld(float fallen, float dt)
+        {
+            if ((_lostCheckTimer -= dt) > 0f)
+                return false;
+
+            _lostCheckTimer = _lostCheckSeconds;
+            var depth = RestHeight + _outOfWorldFallHeight - Mathf.Max(fallen, 0f);
+            return !Physics.SphereCast(transform.position, _lostProbeRadius, Vector3.down, out _, depth,
+                1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore);
         }
 
         private void Land(float height)
@@ -340,7 +421,7 @@ namespace Gothic.Core.Adapters.Npc
             var isDamageOn = _configService.Dev.EnableCombatSystem;
             if (isDamageOn && damage > 0)
                 GlobalEventDispatcher.FallDamage.Invoke(_npc, damage);
-            Logger.Log($"[NpcJumpFall] {_npc.Go.name} landed after {height:F1} m, fall damage {damage}" +
+            Logger.Log($"[NpcJumpFall] {_body.Name} landed after {height:F1} m, fall damage {damage}" +
                        (isDamageOn || damage <= 0 ? "" : " - not applied (EnableCombatSystem off)") +
                        (canMove ? "" : $" ({_npc.Props.BodyState}, no landing)"), LogCat.Ai);
             if (!canMove)
@@ -394,7 +475,7 @@ namespace Gothic.Core.Adapters.Npc
                 direction);
         }
 
-        private void Finish()
+        private void Finish(bool isIdlePlayed = true)
         {
             if (_state == State.Climbing)
                 _climb.End();
@@ -410,7 +491,7 @@ namespace Gothic.Core.Adapters.Npc
                 or VmGothicEnums.BodyState.BsClimb)
                 _npc.Props.BodyState = VmGothicEnums.BodyState.BsStand;
             _body.Release();
-            if (CanMove())
+            if (isIdlePlayed && CanMove())
                 _npc.PrefabProps.AnimationSystem.PlayIdleAnimation();
         }
     }

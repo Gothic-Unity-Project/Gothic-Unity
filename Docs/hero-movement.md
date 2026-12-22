@@ -43,7 +43,8 @@ never ticks them itself (Flat would feed the same `HeroBodySample`).
 ## NPCs
 
 `Adapters/Npc/NpcJumpFall` (added to the NPC on demand, asleep while nothing happens, only within 40 m of the hero)
-keeps the state switch, the fall and the landing. AI code reaches it through `Domain/Npc/INpcJumpFallFactory`:
+keeps the state switch, the fall and the landing, and keeps a body without physics (a fight move) on the ground
+(`FollowGround`, `Docs/npc-ai.md` > Obstacles on the way). AI code reaches it through `Domain/Npc/INpcJumpFallFactory`:
 `NpcChaseMovement` (climb, ladder, safe drop ahead), `AbstractWalkAnimationAction2` (ladders on a route),
 `NpcWalkObstacleDomain` (a blocked walk or run: the obstacle probe and its climb, `Docs/npc-ai.md` > Obstacles on the
 way), `SpellHitDomain` (Windfist's throw). Its plain workers in `Adapters/Npc/`, internal to Core - nothing else uses them:
