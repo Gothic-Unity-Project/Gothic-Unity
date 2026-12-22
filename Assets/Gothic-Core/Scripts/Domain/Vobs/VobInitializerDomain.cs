@@ -701,8 +701,9 @@ namespace Gothic.Core.Domain.Vobs
         private GameObject CreateMover(IMover vob, GameObject parent)
         {
             // Each mover starts "Closed" in a world entered for the first time. A save game (or a world we left)
-            // keeps its state, e.g. a move in progress (MoverAdapter).
-            if (_saveGameService.IsWorldEnteredFirstTime)
+            // keeps its state, e.g. a move in progress (MoverAdapter), as does a loop triggered before this
+            // lazy creation (VobService.DispatchTrigger).
+            if (_saveGameService.IsWorldEnteredFirstTime && !vob.IsLoopRunning())
                 vob.MoverState = (int)VmGothicEnums.MoverState.Closed;
 
             var go = CreateDefaultMesh(vob, parent);
