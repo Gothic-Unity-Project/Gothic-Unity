@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Const;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vob;
 using ZenKit.Daedalus;
@@ -114,7 +115,15 @@ namespace Gothic.Core.Extensions
         /// </summary>
         public static bool IsTwoHanded(this ItemInstance item)
         {
-            return item != null && ((ItemFlags)item.Flags & (ItemFlags.Item2HdSwd | ItemFlags.Item2HdAxe)) != 0;
+            return item != null && IsTwoHanded((ItemFlags)item.Flags);
+        }
+
+        /// <summary>
+        /// IsTwoHanded by C_ITEM.flags alone.
+        /// </summary>
+        public static bool IsTwoHanded(ItemFlags flags)
+        {
+            return (flags & (ItemFlags.Item2HdSwd | ItemFlags.Item2HdAxe)) != 0;
         }
 
         /// <summary>
@@ -122,7 +131,40 @@ namespace Gothic.Core.Extensions
         /// </summary>
         public static bool IsCrossbow(this ItemInstance item)
         {
-            return item != null && ((ItemFlags)item.Flags & ItemFlags.ItemCrossbow) != 0;
+            return item != null && IsCrossbow((ItemFlags)item.Flags);
+        }
+
+        /// <summary>
+        /// IsCrossbow by C_ITEM.flags alone.
+        /// </summary>
+        public static bool IsCrossbow(ItemFlags flags)
+        {
+            return (flags & ItemFlags.ItemCrossbow) != 0;
+        }
+
+        /// <summary>
+        /// The body slot where a weapon that isn't drawn is carried - NPCs and the VR hero body alike: a one-handed
+        /// melee weapon at the belt (ZS_SWORD), a two-handed one on the back (ZS_LONGSWORD), a bow (ZS_BOW) or
+        /// crossbow (ZS_CROSSBOW) on the back. Null for an item that is no melee or ranged weapon.
+        /// </summary>
+        public static string GetHolsterSlotName(this ItemInstance item)
+        {
+            return item == null ? null : GetHolsterSlotName((ItemFlags)item.MainFlag, (ItemFlags)item.Flags);
+        }
+
+        /// <summary>
+        /// GetHolsterSlotName by C_ITEM.mainflag and flags. Any 2H flag, like AiDrawWeapon: a two-hander with any
+        /// other flag (temple guards' swords) hung at the belt and drawing it looked for it on the back - the guards
+        /// attacked empty-handed.
+        /// </summary>
+        public static string GetHolsterSlotName(ItemFlags mainFlag, ItemFlags flags)
+        {
+            return mainFlag switch
+            {
+                ItemFlags.ItemKatNf => IsTwoHanded(flags) ? Constants.SlotLongsword : Constants.SlotSword,
+                ItemFlags.ItemKatFf => IsCrossbow(flags) ? Constants.SlotCrossbow : Constants.SlotBow,
+                _ => null
+            };
         }
 
         /// <summary>

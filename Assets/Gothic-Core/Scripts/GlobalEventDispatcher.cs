@@ -327,6 +327,14 @@ namespace Gothic.Core
         /// </summary>
         public static readonly UnityEvent<NpcContainer> NpcVisualBodyChanged = new();
 
+        /// <summary>
+        /// What the NPC (or the hero) has equipped changed: an item was equipped or unequipped (EquipDomain), the
+        /// AI equipped its best weapon or took its weapons off (NpcInventoryService), it dropped its weapon
+        /// (FightService) or its equipment was loaded (SaveGameNpcDomain). The VR hero body shows his weapons on it.
+        /// NpcContainer - whose equipment changed
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer> NpcEquipmentChanged = new();
+
 
         // LockPicking events
         // 1. VobContainer -> LockPick

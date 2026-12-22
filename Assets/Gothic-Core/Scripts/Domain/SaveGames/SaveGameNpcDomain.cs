@@ -257,6 +257,7 @@ namespace Gothic.Core.Domain.SaveGames
             }
 
             RestoreArmorVisual(npc);
+            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc);
         }
 
         /// <summary>
