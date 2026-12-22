@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Gothic.Core.Domain.Vm;
 using Gothic.Core.Extensions;
+using ZenKit.Daedalus;
 using Gothic.Core.Models.Npc;
 
 namespace Gothic.Core.Services.Vm
@@ -35,6 +36,15 @@ namespace Gothic.Core.Services.Vm
         /// The menu of the running game KmLib.dll names (The Chronicles Of Myrtana), null for every other game.
         /// </summary>
         public string KmLibInGameMenuName => _kmLibDomain?.InGameMenuName;
+
+        /// <summary>
+        /// Before an item's description is shown: a mod's description function updates it (The Chronicles Of Myrtana:
+        /// untasted dishes, known recipes). Nothing for other games.
+        /// </summary>
+        public void RefreshItemDescription(ItemInstance item)
+        {
+            _kmLibDomain?.RefreshItemDescription(item);
+        }
 
         /// <summary>
         /// A hit, before its damage is taken: a mod's oCNpc::OnDamage hooks (LeGo) may change its damage and whether
