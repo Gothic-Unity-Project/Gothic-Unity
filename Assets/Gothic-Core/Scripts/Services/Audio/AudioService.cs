@@ -177,6 +177,16 @@ namespace Gothic.Core.Manager
             _musicDomain.Play(musicInstanceName);
         }
 
+        /// <param name="trackName">A MUSICTRACK instance of The Chronicles Of Myrtana (KmLib music).</param>
+        public void OverrideKmMusicTrack(string trackName)
+        {
+            _musicDomain.OverrideKmTrack(trackName);
+        }
+
+        public void DisableKmMusicTrackOverride()
+        {
+            _musicDomain.DisableKmTrackOverride();
+        }
         private void OnMainMenuLoaded()
         {
             PlayMusic("SYS_MENU");

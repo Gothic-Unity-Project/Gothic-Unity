@@ -72,6 +72,8 @@ namespace Gothic.Core.Domain.Audio
         // DeveloperConfig.EnableKmLibMusic: The Chronicles Of Myrtana's own music system (see PlayKmMusic).
         private KmMusicScriptReader.Data _kmMusic;
         private OggMusicPlayer _oggPlayer;
+        // The Chronicles' Music_OverrideTrack: this MUSICTRACK plays instead of the zones' until the scripts end it.
+        private string _kmOverrideTrack;
         private Transform _player;
 
 
@@ -193,8 +195,13 @@ namespace Gothic.Core.Domain.Audio
         {
             if (_kmMusic != null)
             {
+                // No zones while loading and in the menu: an override starts with the world (OnWorldLoaded).
                 var kmZone = _currentZone ?? _defaultZone;
-                if (kmZone != null)
+                if (kmZone == null)
+                    return;
+                if (_kmOverrideTrack != null)
+                    PlayKmTrack(_kmOverrideTrack, "override of the scripts");
+                else
                     PlayKmMusic(kmZone.Name);
                 return;
             }
@@ -308,8 +315,14 @@ namespace Gothic.Core.Domain.Audio
             var trackName = isFight
                 ? (isDay ? zone.DayFight : zone.NightFight) ?? (isDay ? zone.Day : zone.Night)
                 : (isDay ? zone.Day : zone.Night) ?? zone.Day;
-            if (trackName == null || !_kmMusic.Tracks.TryGetValue(trackName, out var track) ||
-                string.IsNullOrEmpty(track.File))
+            if (trackName != null)
+                PlayKmTrack(trackName, $"{zoneName} ({(isDay ? "day" : "night")}{(isFight ? ", fight" : "")})");
+        }
+
+        /// <param name="reason">For the log: the zone and its situation, or the scripts' override.</param>
+        private void PlayKmTrack(string trackName, string reason)
+        {
+            if (!_kmMusic.Tracks.TryGetValue(trackName, out var track) || string.IsNullOrEmpty(track.File))
                 return;
 
             // Same track (another zone with the same music): keep playing.
@@ -325,9 +338,46 @@ namespace Gothic.Core.Domain.Audio
                 return;
             }
 
-            Logger.Log($"[KmMusic] {zoneName} ({(isDay ? "day" : "night")}{(isFight ? ", fight" : "")}) -> " +
-                       $"{track.Name} ({track.File}.OGG)", LogCat.Audio);
+            Logger.Log($"[KmMusic] {reason} -> {track.Name} ({track.File}.OGG)", LogCat.Audio);
             _oggPlayer.Play(bytes, track.Name, track.LoopOffsetMs, track.FadeInMs, track.FadeOutMs);
+        }
+
+        /// <summary>
+        /// KmLib's MusicSystem_OverrideTrack (The Chronicles Of Myrtana's cutscenes, boss fights, tavern musicians):
+        /// the MUSICTRACK instance plays instead of the zones' music until DisableKmTrackOverride. Nothing without
+        /// KmLib music (DeveloperConfig.EnableKmLibMusic off, other games).
+        /// </summary>
+        public void OverrideKmTrack(string trackName)
+        {
+            if (_kmMusic == null)
+            {
+                Logger.LogWarningOnce("KmMusic.Override", $"[KmMusic] Override {trackName} ignored: no KmLib music " +
+                                      "(EnableKmLibMusic off). Logged once.", LogCat.Audio);
+                return;
+            }
+            if (trackName == null || !_kmMusic.Tracks.ContainsKey(trackName))
+            {
+                Logger.LogWarning($"[KmMusic] Override: no MUSICTRACK '{trackName}' - the zones' music stays.",
+                    LogCat.Audio);
+                return;
+            }
+
+            _kmOverrideTrack = trackName;
+            PlayInternal();
+        }
+
+        /// <summary>
+        /// KmLib's MusicSystem_DisableTrackOverride: the zones' music again. The scripts call it also when nothing is
+        /// overridden (every world start, INIT_MusicSystem_Always).
+        /// </summary>
+        public void DisableKmTrackOverride()
+        {
+            if (_kmOverrideTrack == null)
+                return;
+
+            Logger.Log($"[KmMusic] Override {_kmOverrideTrack} ended - the zones' music again", LogCat.Audio);
+            _kmOverrideTrack = null;
+            PlayInternal();
         }
 
         /// <summary>

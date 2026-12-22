@@ -301,6 +301,11 @@ namespace Gothic.Core.Domain.Vm
             Logger.AreStackTracesOff = _kmLib.IsKmLib;
             foreach (var name in _kmLib.NativeFunctions)
                 SafeOverride(name, () => { });
+            if (!_kmLib.IsKmLib)
+                return;
+            // The scripts' wrappers call KmLib's MusicSystem_* by machine code (CALL__cdecl) - they're replaced whole.
+            SafeOverride<int>(KmLibEmulationDomain.MusicOverrideFunction, _kmLib.OverrideMusicTrack);
+            SafeOverride(KmLibEmulationDomain.MusicDisableOverrideFunction, _kmLib.DisableMusicOverride);
         }
 
 
