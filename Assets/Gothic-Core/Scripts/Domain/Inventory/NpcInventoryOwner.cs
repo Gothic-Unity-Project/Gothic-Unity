@@ -93,6 +93,14 @@ namespace Gothic.Core.Domain.Inventory
             GlobalEventDispatcher.NpcInventoryChanged.Invoke(Npc);
         }
 
+        /// <summary>
+        /// An NPC has no item hooks: like Add.
+        /// </summary>
+        public void PutBack(string itemInstanceName, int amount)
+        {
+            Add(itemInstanceName, amount);
+        }
+
         public void Remove(string itemInstanceName, int amount)
         {
             var item = _vmCacheService.TryGetItemData(itemInstanceName);
