@@ -27,6 +27,8 @@ namespace Gothic.Core.Const
         public const string ZsDeadLoop = "ZS_Dead_Loop";
 
         // Animations of a downed NPC: falling unconscious, lying there, getting up, lying dead.
+        // Dialog gestures of an NPC while he talks: T_DIALOGGESTURE_01, 02, ... (the count differs per game).
+        public const string DialogGesturePrefix = "T_DIALOGGESTURE_";
         public const string AniStandToWounded = "T_Stand_2_Wounded";
         public const string AniWounded = "S_Wounded";
         public const string AniWoundedToStand = "T_Wounded_2_Stand";
