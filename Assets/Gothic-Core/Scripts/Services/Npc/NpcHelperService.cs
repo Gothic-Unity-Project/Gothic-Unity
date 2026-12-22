@@ -512,15 +512,22 @@ namespace Gothic.Core.Services.Npc
         private bool CanSenseNpcQuietly(NpcInstance self, NpcInstance other, VmGothicEnums.NpcSenses senses,
             bool freeLOS, float range, float senseRangeMeters)
         {
-            if ((senses & VmGothicEnums.NpcSenses.See) != 0 && CanSeeNpc(self, other, freeLOS))
-                return true;
+            // Not in the world (no container): sensed by nobody. CanSeeNpc would say the same, just later.
+            var otherContainer = other.GetUserData();
+            if (otherContainer == null)
+                return false;
 
+            // Cheap checks first: range and sneak state decide whether sound or scent reach him at all.
             var isAround = (senses & VmGothicEnums.NpcSenses.Smell) != 0 && range <= AiConst.SmellRangeMeters;
             if (!isAround && (senses & VmGothicEnums.NpcSenses.Hear) != 0 && range <= senseRangeMeters)
-                isAround = other.GetUserData()?.Props.BodyState != VmGothicEnums.BodyState.BsSneak;
+                isAround = otherContainer.Props.BodyState != VmGothicEnums.BodyState.BsSneak;
 
-            // Sound and scent don't go through walls either - the sight raycast without FOV.
-            return isAround && CanSeeNpc(self, other, true);
+            // Sound and scent don't go through walls either - the sight raycast without FOV. It is also the weaker
+            // test of sight (which additionally needs the FOV unless freeLOS): one raycast answers both.
+            if (isAround)
+                return CanSeeNpc(self, other, true);
+
+            return (senses & VmGothicEnums.NpcSenses.See) != 0 && CanSeeNpc(self, other, freeLOS);
         }
 
         /// <summary>
