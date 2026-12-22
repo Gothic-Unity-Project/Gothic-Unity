@@ -4,10 +4,11 @@ using System.Collections.Generic;
 namespace Gothic.Core.Domain.Audio
 {
     /// <summary>
-    /// NVorbis never returns from ReadSamples when an Ogg Vorbis file's only audio page is also its last (end of stream)
-    /// page - a short line. The Chronicles of Myrtana 2.0 (Gothic 2 mod) has such lines (the hero's
-    /// DIA_JORN_Q101_HELLO_15_02, 0.9 s): the game froze at its first dialog. The fix moves the end-of-stream mark to an
-    /// empty page behind it; the decoded samples are cut to the length the file declares.
+    /// NVorbis can loop forever in ReadSamples when an Ogg Vorbis file's last audio page also carries the end-of-stream
+    /// mark. The Chronicles of Myrtana 2.0 (Gothic 2 mod) has such lines: the hero's DIA_JORN_Q101_HELLO_15_02 (one audio
+    /// page, the game froze at its first dialog) and DIA_MARTHA_Q103_HELLO_DRINK_15_00 (seven pages, froze in the Silbach
+    /// pub). Healthy files have the same layout, so every such file gets the fix: it moves the end-of-stream mark to an
+    /// empty page behind it; the decoded samples are cut to the length the file declares (its last granule).
     /// </summary>
     public static class OggSinglePageFix
     {
@@ -27,13 +28,6 @@ namespace Gothic.Core.Domain.Audio
             var last = pages[^1];
             if ((data[last.Offset + 5] & _endOfStreamFlag) == 0 || last.Granule <= 0)
                 return null;
-
-            // Only the bad case: every page before the last one is a header page (granule 0, no audio yet).
-            for (var i = 0; i < pages.Count - 1; i++)
-            {
-                if (pages[i].Granule != 0)
-                    return null;
-            }
 
             declaredSamples = last.Granule;
             var fixedData = new byte[data.Length + _pageHeaderSize + 1];

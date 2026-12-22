@@ -223,14 +223,10 @@ namespace Gothic.Core.Domain.Audio
 
         private SoundModel ConvertOggByteArrayToFloatArray(byte[] fileBytes)
         {
-            // A short line whose only audio page ends the stream: NVorbis would never return (OggSinglePageFix).
+            // The last audio page ends the stream: NVorbis may never return (OggSinglePageFix). Every Ogg file, so no log.
             var fixedBytes = OggSinglePageFix.TryFix(fileBytes, out var declaredSamples);
             if (fixedBytes != null)
-            {
-                Logger.Log($"[Sound] An Ogg file with one audio page ({fileBytes.Length} bytes) - its end mark moved for " +
-                           "the decoder.", LogCat.Audio);
                 fileBytes = fixedBytes;
-            }
 
             using var stream = new MemoryStream(fileBytes);
             using var vorbisReader = new NVorbis.VorbisReader(stream, false);
