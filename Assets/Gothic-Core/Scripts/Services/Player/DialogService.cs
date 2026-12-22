@@ -43,6 +43,8 @@ namespace Gothic.Core.Manager
 
         private const float _heroQueueActionTimeout = 30f;
         private bool _isHeroQueueRunning;
+        // Counts the hero queue's runs: a run that isn't the last one stops (a new mob dialog started meanwhile).
+        private int _heroQueueRun;
 
         /// <summary>
         /// A dialog is open or the hero's queue is about to open one (a mob's _S1 queued AI_ProcessInfos). Like the
@@ -77,6 +79,7 @@ namespace Gothic.Core.Manager
         {
             // The hero queue's coroutine stops with the scene without its finally - the flag would block mobs (IsBusy).
             _isHeroQueueRunning = false;
+            _heroQueueRun++;
             var dialogNpc = _gameStateService.Dialogs.CurrentDialogNpc;
             if (!_gameStateService.Dialogs.IsInDialog || dialogNpc == null)
                 return;
@@ -520,6 +523,7 @@ namespace Gothic.Core.Manager
 
             MobDialogAnchor = anchor;
             _isHeroQueueRunning = false;
+            _heroQueueRun++;
             _npcService.GetHeroContainer()?.Props.AnimationQueue.Clear();
         }
 
@@ -607,6 +611,7 @@ namespace Gothic.Core.Manager
 
         private IEnumerator RunHeroQueue(NpcContainer hero)
         {
+            var run = ++_heroQueueRun;
             _isHeroQueueRunning = true;
 
             // StartCoroutine runs synchronously until the first yield. Wait a frame, so AI_ProcessInfos(hero) called
@@ -616,13 +621,14 @@ namespace Gothic.Core.Manager
             try
             {
                 var queue = hero.Props.AnimationQueue;
-                while (queue.Count > 0)
+                while (run == _heroQueueRun && queue.Count > 0)
                 {
                     var action = queue.Dequeue();
                     var startTime = Time.time;
                     var isRunning = TryRunHeroAction(action, isStart: true);
 
-                    while (isRunning && !action.IsFinished() && Time.time - startTime < _heroQueueActionTimeout)
+                    while (run == _heroQueueRun && isRunning && !action.IsFinished() &&
+                           Time.time - startTime < _heroQueueActionTimeout)
                     {
                         yield return null;
                         isRunning = TryRunHeroAction(action, isStart: false);
@@ -632,7 +638,9 @@ namespace Gothic.Core.Manager
             finally
             {
                 // Unity does not dispose stopped coroutines (scene change) - PrepareMobDialog resets the flag again.
-                _isHeroQueueRunning = false;
+                // A newer run keeps it.
+                if (run == _heroQueueRun)
+                    _isHeroQueueRunning = false;
             }
         }
 
