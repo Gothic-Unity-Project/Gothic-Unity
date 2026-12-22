@@ -366,6 +366,11 @@ namespace Gothic.Core.Adapters.Npc
             return _body.TryGetObstacleAhead(direction, distance, out normal);
         }
 
+        public bool TryGetDoorAhead(Vector3 direction, float distance, out VobContainer door, out Vector3 point)
+        {
+            return _body.TryGetDoorAhead(direction, distance, out door, out point);
+        }
+
         /// <summary>
         /// The NavMesh path goes over a ladder link: climb it from start to end (up or down).
         /// </summary>

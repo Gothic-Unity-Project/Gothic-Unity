@@ -433,6 +433,10 @@ namespace Gothic.Core
         // opened submenu.
         public static readonly UnityEvent<GameObject> MenuOpened = new();
 
+        // An NPC moves a door into a state (AI_UseMob: 1 open, 0 shut; MobAnimationService.OnStateChanged). It has no
+        // animation of its own here: the platform swings its hinge (VR: VRVobDoor).
+        public static readonly UnityEvent<VobContainer, int> DoorMovedByNpc = new();
+
         // The hero's mob dialog (a MOBSI's choices at the anvil, a shrine, a bookstand) closed, or the mob's
         // [onStateFunc]_S1 opened none (DialogService). The mob he used rests again (MobAnimationService).
         public static readonly UnityEvent MobDialogEnded = new();

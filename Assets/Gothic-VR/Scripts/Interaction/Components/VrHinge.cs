@@ -21,6 +21,8 @@ namespace Gothic.VR.Interaction.Components
     ///   The Gothic open/close sound is played once per change, but not more often than SoundTimeout.
     /// - Soft close: released below CloseAngle, the leaf closes completely within CloseOverTime.
     /// - Lock() holds the leaf at 0 degrees, Unlock() frees it with a small push open (lock picking).
+    /// - SwingTo(): an NPC opens or shuts the leaf at NpcSwingSpeed, until a hand takes or pushes it. An NPC may open a
+    ///   locked leaf (MobLockService.CanNpcOpen): the lock holds it again once it is shut.
     /// - Being kinematic, the player's CharacterController can't push the leaf through its limits.
     /// - Releases the leaf when the hand gets farther than BreakDistance from it (e.g. teleporting while holding).
     /// - A physical hand (VrPhysicsHand) touching the leaf without holding it pushes it: the part of the hand's
@@ -75,6 +77,11 @@ namespace Gothic.VR.Interaction.Components
         [Tooltip("A hand farther than this from the leaf (meters) lets go of it.")] [SerializeField]
         private float _breakDistance = 1f;
 
+        [Tooltip("Rotation speed (degrees/s) of a leaf an NPC opens or shuts: 90 degrees in about the second of its " +
+                 "T_DOOR_*_S0_2_S1.")]
+        [SerializeField]
+        private float _npcSwingSpeed = 90f;
+
         [Inject] private readonly IVrSfxPlayer _sfxPlayer;
 
         private readonly List<GameObject> _grabbers = new();
@@ -97,6 +104,10 @@ namespace Gothic.VR.Interaction.Components
         private bool _isOpen;
         private bool _isClosed = true;
         private bool _isOpenPending;
+        // The angle an NPC swings the leaf to (SwingTo), null: none.
+        private float? _npcSwingTarget;
+        // An NPC opened the locked leaf: the lock doesn't hold it until it is shut again.
+        private bool _isOpenedThroughLock;
 
         public event Action Opened;
         public event Action Closed;
@@ -160,12 +171,20 @@ namespace Gothic.VR.Interaction.Components
             if (deltaTime <= 0f)
                 return;
 
-            if (_isLocked)
+            if (_isLocked && !_isOpenedThroughLock)
                 MoveTo(0f, deltaTime);
             else if (IsHeld)
+            {
+                _npcSwingTarget = null;
                 FollowHand(deltaTime);
+            }
             else if (_pushAngle != 0f)
+            {
+                _npcSwingTarget = null;
                 Push(deltaTime);
+            }
+            else if (_npcSwingTarget != null)
+                SwingByNpc(_npcSwingTarget.Value, deltaTime);
             else
                 Swing(deltaTime);
 
@@ -211,6 +230,13 @@ namespace Gothic.VR.Interaction.Components
             if (!_isStarted)
                 return;
 
+            // Opened by an NPC (a saved open door): it stays open, the lock holds it once it is shut.
+            if (_isOpen)
+            {
+                _isOpenedThroughLock = true;
+                return;
+            }
+
             _angle = 0f;
             ApplyAngle();
             UpdateState(_angle);
@@ -231,14 +257,32 @@ namespace Gothic.VR.Interaction.Components
         {
             // Before Start(), the closed rotation isn't known yet.
             _isOpenPending = !_isStarted;
-            if (!_isStarted || _isLocked)
+            if (!_isStarted)
                 return;
 
+            // Only an NPC opens a locked leaf (SwingTo): the lock holds it again once it is shut.
+            _isOpenedThroughLock = _isLocked;
             _speed = 0f;
             _angle = _maxAngle;
             ApplyAngle();
             _isClosed = false;
             _isOpen = true;
+        }
+
+        public void SwingTo(bool isOpen)
+        {
+            if (!_isStarted)
+            {
+                // Built this frame: an opened door starts open, a shut one is shut already.
+                if (isOpen)
+                    OpenInstantly();
+                return;
+            }
+
+            if (isOpen && _isLocked)
+                _isOpenedThroughLock = true;
+            _speed = 0f;
+            _npcSwingTarget = isOpen ? _maxAngle : _minAngle;
         }
 
         public void SetSounds(AudioClip opened, AudioClip closed)
@@ -294,6 +338,13 @@ namespace Gothic.VR.Interaction.Components
             _speed = Mathf.Lerp(_speed, (_angle - previous) / deltaTime, 0.5f);
         }
 
+        private void SwingByNpc(float target, float deltaTime)
+        {
+            MoveTo(target, deltaTime, _npcSwingSpeed);
+            if (Mathf.Approximately(_angle, target))
+                _npcSwingTarget = null;
+        }
+
         private void Swing(float deltaTime)
         {
             if (_closeOverTime > 0f && _angle < _closeAngle && _angle > _minAngle && Mathf.Abs(_speed) < 5f)
@@ -347,6 +398,7 @@ namespace Gothic.VR.Interaction.Components
             {
                 _isClosed = true;
                 _isOpen = false;
+                _isOpenedThroughLock = false;
                 PlaySound(_closedClip);
                 Closed?.Invoke();
             }
@@ -398,6 +450,7 @@ namespace Gothic.VR.Interaction.Components
 
             _grabbers.Add(args.GrabberGo);
             _speed = 0f;
+            _npcSwingTarget = null;
             RebaselineGrab();
         }
 

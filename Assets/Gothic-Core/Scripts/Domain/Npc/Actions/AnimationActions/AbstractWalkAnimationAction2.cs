@@ -1,4 +1,5 @@
 using Gothic.Core.Const;
+using Gothic.Core.Extensions;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
@@ -26,6 +27,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         // reached over a ladder nearby - walk to its end, climb, walk on.
         [Inject] private readonly NpcNavMeshService _npcNavMeshService;
         [Inject] private readonly INpcJumpFallFactory _npcJumpFallFactory;
+        [Inject] private readonly NpcAiService _npcAiService;
+        [Inject] private readonly NpcService _npcService;
         private const float _ladderMinHeightDifference = 1.5f;
         private const float _ladderReachedDistance = 0.6f;
         private const float _ladderCheckInterval = 0.5f;
@@ -80,9 +83,23 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             _isHeldByObstacle = true;
         }
 
+        /// <summary>
+        /// False: the walk goes to the mob the NPC uses (UseMob), it doesn't leave it first.
+        /// </summary>
+        protected virtual bool IsLeavingDoorFirst => true;
+
         public override void Start()
         {
             base.Start();
+
+            // Like the engine's goto (setInteraction(nullptr)), an NPC still at a door it opened leaves it: G1's
+            // B_MoveMob never sends AI_UseMob(DOOR, -1). The door stays open.
+            if (IsLeavingDoorFirst && NpcContainer.IsUsingMob() && PrefabProps.CurrentInteractable.Vob.IsDoor())
+            {
+                _npcService.ReleaseMob(NpcContainer);
+                // Blends out the door's S_DOOR_*_S1 loop (like AI_StandUp).
+                PrefabProps.AnimationSystem.PlayIdleAnimation();
+            }
 
             // NPCs spawn on top of a WP. We need to inform the implementing class to act (e.g. alter destination WP)
             if (IsDestinationReached())
@@ -165,6 +182,13 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                     return true;
                 case NpcWalkObstacleDomain.Step.Sliding:
                     TurnTowards(block.SlideDirection);
+                    return true;
+                case NpcWalkObstacleDomain.Step.Door:
+                    // The scripts may take over (B_MoveMob clears the queue and opens the door): this walk is over.
+                    _npcAiService.PerceiveDoorInTheWay(NpcContainer, block.StopDoor);
+                    if (Props.CurrentAction != this)
+                        return true;
+                    OnBlockedByObstacle();
                     return true;
                 case NpcWalkObstacleDomain.Step.Stopped:
                     OnBlockedByObstacle();

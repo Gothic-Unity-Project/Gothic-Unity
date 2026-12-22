@@ -17,7 +17,10 @@ namespace Gothic.Core.Domain.Npc
     ///   reach, else walks around it like above; AI_GotoNextFP's walk ends (the engine's clearGoTo);
     /// - no free side, or blocked again and again at one spot: stops. It stands there while the same kind of walk
     ///   still wants to go the same way (Held) - no teleport, like the engine;
-    /// - nothing in front (the probe sees the world and solid vobs only - another NPC, deep water): walks on as before.
+    /// - nothing in front (the probe sees the world and solid vobs only - another NPC, deep water): walks on as before;
+    /// - a closed door right ahead (its leaf doesn't block the walk, a probe a few times a second sees it): stops there
+    ///   like at a wall and says so once per door (Door) - the caller sends PERC_MOVEMOB, the scripts open it. It walks
+    ///   again once the door is open.
     /// A stateless rule set, its state passed in (NpcWalkBlock on the NPC); the caller turns and stops the NPC.
     /// Logs once per block. Not saved.
     /// </summary>
@@ -32,7 +35,10 @@ namespace Gothic.Core.Domain.Npc
             // NpcJumpFall took over (a climb) - the walk waits for it.
             Climbing,
             // Can't get past: stand (or end the walk) while Held says so.
-            Stopped
+            Stopped,
+            // Stopped at a closed door (NpcWalkBlock.StopDoor) for the first time in a while: like Stopped, and the
+            // engine's PERC_MOVEMOB is due (NpcAiService.PerceiveDoorInTheWay).
+            Door
         }
 
         // Progress is sampled this often while the walk loop plays.
@@ -57,6 +63,16 @@ namespace Gothic.Core.Domain.Npc
         // A new slide first turns (up to 35 deg) and speeds up again: no progress samples meanwhile.
         public const float SlideSettleSeconds = 0.5f;
         private const float _unknownBlockLogSeconds = 8f;
+
+        // A door ahead: probed this often, this far (a running NPC's way until the next probe), and the NPC stops this
+        // close to its leaf - the engine's collision with the door.
+        private const float _doorProbeSeconds = 0.25f;
+        private const float _doorProbeDistance = 1.6f;
+        private const float _doorReachDistance = 0.7f;
+        // The leaf must still be in front (cos 45 deg): the NPC may have turned away since the last probe.
+        private const float _doorAheadMinDot = 0.7f;
+        // A door it stopped at stops it again (without a new PERC_MOVEMOB) only after this.
+        private const float _doorEventSeconds = 10f;
 
         // Blocked this many times within this distance of the first block and this time: gives up there.
         public const int MaxTries = 3;
@@ -91,6 +107,9 @@ namespace Gothic.Core.Domain.Npc
             if (IsHeld(state, hint, position, toGoal, now))
                 return Step.Stopped;
 
+            if (TryReachClosedDoor(state, body, position, forward, toGoal, now))
+                return StopAtDoor(state, hint, npc, position, toGoal, now);
+
             var current = state.IsSliding(now) ? Step.Sliding : Step.Free;
             if (now < state.SettleUntil)
                 StartSampling(state, position, now);
@@ -114,10 +133,58 @@ namespace Gothic.Core.Domain.Npc
         {
             if (now >= state.StopUntil || hint != state.StopHint)
                 return false;
+            // The door it stopped at was opened (by itself, another NPC, the hero).
+            if (state.StopDoor != null && !state.StopDoor.IsClosedDoor())
+                return false;
 
             var goal = Flat(toGoal);
             return Flat(position - state.StopPosition).magnitude <= _heldDistance &&
                    (goal.sqrMagnitude < 0.0001f || Vector3.Angle(goal, state.StopDirection) <= _heldAngle);
+        }
+
+        /// <summary>
+        /// A closed door is right ahead, closer than the goal. The engine's walk collides with the door leaf; ours
+        /// passes through it, so it looks for doors a few times a second (one ray) and stops in front of a closed one.
+        /// </summary>
+        private static bool TryReachClosedDoor(NpcWalkBlock state, INpcJumpFall body, Vector3 position,
+            Vector3 forward, Vector3 toGoal, float now)
+        {
+            if (now >= state.NextDoorProbeTime)
+            {
+                state.NextDoorProbeTime = now + _doorProbeSeconds;
+                state.DoorAhead = body.TryGetDoorAhead(Flat(forward), _doorProbeDistance, out var door, out var point)
+                    ? door
+                    : null;
+                state.DoorAheadPoint = point;
+            }
+
+            if (state.DoorAhead == null || !state.DoorAhead.IsClosedDoor())
+                return false;
+
+            // A goal before the door (a waypoint in front of it) doesn't need it opened.
+            var toDoor = Flat(state.DoorAheadPoint - position);
+            var distance = toDoor.magnitude;
+            return distance <= _doorReachDistance && distance < Flat(toGoal).magnitude &&
+                   (distance < 0.0001f || Vector3.Dot(toDoor / distance, Flat(forward).normalized) >= _doorAheadMinDot);
+        }
+
+        /// <summary>
+        /// Stands at the closed door like at a wall it can't get past; Door the first time in a while (the caller sends
+        /// PERC_MOVEMOB), else Stopped.
+        /// </summary>
+        private static Step StopAtDoor(NpcWalkBlock state, NpcGoToHint hint, NpcContainer npc, Vector3 position,
+            Vector3 toGoal, float now)
+        {
+            var door = state.DoorAhead;
+            var isNewEvent = door != state.StopDoor || now >= state.DoorEventUntil;
+            // Logged by the caller (NpcAiService.PerceiveDoorInTheWay), once per door event.
+            Stop(state, hint, npc, position, toGoal, now, null);
+            state.StopDoor = door;
+            if (!isNewEvent)
+                return Step.Stopped;
+
+            state.DoorEventUntil = now + _doorEventSeconds;
+            return Step.Door;
         }
 
         /// <summary>
@@ -231,7 +298,9 @@ namespace Gothic.Core.Domain.Npc
             state.StopPosition = position;
             var goal = Flat(toGoal);
             state.StopDirection = goal.sqrMagnitude > 0.0001f ? goal.normalized : Vector3.forward;
-            Logger.Log($"[NpcWalk] {GetName(npc)} blocked -> stops ({reason})", LogCat.Ai);
+            state.StopDoor = null;
+            if (reason != null)
+                Logger.Log($"[NpcWalk] {GetName(npc)} blocked -> stops ({reason})", LogCat.Ai);
             return Step.Stopped;
         }
 

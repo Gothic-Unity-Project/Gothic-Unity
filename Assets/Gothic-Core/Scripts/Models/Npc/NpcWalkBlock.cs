@@ -1,11 +1,14 @@
+using Gothic.Core.Models.Container;
+using JetBrains.Annotations;
 using UnityEngine;
 
 namespace Gothic.Core.Models.Npc
 {
     /// <summary>
     /// One NPC's walk progress against obstacles (NpcWalkObstacleDomain): the last progress sample, the slide it walks
-    /// along an obstacle, its tries at one spot and where it gave up. Kept on the NPC (NpcProperties.WalkBlock), not in
-    /// the walk action: the fight's run is a new action every half second. Not saved - a loaded NPC walks on fresh.
+    /// along an obstacle, its tries at one spot, where it gave up and the door ahead. Kept on the NPC
+    /// (NpcProperties.WalkBlock), not in the walk action: the fight's run is a new action every half second. Not
+    /// saved - a loaded NPC walks on fresh.
     /// </summary>
     public class NpcWalkBlock
     {
@@ -33,6 +36,15 @@ namespace Gothic.Core.Models.Npc
 
         // Blocked with nothing in front (another NPC, deep water): logged again only after this.
         public float NextUnknownBlockLogTime = float.MinValue;
+
+        // A door ahead (the last door probe, a few times a second) and where its leaf was hit.
+        public float NextDoorProbeTime = float.MinValue;
+        [CanBeNull] public VobContainer DoorAhead;
+        public Vector3 DoorAheadPoint;
+        // The closed door the NPC stopped at: it walks again once the door is open. The door's PERC_MOVEMOB is sent
+        // again only after DoorEventUntil.
+        [CanBeNull] public VobContainer StopDoor;
+        public float DoorEventUntil = float.MinValue;
 
         public bool IsSliding(float now) => now < SlideUntil;
     }

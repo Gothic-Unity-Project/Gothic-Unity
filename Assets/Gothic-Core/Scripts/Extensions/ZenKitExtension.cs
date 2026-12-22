@@ -163,12 +163,20 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
-        /// A door or a chest: in VR it swings on a physical hinge when grabbed (VRMobHinge), it isn't used like other
-        /// mobs (AI_UseMob, the mob grab, its own state animations). Beds are oCMobDoors too, but no hinge (IsBed).
+        /// A real door (oCMobDoor), not one of the beds Gothic's data makes oCMobDoors too (IsBed).
+        /// </summary>
+        public static bool IsDoor([CanBeNull] this IVirtualObject vob)
+        {
+            return vob is IDoor && !vob.IsBed();
+        }
+
+        /// <summary>
+        /// A door or a chest: in VR it swings on a physical hinge (VRMobHinge). The hero doesn't use it like other mobs
+        /// (the mob grab, its own state animations); an NPC's AI_UseMob swings the hinge (MobAnimationService).
         /// </summary>
         public static bool IsHingeMob([CanBeNull] this IVirtualObject vob)
         {
-            return (vob is IDoor && !vob.IsBed()) || vob is IContainer;
+            return vob.IsDoor() || vob is IContainer;
         }
 
         /// <summary>

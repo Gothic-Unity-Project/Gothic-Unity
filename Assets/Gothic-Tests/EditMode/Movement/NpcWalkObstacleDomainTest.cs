@@ -1,4 +1,5 @@
 using Gothic.Core.Domain.Npc;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using NUnit.Framework;
 using UnityEngine;
@@ -45,6 +46,14 @@ namespace Gothic.Tests.EditMode.Movement
                 if (ObstacleNormal == null)
                     return false;
                 return Vector3.Angle(Vector3.forward, direction) < FreeFromAngle;
+            }
+
+            // No doors here: a VobContainer needs a ZenKit VOB.
+            public bool TryGetDoorAhead(Vector3 direction, float distance, out VobContainer door, out Vector3 point)
+            {
+                door = null;
+                point = Vector3.zero;
+                return false;
             }
 
             public bool TryStartLadder(Vector3 ladderStart, Vector3 ladderEnd) => false;
