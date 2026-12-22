@@ -7,7 +7,7 @@ namespace Gothic.Core.Services.UI
     /// What Ikarus/LeGo scripts draw on Gothic's screen with views, texts and item renders (VmLeGoScreenDomain fills
     /// it from the scripts' calls). The engine draws them over the game; the platform decides where they go (VR: a
     /// panel in front of the player, VRScriptScreen). Every change raises GlobalEventDispatcher.ScriptScreenChanged -
-    /// a script builds a whole panel in one call, so listeners redraw once per frame at most.
+    /// a script builds a whole panel in one call, so a listener should redraw once per frame at most.
     /// Not saved: LeGo keeps these in its own PermMem file, which we don't load (VmIkarusLeGoDomain.OpenLeGoSave).
     /// </summary>
     public class ScriptScreenService
@@ -87,14 +87,41 @@ namespace Gothic.Core.Services.UI
             GlobalEventDispatcher.ScriptScreenChanged.Invoke();
         }
 
+        /// <summary>
+        /// LeGo's PS_X (0) / PS_Y (1): which axis a conversion is for.
+        /// </summary>
+        public const int AxisX = 0;
+        public const int AxisY = 1;
+
+        /// <summary>
+        /// Pixels of the script screen to Gothic's virtual screen (LeGo's Print_ToVirtual, rounded like it).
+        /// </summary>
+        public static int ToVirtual(int pixels, int axis)
+        {
+            return (int)System.Math.Round((double)pixels * VirtualSize / GetScreenSize(axis));
+        }
+
+        /// <summary>
+        /// Gothic's virtual screen to pixels of the script screen (LeGo's Print_ToPixel, rounded like it).
+        /// </summary>
+        public static int ToPixel(int virtualValue, int axis)
+        {
+            return (int)System.Math.Round((double)virtualValue * GetScreenSize(axis) / VirtualSize);
+        }
+
         public static int ToPixelX(int virtualX)
         {
-            return virtualX * ScreenWidth / VirtualSize;
+            return ToPixel(virtualX, AxisX);
         }
 
         public static int ToPixelY(int virtualY)
         {
-            return virtualY * ScreenHeight / VirtualSize;
+            return ToPixel(virtualY, AxisY);
+        }
+
+        private static int GetScreenSize(int axis)
+        {
+            return axis == AxisX ? ScreenWidth : ScreenHeight;
         }
     }
 }

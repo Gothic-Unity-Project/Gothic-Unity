@@ -30,7 +30,6 @@ namespace Gothic.Core.Domain.Vm
         // LeGo's handles are counted from 1 (PermMem); a text's handle here can't be one of them, nor an address of
         // our memory (all below 0x7000_0000, VmVirtualMemory) - views and texts share ScriptScreenService's ids.
         private const int _firstTextHandle = 0x7E00_0000;
-        private const int _screenX = 0;
         private const int _permanentTime = -1;
         private const int _centered = -1;
 
@@ -76,12 +75,13 @@ namespace Gothic.Core.Domain.Vm
             if (Fits("PRINT_GETSCREENSIZE", null))
                 _guard.OverrideFunction("PRINT_GETSCREENSIZE", SetScreenSize);
             if (Fits("PRINT_TOVIRTUAL", typeof(int), typeof(int), typeof(int)))
-                _guard.OverrideFunction<int, int, int>("PRINT_TOVIRTUAL", ToVirtual);
+                _guard.OverrideFunction<int, int, int>("PRINT_TOVIRTUAL", ScriptScreenService.ToVirtual);
             if (Fits("PRINT_TOPIXEL", typeof(int), typeof(int), typeof(int)))
-                _guard.OverrideFunction<int, int, int>("PRINT_TOPIXEL", (virtualValue, dimension) =>
-                    virtualValue * ScreenSize(dimension) / ScriptScreenService.VirtualSize);
+                _guard.OverrideFunction<int, int, int>("PRINT_TOPIXEL", ScriptScreenService.ToPixel);
             if (Fits("PRINT_GETSTRINGWIDTH", typeof(int), typeof(string), typeof(string)))
-                _guard.OverrideFunction<int, string, string>("PRINT_GETSTRINGWIDTH", _fontService.GetTextWidth);
+                // Print_GetStringWidth(text, font) - FontService takes the font first.
+                _guard.OverrideFunction<int, string, string>("PRINT_GETSTRINGWIDTH",
+                    (text, font) => _fontService.GetTextWidth(font, text));
             if (Fits("PRINT_GETFONTHEIGHT", typeof(int), typeof(string)))
                 _guard.OverrideFunction<int, string>("PRINT_GETFONTHEIGHT", _fontService.GetFontHeight);
             // The Chronicles Of Myrtana scale their panels by the HP bar's width (180 px at scale 1): no bar views
@@ -187,23 +187,19 @@ namespace Gothic.Core.Domain.Vm
         {
             var screen = _vm.GetSymbolByName("PRINT_SCREEN");
             if (screen is not { Type: DaedalusDataType.Int } || screen.Size < 2)
+            {
+                Logger.LogWarningOnce("LeGoScreen.PrintScreen",
+                    "[LeGo] Print_GetScreenSize: no PRINT_SCREEN[2] in the scripts - screen size not set " +
+                    "(logged once).",
+                    LogCat.ZenKit);
                 return;
+            }
             screen.SetInt(ScriptScreenService.ScreenWidth, 0);
             screen.SetInt(ScriptScreenService.ScreenHeight, 1);
             var ratio = _vm.GetSymbolByName("PRINT_RATIO");
             if (ratio is { Type: DaedalusDataType.Int })
                 ratio.SetInt(BitConverter.SingleToInt32Bits(
                     (float)ScriptScreenService.ScreenWidth / ScriptScreenService.ScreenHeight), 0);
-        }
-
-        private static int ScreenSize(int dimension)
-        {
-            return dimension == _screenX ? ScriptScreenService.ScreenWidth : ScriptScreenService.ScreenHeight;
-        }
-
-        private static int ToVirtual(int pixels, int dimension)
-        {
-            return (int)Math.Round((double)pixels * ScriptScreenService.VirtualSize / ScreenSize(dimension));
         }
 
         private int CreateView(ScriptScreenElementKind kind, int x1, int y1, int x2, int y2, int item)
@@ -222,8 +218,8 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         private int PrintExt(int x, int y, string text, string font, int color, int time)
         {
-            var width = ToVirtual(_fontService.GetTextWidth(font, text), _screenX);
-            var height = ToVirtual(_fontService.GetFontHeight(font), 1);
+            var width = ScriptScreenService.ToVirtual(_fontService.GetTextWidth(font, text), ScriptScreenService.AxisX);
+            var height = ScriptScreenService.ToVirtual(_fontService.GetFontHeight(font), ScriptScreenService.AxisY);
             if (time != _permanentTime)
             {
                 GlobalEventDispatcher.PrintScreen.Invoke(new PrintScreenMessage(text, ToPercent(x), ToPercent(y), font,

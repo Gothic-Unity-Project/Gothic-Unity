@@ -5,6 +5,7 @@ using Gothic.Core.Adapters.UI;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.UI;
+using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.UI;
 using Gothic.Core.Services.Vobs;
@@ -21,16 +22,18 @@ namespace Gothic.VR.Adapters.UI
     /// <summary>
     /// What Ikarus/LeGo scripts draw on Gothic's screen (ScriptScreenService: views, texts, item renders - e.g. The
     /// Chronicles Of Myrtana's crafting panel) as a panel in the world: the part of the screen they draw on, placed
-    /// beside the player's view when something appears and left there until all of it is gone. Views are their
-    /// texture, texts Gothic's font, an item render the item's mesh turning in front of the panel.
-    /// The left stick pushed sideways (moving is locked in a dialog) or a click on a view is told to the scripts'
-    /// side (ScriptScreenNavigated, ScriptScreenElementClicked).
+    /// beside the player's view. In a dialog (the player is pinned) it is placed when something appears and left
+    /// there until all of it is gone; outside one (a mod's HUD text) it follows the head. Views are their texture,
+    /// texts Gothic's font, an item render the item's mesh turning in front of the panel.
+    /// In a dialog the left stick pushed sideways (moving is locked then) and a click on a view are told to the
+    /// scripts' side (ScriptScreenNavigated, ScriptScreenElementClicked).
     /// Built from code: one GameObject made by VRContextInteractionService, redrawn only after a change (once per
     /// frame at most); Update only reads the stick and turns the item while the panel is shown.
     /// </summary>
     public class VRScriptScreen : MonoBehaviour
     {
         [Inject] private readonly ScriptScreenService _screenService;
+        [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly FontService _fontService;
         [Inject] private readonly TextureCacheService _textureCacheService;
         [Inject] private readonly VobService _vobService;
@@ -49,6 +52,8 @@ namespace Gothic.VR.Adapters.UI
         private const float _itemDegreesPerSecond = 45f;
         private const float _stickPush = 0.8f;
         private const float _stickRelease = 0.3f;
+        // Redrawn this many frames in a row: a script changes the screen every frame - worth knowing on Quest.
+        private const int _busyRebuildFrames = 30;
 
         private RectTransform _canvasRoot;
         private Transform _itemRoot;
@@ -57,6 +62,9 @@ namespace Gothic.VR.Adapters.UI
         private bool _isDirty;
         private bool _isVisible;
         private bool _isStickPushed;
+        private int _lastRebuildFrame = -1;
+        private int _rebuildsInARow;
+        private bool _isBusyRebuildLogged;
 
         private void Awake()
         {
@@ -87,7 +95,11 @@ namespace Gothic.VR.Adapters.UI
 
             foreach (var item in _itemMeshes.Values)
                 item.Holder.transform.Rotate(0f, _itemDegreesPerSecond * Time.deltaTime, 0f, Space.Self);
-            ReadStick();
+            if (_gameStateService.Dialogs.IsInDialog)
+                ReadStick();
+            else
+                // No dialog pins the player: a HUD text stays in view.
+                Place();
         }
 
         private void LateUpdate()
@@ -95,7 +107,19 @@ namespace Gothic.VR.Adapters.UI
             if (!_isDirty)
                 return;
             _isDirty = false;
+            CountRebuild();
             Rebuild();
+        }
+
+        private void CountRebuild()
+        {
+            _rebuildsInARow = Time.frameCount == _lastRebuildFrame + 1 ? _rebuildsInARow + 1 : 1;
+            _lastRebuildFrame = Time.frameCount;
+            if (_rebuildsInARow < _busyRebuildFrames || _isBusyRebuildLogged)
+                return;
+            _isBusyRebuildLogged = true;
+            Logger.LogWarning($"[VRScriptScreen] Redrawn {_busyRebuildFrames} frames in a row - a script changes " +
+                              "the screen every frame (logged once).", LogCat.Ui);
         }
 
         private void ReadStick()
