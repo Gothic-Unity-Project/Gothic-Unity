@@ -41,21 +41,35 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
-        /// Bow (ITEM_KAT_FF without ITEM_CROSSBOW), CBow (ITEM_CROSSBOW) or NoWeapon (no ranged weapon). The one
-        /// place that tells which items are bows and crossbows: NPCs drawing them (AiDrawWeapon), their colliders
-        /// (GetColliderKind) and the VR hero's ranged components and weapon state.
+        /// Bow (ITEM_KAT_FF without ITEM_CROSSBOW), CBow (ITEM_CROSSBOW) or NoWeapon (no ranged weapon): the ranged
+        /// part of GetWeaponState, for callers that only care about bows and crossbows (colliders, the VR hero's
+        /// ranged components).
         /// </summary>
         public static WeaponState GetRangedWeaponState(this ItemInstance item)
         {
-            if (!item.IsRangedWeapon())
-                return WeaponState.NoWeapon;
-
-            return item.IsCrossbow() ? WeaponState.CBow : WeaponState.Bow;
+            return item == null ? WeaponState.NoWeapon : GetRangedWeaponState(item.MainFlag, item.Flags);
         }
 
         /// <summary>
-        /// The fight mode the item is drawn in: W1H, W2H (ITEM_2HD_SWD / ITEM_2HD_AXE), Bow, CBow - NoWeapon for
-        /// anything else. A ranged flag wins over a melee one.
+        /// Two-handed melee (ITEM_2HD_SWD or ITEM_2HD_AXE among the flags). Any other flag may be set too (temple
+        /// guards' swords), so this checks the two bits only, not the category.
+        /// </summary>
+        public static bool IsTwoHanded(this ItemInstance item)
+        {
+            return item != null && HasTwoHandedFlags(item.Flags);
+        }
+
+        /// <summary>
+        /// IsTwoHanded from C_ITEM.flags, for callers that only have the flags.
+        /// </summary>
+        public static bool HasTwoHandedFlags(int flags)
+        {
+            return ((ItemFlags)flags & (ItemFlags.Item2HdSwd | ItemFlags.Item2HdAxe)) != 0;
+        }
+
+        /// <summary>
+        /// The one place that decides the fight mode an item is drawn in: W1H, W2H (IsTwoHanded), Bow, CBow -
+        /// NoWeapon for anything else. A ranged flag wins over a melee one.
         /// </summary>
         public static WeaponState GetWeaponState(this ItemInstance item)
         {
@@ -67,13 +81,19 @@ namespace Gothic.Core.Extensions
         /// </summary>
         public static WeaponState GetWeaponState(int mainFlag, int flags)
         {
-            var main = (ItemFlags)mainFlag;
-            var weapon = (ItemFlags)flags;
-            if ((main & ItemFlags.ItemKatFf) != 0)
-                return (weapon & ItemFlags.ItemCrossbow) != 0 ? WeaponState.CBow : WeaponState.Bow;
-            if ((main & ItemFlags.ItemKatNf) == 0)
+            var ranged = GetRangedWeaponState(mainFlag, flags);
+            if (ranged != WeaponState.NoWeapon)
+                return ranged;
+            if (((ItemFlags)mainFlag & ItemFlags.ItemKatNf) == 0)
                 return WeaponState.NoWeapon;
-            return (weapon & (ItemFlags.Item2HdSwd | ItemFlags.Item2HdAxe)) != 0 ? WeaponState.W2H : WeaponState.W1H;
+            return HasTwoHandedFlags(flags) ? WeaponState.W2H : WeaponState.W1H;
+        }
+
+        private static WeaponState GetRangedWeaponState(int mainFlag, int flags)
+        {
+            if (((ItemFlags)mainFlag & ItemFlags.ItemKatFf) == 0)
+                return WeaponState.NoWeapon;
+            return ((ItemFlags)flags & ItemFlags.ItemCrossbow) != 0 ? WeaponState.CBow : WeaponState.Bow;
         }
 
         /// <summary>

@@ -55,6 +55,14 @@ namespace Gothic.Tests.EditMode.Items
             Assert.AreEqual(WeaponState.NoWeapon, Of(ItemFlags.ItemKatNone, ItemFlags.Item2HdSwd));
         }
 
+        [Test]
+        public void IsTwoHanded_SwordOrAxeBit_EvenWithOtherFlags()
+        {
+            Assert.IsTrue(ItemInstanceExtension.HasTwoHandedFlags((int)ItemFlags.Item2HdAxe));
+            Assert.IsTrue(ItemInstanceExtension.HasTwoHandedFlags((int)(ItemFlags.Item2HdSwd | ItemFlags.ItemMulti)));
+            Assert.IsFalse(ItemInstanceExtension.HasTwoHandedFlags((int)ItemFlags.ItemSwd));
+        }
+
         private static WeaponState Of(ItemFlags mainFlag, ItemFlags flags)
         {
             return ItemInstanceExtension.GetWeaponState((int)mainFlag, (int)flags);
