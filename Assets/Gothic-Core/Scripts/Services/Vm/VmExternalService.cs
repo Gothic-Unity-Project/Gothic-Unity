@@ -13,6 +13,7 @@ namespace Gothic.Core.Services.Vm
         // One per Gothic VM, null while its scripts have no Ikarus (KmLib's mod has it).
         private VmIkarusLeGoDomain _ikarusLeGoDomain;
         private KmLibEmulationDomain _kmLibDomain;
+        private KmCraftingViewDomain _kmCraftingViewDomain;
 
         public void RegisterExternals()
         {
@@ -25,6 +26,9 @@ namespace Gothic.Core.Services.Vm
             _kmLibDomain.Init();
             _ikarusLeGoDomain = new VmIkarusLeGoDomain();
             _ikarusLeGoDomain.Init(_kmLibDomain);
+            // The Chronicles Of Myrtana 2.0's crafting panel, drawn with LeGo's screen functions.
+            _kmCraftingViewDomain = new KmCraftingViewDomain().Inject();
+            _kmCraftingViewDomain.Init();
         }
 
         /// <summary>
@@ -57,6 +61,8 @@ namespace Gothic.Core.Services.Vm
         /// </summary>
         public void StopIkarusLeGo()
         {
+            _kmCraftingViewDomain?.Stop();
+            _kmCraftingViewDomain = null;
             _ikarusLeGoDomain?.Stop();
             _ikarusLeGoDomain = null;
             _kmLibDomain?.Stop();
