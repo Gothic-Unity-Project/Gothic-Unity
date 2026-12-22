@@ -71,7 +71,7 @@ features of the port on or off - check them before you assume a behaviour comes 
 | You want to ... | Go to |
 |---|---|
 | change which enemy an NPC picks / switches to | `NpcTargetSelectionDomain` |
-| change what an NPC perceives (range, sight, hearing) | `NpcHelperService` (senses: sight in front, hearing all around in the full range unless the other one sneaks, smell 3 m), `AiHandler.ExecuteActivePerceptions` (tick) |
+| change what an NPC perceives (range, sight, hearing) | `NpcHelperService` (senses: sight in front, hearing all around in the full range unless the other one sneaks, smell 3 m; hearing and smell need no line of sight), `AiHandler.ExecuteActivePerceptions` (tick) |
 | fix an `AI_*` / `Npc_*` external | the family's `Vm*ExternalDomain` registers it, `NpcAiService` implements it |
 | change which fight move an NPC chooses | `Attack` |
 | change how a swing, combo or hit frame plays | `AttackPlayAni` |

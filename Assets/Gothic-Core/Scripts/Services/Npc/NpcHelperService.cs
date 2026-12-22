@@ -456,7 +456,8 @@ namespace Gothic.Core.Services.Npc
             }
 
             // Sight in front within the full range (or freeLOS). Hearing all around within the full range, like the
-            // engine - unless the other one sneaks (BS_SNEAK), so sneaking past works. Smell only close by.
+            // engine - unless the other one sneaks (BS_SNEAK), so sneaking past works. Smell only close by. Neither
+            // hearing nor smell needs a line of sight.
             // Guides/followers keep the engine's senses (smell all around the senses
             // range) - ZS_GuidePC sets SENSE_SMELL with HAI_DIST_ASSESS_MONSTER so B_AssessEnemy spots monsters on the way
             // ("another one of these beasts"); with the quiet senses Baal Parvez only reacted once bitten.
@@ -522,10 +523,11 @@ namespace Gothic.Core.Services.Npc
             if (!isAround && (senses & VmGothicEnums.NpcSenses.Hear) != 0 && range <= senseRangeMeters)
                 isAround = otherContainer.Props.BodyState != VmGothicEnums.BodyState.BsSneak;
 
-            // Sound and scent don't go through walls either - the sight raycast without FOV. It is also the weaker
-            // test of sight (which additionally needs the FOV unless freeLOS): one raycast answers both.
+            // Sound and scent need no line of sight, like OpenGothic's noise ("no need to be in same room") and smell:
+            // with a raycast, Jorn (The Chronicles Of Myrtana) crouching at the ruined house never noticed the hero
+            // standing outside its wall, and the quest stopped.
             if (isAround)
-                return CanSeeNpc(self, other, true);
+                return true;
 
             return (senses & VmGothicEnums.NpcSenses.See) != 0 && CanSeeNpc(self, other, freeLOS);
         }
