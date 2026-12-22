@@ -52,6 +52,8 @@ namespace Gothic.Core.Domain.Vm
         private VmLeGoFrameFunctionsDomain _frameFunctions;
         private readonly VmIkarusMoverDomain _movers = new();
         private readonly VmEngineCallDomain _engineCalls = new();
+        private readonly VmLeGoScreenDomain _screen = new();
+        private readonly VmLeGoItemDomain _items = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
         private readonly VmLeGoHookEngineDomain _hookEngine = new();
@@ -113,6 +115,8 @@ namespace Gothic.Core.Domain.Vm
             SetupDiagnosticFunctions();
             SetupHookEngineFunctions();
             SetupVisualFunctions();
+            _screen.Init(_guard, _memory);
+            _items.Init(_guard, _memory);
             // Before the Trialoge functions: without an Ikarus zCMover their MEM_SearchVobByName stub stays.
             var isSearchingMovers = _movers.Init(_guard, _memory);
             _engineCalls.Init(_guard, _hookEngine.IsRegistered);
@@ -212,6 +216,8 @@ namespace Gothic.Core.Domain.Vm
             _coroutines.Clear();
 
             _frameFunctions?.Stop();
+            _screen.Stop();
+            _items.Stop();
             _hookEngine.Stop();
             _movers.Stop();
             _engineCalls.Stop();
