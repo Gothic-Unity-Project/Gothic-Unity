@@ -1,11 +1,17 @@
+using Gothic.Core;
 using Gothic.Core.Adapters.Vob;
+using Gothic.Core.Logging;
+using Gothic.Core.Models.Doc;
+using Gothic.VR.Adapters.Vob.VobItem;
 using UnityEngine;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Adapters.Vob
 {
     /// <summary>
     /// The page a mob shows with Doc_Show (G2 bookstands: Use_Bookstand*_S1) - a VRDocViewer above the mob, facing the
-    /// player, like a held document or map. Closes when the player walks away.
+    /// player, like a held document or map. Also a map a mob's dialog choice shows (The Chronicles Of Myrtana's notice
+    /// board). Closes when the player walks away or the scripts take the document away (DocHide).
     /// </summary>
     public class VRMobDocument : MonoBehaviour
     {
@@ -29,6 +35,25 @@ namespace Gothic.VR.Adapters.Vob
         {
             _head = head;
             PlaceInFrontOfPlayer(mob);
+        }
+
+        private void Awake()
+        {
+            GlobalEventDispatcher.DocHide.AddListener(OnDocHide);
+        }
+
+        private void OnDestroy()
+        {
+            GlobalEventDispatcher.DocHide.RemoveListener(OnDocHide);
+        }
+
+        private void OnDocHide(DocModel doc)
+        {
+            if (!TryGetComponent<VRDocViewer>(out var viewer) || viewer.ShownDoc != doc)
+                return;
+
+            Logger.Log($"[MobDialog] The scripts took the page (doc id={doc.Id}) away.", LogCat.Dialog);
+            Destroy(gameObject);
         }
 
         private void PlaceInFrontOfPlayer(VobLoader mob)
