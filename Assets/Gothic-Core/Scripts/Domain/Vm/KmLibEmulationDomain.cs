@@ -1,8 +1,11 @@
 using System.Collections.Generic;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Services;
+using Gothic.Core.Services.Config;
 using Reflex.Attributes;
 using ZenKit;
+using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Vm
@@ -10,16 +13,20 @@ namespace Gothic.Core.Domain.Vm
     /// <summary>
     /// The Chronicles Of Myrtana 2.0 (a Gothic 2 mod) ships KmLib.dll, a native library its scripts call by machine
     /// code. Everything we do in its place is decided here, from one marker symbol (KMLIB_INITIALIZEGAMESTART):
-    /// - its native functions (music, Steam) are stubbed by VmIkarusLeGoDomain, the music is MusicDomain's;
+    /// - its native functions (music, Steam) are stubbed by VmIkarusLeGoDomain, the music is MusicDomain's - also the
+    ///   scripts' music override (Music_OverrideTrack, Music_DisableOverride);
     /// - the menu of the running game is MENU_GAME (MenuHandler asks through VmExternalService);
     /// - KmLib calls KM_PerFrame every frame, which runs the quest and random event managers -
     ///   VmLeGoFrameFunctionsDomain schedules them;
-    /// - its information manager: an open dialog sets ZSTALKBUGFIX2 (OnDialogOpened).
+    /// - its information manager: an open dialog sets ZSTALKBUGFIX2 (OnDialogOpened);
+    /// - its [GAME] options (MENU_OPT_GAME_PAGE2): defaults and the ones VR can't use (ApplyOptionDefaults);
+    /// - an item's description function (C_ITEM.magic) before it is shown (RefreshItemDescription).
     /// One per Gothic VM, owned by VmExternalService.
     /// </summary>
     public class KmLibEmulationDomain
     {
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly ConfigService _configService;
 
         private const string _marker = "KMLIB_INITIALIZEGAMESTART";
         private static readonly string[] _nativeFunctions =
@@ -32,6 +39,28 @@ namespace Gothic.Core.Domain.Vm
         private const string _perFrameFunction = "KM_PERFRAME";
         private static readonly string[] _perFrameFunctionNames = { "QUESTSEVENTSMANAGER", "RANDOMEVENTSMANAGER" };
         private const string _informationManagerFlag = "ZSTALKBUGFIX2";
+        // The scripts' functions around KmLib's MusicSystem_OverrideTrack / MusicSystem_DisableTrackOverride and the
+        // track they keep for a loaded game (INIT_MusicSystem_Always plays it again).
+        public const string MusicOverrideFunction = "MUSIC_OVERRIDETRACK";
+        public const string MusicDisableOverrideFunction = "MUSIC_DISABLEOVERRIDE";
+        private const string _musicCurrentOverride = "MUSIC_CURRENTOVERRIDE";
+
+        private const string _optionSection = "GAME";
+        // Written when Gothic.ini has no value yet (a player's choice stays): the hint on unread documents, the summon's
+        // health bar, vomiting after bad food and "(Niespróbowane)" on untasted dishes - on for immersion. The scripts
+        // set the first three to 1 themselves when missing (INIT_*_ALWAYS), the food one never (INIT_FOODBONUS_ALWAYS
+        // isn't called).
+        private static readonly string[] _defaultOnOptions =
+        {
+            "showUnreadDocsIndicator", "showSummonUI", "showEnableVomit", "showFoodBonus"
+        };
+        // Gothic 1 controls, Gothic 1 inventory categories and the inverted look-around camera: keyboard and engine
+        // inventory features VR doesn't have. The scripts always read them as off (MEM_GetGothOpt), the file keeps
+        // the value for the original game. Their menu items are disabled (VmService).
+        private static readonly Dictionary<string, string> _forcedOptions = new()
+        {
+            { "useGothic1Controls", "0" }, { "invCatG1Mode", "0" }, { "camLookaroundInverse", "0" }
+        };
 
         private readonly List<int> _perFrameFunctions = new();
         // The flag is set at every dialog - its log once per game (one VM) is enough for a build log.
@@ -68,6 +97,7 @@ namespace Gothic.Core.Domain.Vm
                 LogCat.ZenKit);
             GlobalEventDispatcher.DialogOpened.AddListener(OnDialogOpened);
             GlobalEventDispatcher.DialogStartRefused.AddListener(OnDialogStartRefused);
+            ApplyOptionDefaults();
 
             if (vm.GetSymbolByName(_perFrameFunction) == null)
                 return;
@@ -78,6 +108,56 @@ namespace Gothic.Core.Domain.Vm
                     _perFrameFunctions.Add(function.Index);
                 else
                     Logger.LogWarning($"[KmLib] KM_PerFrame: {name} not found - not run.", LogCat.ZenKit);
+            }
+        }
+
+        /// <summary>
+        /// The value MEM_GetGothOpt gives the scripts instead of Gothic.ini's, for options VR can't use.
+        /// </summary>
+        public bool TryGetForcedOption(string key, out string value)
+        {
+            value = null;
+            return IsKmLib && key != null && _forcedOptions.TryGetValue(key, out value);
+        }
+
+        /// <summary>
+        /// The mod's engine side calls an item's C_ITEM.magic - a description function (DESCP_*) - before its
+        /// inventory shows the item: it sets ITEM.description and text rows from game state, e.g. " (Niespróbowane)"
+        /// on a dish not tasted yet (showFoodBonus, MEAL_*_CHECKBONUS) or " (Poznany)" on a known recipe. Without it
+        /// the description stayed the one of the instance constructor.
+        /// </summary>
+        public void RefreshItemDescription(ItemInstance item)
+        {
+            if (!IsKmLib || item == null || item.Magic <= 0)
+                return;
+
+            var vm = _gameStateService.GothicVm;
+            var function = vm.GetSymbolByIndex(item.Magic);
+            if (function is not { Type: DaedalusDataType.Function, Size: 0 })
+                return;
+
+            var oldItem = vm.GlobalItem;
+            vm.GlobalItem = item;
+            try
+            {
+                vm.Call(function.Index);
+            }
+            finally
+            {
+                vm.GlobalItem = oldItem;
+            }
+        }
+
+        private void ApplyOptionDefaults()
+        {
+            var ini = _configService.Gothic;
+            foreach (var key in _defaultOnOptions)
+            {
+                if (!string.IsNullOrEmpty(ini.GetString(key, null)))
+                    continue;
+
+                ini.SetString(_optionSection, key, "1");
+                Logger.Log($"[KmLib] Gothic.ini has no [{_optionSection}] {key} - set to 1 (on).", LogCat.ZenKit);
             }
         }
 
@@ -114,6 +194,30 @@ namespace Gothic.Core.Domain.Vm
             Logger.Log("[KmLib] The dialog didn't start (hero too far) - ZSTALKBUGFIX2 set, the NPC's ZS_Talk ends.",
                 LogCat.Dialog);
             SetInformationManagerFlag("the dialog didn't start (hero too far)");
+        }
+
+        /// <summary>
+        /// Music_OverrideTrack(track): KmLib plays the MUSICTRACK instance instead of the zones' music (a cutscene, a
+        /// boss fight, the tavern musicians). The scripts remember it in MUSIC_CURRENTOVERRIDE - saved with the
+        /// globals, INIT_MusicSystem_Always plays it again after loading.
+        /// </summary>
+        public void OverrideMusicTrack(int track)
+        {
+            var vm = _gameStateService.GothicVm;
+            var trackName = vm.GetSymbolByIndex(track)?.Name;
+            vm.GetSymbolByName(_musicCurrentOverride)?.SetInt(track, 0);
+            Logger.Log($"[KmLib] Music_OverrideTrack({trackName ?? track.ToString()})", LogCat.Audio);
+            // Resolved when called: the audio service closes a DI cycle through VmExternalService.
+            ReflexProjectInstaller.DIContainer.Resolve<AudioService>().OverrideKmMusicTrack(trackName);
+        }
+
+        /// <summary>
+        /// Music_DisableOverride(): the zones' music again.
+        /// </summary>
+        public void DisableMusicOverride()
+        {
+            _gameStateService.GothicVm.GetSymbolByName(_musicCurrentOverride)?.SetInt(0, 0);
+            ReflexProjectInstaller.DIContainer.Resolve<AudioService>().DisableKmMusicTrackOverride();
         }
 
         private void SetInformationManagerFlag(string reason)

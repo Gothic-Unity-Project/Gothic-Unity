@@ -35,6 +35,7 @@ Everything Gothic's format can hold is stored in it (loading original saves stay
 | Routine, waypoint | oCNpc `CurrentRoutine` (`NpcRoutineService`), `ScriptWaypoint` (`AiHandler`) |
 | AI state started by `AI_StartState` (attack, flee, unconscious, ...) | oCNpc `curState` with `isRtnState` = false. Loading makes it the next state, it restarts from its start function like in Gothic (`SaveGameNpcDomain.ContinueSavedState()`). Not `ZS_Talk` |
 | NPC target (`Npc_SetTarget`) | oCNpc `enemy` reference (`SaveGameWorldDomain.StoreTargets()`): NPCs of the same save and the hero (while saving) |
+| Overlays (`Mdl_ApplyOverlayMds`, the fight talents' `HUMANS_1HST1.MDS`, ...) | oCNpc overlay list, oldest first (`SaveGameNpcDomain.FlushOverlays()`). Loading replaces the constructor's with them, a talent overlay missing for the saved skill (older saves) goes below all others |
 | Dead NPCs | HP <= 0 (`BsDead` is set when loading, they lie on the ground: `S_DeadB`) |
 | Items in the world (taken, dropped, moved) | world VOB tree (`WorldContainer.Vobs`), position from the item's body |
 | Chest content | `oCMobContainer.Contents` (VR: `VrChestSlots` follows its slots) |
@@ -47,6 +48,7 @@ Everything Gothic's format can hold is stored in it (loading original saves stay
 | Rain window of the day | `UNITYSAVE.json` section `core.sky` (`SkyService`; Gothic's sky controller can't be used, see pitfalls) |
 | Current mob states (wheels, levers, open doors and chests) | `UNITYSAVE.json` section `core.mobStates` (`VobContainer.MobState`, per world, by type and position) |
 | VR holster items | `UNITYSAVE.json` section `vr.carriedItems` |
+| A mod's own quest log pages (LeGo arrays: The Chronicles Of Myrtana's bestiary, wanted posters) | `UNITYSAVE.json` section `core.scriptLogPages` (`Docs/script-log-pages.md`) |
 
 Items in the VR hands are inventory (`VRPlayerService.SetGrab()`). They're inside the backpack after loading.
 
@@ -141,5 +143,7 @@ Tests:
   (OpenGothic saves them). Saves of older builds marked almost every state as a routine state: their NPCs start the
   routine.
 - NPC references inside script variables: monsters share their instance, any NPC of it is taken.
+- The spell that hit an NPC last (`Npc_GetLastHitSpellID`, `NpcContainer.LastHitSpellId`) isn't saved (OpenGothic
+  saves it): 0 after loading.
 - Gothic's oCNpc has no body state: every NPC with HP <= 0 is dead after loading. An NPC which scripts prepared with
   HP 0 without killing it lies on the ground then.

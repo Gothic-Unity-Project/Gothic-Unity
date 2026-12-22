@@ -35,8 +35,8 @@ namespace Gothic.Core.Domain.Vm
     ///
     /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>, LeGo's
     /// screen (views, texts, item renders) is <see cref="VmLeGoScreenDomain"/>, Itm_GetPtr
-    /// <see cref="VmLeGoItemDomain"/>, script helpers around engine calls and the inventory hook
-    /// <see cref="VmEngineCallDomain"/>.
+    /// <see cref="VmLeGoItemDomain"/>, The Chronicles Of Myrtana's quest log pages <see cref="KmLogPagesDomain"/>,
+    /// script helpers around engine calls and the inventory hook <see cref="VmEngineCallDomain"/>.
     ///
     /// Known limitations:
     ///   - MEM_Goto (labels as numbers): not implemented
@@ -54,10 +54,14 @@ namespace Gothic.Core.Domain.Vm
         private KmLibEmulationDomain _kmLib;
         private readonly VmLeGoScreenDomain _screen = new();
         private readonly VmLeGoItemDomain _items = new();
+        private readonly KmLogPagesDomain _logPages = new();
         private readonly VmEngineCallDomain _engineCalls = new();
 
         // HookEngine*: engine address -> the Daedalus functions scripts hooked there (registered, not run yet).
         private readonly Dictionary<int, List<string>> _engineHooks = new();
+        // Gothic 2's CGameManager::ApplySomeSettings and its end: the engine runs it when the options menu closes, LeGo
+        // mods hook it to read their options again (The Chronicles Of Myrtana: summon bar, untasted dishes, vomiting).
+        private static readonly int[] _applySettingsHookAddresses = { 0x4276B0, 0x42926A };
         private VmExternalGuard _guard;
 
         // Maps symbol index → fake address; used for MEM_InstToPtr round-trips.
@@ -132,6 +136,7 @@ namespace Gothic.Core.Domain.Vm
                 SafeOverride<int, int>("HLP_IS_OCMOBINTER", address => IsMobInter(address));
             _screen.Init(_guard, _memory);
             _items.Init(_guard, _memory);
+            _logPages.Init(_guard, _memory);
             _engineCalls.Init(_guard, (address, function) => IsHooked(address, function) != 0);
             SetupTrialogeFunctions();
             SetupFrameFunctions();
@@ -140,6 +145,7 @@ namespace Gothic.Core.Domain.Vm
             SafeOverride<int, int, int, int>("SETSKYSTATEPRESETLIGHT", (state, red, green, blue) =>
                 ReflexProjectInstaller.DIContainer.Resolve<SkyService>().SetStateLight(state, red, green, blue));
             StartLoopGuard();
+            GlobalEventDispatcher.MenuClosed.AddListener(RunApplySettingsHooks);
         }
 
         /// <summary>
@@ -261,9 +267,11 @@ namespace Gothic.Core.Domain.Vm
                 _unityMonoService.StopCoroutine(coroutine);
             _coroutines.Clear();
 
+            GlobalEventDispatcher.MenuClosed.RemoveListener(RunApplySettingsHooks);
             _frameFunctions?.Stop();
             _screen.Stop();
             _items.Stop();
+            _logPages.Stop();
             _engineCalls.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
             Logger.AreStackTracesOff = false;
@@ -342,6 +350,11 @@ namespace Gothic.Core.Domain.Vm
             Logger.AreStackTracesOff = _kmLib.IsKmLib;
             foreach (var name in _kmLib.NativeFunctions)
                 SafeOverride(name, () => { });
+            if (!_kmLib.IsKmLib)
+                return;
+            // The scripts' wrappers call KmLib's MusicSystem_* by machine code (CALL__cdecl) - they're replaced whole.
+            SafeOverride<int>(KmLibEmulationDomain.MusicOverrideFunction, _kmLib.OverrideMusicTrack);
+            SafeOverride(KmLibEmulationDomain.MusicDisableOverrideFunction, _kmLib.DisableMusicOverride);
         }
 
 
@@ -642,6 +655,9 @@ namespace Gothic.Core.Domain.Vm
             // MEM_ArrayForeach end here. Its script needs recursive locals (LOCALS) and stack tricks - Anim8 never
             // ran, fades stayed black.
             SafeOverride<int, int, int>("MEM_ArrayForeachCond", ArrayForeachCond);
+            // MEM_ArraySortFunc: Ikarus' quicksort calls the compare function through MEM_ReplaceFunc, with labels
+            // and recursive locals - none of it works here, nothing was sorted.
+            SafeOverride<int, int>("MEM_ArraySortFunc", ArraySortFunc);
 
             // MEM_CallByPtr — call a Daedalus function by its bytecode address
             vm.OverrideFunction<int>("MEM_CallByPtr", address =>
@@ -776,9 +792,12 @@ namespace Gothic.Core.Domain.Vm
         {
             var vm = _guard;
 
-            // Section is ignored since our config is a flat key→value dictionary
+            // Section is ignored since our config is a flat key→value dictionary. Options VR can't use are off for
+            // the scripts (KmLibEmulationDomain).
             vm.OverrideFunction<string, string, string>("MEM_GetGothOpt", (_, key) =>
-                _configService.Gothic.GetString(key, string.Empty));
+                _kmLib.TryGetForcedOption(key, out var forced)
+                    ? forced
+                    : _configService.Gothic.GetString(key, string.Empty));
 
             // Ikarus: MEM_SetGothOpt(var string sectionname, var string optionname, var string value).
             // Stored as given (like zCOption) and written into Gothic.ini, a missing key is created there.
@@ -997,6 +1016,44 @@ namespace Gothic.Core.Domain.Vm
                 LogCat.ZenKit);
         }
 
+        /// <summary>
+        /// The menu closed: like the engine's CGameManager::ApplySomeSettings, the functions hooked there run, so an
+        /// option changed in our menu applies right away - before, only at the next game start or load (the scripts
+        /// read their options once, INIT_GAMESTART). Only while a game runs: the hooks touch the hero's world.
+        /// </summary>
+        private void RunApplySettingsHooks()
+        {
+            var vm = _gameStateService.GothicVm;
+            if (vm?.GlobalHero == null)
+                return;
+
+            var count = 0;
+            foreach (var address in _applySettingsHookAddresses)
+            {
+                if (!_engineHooks.TryGetValue(address, out var functions))
+                    continue;
+
+                foreach (var function in functions.ToList())
+                {
+                    if (vm.GetSymbolByName(function) is not { Type: DaedalusDataType.Function, Size: 0 } symbol)
+                        continue;
+                    try
+                    {
+                        vm.Call(symbol.Index);
+                        count++;
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.LogError($"[LeGo] ApplySomeSettings hook {function} failed: {e.Message}", LogCat.ZenKit);
+                    }
+                }
+            }
+
+            if (count > 0)
+                Logger.Log($"[LeGo] Menu closed - {count} ApplySomeSettings hooks ran (options read again).",
+                    LogCat.ZenKit);
+        }
+
         private int IsHooked(int address, string function)
         {
             return _engineHooks.TryGetValue(address, out var functions) &&
@@ -1167,6 +1224,34 @@ namespace Gothic.Core.Domain.Vm
             {
                 _nestedCalls--;
             }
+        }
+
+        /// <summary>
+        /// Sorts the zCArray at stream by fnc(a, b): below 0 a comes first, above 0 b, like Ikarus' quicksort. Stable,
+        /// so equal elements keep their order.
+        /// </summary>
+        private void ArraySortFunc(int stream, int fnc)
+        {
+            var vm = _gameStateService.GothicVm;
+            var function = GetFuncId(fnc) is var f and >= 0 ? vm.GetSymbolByIndex(f) : null;
+            if (stream == 0 || function is not { Type: DaedalusDataType.Function, Size: 2, HasReturn: true })
+            {
+                LogWarningLimited($"[Ikarus] MEM_ArraySortFunc({function?.Name ?? fnc.ToString()}): not callable.",
+                    LogCat.ZenKit);
+                return;
+            }
+
+            var array = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember);
+            var count = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember);
+            var elements = new int[Math.Max(0, count)];
+            for (var i = 0; i < elements.Length; i++)
+                elements[i] = _memory.ReadInt(array + i * 4);
+
+            // The script body: a call by index doesn't run overrides, and fnc is the mod's own function.
+            var order = Comparer<int>.Create((a, b) => Math.Sign(vm.Call<int, int, int>(function.Index, a, b)));
+            var sorted = elements.OrderBy(element => element, order).ToArray();
+            for (var i = 0; i < sorted.Length; i++)
+                _memory.WriteInt(array + i * 4, sorted[i]);
         }
 
         private void CallFunction(int symbolIndex)

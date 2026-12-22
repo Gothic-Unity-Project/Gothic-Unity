@@ -231,7 +231,7 @@ namespace Gothic.Core.Adapters.Npc
         private float RootHeightChange(string animation)
         {
             var props = _body.Npc.Props;
-            return _animationService.GetRootHeightChange(animation, props.MdsNameBase, props.MdsNameOverlay);
+            return _animationService.GetRootHeightChange(animation, props.MdsNameBase, props.MdsOverlays);
         }
 
         /// <summary>
@@ -254,7 +254,7 @@ namespace Gothic.Core.Adapters.Npc
             for (var i = 0; i < animations.Length; i++)
             {
                 if (durations[i] <= 0f ||
-                    !_animationService.TryGetRootHeightOffsets(animations[i], props.MdsNameBase, props.MdsNameOverlay,
+                    !_animationService.TryGetRootHeightOffsets(animations[i], props.MdsNameBase, props.MdsOverlays,
                         out var first, out var last))
                 {
                     bases[i] = baseY;
@@ -264,7 +264,7 @@ namespace Gothic.Core.Adapters.Npc
                 if (previousLast != null)
                     baseY += previousLast.Value - first;
                 bases[i] = baseY;
-                blendIns[i] = _animationService.GetTrack(animations[i], props.MdsNameBase, props.MdsNameOverlay)
+                blendIns[i] = _animationService.GetTrack(animations[i], props.MdsNameBase, props.MdsOverlays)
                     ?.BlendIn ?? 0f;
                 previousLast = last;
             }

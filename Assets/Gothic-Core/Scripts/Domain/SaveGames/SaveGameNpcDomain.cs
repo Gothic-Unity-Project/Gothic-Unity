@@ -9,6 +9,7 @@ using Gothic.Core.Models.Vob;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Npc;
 using Reflex.Attributes;
 using ZenKit.Daedalus;
 using ZenKit.Vobs;
@@ -32,6 +33,7 @@ namespace Gothic.Core.Domain.SaveGames
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly VmCacheService _vmCacheService;
+        [Inject] private readonly AnimationService _animationService;
 
         private int AiVarCount => _contextGameVersionService.IsGothic1() ? _aiVarCountG1 : _aiVarCountG2;
 
@@ -90,6 +92,8 @@ namespace Gothic.Core.Domain.SaveGames
             // The constructor equipped its default items (EquipItem).
             RestoreEquipment(npc);
             RestoreOverlays(npc, overlays);
+            // The saved talents came back without their overlays (older saves have none of them).
+            _animationService.UpdateTalentOverlays(npc, isMissingOldest: true);
 
             // Npc_IsDead() checks the body state, which isn't part of a save game.
             if (npc.Instance.GetAttribute(NpcAttribute.HitPoints) <= 0)
@@ -205,31 +209,32 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
-        /// The overlays the scripts applied (Mdl_ApplyOverlayMds), oldest first - like the engine's oCNpc. Many come
-        /// later than the constructor: The Chronicles Of Myrtana's wounded Jorn gets HUMANS_HURT.mds from his changed
-        /// armor's script, which doesn't run again after loading.
+        /// All overlays, oldest first - like the engine's oCNpc: the scripts' (Mdl_ApplyOverlayMds) and the fight
+        /// talents'. Many come later than the constructor: The Chronicles Of Myrtana's wounded Jorn gets HUMANS_HURT.mds
+        /// from his changed armor's script, which doesn't run again after loading.
         /// </summary>
         private static void FlushOverlays(NpcContainer npc)
         {
             npc.Vob.ClearOverlays();
-            foreach (var overlay in npc.Props.MdsScriptOverlays)
-                npc.Vob.AddOverlay(overlay);
+            var overlays = npc.Props.MdsOverlays;
+            for (var i = 0; i < overlays.Count; i++)
+                npc.Vob.AddOverlay(overlays[i]);
         }
 
         /// <summary>
-        /// The saved overlays replace the ones the constructor applied. None saved (older save games, NPCs without
-        /// any): the constructor's stay - also when the scripts had removed all of them, the save can't tell.
+        /// The saved overlays replace the ones the constructor applied, in their order. None saved (older save games,
+        /// NPCs without any): the constructor's stay - also when the scripts had removed all of them, the save can't
+        /// tell.
         /// </summary>
         private static void RestoreOverlays(NpcContainer npc, List<string> overlays)
         {
             if (overlays == null || overlays.Count == 0)
                 return;
 
-            var props = npc.Props;
-            props.MdsScriptOverlays.Clear();
-            overlays.ForEach(props.ApplyScriptOverlay);
-            Logger.LogEditor($"[SaveGame] {npc.Vob.Name}: overlays {string.Join(", ", overlays)} restored.",
-                LogCat.Loading);
+            var stack = npc.Props.MdsOverlays;
+            stack.Clear();
+            overlays.ForEach(stack.Apply);
+            Logger.LogEditor($"[SaveGame] {npc.Vob.Name}: overlays {stack} restored.", LogCat.Loading);
         }
 
         private void RestoreEquipment(NpcContainer npc)

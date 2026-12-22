@@ -247,9 +247,9 @@ namespace Gothic.Core.Services.Npc
             if (_hasSwimAnimations.TryGetValue(mdsBase, out var hasSwim))
                 return hasSwim;
 
-            var overlay = npc.Props.MdsNameOverlay;
-            hasSwim = _animationService.GetTrack(DaedalusConst.AniSwim, npc.Props.MdsNameBase, overlay) != null &&
-                      _animationService.GetTrack(DaedalusConst.AniSwimForward, npc.Props.MdsNameBase, overlay) != null;
+            var overlays = npc.Props.MdsOverlays;
+            hasSwim = _animationService.GetTrack(DaedalusConst.AniSwim, npc.Props.MdsNameBase, overlays) != null &&
+                      _animationService.GetTrack(DaedalusConst.AniSwimForward, npc.Props.MdsNameBase, overlays) != null;
             _hasSwimAnimations[mdsBase] = hasSwim;
             return hasSwim;
         }

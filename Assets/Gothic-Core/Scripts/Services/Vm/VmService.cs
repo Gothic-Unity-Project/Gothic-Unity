@@ -110,6 +110,10 @@ namespace Gothic.Core.Services.Vm
             "MENUITEM_M", "MENUITEM_M_CHOICE",
             "MENUITEM_MSENSITIVITY", "MENUITEM_MSENSITIVITY_SLIDER",
             "MENUITEM_GAME_BLOOD", "MENUITEM_GAME_BLOOD_CHOICE",
+            // The Chronicles Of Myrtana (Gothic 2 mod): Gothic 1 controls and inventory categories (keyboard, engine
+            // inventory). The scripts read them as off (KmLibEmulationDomain).
+            "MENUITEM_GAME_OLDCONTROLS", "MENUITEM_GAME_OLDCONTROLS_CHOICE",
+            "MENUITEM_GAME_INVENTORY", "MENUITEM_GAME_INVENTORY_CHOICE",
             // Parts of GRAPHICS menu
             "MENUITEM_GRA_TEXQUAL", "MENUITEM_GRA_TEXQUAL_SLIDER",
             "MENUITEM_GRA_MODEL_DETAIL", "MENUITEM_GRA_MODEL_DETAIL_SLIDER",

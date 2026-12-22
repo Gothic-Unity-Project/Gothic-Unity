@@ -215,6 +215,10 @@ namespace Gothic.Core.Domain.Npc
             Logger.Log($"[SpellHitDomain] {caster.Instance.GetName(NpcNameSlot.Slot0)} → " +
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)} dmg={damage}", LogCat.Fight);
 
+            // Like the engine (OpenGothic takeDamage), before the perceptions: G2's B_AssessMagic and The Chronicles'
+            // burn/freeze buffs (B_RestartBurn) ask Npc_GetLastHitSpellID.
+            target.LastHitSpellId = caster.ActiveSpell;
+
             // PERC_ASSESSMAGIC drives victim-side spell reactions (B_AssessMagic -> ZS_MagicFreeze,
             // ZS_MagicSleep, ZS_Zapped, Fear/Charm/Berzerk, guild immunity checks, ally fight-sound).
             // That's pure Daedalus content dispatched by spell ID, so it covers every "bad" spell

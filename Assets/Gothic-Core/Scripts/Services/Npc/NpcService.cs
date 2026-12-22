@@ -56,6 +56,7 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly NpcRoutineService _npcRoutineService;
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly MobAnimationService _mobAnimationService;
+        [Inject] private readonly AnimationService _animationService;
 
         
         // Supporter class where the whole Init() logic is outsourced for better readability.
@@ -265,10 +266,13 @@ namespace Gothic.Core.Services.Npc
             });
         }
 
-        // FIXME - In OpenGothic it adds MDS overlays based on skill level.
+        /// <summary>
+        /// Like the engine, the fight talents' skill levels come with their overlays (HUMANS_1HST1.MDS, ...).
+        /// </summary>
         public void ExtNpcSetTalentSkill(NpcInstance npc, VmGothicEnums.Talent talent, int skillValue)
         {
-            var vob = npc.GetUserData()!.Vob;
+            var container = npc.GetUserData()!;
+            var vob = container.Vob;
             var existing = vob.GetTalent((int)talent);
             vob.SetTalent((int)talent, new Talent
             {
@@ -276,12 +280,17 @@ namespace Gothic.Core.Services.Npc
                 Skill = skillValue,
                 Value = existing?.Value ?? 0
             });
+            _animationService.UpdateTalentOverlay(container, talent, skillValue);
         }
 
         public void ExtMdlSetVisual(NpcInstance npc, string visual)
         {
-            var props = npc.GetUserData().Props;
+            var container = npc.GetUserData();
+            var props = container.Props;
+            var oldVisual = props.MdsNameBase;
             props.MdsNameBase = visual;
+            // Talents set before the visual (or for another model) get the overlays of this one.
+            _animationService.ChangeTalentOverlaysModel(container, oldVisual);
         }
 
         public void ExtSetVisualBody(ExtSetVisualBodyData data)
@@ -679,32 +688,42 @@ namespace Gothic.Core.Services.Npc
             _npcLookService.SetFatness(container, fatness);
         }
 
+        /// <summary>
+        /// The overlay becomes the newest: its animations win over all others (also the fight talents').
+        /// </summary>
         public void ExtApplyOverlayMds(NpcInstance npc, string overlayName)
         {
-            npc.GetUserData().Props.ApplyScriptOverlay(overlayName);
+            var container = npc?.GetUserData();
+            if (container?.Props == null)
+                return;
+
+            container.Props.MdsOverlays.Apply(overlayName);
+            LogOverlays(npc, container, $"{overlayName} applied");
         }
 
         /// <summary>
-        /// The overlay applied before it - or the model's own animations - are used again. With a weapon drawn, its
-        /// combat overlay stays until it's put away (DrawWeapon, UndrawWeapon).
+        /// The overlay applied before it - or the model's own animations - are used again.
         /// </summary>
         public void ExtRemoveOverlayMds(NpcInstance npc, string overlayName)
         {
-            var props = npc?.GetUserData()?.Props;
+            var container = npc?.GetUserData();
             // Scripts remove overlays just in case (New Balance: every weapon on equip).
-            if (props == null || props.MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlayName)) == 0)
+            if (container?.Props == null || !container.Props.MdsOverlays.Remove(overlayName))
                 return;
 
-            var isCombatOverlay = !string.Equals(props.MdsNameOverlay, props.MdsNameRoutineOverlay,
-                StringComparison.OrdinalIgnoreCase);
-            props.MdsNameRoutineOverlay = props.MdsScriptOverlays.LastOrDefault();
-            if (!isCombatOverlay)
-                props.MdsNameOverlay = props.MdsNameRoutineOverlay;
+            LogOverlays(npc, container, $"{overlayName} removed");
+        }
 
-            // NPCs change them all the time (weapon skills) - of interest is how the player moves.
+        /// <summary>
+        /// NPCs change them all the time (on spawn, weapon skills) - of interest is how the player moves.
+        /// </summary>
+        private void LogOverlays(NpcInstance npc, NpcContainer container, string change)
+        {
+            var message = $"[NpcService] {container.Vob?.Name}: overlay {change}, now {container.Props.MdsOverlays}";
             if (npc.IsHero(_gameStateService.GothicVm))
-                Logger.Log($"[NpcService] Hero: overlay {overlayName} removed, now {props.MdsNameOverlay ?? "none"}",
-                    LogCat.Npc);
+                Logger.Log(message, LogCat.Npc);
+            else
+                Logger.LogEditor(message, LogCat.Npc);
         }
 
         public void ExtNpcSetToFistMode(NpcInstance npc)
