@@ -145,27 +145,46 @@ namespace Gothic.Core.Services.Marvin
         /// </summary>
         public Task<List<MarvinWeaponEntry>> GetWeapons()
         {
+            // A failed build must not stay cached, so reopening the tab retries.
+            if (_weaponCatalog is { IsFaulted: true })
+                _weaponCatalog = null;
             return _weaponCatalog ??= BuildWeaponCatalog();
         }
 
         private async Task<List<MarvinWeaponEntry>> BuildWeaponCatalog()
         {
-            var weapons = new List<MarvinWeaponEntry>();
-            var symbols = _gameStateService.GothicVm.GetInstanceSymbols("C_Item").ToList();
-            foreach (var symbol in symbols)
+            try
             {
-                await _frameSkipperService.TrySkipToNextFrame();
-                var item = _vmCacheService.TryGetItemData(symbol.Name);
-                var group = item.GetWeaponState();
-                if (group == WeaponState.NoWeapon)
-                    continue;
-                var name = string.IsNullOrWhiteSpace(item.Name) ? symbol.Name : item.Name;
-                weapons.Add(new MarvinWeaponEntry(symbol.Name, name, item.DamageTotal, group));
-            }
+                var weapons = new List<MarvinWeaponEntry>();
+                var symbols = _gameStateService.GothicVm.GetInstanceSymbols("C_Item").ToList();
+                foreach (var symbol in symbols)
+                {
+                    await _frameSkipperService.TrySkipToNextFrame();
+                    try
+                    {
+                        var item = _vmCacheService.TryGetItemData(symbol.Name);
+                        var group = item.GetWeaponState();
+                        if (group == WeaponState.NoWeapon)
+                            continue;
+                        var name = string.IsNullOrWhiteSpace(item.Name) ? symbol.Name : item.Name;
+                        weapons.Add(new MarvinWeaponEntry(symbol.Name, name, item.DamageTotal, group));
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.LogWarning($"[MarvinDevService] Skipped item instance {symbol.Name}: {e.Message}",
+                            LogCat.Ui);
+                    }
+                }
 
-            weapons.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-            Logger.Log($"[MarvinDevService] Weapon list: {weapons.Count} of {symbols.Count} items", LogCat.Ui);
-            return weapons;
+                weapons.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+                Logger.Log($"[MarvinDevService] Weapon list: {weapons.Count} of {symbols.Count} items", LogCat.Ui);
+                return weapons;
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"[MarvinDevService] Weapon list couldn't be built: {e}", LogCat.Ui);
+                throw;
+            }
         }
 
         /// <summary>

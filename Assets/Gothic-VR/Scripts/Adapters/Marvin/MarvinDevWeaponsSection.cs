@@ -73,6 +73,8 @@ namespace Gothic.VR.Adapters.Marvin
         public override void OnShown()
         {
             // Built over a few frames the first time (every item instance of the scripts is read).
+            if (_weapons is { IsFaulted: true })
+                _weapons = null;
             _weapons ??= _devService.GetWeapons();
             if (!_isFilled)
                 _status.text = "Reading the weapons...";
