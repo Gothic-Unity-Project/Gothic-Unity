@@ -141,5 +141,7 @@ Tests:
   (OpenGothic saves them). Saves of older builds marked almost every state as a routine state: their NPCs start the
   routine.
 - NPC references inside script variables: monsters share their instance, any NPC of it is taken.
+- The spell that hit an NPC last (`Npc_GetLastHitSpellID`, `NpcContainer.LastHitSpellId`) isn't saved (OpenGothic
+  saves it): 0 after loading.
 - Gothic's oCNpc has no body state: every NPC with HP <= 0 is dead after loading. An NPC which scripts prepared with
   HP 0 without killing it lies on the ground then.

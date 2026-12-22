@@ -73,6 +73,9 @@ namespace Gothic.Core.Domain.Vm
             if (vm.GetSymbolByName("Wld_PlayEffect") != null)
                 vm.RegisterExternal<string, DaedalusInstance, DaedalusInstance, int, int, int, int>("Wld_PlayEffect",
                     Wld_PlayEffect);
+            VmExternalSupport.RegisterIfDeclared(vm, "Wld_RemoveItem",
+                () => vm.RegisterExternal<int, DaedalusInstance>("Wld_RemoveItem",
+                    item => Wld_RemoveItem(_support.AsItem(item, "Wld_RemoveItem"))));
             vm.RegisterExternal<int, string>("Wld_InsertNpc", Wld_InsertNpc);
             // Externals.d declares the last param as VAR FLOAT — registering it as int would hand us
             // the raw IEEE-754 bit pattern instead (500.0f => 1140457472, i.e. "11.4 million meters").
@@ -248,6 +251,21 @@ namespace Gothic.Core.Domain.Vm
         public void Wld_InsertItem(int itemInstance, string spawnpoint)
         {
             _vobService.ExtWldInsertItem(itemInstance, spawnpoint);
+        }
+
+        /// <summary>
+        /// G2: removes the item of that instance from the world (1) - the item the scripts placed or the one lying
+        /// there. 0 if it isn't in the world (taken already).
+        /// </summary>
+        public int Wld_RemoveItem(ItemInstance item)
+        {
+            if (item == null)
+                return _support.LogInstantExternal(nameof(Wld_RemoveItem), 0, item);
+
+            var hero = _npcService.GetHeroContainer()?.Go;
+            var nearPosition = hero != null ? hero.transform.position : UnityEngine.Vector3.zero;
+            var ret = Convert.ToInt32(_vobService.ExtWldRemoveItem(item.Index, nearPosition));
+            return _support.LogInstantExternal(nameof(Wld_RemoveItem), ret, item);
         }
 
         public int Wld_GetPlayerPortalGuild()

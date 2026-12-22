@@ -640,6 +640,59 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
+        /// Wld_RemoveItem: takes the world item of that instance out of the world and the save. Like the engine it's
+        /// the one the scripts' instance stands for: the one Wld_InsertItem put there last, else the only one - of
+        /// several the one nearest to nearPosition (the hero). Items in a hand or an inventory aren't in the world.
+        /// False if there is none (The Chronicles Of Myrtana: Arwid's sword, Gotfried's papers once read).
+        /// </summary>
+        public bool ExtWldRemoveItem(int itemInstanceIndex, Vector3 nearPosition)
+        {
+            var instanceName = _gameStateService.GothicVm.GetSymbolByIndex(itemInstanceIndex)?.Name;
+            if (instanceName == null)
+                return false;
+
+            var candidates = 0;
+            if (!_lastInsertedItems.TryGetValue(itemInstanceIndex, out var found) || !IsRemovableWorldItem(found) ||
+                !_multiTypeCacheService.VobCache.Contains(found))
+            {
+                found = null;
+                var minDistance = float.MaxValue;
+                foreach (var container in _multiTypeCacheService.VobCache)
+                {
+                    if (container.Vob is not IItem item || !IsRemovableWorldItem(container))
+                        continue;
+                    var itemName = !string.IsNullOrEmpty(item.Instance) ? item.Instance : item.Name;
+                    if (!itemName.EqualsIgnoreCase(instanceName))
+                        continue;
+
+                    candidates++;
+                    var distance = (container.Go.transform.position - nearPosition).sqrMagnitude;
+                    if (distance >= minDistance)
+                        continue;
+                    minDistance = distance;
+                    found = container;
+                }
+            }
+
+            if (found == null)
+            {
+                Logger.Log($"Wld_RemoveItem: no {instanceName} in the world - nothing removed.", LogCat.Vob);
+                return false;
+            }
+
+            Logger.Log($"Wld_RemoveItem: {instanceName} removed" +
+                       (candidates > 1 ? $" (the nearest to the hero of {candidates})." : "."), LogCat.Vob);
+            _lastInsertedItems.Remove(itemInstanceIndex);
+            RemoveWorldItem(found);
+            return true;
+        }
+
+        private static bool IsRemovableWorldItem(VobContainer container)
+        {
+            return container?.Go != null && !container.IsHeldByPlayer;
+        }
+
+        /// <summary>
         /// Wld_InsertObject(visual, point): a plain mob (oCMOB) with that visual at a waypoint or free point.
         /// </summary>
         public void ExtWldInsertObject(string visual, string spawnPoint)

@@ -319,6 +319,21 @@ namespace Gothic.Core.Manager
                 _scriptSoundSource.PlayOneShot(clip);
         }
 
+        /// <summary>
+        /// A sound at a place in the world with Gothic's volume, e.g. Daedalus Snd_Play3D(npc, "Geldbeutel").
+        /// </summary>
+        public void PlaySound3D(string soundName, Vector3 position)
+        {
+            var clip = GetRandomSoundClip(soundName, out var volume);
+            if (clip == null)
+            {
+                Logger.LogWarningOnce($"Sound3D.{soundName}", $"[Audio] 3D sound '{soundName}' not found - not " +
+                                      "played. Logged once.", LogCat.Audio);
+                return;
+            }
+            PlaySfxAtPoint(clip, position, volume);
+        }
+
         [CanBeNull]
         public AudioClip CreateAudioClip(SoundEffectInstance soundEffectInstance)
         {
