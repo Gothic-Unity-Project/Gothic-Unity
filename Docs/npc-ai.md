@@ -69,21 +69,25 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`, `Npc::tryJump`), always on
    only when a sample is due); a gap between ticks (the NPC stood) starts the sampling over.
 2. Less than 30 %: blocked. One probe, `INpcJumpFall.TryGetObstacleAhead` (`NpcMoveBody`: the root motion's wall
    sphere at hip height, a ray at hip and knee height, Default layer).
-3. Glancing (`|dot(side, normal)| >= 0.4`): turn 5..35 deg to the first free side and hold that heading 1.5 s
-   (`NpcWalkBlock.SlideDirection`, no turn to the goal meanwhile). Head-on: climb (`INpcJumpFall.TryStartClimb`,
+3. Nothing found (another NPC, deep water - Default layer only): walk on, logged every 8 s at most. Glancing
+   (`|dot(side, normal)| >= 0.4`): turn 5..35 deg to the first free side and hold that heading 1.5 s
+   (`NpcWalkBlock.SlideDirection`, no turn to the goal meanwhile, no samples for the first 0.5 s). Head-on: climb (`INpcJumpFall.TryStartClimb`,
    JumpUpLow/Mid) if the goto hint allows it, else the same turns. The hints (`NpcGoToHint`, the engine's):
    `Way` (GoToWp, GoToFp, GoToNpc) and `Enemy` (chase) climb; `Item` (GoToItem) and `Flee` only turn; `NextFp`
    (GoToNextFp) ends its walk head-on. UseMob's walk ignores obstacles (`IsBlockedByObstacles`): it walks into the
    mob.
 4. No free side, or the 4th block within 1.5 m and 8 s: stop. The action decides how (`OnBlockedByObstacle`):
-   walks stand while `NpcWalkObstacleDomain.IsHeld` (same spot, goal within 30 deg, at most 10 s); GoToNextFp ends;
+   walks stand while `NpcWalkObstacleDomain.IsHeld` (same hint, same spot, goal within 30 deg, at most 10 s);
+   GoToNextFp ends;
    Flee waits like cornered; the chase returns `Unreachable`. No teleport.
 5. One log line per block: `[NpcWalk] <npc> blocked -> climbs X m / slides +N deg / stops (reason)` (LogCat.Ai).
 
 Lost NPCs: an NPC falling 100 m without ground (`NpcJumpFall`) goes back with
-`NpcService.ReturnLostNpcToWayPoint` (routine waypoint, `self.wp`, `CurrentWayPoint`, `CurrentFreePoint`, nearest)
-and starts over (`ReEnableNpc`), logged `[NpcLost]`. Culled NPCs with a routine come back at its waypoint anyway
-(`NpcMeshCullingDomain`, `AiHandler.ReEnableNpc`).
+`NpcService.ReturnLostNpcToWayPoint` (`NpcRoutineService.GetRoutineWayPoint` - the one routine-waypoint lookup
+`AiHandler.ReEnableNpc` uses too - then `self.wp`, `CurrentWayPoint`, `CurrentFreePoint`, nearest) and starts over
+(`ReEnableNpc`); hero companions go next to the hero. Logged `[NpcLost]`. Culled NPCs with a routine come back at its
+waypoint anyway (`NpcMeshCullingDomain`, `AiHandler.ReEnableNpc`). The root motion's wall slide and the probe share
+one wall (`Constants.NpcWallProbeRadius` / `NpcWallMaxNormalY`).
 
 Per-frame cost per walking NPC: a few vector operations; probes (up to ~45 rays/sphere casts) only once per block.
 Nothing is saved.

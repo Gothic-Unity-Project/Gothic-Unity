@@ -870,9 +870,6 @@ namespace Gothic.Core.Adapters.Animations
             Go.transform.localPosition += worldMove;
         }
 
-        private const float _wallProbeRadius = 0.3f;
-        private const float _wallMinNormalY = 0.5f;
-
         /// <summary>
         /// Root motion moves the NPC transform directly (kinematic while
         /// walking) - fast runners (scavengers) went into rocks and fell below the world. A sphere at hip height probes
@@ -889,9 +886,10 @@ namespace Gothic.Core.Adapters.Animations
             if (distance < 0.0001f)
                 return worldMove;
 
-            var radius = Mathf.Min(_wallProbeRadius, RestRootHeight * 0.5f);
+            var radius = Constants.GetNpcWallProbeRadius(RestRootHeight);
             if (!Physics.SphereCast(Go.transform.position, radius, horizontal / distance, out var hit, distance + 0.05f,
-                    1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) || hit.normal.y >= _wallMinNormalY)
+                    1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) ||
+                hit.normal.y >= Constants.NpcWallMaxNormalY)
                 return worldMove;
 
             var wallNormal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;

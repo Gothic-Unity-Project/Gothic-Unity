@@ -12,11 +12,12 @@ namespace Gothic.Core.Domain.Npc
     /// Npc::tryJump): every few tenths of a second its progress is compared with its walk animation's speed. Blocked,
     /// it probes once (INpcJumpFall.TryGetObstacleAhead) and then
     /// - glancing off it (the obstacle's normal at least 0.4 sideways): walks along it, turned 5..35 degrees to a free
-    ///   side, without turning to its goal for 1.5 s (the engine's bounce, 0.8 s when nothing is in front);
+    ///   side, without turning to its goal for 1.5 s (the engine's bounce); no samples while it turns into the slide;
     /// - head-on: climbs it with JumpUpLow/JumpUpMid if its goto hint allows it (Way, Enemy) and the ledge is in
     ///   reach, else walks around it like above; AI_GotoNextFP's walk ends (the engine's clearGoTo);
-    /// - no free side, or blocked again and again at one spot: stops. It stands there while it still wants to go the
-    ///   same way (Held) - no teleport, like the engine.
+    /// - no free side, or blocked again and again at one spot: stops. It stands there while the same kind of walk
+    ///   still wants to go the same way (Held) - no teleport, like the engine;
+    /// - nothing in front (the probe sees the world and solid vobs only - another NPC, deep water): walks on as before.
     /// A stateless rule set, its state passed in (NpcWalkBlock on the NPC); the caller turns and stops the NPC.
     /// Logs once per block. Not saved.
     /// </summary>
@@ -48,12 +49,14 @@ namespace Gothic.Core.Domain.Npc
         private const float _freeSideDistance = 0.8f;
         // The engine's glancing threshold: |dot(side, normal)| at least this.
         public const float GlancingThreshold = 0.4f;
-        // The engine's bounce: 5..35 degrees to either side, held 1.5 s (0.8 s without an obstacle in front: an NPC).
+        // The engine's bounce: 5..35 degrees to either side, held 1.5 s.
         private const int _slideMinAngle = 5;
         private const int _slideMaxAngle = 35;
         private const int _slideAngleStep = 5;
         private const float _slideSeconds = 1.5f;
-        private const float _slideSecondsNoObstacle = 0.8f;
+        // A new slide first turns (up to 35 deg) and speeds up again: no progress samples meanwhile.
+        public const float SlideSettleSeconds = 0.5f;
+        private const float _unknownBlockLogSeconds = 8f;
 
         // Blocked this many times within this distance of the first block and this time: gives up there.
         public const int MaxTries = 3;
@@ -85,10 +88,12 @@ namespace Gothic.Core.Domain.Npc
                 StartSampling(state, position, now);
             state.LastTickTime = now;
 
-            if (IsHeld(state, position, toGoal, now))
+            if (IsHeld(state, hint, position, toGoal, now))
                 return Step.Stopped;
 
             var current = state.IsSliding(now) ? Step.Sliding : Step.Free;
+            if (now < state.SettleUntil)
+                StartSampling(state, position, now);
             if (now - state.SampleTime < SampleSeconds)
                 return current;
 
@@ -102,11 +107,12 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
-        /// The NPC gave up here and still wants to go the same way: it keeps standing.
+        /// The NPC gave up here on the same kind of walk and still wants to go the same way: it keeps standing. A stop
+        /// on a walk that may not climb doesn't hold a fight's run that may.
         /// </summary>
-        public static bool IsHeld(NpcWalkBlock state, Vector3 position, Vector3 toGoal, float now)
+        public static bool IsHeld(NpcWalkBlock state, NpcGoToHint hint, Vector3 position, Vector3 toGoal, float now)
         {
-            if (now >= state.StopUntil)
+            if (now >= state.StopUntil || hint != state.StopHint)
                 return false;
 
             var goal = Flat(toGoal);
@@ -139,6 +145,19 @@ namespace Gothic.Core.Domain.Npc
                 return Step.Free;
             forward.Normalize();
 
+            // Nothing we could get past: walk on like before (the engine turns away from an NPC - we don't see it).
+            var hasObstacle = body.TryGetObstacleAhead(forward, _probeDistance, out var normal);
+            if (!hasObstacle)
+            {
+                if (now >= state.NextUnknownBlockLogTime)
+                {
+                    state.NextUnknownBlockLogTime = now + _unknownBlockLogSeconds;
+                    Logger.Log($"[NpcWalk] {GetName(npc)} blocked -> walks on (nothing in front: an NPC, deep water?)",
+                        LogCat.Ai);
+                }
+                return state.IsSliding(now) ? Step.Sliding : Step.Free;
+            }
+
             if (now >= state.TriesUntil || Flat(position - state.TriesOrigin).magnitude > _sameSpotDistance)
             {
                 state.Tries = 0;
@@ -147,11 +166,10 @@ namespace Gothic.Core.Domain.Npc
             state.Tries++;
             state.TriesUntil = now + _triesSeconds;
             if (state.Tries > MaxTries)
-                return Stop(state, npc, position, toGoal, now, $"no way past after {MaxTries} tries");
+                return Stop(state, hint, npc, position, toGoal, now, $"no way past after {MaxTries} tries");
 
-            var hasObstacle = body.TryGetObstacleAhead(forward, _probeDistance, out var normal);
-            var sideways = hasObstacle ? GetSideways(forward, normal) : 0f;
-            var isHeadOn = hasObstacle && Mathf.Abs(sideways) < GlancingThreshold;
+            var sideways = GetSideways(forward, normal);
+            var isHeadOn = Mathf.Abs(sideways) < GlancingThreshold;
 
             if (isHeadOn && CanClimb(hint) && body.TryStartClimb(forward, out var height))
             {
@@ -161,21 +179,22 @@ namespace Gothic.Core.Domain.Npc
             }
 
             if (isHeadOn && hint == NpcGoToHint.NextFp)
-                return Stop(state, npc, position, toGoal, now, "the way to the next free point is blocked");
+                return Stop(state, hint, npc, position, toGoal, now, "the way to the next free point is blocked");
 
             if (TryFindFreeSide(body, forward, sideways, out var slideDirection, out var angle))
             {
                 state.SlideDirection = slideDirection;
-                state.SlideUntil = now + (hasObstacle ? _slideSeconds : _slideSecondsNoObstacle);
+                state.SlideUntil = now + _slideSeconds;
+                state.SettleUntil = now + SlideSettleSeconds;
                 Logger.Log($"[NpcWalk] {GetName(npc)} blocked -> slides {angle:+0;-0} deg " +
-                           $"({(hasObstacle ? isHeadOn ? "head-on" : "glancing" : "nothing in front")})", LogCat.Ai);
+                           $"({(isHeadOn ? "head-on" : "glancing")})", LogCat.Ai);
                 return Step.Sliding;
             }
 
             var reason = !isHeadOn ? "no free side"
                 : CanClimb(hint) ? "too high or no climb animation, no free side"
                 : "no climbing on this walk, no free side";
-            return Stop(state, npc, position, toGoal, now, reason);
+            return Stop(state, hint, npc, position, toGoal, now, reason);
         }
 
         /// <summary>
@@ -202,9 +221,10 @@ namespace Gothic.Core.Domain.Npc
             return false;
         }
 
-        private static Step Stop(NpcWalkBlock state, NpcContainer npc, Vector3 position, Vector3 toGoal, float now,
-            string reason)
+        private static Step Stop(NpcWalkBlock state, NpcGoToHint hint, NpcContainer npc, Vector3 position,
+            Vector3 toGoal, float now, string reason)
         {
+            state.StopHint = hint;
             state.SlideUntil = float.MinValue;
             state.Tries = 0;
             state.StopUntil = now + HeldSeconds;

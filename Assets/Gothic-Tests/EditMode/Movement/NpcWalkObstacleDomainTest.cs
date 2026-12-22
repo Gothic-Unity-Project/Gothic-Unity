@@ -81,6 +81,11 @@ namespace Gothic.Tests.EditMode.Movement
             return result;
         }
 
+        private bool IsHeld(NpcGoToHint hint, Vector3 position, Vector3 toGoal, float now)
+        {
+            return NpcWalkObstacleDomain.IsHeld(_state, hint, position, toGoal, now);
+        }
+
         [Test]
         public void WalkingFreelyIsNeverBlocked()
         {
@@ -132,20 +137,52 @@ namespace Gothic.Tests.EditMode.Movement
         {
             _body.ObstacleNormal = Vector3.back;
             Assert.AreEqual(NpcWalkObstacleDomain.Step.Stopped, WalkFor(1f, 0f));
-            Assert.IsTrue(NpcWalkObstacleDomain.IsHeld(_state, _position, Vector3.forward, _now + 1f));
-            Assert.IsFalse(NpcWalkObstacleDomain.IsHeld(_state, _position, Vector3.right, _now + 1f),
+            var later = _now + 1f;
+            Assert.IsTrue(IsHeld(NpcGoToHint.Way, _position, Vector3.forward, later));
+            Assert.IsFalse(IsHeld(NpcGoToHint.Way, _position, Vector3.right, later),
                 "the goal moved to the side: walk again");
-            Assert.IsFalse(NpcWalkObstacleDomain.IsHeld(_state, _position + Vector3.right, Vector3.forward, _now + 1f),
+            Assert.IsFalse(IsHeld(NpcGoToHint.Way, _position + Vector3.right, Vector3.forward, later),
                 "pushed away from the stop: walk again");
-            Assert.IsFalse(NpcWalkObstacleDomain.IsHeld(_state, _position, Vector3.forward,
+            Assert.IsFalse(IsHeld(NpcGoToHint.Way, _position, Vector3.forward,
                 _now + NpcWalkObstacleDomain.HeldSeconds + 0.1f), "tries again after a while");
+            Assert.IsFalse(IsHeld(NpcGoToHint.Enemy, _position, Vector3.forward, later),
+                "another kind of walk isn't held by it");
         }
 
         [Test]
         public void BlockedAgainAndAgainAtOneSpotStops()
         {
-            // Nothing in front (another NPC): it keeps trying a side, then gives up.
+            // A glancing wall with a free side that doesn't help (the NPC doesn't get on).
+            _body.ObstacleNormal = new Vector3(0.7f, 0f, -0.7f).normalized;
+            _body.FreeFromAngle = 5f;
             Assert.AreEqual(NpcWalkObstacleDomain.Step.Stopped, WalkFor(10f, 0f));
+        }
+
+        [Test]
+        public void NothingInFrontWalksOn()
+        {
+            // Another NPC or deep water: the probe sees nothing - no slide, no stop.
+            Assert.AreEqual(NpcWalkObstacleDomain.Step.Free, WalkFor(10f, 0f));
+        }
+
+        [Test]
+        public void FightRunClimbsAtAnyTargetHeight()
+        {
+            _body.ObstacleNormal = Vector3.back;
+            _body.CanClimb = true;
+            Assert.AreEqual(NpcWalkObstacleDomain.Step.Climbing, WalkFor(1f, 0f, NpcGoToHint.Enemy));
+        }
+
+        [Test]
+        public void WorkingSlideCountsNoMoreTries()
+        {
+            _body.ObstacleNormal = new Vector3(0.7f, 0f, -0.7f).normalized;
+            _body.FreeFromAngle = 5f;
+            Assert.AreEqual(NpcWalkObstacleDomain.Step.Sliding, WalkFor(0.4f, 0f));
+            // Turning into the slide: no progress for a moment, then it walks on.
+            WalkFor(NpcWalkObstacleDomain.SlideSettleSeconds - 0.1f, 0f);
+            WalkFor(2f, 1f);
+            Assert.AreEqual(1, _state.Tries);
         }
 
         [Test]
