@@ -172,7 +172,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
         }
 
         /// <summary>
-        /// Selects the hovered grab interactable from afar - XRI pulls it into the hand.
+        /// Selects the hovered grab interactable from afar - XRI pulls it into the hand. True only if the select
+        /// really happened (the manager or a filter may refuse it).
         /// </summary>
         public bool TrySelectHovered()
         {
@@ -185,7 +186,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
                     continue;
 
                 Interactor.interactionManager.SelectEnter((IXRSelectInteractor)Interactor, grab);
-                return true;
+                return Interactor.IsSelecting(grab);
             }
 
             return false;

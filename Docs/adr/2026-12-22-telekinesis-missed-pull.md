@@ -13,6 +13,6 @@ Telekinesis in VR takes two trigger presses: the first one readies the spell and
 
 ## Consequences
 
-- A miss gives no feedback beyond the item names still showing; the log notes it.
+- A miss gives no feedback beyond the item names still showing; the log notes it. A press while the free hand already holds something is a miss too.
 - Telekinesis still costs no mana and uses no scroll in VR (a known gap of the VR magic record), so a miss and a pull differ only in whether the spell ends.
 - Nothing is saved: the ready spell is a state of the held rune.
