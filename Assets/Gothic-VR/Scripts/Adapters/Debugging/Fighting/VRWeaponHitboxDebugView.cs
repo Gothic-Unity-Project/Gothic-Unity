@@ -30,6 +30,8 @@ namespace Gothic.VR.Adapters.Debugging.Fighting
         private Material _material;
         // Per held weapon (one for both hands on it): the objects carrying its colliders and their followers.
         private readonly Dictionary<VrInteractable, List<(Transform source, Transform follower)>> _views = new();
+        // Reused, so pruning allocates nothing.
+        private readonly List<VrInteractable> _destroyed = new();
 
         private void Awake()
         {
@@ -159,6 +161,7 @@ namespace Gothic.VR.Adapters.Debugging.Fighting
 
         private void LateUpdate()
         {
+            PruneDestroyed();
             foreach (var followers in _views.Values)
             {
                 foreach (var (source, follower) in followers)
@@ -169,6 +172,33 @@ namespace Gothic.VR.Adapters.Debugging.Fighting
                     follower.localScale = source.lossyScale;
                 }
             }
+        }
+
+        /// <summary>
+        /// An item destroyed while held sends no Released event - its key is a dead object then.
+        /// </summary>
+        private void PruneDestroyed()
+        {
+            foreach (var interactable in _views.Keys)
+            {
+                if (interactable == null)
+                    _destroyed.Add(interactable);
+            }
+            if (_destroyed.Count == 0)
+                return;
+
+            foreach (var interactable in _destroyed)
+            {
+                if (!_views.Remove(interactable, out var followers))
+                    continue;
+                foreach (var (_, follower) in followers)
+                {
+                    if (follower != null)
+                        Destroy(follower.gameObject);
+                }
+            }
+            _destroyed.Clear();
+            enabled = _views.Count > 0;
         }
     }
 }
