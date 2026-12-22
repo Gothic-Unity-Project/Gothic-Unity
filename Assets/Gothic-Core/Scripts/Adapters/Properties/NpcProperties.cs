@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Extensions;
+using Gothic.Core.Models.Animations;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Models.Vob.WayNet;
@@ -51,19 +52,14 @@ namespace Gothic.Core.Adapters.Properties
         // Visual
         public string MdmName;
         public string MdsNameBase;
-        public string MdsNameOverlay;
-        // Stores the overlay set by Daedalus routines (Mdl_ApplyOverlayMds). DrawWeapon temporarily
-        // replaces MdsNameOverlay with a combat overlay; UndrawWeapon restores from this.
-        public string MdsNameRoutineOverlay;
-        // All overlays the scripts applied, newest last. Only the newest one's animations are used
-        // (MdsNameRoutineOverlay); the others come back when it's removed (Mdl_RemoveOverlayMDS).
-        public readonly List<string> MdsScriptOverlays = new();
-
-        public string[] MdsNames => new[] { MdsNameBase, MdsNameOverlay };
+        // The overlays, newest last: the scripts' (Mdl_ApplyOverlayMds) and the fight talents' (Npc_SetTalentSkill). The
+        // newest one with an animation plays it (AnimationService.GetTrack).
+        public readonly MdsOverlayStack MdsOverlays = new();
 
         // An MDS file has always an MDH file named identically
         public string MdhNameBase => MdsNameBase;
-        public string MdhNameOverlay => MdsNameOverlay;
+        // The newest overlay of the scripts builds the body (e.g. a skeleton's HUMANS_SKELETON.MDS).
+        public string MdhNameOverlay => MdsOverlays.NewestScriptOverlay;
 
         public ExtSetVisualBodyData BodyData;
 
@@ -94,17 +90,6 @@ namespace Gothic.Core.Adapters.Properties
         public bool IsKnowingHero;
 
         public readonly Queue<AbstractAnimationAction> AnimationQueue = new();
-
-        /// <summary>
-        /// Mdl_ApplyOverlayMds: applied again, it's the newest one - not there twice, one removal ends it.
-        /// </summary>
-        public void ApplyScriptOverlay(string overlay)
-        {
-            MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlay));
-            MdsScriptOverlays.Add(overlay);
-            MdsNameOverlay = overlay;
-            MdsNameRoutineOverlay = overlay;
-        }
 
         /// <summary>
         /// Whether an action of this type waits in the AnimationQueue. A foreach over the Queue, unlike LINQ, allocates

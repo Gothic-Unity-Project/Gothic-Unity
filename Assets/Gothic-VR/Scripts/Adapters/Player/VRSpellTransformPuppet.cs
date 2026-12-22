@@ -429,7 +429,7 @@ namespace Gothic.VR.Adapters.Player
             var fall = _rig != null && !_rig.IsGrounded && isOnLand
                 ? _animationService.GetAnimationName(VmGothicEnums.AnimationType.Fall, _monster)
                 : null;
-            if (fall != null && _animationService.GetTrack(fall, _monster.Props.MdsNameBase, _monster.Props.MdsNameOverlay) != null)
+            if (fall != null && _animationService.GetTrack(fall, _monster.Props.MdsNameBase, _monster.Props.MdsOverlays) != null)
             {
                 StopIdleVariation(animationSystem);
                 animation = fall;
@@ -495,7 +495,7 @@ namespace Gothic.VR.Adapters.Player
                     return loop;
                 return GetCachedMoveAnimation(VmGothicEnums.AnimationType.MoveBack, () =>
                     _animationService.GetReversedAnimationName(loop, _monster.Props.MdsNameBase,
-                        _monster.Props.MdsNameOverlay) ?? loop);
+                        _monster.Props.MdsOverlays) ?? loop);
             }
 
             // Nobody runs backwards in Gothic.
@@ -512,7 +512,7 @@ namespace Gothic.VR.Adapters.Player
                     if (HasTrack(back))
                         return back;
                     return _animationService.GetReversedAnimationName(forward, _monster.Props.MdsNameBase,
-                        _monster.Props.MdsNameOverlay) ?? forward;
+                        _monster.Props.MdsOverlays) ?? forward;
                 });
             }
 
@@ -589,7 +589,7 @@ namespace Gothic.VR.Adapters.Player
         }
 
         private bool HasTrack(string animation) =>
-            _animationService.GetTrack(animation, _monster.Props.MdsNameBase, _monster.Props.MdsNameOverlay) != null;
+            _animationService.GetTrack(animation, _monster.Props.MdsNameBase, _monster.Props.MdsOverlays) != null;
 
         /// <summary>
         /// True while a random idle animation plays (the normal idle waits).
@@ -611,7 +611,7 @@ namespace Gothic.VR.Adapters.Player
 
             _nextIdleVariation = 0f;
             var candidate = _idleVariations[Random.Range(0, _idleVariations.Length)];
-            if (_animationService.GetTrack(candidate, _monster.Props.MdsNameBase, _monster.Props.MdsNameOverlay) == null)
+            if (_animationService.GetTrack(candidate, _monster.Props.MdsNameBase, _monster.Props.MdsOverlays) == null)
                 return false;
 
             if (_currentAnimation != null)
@@ -660,7 +660,7 @@ namespace Gothic.VR.Adapters.Player
             var velocity = _rig != null ? _rig.CharacterController.velocity : Vector3.zero;
             var isRunning = new Vector2(velocity.x, velocity.z).magnitude >= _runSpeed;
             var attack = isRunning &&
-                         _animationService.GetTrack(_runAttackAnimation, _monster.Props.MdsNameBase, _monster.Props.MdsNameOverlay) != null
+                         _animationService.GetTrack(_runAttackAnimation, _monster.Props.MdsNameBase, _monster.Props.MdsOverlays) != null
                 ? _runAttackAnimation
                 : _animationService.GetAnimationName(VmGothicEnums.AnimationType.Attack, _monster);
             if (_currentAnimation != null)
@@ -727,7 +727,7 @@ namespace Gothic.VR.Adapters.Player
             _monster.Vob.AiHuman.WalkMode = walkMode;
 
             var monsterSpeed = GetHorizontalSpeed(_animationService.GetTrack(run, _monster.Props.MdsNameBase,
-                _monster.Props.MdsNameOverlay));
+                _monster.Props.MdsOverlays));
             var hero = _npcService.GetHeroContainer();
             var humanSpeed = GetHorizontalSpeed(_animationService.GetTrack(_humanRunAnimation,
                 hero?.Props.MdsNameBase ?? _humanMds, null));

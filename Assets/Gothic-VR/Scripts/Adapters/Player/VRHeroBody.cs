@@ -211,7 +211,7 @@ namespace Gothic.VR.Adapters.Player
             if (_body == null)
                 return;
             if (_animator != null)
-                _animator.ScriptOverlay = hero.Props.MdsNameOverlay;
+                _animator.Overlays = hero.Props.MdsOverlays;
 
             // Hidden while the hero is transformed (VRSpellTransformService) - the transformation's puppet is the body then.
             var isVisible = !_vrSpellTransformService.IsTransformed;
@@ -434,7 +434,7 @@ namespace Gothic.VR.Adapters.Player
                 _armRenderers.Add(renderer);
             _armRenderers.AddRange(_sleeves.BareForearms);
 
-            _animator = new VRHeroBodyAnimator(_animationService, props.MdsNameBase, props.MdsNameOverlay, bones);
+            _animator = new VRHeroBodyAnimator(_animationService, props.MdsNameBase, props.MdsOverlays, bones);
             // Set on every build: a rebuilt body without animations (another armor) gives the stride steps back.
             IsBodySounding = _animator.IsValid;
             if (IsBodySounding)

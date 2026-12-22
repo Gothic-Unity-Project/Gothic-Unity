@@ -36,11 +36,21 @@ namespace Gothic.VR.Adapters.Player
         public event Action<IEventSoundEffect> SoundEvent;
         private const float _soundEventMinWeight = 0.5f;
         public string MdsBase => _mdsBase;
-        public string MdsOverlay => OverlayOverride ?? ScriptOverlay;
-        // The hero's overlay from the scripts (NpcProperties.MdsNameOverlay) - they can change it at any time.
-        public string ScriptOverlay;
+        // The hero's overlays (NpcProperties.MdsOverlays: the scripts' and the fight talents') - they can change at any
+        // time, the newest one with an animation plays it.
+        public MdsOverlayStack Overlays;
         // A timed overlay of the hero (speed potion: HUMANS_SPRINT.MDS) - its animations come first while it's set.
         public string OverlayOverride;
+
+        /// <summary>
+        /// The scripts gave the hero an overlay of their own (a walk style), not only the fight talents'.
+        /// </summary>
+        public bool HasScriptOverlay => Overlays?.NewestScriptOverlay != null;
+
+        /// <summary>
+        /// The same for the same animations: OverlayOverride and Overlays.Version, e.g. as a cache key.
+        /// </summary>
+        public (string Override, int Version) OverlayKey => (OverlayOverride, Overlays?.Version ?? 0);
 
         private class Layer
         {
@@ -53,12 +63,12 @@ namespace Gothic.VR.Adapters.Player
         }
 
 
-        public VRHeroBodyAnimator(AnimationService animationService, string mdsBase, string mdsOverlay,
+        public VRHeroBodyAnimator(AnimationService animationService, string mdsBase, MdsOverlayStack overlays,
             Dictionary<string, Transform> bones)
         {
             _animationService = animationService;
             _mdsBase = mdsBase;
-            ScriptOverlay = mdsOverlay;
+            Overlays = overlays;
 
             var skeleton = animationService.GetSkeleton(mdsBase);
             if (skeleton == null)
@@ -108,8 +118,26 @@ namespace Gothic.VR.Adapters.Player
             return track != null && _layers.Count > 0 && _layers[^1].Track == track && _layers[^1].Weight >= 1f;
         }
 
-        private AnimationTrack GetTrack(string animationName) =>
-            animationName == null ? null : _animationService.GetTrack(animationName, _mdsBase, MdsOverlay);
+        /// <summary>
+        /// The hero's animation: OverlayOverride's first, then his overlays', then his model's.
+        /// </summary>
+        public AnimationTrack GetTrack(string animationName) =>
+            animationName == null ? null : _animationService.GetTrack(animationName, ResolveMds(animationName));
+
+        /// <summary>
+        /// The animation played back to front (AnimationService.GetReversedAnimationName), null without it.
+        /// </summary>
+        public string GetReversedAnimationName(string animationName) =>
+            animationName == null
+                ? null
+                : _animationService.GetReversedAnimationName(animationName, ResolveMds(animationName));
+
+        private string ResolveMds(string animationName)
+        {
+            if (OverlayOverride != null && _animationService.GetTrack(animationName, OverlayOverride) != null)
+                return OverlayOverride;
+            return _animationService.ResolveMds(animationName, _mdsBase, Overlays);
+        }
 
         /// <summary>
         /// Crossfades to the animation (if not already the current one). Speed scales the playback, e.g. to the real
@@ -151,7 +179,7 @@ namespace Gothic.VR.Adapters.Player
         public bool IsFromOverlayOverride(string animationName)
         {
             return OverlayOverride != null && animationName != null &&
-                   _animationService.GetTrack(animationName, null, OverlayOverride) != null;
+                   _animationService.GetTrack(animationName, OverlayOverride) != null;
         }
 
         public void Update(float deltaTime)

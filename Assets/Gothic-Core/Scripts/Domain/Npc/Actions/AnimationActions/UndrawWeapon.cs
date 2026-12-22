@@ -99,7 +99,6 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             if (_weaponState == VmGothicEnums.WeaponState.NoWeapon || _weaponState == VmGothicEnums.WeaponState.Fist)
                 return;
             Vob.FightMode = (int)VmGothicEnums.WeaponState.NoWeapon;
-            Props.MdsNameOverlay = Props.MdsNameRoutineOverlay;
             Props.CurrentItem = -1;
             if (_weaponState == VmGothicEnums.WeaponState.Mage)
             {

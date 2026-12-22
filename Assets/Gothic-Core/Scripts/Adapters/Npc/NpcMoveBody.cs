@@ -116,7 +116,7 @@ namespace Gothic.Core.Adapters.Npc
 
         public bool HasTrack(string animationName)
         {
-            return _animationService.GetTrack(animationName, Npc.Props.MdsNameBase, Npc.Props.MdsNameOverlay) != null;
+            return _animationService.GetTrack(animationName, Npc.Props.MdsNameBase, Npc.Props.MdsOverlays) != null;
         }
     }
 }
