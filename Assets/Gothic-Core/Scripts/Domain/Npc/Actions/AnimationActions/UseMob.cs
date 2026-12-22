@@ -303,6 +303,10 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             return _destination;
         }
 
+        // The walk goes into the mob on purpose (its slot lies in the mob's collider, the root motion's wall slide is
+        // off for it too) - being slowed down at the mob is no obstacle. The engine's GT_Point would climb.
+        protected override bool IsBlockedByObstacles => false;
+
         private void UpdateState()
         {
             var step = Props.CurrentInteractableStateId > TargetState ? -1 : +1;

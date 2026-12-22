@@ -1,5 +1,6 @@
 using Gothic.Core.Const;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Npc;
 using Reflex.Attributes;
@@ -32,6 +33,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         private Vector3 _ladderEnd;
         private float _nextLadderCheckTime;
         private bool _isPausedByJumpFall;
+        // Can't get past an obstacle (NpcWalkObstacleDomain): standing while it still wants to go that way.
+        private bool _isHeldByObstacle;
 
         protected AbstractWalkAnimationAction2(AnimationAction action, NpcContainer npcContainer) : base(action, npcContainer)
         {
@@ -56,6 +59,26 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// We need to define the final destination spot within overriding class.
         /// </summary>
         protected abstract Vector3 GetWalkDestination();
+
+        /// <summary>
+        /// What the engine calls this walk (its goto hint): decides whether an obstacle is climbed (NpcGoToHint).
+        /// </summary>
+        protected virtual NpcGoToHint GoToHint => NpcGoToHint.Way;
+
+        /// <summary>
+        /// False: the walk ignores obstacles (a mob is walked into on purpose).
+        /// </summary>
+        protected virtual bool IsBlockedByObstacles => true;
+
+        /// <summary>
+        /// The NPC can't get past an obstacle (NpcWalkObstacleDomain logged why). Default: it stands where it is
+        /// while it still wants to go that way, then walks again - the action goes on, like the engine's.
+        /// </summary>
+        protected virtual void OnBlockedByObstacle()
+        {
+            StopWalk();
+            _isHeldByObstacle = true;
+        }
 
         public override void Start()
         {
@@ -94,11 +117,64 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             if (HandleJumpFallAndLadders())
                 return;
 
+            // Do not rotate when a destination is reached this frame. Either rotate next frame (e.g. GoToWP.nextRoute)
+            // or stop it fully.
             if (IsDestinationReached())
+            {
                 OnDestinationReached();
-            // Do not rotate when a destination is reached this frame. Either rotate next frame (e.g. GoToWP.nextRoute) or stop it fully.
-            else
-                HandleRotation();
+                return;
+            }
+
+            // One destination per frame: GoToNpc's eases its approach direction on every call.
+            var toDestination = (_ladderStart ?? GetWalkDestination()) - NpcTransform.position;
+            if (!HandleObstacle(toDestination))
+                TurnTowards(toDestination);
+        }
+
+        /// <summary>
+        /// Gets past what blocks the walk (NpcWalkObstacleDomain): climbs it, walks along it, or stands. True while it
+        /// steers or stands itself - no turn to the destination then.
+        /// </summary>
+        private bool HandleObstacle(Vector3 toDestination)
+        {
+            if (!IsBlockedByObstacles || _startedWalkAnimationName == null)
+                return false;
+
+            var block = Props.WalkBlock;
+            var now = Time.time;
+            var position = NpcTransform.position;
+            if (_isHeldByObstacle)
+            {
+                if (NpcWalkObstacleDomain.IsHeld(block, position, toDestination, now))
+                    return true;
+
+                _isHeldByObstacle = false;
+                StartWalk();
+                return false;
+            }
+
+            var jumpFall = _npcJumpFallFactory.Get(NpcContainer);
+            if (jumpFall == null)
+                return false;
+
+            var speed = NpcWalkObstacleDomain.IsSampleDue(block, now)
+                ? PrefabProps.AnimationSystem.GetMovementSpeed(_startedWalkAnimationName)
+                : 0f;
+            switch (NpcWalkObstacleDomain.Tick(block, jumpFall, GoToHint, NpcContainer,
+                        position, NpcTransform.forward, toDestination, speed, now))
+            {
+                case NpcWalkObstacleDomain.Step.Climbing:
+                    _isPausedByJumpFall = true;
+                    return true;
+                case NpcWalkObstacleDomain.Step.Sliding:
+                    TurnTowards(block.SlideDirection);
+                    return true;
+                case NpcWalkObstacleDomain.Step.Stopped:
+                    OnBlockedByObstacle();
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         protected virtual void StartWalk()
@@ -142,7 +218,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// </summary>
         private void RefreshWalkAnimationForWater()
         {
-            if (_startedWalkAnimationName == null || IsDestReached || Vob.AiHuman.WaterLevel == _startedWaterLevel)
+            if (_startedWalkAnimationName == null || IsDestReached || _isHeldByObstacle ||
+                Vob.AiHuman.WaterLevel == _startedWaterLevel)
                 return;
 
             PrefabProps.AnimationSystem.StopAnimation(_startedWalkAnimationName);
@@ -166,6 +243,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             if (_isPausedByJumpFall)
             {
                 _isPausedByJumpFall = false;
+                _isHeldByObstacle = false;
                 _ladderStart = null;
                 StartWalk();
             }
@@ -223,12 +301,18 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         protected void HandleRotation()
         {
-            var destination = _ladderStart ?? GetWalkDestination();
-            var npcPos = NpcTransform.position;
-            var sameHeightDirection = new Vector3(destination.x, npcPos.y, destination.z);
-            var direction = (sameHeightDirection - npcPos);
+            TurnTowards((_ladderStart ?? GetWalkDestination()) - NpcTransform.position);
+        }
+
+        private void TurnTowards(Vector3 direction)
+        {
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f)
+                return;
+
             var destinationRotation = Quaternion.LookRotation(direction);
-            NpcTransform.rotation = Quaternion.RotateTowards(NpcTransform.rotation, destinationRotation, Time.deltaTime * Constants.NpcRotationSpeed); 
+            NpcTransform.rotation = Quaternion.RotateTowards(NpcTransform.rotation, destinationRotation,
+                Time.deltaTime * Constants.NpcRotationSpeed);
         }
     }
 }

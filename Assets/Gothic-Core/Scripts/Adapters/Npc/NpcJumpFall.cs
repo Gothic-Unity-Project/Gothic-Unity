@@ -342,15 +342,22 @@ namespace Gothic.Core.Adapters.Npc
         }
 
         /// <summary>
-        /// A chasing NPC runs into a ledge: climb it if it's higher than a step and not higher than JUMPMID_HEIGHT.
+        /// A walking or chasing NPC runs into a ledge: climb it if it's higher than a step and not higher than
+        /// JUMPMID_HEIGHT.
         /// </summary>
-        public bool TryStartClimb(Vector3 direction)
+        public bool TryStartClimb(Vector3 direction, out float height)
         {
-            if (IsBusy || RestHeight <= 0f || !CanMove() || !_climb.TryStartLedge(direction))
+            height = 0f;
+            if (IsBusy || RestHeight <= 0f || !CanMove() || !_climb.TryStartLedge(direction, out height))
                 return false;
 
             Enter(State.Climbing);
             return true;
+        }
+
+        public bool TryGetObstacleAhead(Vector3 direction, float distance, out Vector3 normal)
+        {
+            return _body.TryGetObstacleAhead(direction, distance, out normal);
         }
 
         /// <summary>
