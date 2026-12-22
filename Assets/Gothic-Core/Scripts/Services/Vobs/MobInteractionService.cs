@@ -39,6 +39,7 @@ namespace Gothic.Core.Services.Vobs
         [Inject] private readonly FireService _fireService;
         [Inject] private readonly MobAnimationService _mobAnimationService;
         [Inject] private readonly AnimationService _animationService;
+        [Inject] private readonly HeroPerceptionService _heroPerceptionService;
 
         /// <summary>
         /// Doors use VR hinge physics and chests their lid physics - not the mob/trigger path.
@@ -269,7 +270,7 @@ namespace Gothic.Core.Services.Vobs
                 if (item != null && _npcInventoryService.ExtNpcHasItems(hero.Instance, item.Index) <= 0)
                 {
                     Logger.Log($"[MobDialog] '{loader.name}' needs '{mob.Item}'.", LogCat.Dialog);
-                    PlayMobMissingItemReaction(hero);
+                    PlayMobMissingItemReaction(hero, mob);
                     return true;
                 }
             }
@@ -322,7 +323,7 @@ namespace Gothic.Core.Services.Vobs
 
             Logger.Log($"[MobInteractionService] HandleMobGrab: '{mob.Name}' needs '{mob.Item}' - the hero has none",
                 LogCat.Vob);
-            PlayMobMissingItemReaction(hero);
+            PlayMobMissingItemReaction(hero, mob);
             return true;
         }
 
@@ -350,7 +351,7 @@ namespace Gothic.Core.Services.Vobs
             if (item == null || _npcInventoryService.ExtNpcHasItems(hero.Instance, item.Index) <= 0)
             {
                 Logger.Log($"[MobItem] '{loader.name}' ({scheme}) needs '{mob.Item}'.", LogCat.Vob);
-                PlayMobMissingItemReaction(hero);
+                PlayMobMissingItemReaction(hero, mob);
                 return true;
             }
 
@@ -384,13 +385,15 @@ namespace Gothic.Core.Services.Vobs
 
         /// <summary>
         /// Like the engine (OpenGothic printMobMissingItem): G2 scripts have PLAYER_MOB_MISSING_ITEM (missing item
-        /// text + the hero's "$MISSINGITEM" line). G1 has none - nothing to say then.
+        /// text + the hero's "$MISSINGITEM" line). G1 has none - nothing to say then. The mob is the hero's focus
+        /// first, as in the engine: The Chronicles Of Myrtana's version reads the item from it (VmIkarusLeGoDomain).
         /// </summary>
-        private void PlayMobMissingItemReaction(NpcContainer hero)
+        private void PlayMobMissingItemReaction(NpcContainer hero, IInteractiveObject mob)
         {
             if (_gameStateService.GothicVm.GetSymbolByName("PLAYER_MOB_MISSING_ITEM") == null)
                 return;
 
+            _heroPerceptionService.OnHeroUsesMob(mob);
             hero.Props.AnimationQueue.Clear();
             _dialogService.CallAsHeroAndRunQueue("PLAYER_MOB_MISSING_ITEM", LogCat.Dialog);
         }
