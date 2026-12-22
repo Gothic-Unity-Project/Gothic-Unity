@@ -49,8 +49,8 @@ namespace Gothic.VR.Adapters.Marvin
                 () => _devService.ClearSpawned());
             _teleportButton = factory.CreateButton(root, "Teleport to quiet spot", new Vector2(-185, -5), _buttonSize,
                 Teleport);
-            factory.CreateText(root, ColliderDebugVisual.BuildLegend(), new Vector2(0, -85), new Vector2(Width - 60, 70),
-                TextAlignmentOptions.Center, true);
+            factory.CreateText(root, ColliderDebugVisual.BuildLegend(), new Vector2(0, -85),
+                new Vector2(Width - 60, 70), TextAlignmentOptions.Center, true);
             _status = factory.CreateText(root, string.Empty, new Vector2(0, StatusY), new Vector2(Width, StatusHeight),
                 TextAlignmentOptions.Center);
         }

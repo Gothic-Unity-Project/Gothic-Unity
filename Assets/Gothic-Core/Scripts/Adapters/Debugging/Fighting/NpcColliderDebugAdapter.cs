@@ -128,7 +128,9 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
             toHero.y = 0f;
             var isHeroInside = toHero.magnitude <= reach &&
                                Vector3.Angle(npcTransform.forward, toHero.normalized) <= maxAngle;
-            _fanMaterial.color = isHeroInside ? ColliderDebugVisual.ColorReachHeroInside : ColliderDebugVisual.ColorReach;
+            _fanMaterial.color = isHeroInside
+                ? ColliderDebugVisual.ColorReachHeroInside
+                : ColliderDebugVisual.ColorReach;
         }
 
         private static bool IsMeleeDrawn(NpcContainer npc)
