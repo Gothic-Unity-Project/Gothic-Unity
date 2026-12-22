@@ -3,7 +3,8 @@
 How the hero fights with his real hands in VR: sword swings, fists, parrying and the stab finish. Gothic's rules
 (damage, finishing moves, who reacts) stay in Core; VR only turns hand movement into Gothic's events.
 Why it's built this way: Docs/adr/2026-11-02-vr-melee.md, Docs/adr/2026-12-04-vr-melee-swings.md,
-Docs/adr/2026-12-05-vr-melee-feel.md, Docs/adr/2026-12-22-vr-friendly-fire.md. The NPC side of
+Docs/adr/2026-12-05-vr-melee-feel.md, Docs/adr/2026-12-22-vr-friendly-fire.md,
+Docs/adr/2026-12-22-vr-hero-body-weapons.md. The NPC side of
 fights is in `Docs/npc-ai.md`.
 
 ## Who owns what
@@ -143,6 +144,27 @@ Arrows and spells aren't asked. Always on. Decisions: `Docs/adr/2026-12-22-vr-fr
 only monster party members (`AIV_MM_PARTYMEMBER`, the summons) into `ZS_MM_Attack`: human companions react through
 their own perceptions (it would end their escort routine).
 
+## Weapons on the hero body
+
+The equipped melee weapon and bow/crossbow hang on the VR hero body where NPCs carry them, while they aren't in a hand:
+`VrHeroBodyWeapons` (worker of `VRHeroBody`, one `VrHeroBodyWeaponSlot` each for melee and ranged) builds them with the
+NPCs' `MeshService.CreateNpcWeapon` on the body's own slot bones. The slot is `ItemInstanceExtension.GetHolsterSlotName`,
+the one rule for NPCs too: 1H at the belt (`ZS_SWORD`), 2H on the back (`ZS_LONGSWORD`, any 2H flag), bow (`ZS_BOW`)
+and crossbow (`ZS_CROSSBOW`) on the back; runes and scrolls have none.
+
+- Shown: equipped and its real item in no hand (`VRPlayerService.HeldItems`) and no hip/shoulder holster
+  (`VRCarriedItemsSaveService.Holsters`). In the backpack (its slots too) it's on the body. Drawn from the favorites
+  ring or grabbed, the copy goes; put back into the backpack or the ring, it comes back.
+- Updated on events only: `NpcEquipmentChanged` (EquipDomain, the AI's equip/unequip, a dropped weapon, a loaded
+  save), `HeroItemsChanged` (every grab, release and holster change moves the item in or out of the inventory) and
+  `WorldSceneLoaded` (holsters restored from a save place their items without an inventory change). A new body (armor
+  change) builds them again.
+- Per frame only the eyes' distance to the shown meshes (their mesh box, no allocations): within 0.2 m (a 2H hilt or
+  a bow end over the shoulder) a weapon only casts its shadow, like the hero's head. Hidden with the body during a
+  transformation.
+- Visual only: their colliders are removed, nothing to grab there (the hip and shoulder holsters are for that).
+  Nothing saved.
+
 ## Weapon weight
 
 The grip always stays in the hand - only where the blade or head points follows its weight. Three parts:
@@ -195,4 +217,5 @@ gives the plain `T_JUMPB` without a weapon (`AI_Dodge`); the NPCs' fight jump ba
 | change damage or finish decisions | `FightService`, `MeleeDamageDomain` (Core, not VR) |
 | change who is spared from the hero's hits, what a fight is, the bump | `FriendlyFireDomain`, `FightConst.FriendlyFire*` (Core); the hold before an enemy: `VrWeaponAttackDomain`, `VrFistDomain`, `Melee.SparedContactHoldSeconds` |
 | change which hit vibrates how | `VrHapticsService` |
+| change which weapon shows where on the hero body, or when | `ItemInstanceExtension.GetHolsterSlotName` (slot, NPCs too), `VrHeroBodyWeapons` (when), `VrHeroBodyWeaponSlot` (eye clearance) |
 | change a weapon's hitboxes | `VobItemFittedColliderCacheCreatorDomain` (then bump the cache version) |

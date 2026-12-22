@@ -69,6 +69,7 @@ namespace Gothic.Core.Domain.Inventory
             else if (item.IsArmor())
                 UpdateArmorVisual(npc, item);
 
+            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc.GetUserData());
             Logger.Log($"[Equip] {npc.GetName(NpcNameSlot.Slot0)} equipped '{item.Name}'", LogCat.Npc);
         }
 
@@ -97,6 +98,7 @@ namespace Gothic.Core.Domain.Inventory
             else if (updateArmorVisual && equipped.IsArmor())
                 UpdateArmorVisual(npc, null);
 
+            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc.GetUserData());
             Logger.Log($"[Equip] {npc.GetName(NpcNameSlot.Slot0)} unequipped '{equipped.Name}'", LogCat.Npc);
             return true;
         }
@@ -165,6 +167,7 @@ namespace Gothic.Core.Domain.Inventory
 
             npc.Props.EquippedItems.Remove(equipped);
             _armorMeshBuilder.DestroyWeaponMesh(npc, equipped);
+            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc);
         }
 
         /// <summary>
