@@ -77,6 +77,49 @@ namespace Gothic.Core.Model.UI.Menu
             return null;
         }
 
+        /// <summary>
+        /// An item of this menu or of one of its submenus, this menu's own first. A mod can move an item to another
+        /// page: The Chronicles Of Myrtana (Gothic 2 mod) have the mouse sensitivity slider in MENU_OPT_MOUSE, not in
+        /// MENU_OPT_GAME.
+        /// </summary>
+        [CanBeNull]
+        public AbstractMenuItemInstance FindMenuItemRecursive(string menuItemName)
+        {
+            return FindMenuItemRecursive(menuItemName, new HashSet<AbstractMenuInstance>());
+        }
+
+        [CanBeNull]
+        private AbstractMenuItemInstance FindMenuItemRecursive(string menuItemName,
+            HashSet<AbstractMenuInstance> visited)
+        {
+            if (Items == null || !visited.Add(this))
+                return null;
+
+            var item = FindMenuItem(menuItemName, out _);
+            if (item != null)
+                return item;
+
+            foreach (var subMenuItem in Items)
+            {
+                var found = subMenuItem.MenuInstance?.FindMenuItemRecursive(menuItemName, visited);
+                if (found != null)
+                    return found;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The menu at the top of this one's parents (MENU_MAIN, or a mod's menu of the running game).
+        /// </summary>
+        public AbstractMenuInstance GetRootMenu()
+        {
+            var menu = this;
+            while (menu.Parent != null)
+                menu = menu.Parent;
+            return menu;
+        }
+
         public void ReplaceItemAt(int index, AbstractMenuItemInstance item)
         {
             Items[index] = item;
