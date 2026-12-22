@@ -39,6 +39,10 @@ namespace Gothic.Core.Adapters.Npc
         private const float _groundProbeExtra = 0.1f;
         // A wall ray hit with a normal.y above this (~80 deg) is a slope rising ahead or beside, not a wall.
         private const float _wallMaxNormalY = 0.17f;
+        // The walk's obstacle probe: the root motion's wall sphere (AnimationSystem), its "not a floor" limit (~60 deg).
+        private const float _obstacleProbeRadius = 0.3f;
+        private const float _obstacleMaxNormalY = 0.5f;
+        private const float _kneeClearance = 0.05f;
 
         public readonly NpcContainer Npc;
         public readonly Transform Transform;
@@ -95,6 +99,49 @@ namespace Gothic.Core.Adapters.Npc
             return moveH.sqrMagnitude > 0f && Physics.Raycast(position, moveH.normalized, out var hit,
                     moveH.magnitude + WallLookAhead, 1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) &&
                 hit.normal.y <= _wallMaxNormalY;
+        }
+
+        /// <summary>
+        /// Something the NPC can't walk through within distance along direction: a near-vertical hit of the world or a
+        /// solid vob (Default layer) at hip height - a sphere like the root motion's wall slide
+        /// (AnimationSystem.SlideAlongWalls) - or at knee height, just above STEP_HEIGHT (a low trunk or crate under
+        /// the sphere); distance is the sphere's way, the rays reach as far as its front. normal: flattened, pointing
+        /// back at the NPC. Probes only when a walk is blocked.
+        /// </summary>
+        public bool TryGetObstacleAhead(Vector3 direction, float distance, out Vector3 normal)
+        {
+            normal = Vector3.zero;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f || RestHeight <= 0f)
+                return false;
+            direction.Normalize();
+
+            var radius = Mathf.Min(_obstacleProbeRadius, RestHeight * 0.5f);
+            var position = Transform.position;
+            // A sphere already touching the obstacle doesn't see it: the plain rays reach as far as the sphere's front.
+            var rayDistance = distance + radius;
+            if ((Physics.SphereCast(position, radius, direction, out var hit, distance, 1 << Constants.DefaultLayer,
+                     QueryTriggerInteraction.Ignore) && hit.normal.y < _obstacleMaxNormalY) ||
+                IsObstacleRay(position, direction, rayDistance, out hit) ||
+                IsObstacleRay(Feet + Vector3.up * (Rules.StepHeight + _kneeClearance), direction, rayDistance, out hit))
+            {
+                normal = Flatten(hit.normal, direction);
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsObstacleRay(Vector3 origin, Vector3 direction, float distance, out RaycastHit hit)
+        {
+            return Physics.Raycast(origin, direction, out hit, distance, 1 << Constants.DefaultLayer,
+                QueryTriggerInteraction.Ignore) && hit.normal.y < _obstacleMaxNormalY;
+        }
+
+        private static Vector3 Flatten(Vector3 normal, Vector3 direction)
+        {
+            normal.y = 0f;
+            return normal.sqrMagnitude > 0.0001f ? normal.normalized : -direction;
         }
 
         /// <summary>

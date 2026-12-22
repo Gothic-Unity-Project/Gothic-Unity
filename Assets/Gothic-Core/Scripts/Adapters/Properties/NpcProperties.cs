@@ -159,6 +159,8 @@ namespace Gothic.Core.Adapters.Properties
         public float MeleeUnreachableSince = -1f;
         // Time.time of the last threat before a chase.
         public float LastPursuitWarnTime = float.MinValue;
+        // Walk progress against obstacles - shared by the walks and the fight's run steps (NpcWalkObstacleDomain).
+        public readonly NpcWalkBlock WalkBlock = new();
         public LoopState CurrentLoopState = LoopState.None;
 
         // Attacks chained at combo windows since the last one that played to its end.

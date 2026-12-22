@@ -19,9 +19,15 @@ namespace Gothic.Core.Domain.Npc
         bool TryThrow(Vector3 velocityH, float velocityY);
 
         /// <summary>
-        /// Climbs (or jumps up) an edge in this direction, if one is in reach.
+        /// Climbs (or jumps up) an edge in this direction, if one is in reach. height: the edge above the feet (m).
         /// </summary>
-        bool TryStartClimb(Vector3 direction);
+        bool TryStartClimb(Vector3 direction, out float height);
+
+        /// <summary>
+        /// Something the NPC can't walk through within distance in this direction - a near-vertical surface of the
+        /// world or a solid vob at hip or knee height. normal: the obstacle's surface normal, flattened.
+        /// </summary>
+        bool TryGetObstacleAhead(Vector3 direction, float distance, out Vector3 normal);
 
         /// <summary>
         /// Climbs a ladder from its start to its end.

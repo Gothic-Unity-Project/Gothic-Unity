@@ -469,7 +469,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return;
             }
 
-            switch (_chase.Steer(myPosition, targetPosition, toTarget))
+            switch (_chase.Steer(myPosition, targetPosition, toTarget, Action.String0))
             {
                 case NpcChaseMovement.Step.JumpFallStarted:
                     IsFinishedFlag = true;
