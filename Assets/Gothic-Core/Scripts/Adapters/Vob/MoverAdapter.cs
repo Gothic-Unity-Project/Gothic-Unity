@@ -21,6 +21,9 @@ namespace Gothic.Core.Adapters.Vob
     /// Triggered by mobs (wheels, levers) via VRMobUseService.HandleMobGrab and by the trigger system
     /// (VobService.DispatchTrigger). When it arrives, it opens/closes its chained target mover(s) as well,
     /// or sends a trigger event if the target isn't a mover.
+    /// The VOB tells the scripts what the mover does (moverState: opening/closing while it moves, open/closed when
+    /// it stands - Ikarus' zCMover, VmIkarusMoverDomain). A speed the scripts write into the VOB counts from the next
+    /// frame on, also inside a move. OpenTime movers close again after their stay-open time.
     /// Timing follows OpenGothic (common/world/triggers/movetrigger.cpp).
     /// </summary>
     public class MoverAdapter : MonoBehaviour, IDamageable
@@ -48,8 +51,9 @@ namespace Gothic.Core.Adapters.Vob
 
         private (Vector3 pos, Quaternion rot)[] _keyframes;
 
-        // Seconds from keyframe i to keyframe i + 1 (cyclic) at original speed.
+        // Seconds from keyframe i to keyframe i + 1 (cyclic) at _segmentSpeed, the VOB's speed when they were computed.
         private float[] _segmentSeconds;
+        private float _segmentSpeed;
         private bool _isOpen;
         private bool _isMoving;
         // A triggered loop mover: it runs while its GO is active (culling stops the coroutine, OnEnable resumes).
@@ -65,6 +69,13 @@ namespace Gothic.Core.Adapters.Vob
         private float _segmentProgress;
         private int _moveStep;
         private int _moveDestination;
+
+        // A move stopped by culling (OnDisable): its segment and progress are in the VOB, OnEnable continues it.
+        private bool _isMoveSuspended;
+
+        // An OpenTime mover waits to close (StayOpen()). The wait is a coroutine: culling ends it, OnEnable restarts it.
+        private bool _isStayingOpen;
+        private Coroutine _stayOpen;
 
         // The nearest mover above this one (SetPose()), looked up once - "none" is a valid answer, hence the flag.
         private MoverAdapter _parentMover;
@@ -98,17 +109,35 @@ namespace Gothic.Core.Adapters.Vob
         // Moved to another parent: the parent mover is looked up again.
         private void OnTransformParentChanged() => _isParentMoverResolved = false;
 
-        // Culling deactivates the GO and stops its coroutine: a loop goes on where it stopped once it's back.
+        // Culling deactivates the GO and stops its coroutines: a loop or a move goes on where it stopped once it's back,
+        // an open OpenTime mover waits its whole stay-open time again.
         private void OnEnable()
         {
             if (_isLooping && !_isMoving)
                 StartCoroutine(Loop(_segmentProgress));
+            if (_isMoveSuspended)
+            {
+                _isMoveSuspended = false;
+                ResumeSavedMove();
+            }
+            if (_isStayingOpen && _stayOpen == null && !_isMoving)
+                StayOpen();
         }
 
         private void OnDisable()
         {
+            _stayOpen = null;
             if (_isLooping)
+            {
                 _isMoving = false;
+            }
+            else if (_isMoving)
+            {
+                // Without it the mover stood still forever (_isMoving) and the scripts saw it moving (moverState).
+                StoreRunningMove();
+                _isMoving = false;
+                _isMoveSuspended = true;
+            }
         }
 
         private void Start()
@@ -126,6 +155,8 @@ namespace Gothic.Core.Adapters.Vob
             }
 
             ResumeSavedMove();
+            if (!_isMoving)
+                StayOpen();
         }
 
         /// <summary>
@@ -135,7 +166,8 @@ namespace Gothic.Core.Adapters.Vob
         /// </summary>
         private void StoreMoveState(bool isSaving)
         {
-            if (_mover == null)
+            // A move suspended by culling is in the VOB already.
+            if (_mover == null || _isMoveSuspended)
                 return;
 
             if (_isLooping)
@@ -146,13 +178,7 @@ namespace Gothic.Core.Adapters.Vob
 
             if (_isMoving)
             {
-                _mover.ActKeyframe = _segmentStart;
-                _mover.NextKeyframe = _segmentEnd;
-                _mover.ActKeyframeF = _segmentStart + _moveStep * _segmentProgress;
-                _mover.AdvanceDir = _moveStep;
-                _mover.MoverState = (int)(_moveDestination == 0
-                    ? VmGothicEnums.MoverState.Closing
-                    : VmGothicEnums.MoverState.Opening);
+                StoreRunningMove();
                 return;
             }
 
@@ -161,6 +187,30 @@ namespace Gothic.Core.Adapters.Vob
             _mover.ActKeyframeF = _currentKeyIndex;
             _mover.AdvanceDir = 0;
             _mover.MoverState = (int)(_isOpen ? VmGothicEnums.MoverState.Open : VmGothicEnums.MoverState.Closed);
+        }
+
+        private void StoreRunningMove()
+        {
+            _mover.ActKeyframe = _segmentStart;
+            _mover.NextKeyframe = _segmentEnd;
+            _mover.ActKeyframeF = _segmentStart + _moveStep * _segmentProgress;
+            _mover.AdvanceDir = _moveStep;
+            SetMoverState(true, _moveDestination != 0);
+        }
+
+        /// <summary>
+        /// The scripts read it (Ikarus' zCMover.moverState): opening/closing while moving (towards a key other than the
+        /// first / the first), open/closed once there. Loop movers keep theirs: "opening" means their loop runs
+        /// (IsLoopRunning).
+        /// </summary>
+        private void SetMoverState(bool isMoving, bool isOpen)
+        {
+            if (_mover.Behavior == MoverBehavior.Loop)
+                return;
+
+            _mover.MoverState = (int)(isMoving
+                ? isOpen ? VmGothicEnums.MoverState.Opening : VmGothicEnums.MoverState.Closing
+                : isOpen ? VmGothicEnums.MoverState.Open : VmGothicEnums.MoverState.Closed);
         }
 
         /// <summary>
@@ -205,6 +255,7 @@ namespace Gothic.Core.Adapters.Vob
                     CurrentKeyIndex = destination;
                     _isOpen = destination != 0;
                     TriggerChainedMover(opening: _isOpen);
+                    StayOpen();
                 }, progress));
         }
 
@@ -227,8 +278,7 @@ namespace Gothic.Core.Adapters.Vob
             MakeKeyframesRelativeToVob(mover);
 
             _segmentSeconds = new float[_keyframes.Length];
-            for (var i = 0; i < _keyframes.Length; i++)
-                _segmentSeconds[i] = CalculateSegmentSeconds(i, (i + 1) % _keyframes.Length, mover.Speed);
+            CalculateAllSegmentSeconds();
 
             if (_keyframes.Length > 0)
                 SetPose(_keyframes[0].pos, _keyframes[0].rot);
@@ -298,6 +348,30 @@ namespace Gothic.Core.Adapters.Vob
             rotation = delta * rotation;
         }
 
+        private void CalculateAllSegmentSeconds()
+        {
+            _segmentSpeed = _mover.Speed;
+            for (var i = 0; i < _keyframes.Length; i++)
+                _segmentSeconds[i] = CalculateSegmentSeconds(i, (i + 1) % _keyframes.Length, _segmentSpeed);
+        }
+
+        /// <summary>
+        /// The scripts changed the VOB's speed (Ikarus' zCMover.moveSpeed: The Chronicles Of Myrtana slows gates and
+        /// platforms down): the segments take the new time. A running segment keeps its progress.
+        /// </summary>
+        /// <returns>True if the speed changed.</returns>
+        private bool UpdateSegmentSpeed()
+        {
+            // Exactly the value it was computed for: any write counts.
+            // ReSharper disable once CompareOfFloatsByEqualityOperator
+            if (_mover.Speed == _segmentSpeed)
+                return false;
+
+            Logger.Log($"[MoverAdapter] {_mover.Name} speed {_segmentSpeed} -> {_mover.Speed}", LogCat.Vob);
+            CalculateAllSegmentSeconds();
+            return true;
+        }
+
         /// <summary>
         /// Gothic's mover speed is cm per millisecond for moving segments (OpenGothic: ticks = length / speed).
         /// Rotation-only segments treat it as rotations per second (slow ones scaled up, see OpenGothic
@@ -362,8 +436,14 @@ namespace Gothic.Core.Adapters.Vob
             switch (_mover.Behavior)
             {
                 case MoverBehavior.TriggerControl:
-                case MoverBehavior.OpenTime:
                     Open();
+                    break;
+                case MoverBehavior.OpenTime:
+                    // Triggered again while it stays open: it waits the whole time again (OpenGothic OpenTimed).
+                    if (_isStayingOpen)
+                        StayOpen();
+                    else
+                        Open();
                     break;
                 case MoverBehavior.SingleKeys:
                     break;
@@ -405,7 +485,15 @@ namespace Gothic.Core.Adapters.Vob
             {
                 var segmentStart = _currentKeyIndex;
                 var segmentEnd = (segmentStart + 1) % count;
+                UpdateSegmentSpeed();
                 var duration = _segmentSeconds[segmentStart];
+                // The scripts stopped it (speed 0): it stands until they give it a speed again.
+                if (duration <= 0f)
+                {
+                    yield return null;
+                    continue;
+                }
+
                 _segmentStart = segmentStart;
                 _segmentEnd = segmentEnd;
                 _moveDestination = segmentEnd;
@@ -415,6 +503,8 @@ namespace Gothic.Core.Adapters.Vob
                 var elapsed = progress * duration;
                 while (elapsed < duration)
                 {
+                    if (UpdateSegmentSpeed())
+                        (elapsed, duration) = KeepProgress(elapsed, duration, _segmentSeconds[segmentStart]);
                     elapsed += Time.deltaTime;
                     _segmentProgress = Mathf.Clamp01(elapsed / duration);
                     var t = ApplySpeedCurve(_segmentProgress, false, false);
@@ -462,12 +552,14 @@ namespace Gothic.Core.Adapters.Vob
                     CurrentKeyIndex = lastIndex;
                     _isOpen = true;
                     TriggerChainedMover(opening: true);
+                    StayOpen();
                 }));
             }
             else
             {
                 CurrentKeyIndex = _keyframes != null ? _keyframes.Length - 1 : 0;
                 _isOpen = true;
+                SetMoverState(false, true);
                 TriggerChainedMover(opening: true);
             }
         }
@@ -478,6 +570,7 @@ namespace Gothic.Core.Adapters.Vob
                 return;
 
             Logger.Log($"[MoverAdapter] {_mover.Name} Close(), chainTarget='{_chainTarget}'", LogCat.Vob);
+            StopStayingOpen();
             if (_keyframes != null && _keyframes.Length >= 2)
             {
                 StartCoroutine(MoveTo(_currentKeyIndex, 0, -1, _mover.SfxCloseStart, _mover.SfxCloseEnd, () =>
@@ -491,8 +584,44 @@ namespace Gothic.Core.Adapters.Vob
             {
                 CurrentKeyIndex = 0;
                 _isOpen = false;
+                SetMoverState(false, false);
                 TriggerChainedMover(opening: false);
             }
+        }
+
+        /// <summary>
+        /// An open OpenTime mover closes after its stay-open time, like the engine (OpenGothic MoveTrigger OpenTimed).
+        /// Called again, the time starts over. Other movers, or a closed one: nothing.
+        /// </summary>
+        private void StayOpen()
+        {
+            if (_mover.Behavior != MoverBehavior.OpenTime || !_isOpen)
+                return;
+
+            StopStayingOpen();
+            _isStayingOpen = true;
+            if (!isActiveAndEnabled)
+                return;
+
+            var seconds = Mathf.Max(0f, (float)_mover.StayOpenTime.TotalSeconds);
+            Logger.Log($"[MoverAdapter] {_mover.Name} stays open for {seconds:0.#} s.", LogCat.Vob);
+            _stayOpen = StartCoroutine(CloseAfter(seconds));
+        }
+
+        private void StopStayingOpen()
+        {
+            _isStayingOpen = false;
+            if (_stayOpen != null)
+                StopCoroutine(_stayOpen);
+            _stayOpen = null;
+        }
+
+        private IEnumerator CloseAfter(float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            _stayOpen = null;
+            _isStayingOpen = false;
+            Close();
         }
 
         public void GoToKeyNext()
@@ -544,6 +673,7 @@ namespace Gothic.Core.Adapters.Vob
                 SetPose(_keyframes[key].pos, _keyframes[key].rot);
                 CurrentKeyIndex = key;
                 _isOpen = key != 0;
+                SetMoverState(false, _isOpen);
                 TriggerChainedMover(opening: _isOpen);
             }
             else
@@ -600,6 +730,7 @@ namespace Gothic.Core.Adapters.Vob
             _isMoving = true;
             _moveStep = step;
             _moveDestination = toIdx;
+            SetMoverState(true, toIdx != 0);
             PlaySfx(sfxStart);
 
             var count = _keyframes.Length;
@@ -620,6 +751,8 @@ namespace Gothic.Core.Adapters.Vob
                 var elapsed = isFirstSegment ? startProgress * duration : 0f;
                 while (elapsed < duration)
                 {
+                    if (UpdateSegmentSpeed())
+                        (elapsed, duration) = KeepProgress(elapsed, duration, _segmentSeconds[segmentIndex]);
                     elapsed += Time.deltaTime;
                     _segmentProgress = Mathf.Clamp01(elapsed / duration);
                     var t = ApplySpeedCurve(_segmentProgress, isFirstSegment, isLastSegment);
@@ -633,7 +766,18 @@ namespace Gothic.Core.Adapters.Vob
 
             PlaySfx(sfxEnd);
             _isMoving = false;
+            SetMoverState(false, toIdx != 0);
             onDone?.Invoke();
+        }
+
+        /// <summary>
+        /// A segment's time changed (UpdateSegmentSpeed()): elapsed so that it is as far into the segment as before.
+        /// </summary>
+        private static (float elapsed, float duration) KeepProgress(float elapsed, float oldDuration,
+            float newDuration)
+        {
+            var progress = oldDuration > 0f ? Mathf.Clamp01(elapsed / oldDuration) : 1f;
+            return (progress * newDuration, newDuration);
         }
 
         /// <summary>
