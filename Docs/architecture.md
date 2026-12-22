@@ -167,6 +167,7 @@ removed from the baseline. Rule 5 is enforced by the asmdef references.
 | change world lights, lightmaps, fires, indoor sky | see the map in `Docs/world-lighting.md` |
 | change mobs: their state, who uses them, their own animations | see the map in `Docs/mobs.md` |
 | show what Ikarus/LeGo scripts draw on the screen (views, texts, item renders) | see the map in `Docs/script-screen.md` |
+| show quest log pages a mod's scripts fill (The Chronicles Of Myrtana's bestiary, wanted posters) | see the map in `Docs/script-log-pages.md` |
 | add a rule about an NPC, item or VOB | a property on its model or an extension in `Extensions/` |
 | add a use case with state (loading, saving, dialogs) | a service in `Services/<Area>/`, registered in `ReflexProjectInstaller` |
 | move a big piece of logic out of a service | `Domain/<Area>/<Name>Domain.cs`, created by the service |
