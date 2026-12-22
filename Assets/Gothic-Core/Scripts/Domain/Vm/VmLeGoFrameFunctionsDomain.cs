@@ -53,6 +53,8 @@ namespace Gothic.Core.Domain.Vm
         }
 
         private readonly List<FrameFunction> _functions = new();
+        // Tick's snapshot of _functions, reused every frame.
+        private readonly List<FrameFunction> _snapshot = new();
         private double _realTime;
         private double _gameTime;
         private Coroutine _coroutine;
@@ -195,8 +197,9 @@ namespace Gothic.Core.Domain.Vm
                 return;
 
             // A function can schedule or remove functions (itself too) - run over a snapshot, skip removed ones.
-            var snapshot = _functions.ToArray();
-            foreach (var f in snapshot)
+            _snapshot.Clear();
+            _snapshot.AddRange(_functions);
+            foreach (var f in _snapshot)
             {
                 var now = f.IsGameTime ? _gameTime : _realTime;
                 if (now < f.Next || !_functions.Contains(f))
@@ -215,11 +218,17 @@ namespace Gothic.Core.Domain.Vm
 
                 Call(f);
             }
+            _snapshot.Clear();
         }
 
+        /// <summary>
+        /// Like LeGo's render hook, a frame function sees the globals as they are - and leaves them so: whatever it
+        /// sets self/other/victim to must not leak into the next script call of the frame.
+        /// </summary>
         private void Call(FrameFunction f)
         {
             var vm = _gameStateService.GothicVm;
+            using var globals = new VmGlobalsScope(vm, vm.GlobalSelf, vm.GlobalOther, vm.GlobalVictim);
             try
             {
                 if (f.HasData)
