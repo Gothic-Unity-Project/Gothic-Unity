@@ -111,8 +111,8 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// The hand that holds nothing - the right one first (Marvin's panel sits on the left controller), the right one
-        /// too if both hold something.
+        /// The hand that holds nothing - the right one first (Marvin's panel sits on the left controller),
+        /// the right one too if both hold something.
         /// </summary>
         private VrHandSide GetFreeHandSide()
         {
