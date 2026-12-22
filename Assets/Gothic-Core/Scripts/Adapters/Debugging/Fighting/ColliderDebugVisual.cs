@@ -1,4 +1,6 @@
+using Gothic.Core.Logging;
 using UnityEngine;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Adapters.Debugging.Fighting
 {
@@ -20,11 +22,28 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
         public static readonly Color ColorWeapon = new(0.2f, 0.6f, 1f, 0.35f);
 
         private static Material _baseMaterial;
+        private static bool _isMissingLogged;
 
         /// <summary>
         /// The see-through debug material, loaded once. Callers make their own instance to color it.
         /// </summary>
-        public static Material BaseMaterial => _baseMaterial ??= Resources.Load<Material>(_materialPath);
+        public static Material BaseMaterial
+        {
+            get
+            {
+                if (_baseMaterial != null)
+                    return _baseMaterial;
+
+                _baseMaterial = Resources.Load<Material>(_materialPath);
+                if (_baseMaterial == null && !_isMissingLogged)
+                {
+                    _isMissingLogged = true;
+                    Logger.LogWarning($"Hitbox debug material 'Resources/{_materialPath}' is missing - the Marvin " +
+                                      "hitbox view draws nothing.", LogCat.Fight);
+                }
+                return _baseMaterial;
+            }
+        }
 
         /// <summary>
         /// The legend of the hitbox view as TextMeshPro rich text, each color word in its own color - built from the
