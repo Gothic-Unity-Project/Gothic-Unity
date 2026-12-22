@@ -1,5 +1,6 @@
 using Gothic.Core.Const;
 using Gothic.Core.Logging;
+using Gothic.VR.Interaction.Components;
 using Gothic.VR.Services;
 using Reflex.Attributes;
 using UnityEngine;
@@ -21,8 +22,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
         // Items around the head - item colliders are a few per item, the near ones of a room fit.
         private const int _overlapBufferSize = 64;
-        // The sight ray ends this far (m) in front of the item, so the table it lies on doesn't hide it.
-        private const float _sightTolerance = 0.15f;
+        // Candidates of one scan - twice the names, so some behind a wall still leave enough in sight.
+        private const int _maxCandidates = VRConstants.Magic.TelekinesisPreviewMaxNames * 2;
 
         private static readonly int _itemMask = 1 << Constants.VobItemLayer;
         private static readonly int _worldMask = 1 << Constants.DefaultLayer;
@@ -30,9 +31,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                                                            Mathf.Deg2Rad);
 
         private readonly Collider[] _overlapHits = new Collider[_overlapBufferSize];
-        // Candidates of one scan, nearest first (insertion sort into a fixed array) - twice the names, so some behind a
-        // wall still leave enough in sight.
-        private const int _maxCandidates = VRConstants.Magic.TelekinesisPreviewMaxNames * 2;
+        // Candidates of one scan, nearest first (insertion sort into a fixed array).
         private readonly VRFocus[] _candidates = new VRFocus[_maxCandidates];
         private readonly float[] _candidateDistances = new float[_maxCandidates];
         private readonly Vector3[] _candidateCenters = new Vector3[_maxCandidates];
@@ -43,6 +42,9 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
         private bool _isActive;
         private float _nextScanTime;
+        // One-shot warnings: no head to look from, the overlap buffer full (far items may be missed).
+        private bool _isNoHeadLogged;
+        private bool _isBufferFullLogged;
 
         /// <summary>
         /// Every frame while the drawn spell can be cast: scans at TelekinesisPreviewInterval.
@@ -70,6 +72,12 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (!_isActive)
                 return;
             _isActive = false;
+            ClearShown();
+            Logger.Log("[VRTelekinesisPreview] Item preview off", LogCat.VR);
+        }
+
+        private void ClearShown()
+        {
             for (var i = 0; i < _shownCount; i++)
             {
                 if (_shown[i] != null)
@@ -77,14 +85,30 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 _shown[i] = null;
             }
             _shownCount = 0;
-            Logger.Log("[VRTelekinesisPreview] Item preview off", LogCat.VR);
+        }
+
+        /// <summary>
+        /// An item lying in the world: a Gothic item (the slots' rule), not in a hand.
+        /// </summary>
+        private static bool IsPreviewable(VRFocus focus)
+        {
+            var container = focus.VobContainer;
+            return VrSocketSlot.IsItem(container) && !container.IsHeldByPlayer;
         }
 
         private void Scan()
         {
             var head = _vrPlayerService.Rig?.Head;
             if (head == null)
+            {
+                if (!_isNoHeadLogged)
+                {
+                    _isNoHeadLogged = true;
+                    Logger.LogWarning("[VRTelekinesisPreview] No VR head - preview names off", LogCat.VR);
+                }
+                ClearShown();
                 return;
+            }
 
             CollectCandidates(head.position, head.forward);
 
@@ -113,6 +137,12 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _candidateCount = 0;
             var count = Physics.OverlapSphereNonAlloc(headPosition, VRConstants.Magic.TelekinesisPreviewRadius,
                 _overlapHits, _itemMask, QueryTriggerInteraction.Ignore);
+            if (count == _overlapBufferSize && !_isBufferFullLogged)
+            {
+                _isBufferFullLogged = true;
+                Logger.LogWarning("[VRTelekinesisPreview] Overlap buffer full - some near items may get no name",
+                    LogCat.VR);
+            }
 
             for (var i = 0; i < count; i++)
             {
@@ -122,7 +152,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 // VRFocus sits on the item's root next to its Rigidbody, the colliders are on it or below.
                 var root = hit.attachedRigidbody != null ? hit.attachedRigidbody.gameObject : hit.gameObject;
                 if (!root.TryGetComponent<VRFocus>(out var focus) || !focus.isActiveAndEnabled ||
-                    IsCandidate(focus) || !focus.IsPreviewableItem)
+                    IsCandidate(focus) || !IsPreviewable(focus))
                     continue;
 
                 var center = hit.bounds.center;
@@ -139,7 +169,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             for (var i = 0; i < _candidateCount && visible < VRConstants.Magic.TelekinesisPreviewMaxNames; i++)
             {
                 var toItem = _candidateCenters[i] - headPosition;
-                var rayLength = _candidateDistances[i] - _sightTolerance;
+                var rayLength = _candidateDistances[i] - VRConstants.Magic.TelekinesisPreviewSightTolerance;
                 if (rayLength > 0f && Physics.Raycast(headPosition, toItem / _candidateDistances[i], rayLength,
                         _worldMask, QueryTriggerInteraction.Ignore))
                     continue;

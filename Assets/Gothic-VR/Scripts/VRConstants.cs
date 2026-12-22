@@ -417,6 +417,10 @@ namespace Gothic.VR
             // previewed item reads apart from the hovered one (which also gets brighter). Self-tuned.
             public const float TelekinesisPreviewNameAlpha = 0.45f;
             public const float TelekinesisPreviewNameScale = 0.75f;
+
+            // Telekinesis preview: the sight ray to an item ends this far (m) in front of it - more than
+            // SpellTargetSurfaceTolerance, as items lie on tables and shelves that would hide them.
+            public const float TelekinesisPreviewSightTolerance = 0.15f;
         }
 
         /// <summary>
