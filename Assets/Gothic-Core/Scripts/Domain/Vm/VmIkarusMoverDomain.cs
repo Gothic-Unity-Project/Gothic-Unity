@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
-using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Vobs;
@@ -25,6 +24,7 @@ namespace Gothic.Core.Domain.Vm
     public class VmIkarusMoverDomain
     {
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly VobService _vobService;
 
         private const string _searchFunction = "MEM_SEARCHVOBBYNAME";
         private const string _moverClass = "ZCMOVER";
@@ -110,11 +110,9 @@ namespace Gothic.Core.Domain.Vm
             return address;
         }
 
-        private static VobContainer FindMover(string name)
+        private VobContainer FindMover(string name)
         {
-            // Resolved when called - injected, the VOB services closed a DI cycle through VmExternalService.
-            var vobService = ReflexProjectInstaller.DIContainer.Resolve<VobService>();
-            return vobService.TryGetMovers(name, out var movers) && movers.Count > 0 ? movers[0] : null;
+            return _vobService.TryGetMovers(name, out var movers) && movers.Count > 0 ? movers[0] : null;
         }
 
         /// <returns>The field's offset in the scripts' class, -1 if it has none.</returns>

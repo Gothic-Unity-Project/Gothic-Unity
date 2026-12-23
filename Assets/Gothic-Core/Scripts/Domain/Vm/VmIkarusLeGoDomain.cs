@@ -138,7 +138,7 @@ namespace Gothic.Core.Domain.Vm
             var isSearchingMovers = _movers.Init(_guard, _memory);
             _logPages.Init(_guard, _memory);
             _spriteMap.Init(_guard);
-            _engineCalls.Init(_guard, _hookEngine.IsRegistered);
+            _engineCalls.Init(_guard, _memory, _hookEngine.IsRegistered, _hookEngine.RunHooks);
             SetupTrialogeFunctions(isSearchingMovers);
             SetupFrameFunctions();
             SetupKmLibFunctions();

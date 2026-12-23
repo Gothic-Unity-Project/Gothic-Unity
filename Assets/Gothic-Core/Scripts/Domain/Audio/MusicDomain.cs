@@ -164,6 +164,13 @@ namespace Gothic.Core.Domain.Audio
         /// <returns>True if another zone plays now.</returns>
         private bool PickZone()
         {
+            // Not there yet when the world started (OnWorldLoaded): looked up again, else no zone ever played.
+            if (_player == null && _zones.Count > 0)
+            {
+                _player = GameObject.FindWithTag(Constants.PlayerTag)?.transform;
+                if (_player != null)
+                    Logger.Log("[Music] Player found after the world's start - zones are picked now", LogCat.Audio);
+            }
             if (_player == null)
                 return false;
 
@@ -174,7 +181,15 @@ namespace Gothic.Core.Domain.Audio
             Logger.Log($"[Music] Zone '{_currentZone?.Name ?? "-"}' -> '{zone?.Name ?? _defaultZone?.Name ?? "-"}'",
                 LogCat.Audio);
             _currentZone = zone;
+            RaiseZoneChanged();
             return true;
+        }
+
+        private void RaiseZoneChanged()
+        {
+            var zone = _currentZone ?? _defaultZone;
+            if (zone != null)
+                GlobalEventDispatcher.MusicZoneChanged.Invoke(zone.Name);
         }
         
         /// <summary>
@@ -642,6 +657,10 @@ namespace Gothic.Core.Domain.Audio
 
             _player = GameObject.FindWithTag(Constants.PlayerTag)?.transform;
             _currentZone = _player != null ? FindZone(_player.position) : null;
+            Logger.Log($"[Music] World start: {_zones.Count} zones, default '{_defaultZone?.Name ?? "-"}', player " +
+                       $"{(_player != null ? "found" : "not found yet")}, zone '{_currentZone?.Name ?? "-"}'",
+                LogCat.Audio);
+            RaiseZoneChanged();
             Play();
         }
     }
