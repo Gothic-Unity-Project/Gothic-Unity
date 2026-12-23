@@ -194,6 +194,42 @@ namespace Gothic.Core.Extensions
             };
         }
 
+        /// <summary>
+        /// The melee weapon among an NPC's equipped items (Npc_GetEquippedMeleeWeapon): the first melee weapon
+        /// (IsMeleeWeapon) without a ranged flag - a ranged flag wins (GetColliderKind). The one rule for NPCs' fights,
+        /// the scripts and the VR hero body. Null if none.
+        /// </summary>
+        public static ItemInstance GetEquippedMeleeWeapon(this IReadOnlyList<ItemInstance> equippedItems)
+        {
+            if (equippedItems == null)
+                return null;
+
+            for (var i = 0; i < equippedItems.Count; i++)
+            {
+                var item = equippedItems[i];
+                if (item.IsMeleeWeapon() && !item.IsRangedWeapon())
+                    return item;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The bow or crossbow among an NPC's equipped items (Npc_GetEquippedRangedWeapon): the first ranged weapon
+        /// (IsRangedWeapon). Null if none.
+        /// </summary>
+        public static ItemInstance GetEquippedRangedWeapon(this IReadOnlyList<ItemInstance> equippedItems)
+        {
+            if (equippedItems == null)
+                return null;
+
+            for (var i = 0; i < equippedItems.Count; i++)
+            {
+                if (equippedItems[i].IsRangedWeapon())
+                    return equippedItems[i];
+            }
+            return null;
+        }
+
         public static bool IsArmor(this ItemInstance item)
         {
             return item != null && ((ItemFlags)item.MainFlag & ItemFlags.ItemKatArmor) != 0;

@@ -172,7 +172,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 Logger.Log($"[Attack] {name}: enemy {(isAbove ? "above" : "below")} melee reach " +
                            $"({heightDifference:F1} m) - no attack", LogCat.Ai);
 
-                if (_npcHelperService.ExtNpcHasEquippedRangedWeapon(NpcInstance))
+                if (_npcHelperService.HasFightEquippedRangedWeapon(NpcInstance))
                 {
                     Logger.Log($"[Attack] {name} takes the ranged weapon", LogCat.Ai);
                     _npcAiService.ExtAiReadyRangedWeapon(NpcInstance);

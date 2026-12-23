@@ -160,7 +160,7 @@ namespace Gothic.Core.Domain.Npc
             else if ((VmGothicEnums.WeaponState)attacker.Vob.FightMode == VmGothicEnums.WeaponState.Fist)
                 weapon = null;
             else
-                weapon = _npcHelperService.ExtNpcGetEquippedMeleeWeapon(attacker.Instance);
+                weapon = _npcHelperService.GetFightEquippedMeleeWeapon(attacker.Instance);
 
             var mask = weapon?.DamageType ?? attacker.Instance.DamageType;
             if (mask == 0)
