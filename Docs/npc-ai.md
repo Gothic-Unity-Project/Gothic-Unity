@@ -204,11 +204,13 @@ plays none of its fight or hit animations (`RANDOMFAI_NOFIGHTANIMATION`, `AniIsA
 - Many hits while the NPC keeps fighting stack the waiting FrameFunctions; they all run in the first free frame and
   each takes one 10 % step: the tactic changes twice at once and the first combo's overlay is gone again (log:
   `overlay Humans_SpecialCombo_01.MDS applied` right before `... removed`). The mod's own script, kept.
-- Our option `kmAdvancedEnemyBehaviour` (Gothic.ini [GAME], 1 = on, off by default; `KmLibEmulationDomain`) sets
-  `HARDCORE_RANDOMFAI` after `STARTUP_GLOBAL` and before `INIT_GLOBAL` (`NpcInitializerDomain` via
-  `VmExternalService.ApplyModGameOptions`) - only that part of the mod's Hardcore settings. Saved: the variable with
-  the game (the scripts' own), the tactic in the NPC's instance, the overlays in the overlay list. No menu row yet
-  (needs its texts in the localization table).
+- Our option `kmAdvancedEnemyBehaviour` (Gothic.ini [GAME], 1 = on, default 0 = off; `KmLibEmulationDomain`) sets
+  `HARDCORE_RANDOMFAI` to 1 after `STARTUP_GLOBAL` and before `INIT_GLOBAL` (`NpcInitializerDomain` raises
+  `GlobalEventDispatcher.StartupGlobalCalled` / `InitGlobalCalling`) - only that part of the mod's Hardcore settings.
+  Never back to 0 (the Hardcore difficulty sets it itself; `Docs/adr/2026-12-22-km-engine-calls.md`, decision 7).
+  Saved: the variable with the game (the scripts' own) - a save made with the option on keeps it after the option is
+  turned off (known gap); the tactic in the NPC's instance, the overlays in the overlay list. No menu row yet (needs
+  its texts in the localization table).
 
 ## A mod's OnDamage hooks
 
