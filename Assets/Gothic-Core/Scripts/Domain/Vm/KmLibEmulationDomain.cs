@@ -33,6 +33,8 @@ namespace Gothic.Core.Domain.Vm
     {
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ConfigService _configService;
+        // Injected when the scripts are loaded (VmExternalService.RegisterIkarusLeGo): built by then, no DI cycle.
+        [Inject] private readonly AudioService _audioService;
 
         private const string _marker = "KMLIB_INITIALIZEGAMESTART";
         private static readonly string[] _nativeFunctions =
@@ -291,8 +293,7 @@ namespace Gothic.Core.Domain.Vm
             var trackName = vm.GetSymbolByIndex(track)?.Name;
             vm.GetSymbolByName(_musicCurrentOverride)?.SetInt(track, 0);
             Logger.Log($"[KmLib] Music_OverrideTrack({trackName ?? track.ToString()})", LogCat.Audio);
-            // Resolved when called: the audio service closes a DI cycle through VmExternalService.
-            ReflexProjectInstaller.DIContainer.Resolve<AudioService>().OverrideKmMusicTrack(trackName);
+            _audioService.OverrideKmMusicTrack(trackName);
         }
 
         /// <summary>
@@ -301,7 +302,7 @@ namespace Gothic.Core.Domain.Vm
         public void DisableMusicOverride()
         {
             _gameStateService.GothicVm.GetSymbolByName(_musicCurrentOverride)?.SetInt(0, 0);
-            ReflexProjectInstaller.DIContainer.Resolve<AudioService>().DisableKmMusicTrackOverride();
+            _audioService.DisableKmMusicTrackOverride();
         }
 
         private void SetInformationManagerFlag(string reason)
