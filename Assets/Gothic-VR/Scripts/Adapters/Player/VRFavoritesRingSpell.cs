@@ -106,7 +106,7 @@ namespace Gothic.VR.Adapters.Player
         }
 
         // No LINQ: asked every frame while the spell is readied.
-        private bool IsEquipped(List<ItemInstance> equippedItems)
+        private bool IsEquipped(IReadOnlyList<ItemInstance> equippedItems)
         {
             for (var i = 0; i < equippedItems.Count; i++)
             {

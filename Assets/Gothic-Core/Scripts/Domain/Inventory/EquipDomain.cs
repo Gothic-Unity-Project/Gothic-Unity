@@ -57,7 +57,7 @@ namespace Gothic.Core.Domain.Inventory
             foreach (var conflicting in item.GetEquipConflicts(props.EquippedItems).ToList())
                 UnequipItemWithEffects(npc, conflicting, deferItemFunctions, updateArmorVisual: false);
 
-            props.EquippedItems.Add(item);
+            npc.GetUserData().AddEquippedItem(item);
             ApplyItemProtection(npc, item, 1);
             RunItemFunction(npc, item, item.OnEquip, deferItemFunctions);
 
@@ -66,7 +66,6 @@ namespace Gothic.Core.Domain.Inventory
             else if (item.IsArmor())
                 UpdateArmorVisual(npc, item);
 
-            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc.GetUserData());
             Logger.Log($"[Equip] {npc.GetName(NpcNameSlot.Slot0)} equipped '{item.Name}'", LogCat.Npc);
         }
 
@@ -81,7 +80,7 @@ namespace Gothic.Core.Domain.Inventory
             if (equipped == null)
                 return false;
 
-            props.EquippedItems.Remove(equipped);
+            npc.GetUserData().RemoveEquippedItem(equipped);
             ApplyItemProtection(npc, equipped, -1);
             RunItemFunction(npc, equipped, equipped.OnUnEquip, deferItemFunctions);
 
@@ -90,7 +89,6 @@ namespace Gothic.Core.Domain.Inventory
             else if (updateArmorVisual && equipped.IsArmor())
                 UpdateArmorVisual(npc, null);
 
-            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc.GetUserData());
             Logger.Log($"[Equip] {npc.GetName(NpcNameSlot.Slot0)} unequipped '{equipped.Name}'", LogCat.Npc);
             return true;
         }
@@ -168,8 +166,7 @@ namespace Gothic.Core.Domain.Inventory
                 return;
             }
 
-            npc.Props.EquippedItems.Remove(equipped);
-            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc);
+            npc.RemoveEquippedItem(equipped);
         }
 
         /// <summary>
