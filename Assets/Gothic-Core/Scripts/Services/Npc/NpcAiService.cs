@@ -449,7 +449,7 @@ namespace Gothic.Core.Services.Npc
                 new AnimationAction(float0: seconds),
                 npcContainer));
 
-            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
                 _heroScriptActions.Wait(npcContainer, seconds);
         }
 
@@ -505,7 +505,7 @@ namespace Gothic.Core.Services.Npc
 
             // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it in the
             // script's order (HeroScriptActionDomain).
-            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
                 _heroScriptActions.PlayAnimation(npc.GetUserData(), name);
         }
 
@@ -969,7 +969,7 @@ namespace Gothic.Core.Services.Npc
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAniBs(new AnimationAction(name, bodyState), npc.GetUserData()));
 
             // Like AI_PlayAni: the VR hero's body plays it in a cutscene.
-            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
                 _heroScriptActions.PlayAnimation(npc.GetUserData(), name);
         }
 
@@ -1149,7 +1149,7 @@ namespace Gothic.Core.Services.Npc
                 npc.GetUserData()));
 
             // The VR hero's body plays the item's transitions in a cutscene.
-            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
                 _heroScriptActions.ChangeItemState(npc.GetUserData(), itemId, animationState);
         }
 
@@ -1232,7 +1232,7 @@ namespace Gothic.Core.Services.Npc
         public void ExtAiDrawWeapon(NpcInstance npc)
         {
             // Nobody runs the VR hero's queue: the VR draws it into his hand or on his body (HeroScriptActionDomain).
-            if (npc.IsHero(_gameStateService.GothicVm))
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
             {
                 _heroScriptActions.Draw(npc.GetUserData(), WeaponDrawRequest.Any);
                 return;
@@ -1253,7 +1253,7 @@ namespace Gothic.Core.Services.Npc
         /// </summary>
         public void ExtAiReadyMeleeWeapon(NpcInstance npc)
         {
-            if (npc.IsHero(_gameStateService.GothicVm))
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
             {
                 _heroScriptActions.Draw(npc.GetUserData(), WeaponDrawRequest.Melee);
                 return;
@@ -1264,7 +1264,7 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtAiReadyRangedWeapon(NpcInstance npc)
         {
-            if (npc.IsHero(_gameStateService.GothicVm))
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
             {
                 _heroScriptActions.Draw(npc.GetUserData(), WeaponDrawRequest.Ranged);
                 return;
@@ -1277,7 +1277,7 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtAiUndrawWeapon(NpcInstance npc)
         {
-            if (npc.IsHero(_gameStateService.GothicVm))
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
             {
                 _heroScriptActions.Remove(npc.GetUserData());
                 return;
@@ -1376,7 +1376,7 @@ namespace Gothic.Core.Services.Npc
                 return;
             }
 
-            if (npc.IsHero(_gameStateService.GothicVm))
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
             {
                 _heroScriptActions.Draw(container, WeaponDrawRequest.Magic);
                 return;
