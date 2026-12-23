@@ -19,4 +19,4 @@ Dialogs and cutscenes draw or put away the hero's weapon: in Gothic 2 Rod (a mer
 
 - Nothing new is saved: a weapon in a hand is in the backpack after loading, still equipped.
 - The hero's other script animations in a dialog now also wait for the lines before them, which is closer to Gothic.
-- Scripts that ask "does the hero have a melee weapon equipped?" still get "no" for the VR hero, so some mods draw with the general command instead of the melee one - it draws the same weapon.
+- Scripts that ask "does the hero have a melee weapon equipped?" now get "yes" for the VR hero when he holds or has equipped one ([The scripts see the weapon the VR hero holds or has equipped](2026-12-23-hero-script-equipped-weapon.md)), so the melee command draws it like the general one.
