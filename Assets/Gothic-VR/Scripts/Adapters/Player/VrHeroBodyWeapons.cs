@@ -135,7 +135,12 @@ namespace Gothic.VR.Adapters.Player
             }
 
             if (slot.ItemIndex != item.Index)
+            {
+                // The old mesh goes first: the NPC weapon builder reuses the body slot's first child. Built before, a
+                // new weapon of the same slot (knife -> better sword) took the old one's object, which Set destroyed.
+                slot.Clear();
                 slot.Set(item.Index, Build(item));
+            }
 
             var isShown = !IsOutOfBackpack(item.Index);
             if (isShown != slot.IsShown)
