@@ -33,6 +33,9 @@ namespace Gothic.Core.Domain.Vm
         private const string _setupFunction = "CRAFTINGVIEW_SETUPRECIPESARRAY";
         private const string _maxFunction = "PC_CRAFTRECIPEITEM_MAX";
         private const int _modeNoTabs = 2;
+        // CV_INGREDIENTSTAB / CV_PROPERTIESTAB (the left and the right tab).
+        private const int _ingredientsTab = 0;
+        private const int _propertiesTab = 1;
 
         // Taken from The Chronicles Of Myrtana 2.0's GOTHIC.DAT (CRAFTINGVIEW_UPDATE, 2026-12). A newer version that
         // moves a range or renames a variable: Init warns about missing symbols.
@@ -243,30 +246,37 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// Two tabs: either direction switches to the other one, like the mod's strafe keys.
+        /// Two tabs side by side: left is the ingredients (CV_INGREDIENTSTAB), right the properties
+        /// (CV_PROPERTIESTAB). A push towards the shown tab changes nothing.
         /// </summary>
         private void OnNavigated(int direction)
         {
-            SwitchTab();
+            SelectTab(direction < 0 ? _ingredientsTab : _propertiesTab);
         }
 
         private void OnElementClicked(int view)
         {
-            if (view != 0 && (view == GetInt("CRAFTINGVIEW_NAVL") || view == GetInt("CRAFTINGVIEW_NAVR")))
-                SwitchTab();
+            if (view == 0)
+                return;
+            if (view == GetInt("CRAFTINGVIEW_NAVL"))
+                SelectTab(_ingredientsTab);
+            else if (view == GetInt("CRAFTINGVIEW_NAVR"))
+                SelectTab(_propertiesTab);
         }
 
         /// <summary>
-        /// CRAFTINGVIEW_TABSWITCHER: ingredients <-> properties of the item shown.
+        /// CRAFTINGVIEW_SELECTEDTAB, then the panel drawn again (the mod's CRAFTINGVIEW_TABSWITCHER toggles instead).
         /// </summary>
-        private void SwitchTab()
+        private void SelectTab(int newTab)
         {
             if (!IsPanelOpen() || GetInt("CV_CURRENTMODE") == _modeNoTabs)
                 return;
 
             var tab = _vm.GetSymbolByName("CRAFTINGVIEW_SELECTEDTAB");
-            tab?.SetInt(tab.GetInt(0) == 0 ? 1 : 0, 0);
-            Logger.Log($"[KmCraftingView] Tab switched to {tab?.GetInt(0)}", LogCat.Dialog);
+            if (tab == null || tab.GetInt(0) == newTab)
+                return;
+            tab.SetInt(newTab, 0);
+            Logger.Log($"[KmCraftingView] Tab switched to {newTab}", LogCat.Dialog);
             RunAsDialog(_highlight, () =>
                 Show(GetInt("CV_CURRENTITEM"), GetInt("CV_CURRENTMODE"), GetInt("CV_CURRENTAMOUNT")));
         }
