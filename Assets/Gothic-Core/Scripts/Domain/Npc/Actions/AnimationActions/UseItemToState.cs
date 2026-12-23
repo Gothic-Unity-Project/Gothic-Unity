@@ -15,6 +15,16 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         {
         }
 
+        /// <summary>
+        /// The step from one item state to the next (-1 = standing): T_POTION_STAND_2_S0, T_POTION_S0_2_S1, ...
+        /// </summary>
+        public static string GetTransitionAnimation(string schemeName, int current, int next)
+        {
+            var oldState = current == -1 ? "STAND" : $"S{current}";
+            var newState = next == -1 ? "STAND" : $"S{next}";
+            return string.Format(_animationScheme, schemeName, oldState, newState);
+        }
+
         public override void Start()
         {
             PlayTransitionAnimation();
@@ -43,9 +53,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             {
                 int next = current + step;
 
-                var oldState = current == -1 ? "STAND" : $"S{current}";
-                var newState = next == -1 ? "STAND" : $"S{next}";
-                var animationName = string.Format(_animationScheme, item.SchemeName, oldState, newState);
+                var animationName = GetTransitionAnimation(item.SchemeName, current, next);
 
                 bool animationFound = PrefabProps.AnimationSystem.PlayAnimation(animationName);
 

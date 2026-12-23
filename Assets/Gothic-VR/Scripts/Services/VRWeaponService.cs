@@ -304,33 +304,15 @@ namespace Gothic.VR.Services
 
         public void PlayDrawSound(VobContainer weapon)
         {
-            if (!DrawSoundsActive)
-                return;
-
-            var item = weapon.GetItemInstance();
-            if (item == null)
-            {
-                Logger.LogWarning($"No item instance for '{weapon.Go.name}', no draw sound.", LogCat.Audio);
-                return;
-            }
-
-            switch ((VmGothicEnums.ItemMaterial)item.Material)
-            {
-                case VmGothicEnums.ItemMaterial.Metal:
-                    var clipMetal = _audioService.CreateAudioClip(DaedalusConst.SoundDrawMetal);
-                    _vrSfxPlayer.Play(clipMetal, weapon.Go.transform.position);
-                    break;
-                case VmGothicEnums.ItemMaterial.Wood:
-                    var clipWood = _audioService.CreateAudioClip(DaedalusConst.SoundDrawWood);
-                    _vrSfxPlayer.Play(clipWood, weapon.Go.transform.position);
-                    break;
-                // All others will be ignored as they're e.g., a bow.
-                default:
-                    break;
-            }
+            PlayWeaponSound(weapon, isDrawing: true);
         }
 
         public void PlayUndrawSound(VobContainer weapon)
+        {
+            PlayWeaponSound(weapon, isDrawing: false);
+        }
+
+        private void PlayWeaponSound(VobContainer weapon, bool isDrawing)
         {
             if (!DrawSoundsActive)
                 return;
@@ -338,24 +320,32 @@ namespace Gothic.VR.Services
             var item = weapon.GetItemInstance();
             if (item == null)
             {
-                Logger.LogWarning($"No item instance for '{weapon.Go.name}', no undraw sound.", LogCat.Audio);
+                Logger.LogWarning($"No item instance for '{weapon.Go.name}', no {(isDrawing ? "draw" : "undraw")} " +
+                                  "sound.", LogCat.Audio);
                 return;
             }
 
-            switch ((VmGothicEnums.ItemMaterial)item.Material)
+            PlayDrawSound(item, weapon.Go.transform.position, isDrawing);
+        }
+
+        /// <summary>
+        /// The weapon's (un)draw sound by its material (metal, wood) at the position - others (e.g. a bow) have none
+        /// here. Also the VR hero body's draw in a cutscene.
+        /// </summary>
+        public void PlayDrawSound(ItemInstance item, Vector3 position, bool isDrawing)
+        {
+            var soundName = (VmGothicEnums.ItemMaterial)item.Material switch
             {
-                case VmGothicEnums.ItemMaterial.Metal:
-                    var clipMetal = _audioService.CreateAudioClip(DaedalusConst.SoundUndrawMetal);
-                    _vrSfxPlayer.Play(clipMetal, weapon.Go.transform.position);
-                    break;
-                case VmGothicEnums.ItemMaterial.Wood:
-                    var clipWood = _audioService.CreateAudioClip(DaedalusConst.SoundUndrawWood);
-                    _vrSfxPlayer.Play(clipWood, weapon.Go.transform.position);
-                    break;
-                // All others will be ignored as they're e.g., a bow.
-                default:
-                    break;
-            }
+                VmGothicEnums.ItemMaterial.Metal => isDrawing ? DaedalusConst.SoundDrawMetal
+                    : DaedalusConst.SoundUndrawMetal,
+                VmGothicEnums.ItemMaterial.Wood => isDrawing ? DaedalusConst.SoundDrawWood
+                    : DaedalusConst.SoundUndrawWood,
+                _ => null
+            };
+            if (soundName == null)
+                return;
+
+            _vrSfxPlayer.Play(_audioService.CreateAudioClip(soundName), position);
         }
 
         /// <summary>

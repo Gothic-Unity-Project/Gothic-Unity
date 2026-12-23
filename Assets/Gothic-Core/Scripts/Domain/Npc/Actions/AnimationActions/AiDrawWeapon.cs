@@ -1,5 +1,6 @@
 using System.Linq;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Npc;
 using UnityEngine;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -82,14 +83,11 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             if (weaponState == VmGothicEnums.WeaponState.Mage)
                 SpawnSpellVfx();
 
-            var prefix = AnimationService.GetWeaponAnimationPrefix(weaponState);
             var walkMode = (VmGothicEnums.WalkMode)Vob.AiHuman.WalkMode;
 
             // Run mode: use the layer-1 animation (t_1h_2_1hRun) which naturally replaces the running
             // animation on the same layer. Walk mode: use the layer-2 walking draw (t_Move_2_1hMove).
-            var animationName = walkMode == VmGothicEnums.WalkMode.Run
-                ? $"t_{prefix}_2_{prefix}Run"
-                : $"t_Move_2_{prefix}Move";
+            var animationName = WeaponDrawRules.GetDrawAnimation(weaponState, walkMode);
 
             Logger.Log($"[DrawWeapon] walkMode={walkMode} → playing '{animationName}'", LogCat.Animation);
 
@@ -217,21 +215,12 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         public static string GetStowSlotName(VmGothicEnums.WeaponState weaponState)
         {
-            return weaponState switch
-            {
-                VmGothicEnums.WeaponState.W2H => Constants.SlotLongsword,
-                VmGothicEnums.WeaponState.Bow => Constants.SlotBow,
-                VmGothicEnums.WeaponState.CBow => Constants.SlotCrossbow,
-                _ => Constants.SlotSword
-            };
+            return WeaponDrawRules.GetStowSlotName(weaponState);
         }
 
         public static string GetHandSlotName(VmGothicEnums.WeaponState weaponState)
         {
-            // Both bows and crossbows are held in the left (bow) hand in Gothic — the right hand draws the arrow/bolt.
-            return (weaponState == VmGothicEnums.WeaponState.Bow || weaponState == VmGothicEnums.WeaponState.CBow)
-                ? Constants.SlotLeftHand
-                : Constants.SlotRightHand;
+            return WeaponDrawRules.GetHandSlotName(weaponState);
         }
     }
 }
