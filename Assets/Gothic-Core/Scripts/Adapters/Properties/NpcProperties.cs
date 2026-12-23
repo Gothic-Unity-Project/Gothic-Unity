@@ -32,7 +32,10 @@ namespace Gothic.Core.Adapters.Properties
         public FreePoint CurrentFreePoint;
 
         // NPC items/talents/...
-        public List<ItemInstance> EquippedItems = new();
+        // Changed only by NpcContainerExtension (AddEquippedItem, RemoveEquippedItem(s), SetEquippedItems): each change
+        // tells the listeners (NpcEquipmentChanged, e.g. the weapons on the VR hero body).
+        public IReadOnlyList<ItemInstance> EquippedItems => WritableEquippedItems;
+        internal readonly List<ItemInstance> WritableEquippedItems = new();
         // The armor the instance constructor put on - its on_equip didn't run, its on_unequip won't (EquipDomain).
         public int CreationArmor = -1;
         // The mesh of the used item in its slot (DEF_INSERT_ITEM: the food, the mob's item). Only this object goes when
@@ -57,8 +60,8 @@ namespace Gothic.Core.Adapters.Properties
         // Visual
         public string MdmName;
         public string MdsNameBase;
-        // The overlays, newest last: the scripts' (Mdl_ApplyOverlayMds) and the fight talents' (Npc_SetTalentSkill). The
-        // newest one with an animation plays it (AnimationService.GetTrack).
+        // The overlays, newest last: the scripts' (Mdl_ApplyOverlayMds) and the fight talents' (Npc_SetTalentSkill).
+        // The newest one with an animation plays it (AnimationService.GetTrack).
         public readonly MdsOverlayStack MdsOverlays = new();
 
         // An MDS file has always an MDH file named identically

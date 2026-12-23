@@ -218,14 +218,16 @@ namespace Gothic.Core.Services.Npc
         private bool AddInvItems(NpcInstance npc, int itemIndex, int amount)
         {
             // FIXME - Does it make sense? It would mean we never add an item if we loaded a SaveGame...
-            // We also initialize NPCs inside Daedalus when we load a save game. It's needed as some data isn't stored on save games.
+            // We also initialize NPCs inside Daedalus when we load a save game. It's needed as some data isn't stored
+            // on save games.
             // But e.g., inventory items will be skipped as they are stored inside save game VOBs.
             // if (!_saveGameService.IsWorldEnteredFirstTime)
             //     return;
 
             if (npc.GetUserData() == null)
             {
-                Logger.LogError($"NPC is not set for {nameof(ExtCreateInvItems)}. Is it an error on Daedalus or our end?", LogCat.Npc);
+                Logger.LogError($"NPC is not set for {nameof(ExtCreateInvItems)}. Is it an error on Daedalus or our " +
+                                "end?", LogCat.Npc);
                 return false;
             }
 
@@ -270,7 +272,8 @@ namespace Gothic.Core.Services.Npc
         {
             if (npc.GetUserData() == null)
             {
-                Logger.LogError($"NPC is not set for {nameof(ExtRemoveInvItems)}. Is it an error on Daedalus or our end?", LogCat.Npc);
+                Logger.LogError($"NPC is not set for {nameof(ExtRemoveInvItems)}. Is it an error on Daedalus or our " +
+                                "end?", LogCat.Npc);
                 return;
             }
 
@@ -443,13 +446,14 @@ namespace Gothic.Core.Services.Npc
 
                 if (equipped == null)
                 {
-                    Logger.LogWarning($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: no melee weapon in inventory", LogCat.Npc);
+                    Logger.LogWarning($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: no melee weapon " +
+                                      "in inventory", LogCat.Npc);
                     return;
                 }
 
-                container.Props.EquippedItems.Add(equipped);
-                GlobalEventDispatcher.NpcEquipmentChanged.Invoke(container);
-                Logger.Log($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: equipped '{equipped.Name}' dmg={bestDamage}", LogCat.Npc);
+                container.AddEquippedItem(equipped);
+                Logger.Log($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: equipped '{equipped.Name}' " +
+                           $"dmg={bestDamage}", LogCat.Npc);
             }
 
             // Check if the weapon mesh GO exists in the stow slot or the hand slot.
@@ -464,8 +468,10 @@ namespace Gothic.Core.Services.Npc
 
             if (!meshExists)
             {
-                Logger.Log($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: mesh missing — respawning '{equipped.Name}'", LogCat.Npc);
-                _meshService.CreateNpcWeapon(container.Go, equipped, (ItemFlags)equipped.MainFlag, (ItemFlags)equipped.Flags);
+                Logger.Log($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: mesh missing — respawning " +
+                           $"'{equipped.Name}'", LogCat.Npc);
+                _meshService.CreateNpcWeapon(container.Go, equipped, (ItemFlags)equipped.MainFlag,
+                    (ItemFlags)equipped.Flags);
             }
         }
 
@@ -497,13 +503,14 @@ namespace Gothic.Core.Services.Npc
 
                 if (equipped == null)
                 {
-                    Logger.LogWarning($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: no ranged weapon in inventory", LogCat.Npc);
+                    Logger.LogWarning($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: no ranged " +
+                                      "weapon in inventory", LogCat.Npc);
                     return;
                 }
 
-                container.Props.EquippedItems.Add(equipped);
-                GlobalEventDispatcher.NpcEquipmentChanged.Invoke(container);
-                Logger.Log($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: equipped '{equipped.Name}'", LogCat.Npc);
+                container.AddEquippedItem(equipped);
+                Logger.Log($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: equipped '{equipped.Name}'",
+                    LogCat.Npc);
             }
 
             // Ensure weapon mesh exists in the bow/crossbow stow slot.
@@ -516,8 +523,10 @@ namespace Gothic.Core.Services.Npc
 
             if (!meshExists)
             {
-                Logger.Log($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: mesh missing — respawning '{equipped.Name}'", LogCat.Npc);
-                _meshService.CreateNpcWeapon(container.Go, equipped, (ItemFlags)equipped.MainFlag, (ItemFlags)equipped.Flags);
+                Logger.Log($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: mesh missing — respawning " +
+                           $"'{equipped.Name}'", LogCat.Npc);
+                _meshService.CreateNpcWeapon(container.Go, equipped, (ItemFlags)equipped.MainFlag,
+                    (ItemFlags)equipped.Flags);
             }
         }
 
@@ -552,9 +561,7 @@ namespace Gothic.Core.Services.Npc
             if (container?.Props == null)
                 return;
 
-            container.Props.EquippedItems.RemoveAll(i =>
-                i.MainFlag is (int)ItemFlags.ItemKatNf or (int)ItemFlags.ItemKatFf);
-            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(container);
+            container.RemoveEquippedItems(i => i.MainFlag is (int)ItemFlags.ItemKatNf or (int)ItemFlags.ItemKatFf);
 
             // Like after AI_RemoveWeapon, a drawn weapon is gone and follow-up animations are weaponless. Fists stay.
             var weaponState = (WeaponState)container.Vob.FightMode;
@@ -623,7 +630,7 @@ namespace Gothic.Core.Services.Npc
             return false;
         }
 
-        private static ItemInstance GetEquippedItemBySlot(List<ItemInstance> equippedItems, int invType,
+        private static ItemInstance GetEquippedItemBySlot(IReadOnlyList<ItemInstance> equippedItems, int invType,
             int slot)
         {
             if (equippedItems == null)

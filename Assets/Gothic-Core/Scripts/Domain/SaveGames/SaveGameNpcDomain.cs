@@ -210,8 +210,8 @@ namespace Gothic.Core.Domain.SaveGames
 
         /// <summary>
         /// All overlays, oldest first - like the engine's oCNpc: the scripts' (Mdl_ApplyOverlayMds) and the fight
-        /// talents'. Many come later than the constructor: The Chronicles Of Myrtana's wounded Jorn gets HUMANS_HURT.mds
-        /// from his changed armor's script, which doesn't run again after loading.
+        /// talents'. Many come later than the constructor: The Chronicles Of Myrtana's wounded Jorn gets
+        /// HUMANS_HURT.mds from his changed armor's script, which doesn't run again after loading.
         /// </summary>
         private static void FlushOverlays(NpcContainer npc)
         {
@@ -239,7 +239,7 @@ namespace Gothic.Core.Domain.SaveGames
 
         private void RestoreEquipment(NpcContainer npc)
         {
-            npc.Props.EquippedItems.Clear();
+            var equipped = new List<ItemInstance>();
             foreach (var item in npc.Vob.Items)
             {
                 if ((item.Flags & (int)VmGothicEnums.ItemFlags.ItemActive) == 0)
@@ -253,11 +253,12 @@ namespace Gothic.Core.Domain.SaveGames
                     continue;
                 }
 
-                npc.Props.EquippedItems.Add(itemData);
+                equipped.Add(itemData);
             }
 
+            // One event per NPC for the whole list.
+            npc.SetEquippedItems(equipped);
             RestoreArmorVisual(npc);
-            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc);
         }
 
         /// <summary>

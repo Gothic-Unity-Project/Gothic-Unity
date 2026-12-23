@@ -155,8 +155,9 @@ and crossbow (`ZS_CROSSBOW`) on the back; runes and scrolls have none.
 - Shown: equipped and its real item in no hand (`VRPlayerService.HeldItems`) and no hip/shoulder holster
   (`VRCarriedItemsSaveService.Holsters`). In the backpack (its slots too) it's on the body. Drawn from the favorites
   ring or grabbed, the copy goes; put back into the backpack or the ring, it comes back.
-- Updated on events only: `NpcEquipmentChanged` (EquipDomain, the AI's equip/unequip, a dropped weapon, a loaded
-  save), `HeroItemsChanged` (every grab, release and holster change moves the item in or out of the inventory) and
+- Updated on events only: `NpcEquipmentChanged` (raised by every change of the equipped list, which only the
+  `NpcContainerExtension` equip methods write: EquipDomain, the AI's equip/unequip, a dropped weapon, a loaded save),
+  `HeroItemsChanged` (every grab, release and holster change moves the item in or out of the inventory) and
   `WorldSceneLoaded` (holsters restored from a save place their items without an inventory change). A new body (armor
   change) builds them again.
 - Per frame only the eyes' distance to the shown meshes (their mesh box, no allocations): within 0.2 m (a 2H hilt or
