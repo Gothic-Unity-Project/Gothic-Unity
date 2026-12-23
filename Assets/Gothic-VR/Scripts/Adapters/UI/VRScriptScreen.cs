@@ -22,8 +22,8 @@ namespace Gothic.VR.Adapters.UI
     /// <summary>
     /// What Ikarus/LeGo scripts draw on Gothic's screen (ScriptScreenService: views, texts, item renders - e.g. The
     /// Chronicles Of Myrtana's crafting panel) as a panel in the world: the part of the screen they draw on, placed
-    /// beside the player's view. In a dialog (the player is pinned) it is placed when something appears and left
-    /// there until all of it is gone; outside one (a mod's HUD text) it follows the head. Views are their texture,
+    /// beside the player's view. In a dialog it stays left of the dialog box, facing the head (placed once where the
+    /// box isn't shown); outside one (a mod's HUD text) it follows the head. Views are their texture,
     /// texts Gothic's font, an item render the item's mesh turning in front of the panel.
     /// In a dialog the left stick pushed sideways (moving is locked then) and a click on a view are told to the
     /// scripts' side (ScriptScreenNavigated, ScriptScreenElementClicked).
@@ -46,6 +46,8 @@ namespace Gothic.VR.Adapters.UI
         private const float _distance = 1f;
         private const float _sideAngle = -25f;
         private const float _heightBelowEyes = 0.15f;
+        // In a dialog: 3 cm left of the dialog box (at 1 m, more for a farther box).
+        private const float _gapToDialogBox = 0.03f;
         // An item turns 4 cm in front of the panel, filling 80 % of its view.
         private const float _itemDepth = 0.04f;
         private const float _itemFill = 0.8f;
@@ -55,6 +57,8 @@ namespace Gothic.VR.Adapters.UI
         // Redrawn this many frames in a row: a script changes the screen every frame - worth knowing on Quest.
         private const int _busyRebuildFrames = 30;
 
+        private readonly Vector3[] _boxCorners = new Vector3[4];
+        private VRDialog _dialog;
         private RectTransform _canvasRoot;
         private Transform _itemRoot;
         private Canvas _canvas;
@@ -73,7 +77,8 @@ namespace Gothic.VR.Adapters.UI
             _itemRoot = new GameObject("Items").transform;
             _itemRoot.SetParent(transform, false);
             GlobalEventDispatcher.ScriptScreenChanged.AddListener(OnScreenChanged);
-            SetVisible(false);
+            _canvasRoot.gameObject.SetActive(false);
+            _itemRoot.gameObject.SetActive(false);
         }
 
         private void OnDestroy()
@@ -96,7 +101,11 @@ namespace Gothic.VR.Adapters.UI
             foreach (var item in _itemMeshes.Values)
                 item.Holder.transform.Rotate(0f, _itemDegreesPerSecond * Time.deltaTime, 0f, Space.Self);
             if (_gameStateService.Dialogs.IsInDialog)
+            {
                 ReadStick();
+                // Beside the dialog box, which turns to the head: placed once when there's no box.
+                PlaceBesideDialogBox();
+            }
             else
                 // No dialog pins the player: a HUD text stays in view.
                 Place();
@@ -162,10 +171,10 @@ namespace Gothic.VR.Adapters.UI
             }
 
             var bounds = GetPixelBounds(elements);
-            if (!_isVisible)
+            _canvasRoot.sizeDelta = bounds.size;
+            if (!_isVisible && !(_gameStateService.Dialogs.IsInDialog && PlaceBesideDialogBox()))
                 Place();
             SetVisible(true);
-            _canvasRoot.sizeDelta = bounds.size;
 
             foreach (Transform child in _canvasRoot)
                 Destroy(child.gameObject);
@@ -231,15 +240,50 @@ namespace Gothic.VR.Adapters.UI
             transform.SetPositionAndRotation(
                 head.transform.position + direction * _distance + Vector3.down * _heightBelowEyes,
                 Quaternion.LookRotation(direction));
+            transform.localScale = Vector3.one;
+        }
+
+        /// <summary>
+        /// Left of the shown dialog box, centered on its height, facing the head. Farther boxes make the panel bigger
+        /// by their distance, so it reads as at 1 m. False without a shown box.
+        /// </summary>
+        private bool PlaceBesideDialogBox()
+        {
+            var head = Camera.main;
+            _dialog ??= FindFirstObjectByType<VRDialog>(FindObjectsInactive.Include);
+            if (head == null || _dialog == null || !_dialog.TryGetBoxCorners(_boxCorners))
+                return false;
+
+            var boxCenter = (_boxCorners[0] + _boxCorners[2]) * 0.5f;
+            var boxRight = _boxCorners[3] - _boxCorners[0];
+            var boxWidth = boxRight.magnitude;
+            if (boxWidth < 0.0001f)
+                return false;
+            boxRight /= boxWidth;
+
+            var headPosition = head.transform.position;
+            var scale = Mathf.Max(1f, Vector3.Distance(headPosition, boxCenter) / _distance);
+            var panelWidth = _canvasRoot.sizeDelta.x * _metersPerPixel * scale;
+            var center = boxCenter - boxRight * (boxWidth * 0.5f + _gapToDialogBox * scale + panelWidth * 0.5f);
+            var toPanel = center - headPosition;
+            if (toPanel.sqrMagnitude < 0.0001f)
+                return false;
+
+            transform.SetPositionAndRotation(center, Quaternion.LookRotation(toPanel));
+            transform.localScale = Vector3.one * scale;
+            return true;
         }
 
         private void SetVisible(bool isVisible)
         {
-            if (_isVisible != isVisible)
-                Logger.Log($"[VRScriptScreen] Script screen {(isVisible ? "shown" : "hidden")}", LogCat.Ui);
+            if (_isVisible == isVisible)
+                return;
+            Logger.Log($"[VRScriptScreen] Script screen {(isVisible ? "shown" : "hidden")}", LogCat.Ui);
             _isVisible = isVisible;
             _canvasRoot.gameObject.SetActive(isVisible);
             _itemRoot.gameObject.SetActive(isVisible);
+            // Only when it appears or goes: the scripts redraw the panel on every tab switch - a held stick would
+            // switch again every frame.
             _isStickPushed = false;
         }
 
