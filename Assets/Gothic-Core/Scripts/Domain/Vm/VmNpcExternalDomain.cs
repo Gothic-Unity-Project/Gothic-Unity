@@ -232,8 +232,8 @@ namespace Gothic.Core.Domain.Vm
                 vm.RegisterExternal<NpcInstance, string>("Npc_PlayAni", _npcAiService.ExtNpcPlayAni);
             if (IsDeclared("Npc_HasEquippedWeapon"))
                 vm.RegisterExternal<int, NpcInstance>("Npc_HasEquippedWeapon",
-                    npc => Convert.ToInt32(_npcHelperService.ExtNpcHasEquippedMeleeWeapon(npc) ||
-                                           _npcHelperService.ExtNpcHasEquippedRangedWeapon(npc)));
+                    npc => Convert.ToInt32(_npcHelperService.GetScriptEquippedMeleeWeapon(npc) != null ||
+                                           _npcHelperService.GetScriptEquippedRangedWeapon(npc) != null));
             if (IsDeclared("Npc_GetDistToPlayer"))
                 vm.RegisterExternal<int, NpcInstance>("Npc_GetDistToPlayer", _npcAiService.ExtNpcGetDistToPlayer);
             if (IsDeclared("Npc_GetInvItem"))
