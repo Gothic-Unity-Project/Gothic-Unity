@@ -275,6 +275,33 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
+        /// The scripts knock him out themselves (the engine's oCNpc::DropUnconscious, called by The Chronicles Of
+        /// Myrtana's Npc_DropUnconscious): like a hit's knockout - the NPC drops his weapon and runs ZS_Unconscious,
+        /// the hero lies down. Not on somebody already down (dead or unconscious).
+        /// </summary>
+        public void KnockOutByScript(NpcContainer victim, NpcContainer attacker)
+        {
+            if (victim?.Props == null || victim.IsDown())
+            {
+                Logger.Log($"[FightService] Script knockout of {victim?.Instance?.GetName(NpcNameSlot.Slot0)} " +
+                           "skipped - not there or already down", LogCat.Fight);
+                return;
+            }
+
+            attacker ??= victim;
+            Logger.Log($"[FightService] {victim.Instance.GetName(NpcNameSlot.Slot0)} knocked out by the scripts " +
+                       $"(attacker {attacker.Instance.GetName(NpcNameSlot.Slot0)})", LogCat.Fight);
+            if (victim.Instance.IsHero(_gameStateService.GothicVm))
+            {
+                _knockoutDomain.KnockOutHero(victim, attacker);
+                return;
+            }
+
+            DropReadiedWeapon(victim);
+            _knockoutDomain.KnockOutNpc(victim, attacker);
+        }
+
+        /// <summary>
         /// Chain lightning: a zapped victim (ZS_Zapped: B_MagicHurtNpc every second) out of hit
         /// points dies like the engine's (OpenGothic: script damage kills, only melee knocks out).
         /// </summary>
@@ -374,7 +401,13 @@ namespace Gothic.Core.Services.Npc
             if (damageOverride == null)
                 RaiseMeleeHitLanded(attacker, target, position, strike, hit.IsFullHit);
 
-            if (hit.IsDown)
+            // The hit's own OnDamage hooks knocked him out already (The Chronicles Of Myrtana's minimal damage:
+            // Npc_DropUnconscious, KnockOutByScript) - no second knockout, no stumble. Down before the hit he
+            // wouldn't be here (OnHitOnKnockedOut, IsHitIgnored).
+            if (target.IsKnockedOut())
+                Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} was knocked out by " +
+                           "the hit's hooks", LogCat.Fight);
+            else if (hit.IsDown)
                 GoDown(attacker, target, isHero, damageOverride, hit.IsDamageDontKill);
             else
             {

@@ -99,6 +99,15 @@ namespace Gothic.Core.Domain.Npc
                 damage = 0;
             }
 
+            // A hook knocked him out (Npc_DropUnconscious, FightService.KnockOutByScript): like any knocked out NPC
+            // he takes no damage - the hit doesn't kill him afterwards.
+            if (target.IsKnockedOut())
+            {
+                Logger.Log($"[FightService] {target.Instance.GetName(NpcNameSlot.Slot0)} was knocked out by the " +
+                           "hit's hooks — 0 damage", LogCat.Fight);
+                damage = 0;
+            }
+
             // After the hooks: one of them may have healed the victim or set its hit points.
             var hitPoints = target.Vob.GetAttribute((int)NpcAttribute.HitPoints);
             var maxHP = target.Vob.GetAttribute((int)NpcAttribute.HitPointsMax);
