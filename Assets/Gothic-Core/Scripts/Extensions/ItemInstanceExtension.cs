@@ -237,7 +237,7 @@ namespace Gothic.Core.Extensions
         /// The equipped items that have to leave their slot before this item can be equipped.
         /// </summary>
         public static IEnumerable<ItemInstance> GetEquipConflicts(this ItemInstance item,
-            List<ItemInstance> equippedItems)
+            IEnumerable<ItemInstance> equippedItems)
         {
             // Helmets (WEAR_HEAD) and body armor (WEAR_TORSO) are separate slots.
             if (((ItemFlags)item.MainFlag & ItemFlags.ItemKatArmor) != 0)

@@ -24,27 +24,13 @@ namespace Gothic.Core.Adapters.Vob
     /// The VOB tells the scripts what the mover does (moverState: opening/closing while it moves, open/closed when
     /// it stands - Ikarus' zCMover, VmIkarusMoverDomain). A speed the scripts write into the VOB counts from the next
     /// frame on, also inside a move. OpenTime movers close again after their stay-open time.
-    /// Timing follows OpenGothic (common/world/triggers/movetrigger.cpp).
+    /// Timing, speed curves and moverState follow OpenGothic (common/world/triggers/movetrigger.cpp), in
+    /// MoverMotionRules; this adapter runs the moves (coroutines) and keeps them going through culling.
     /// </summary>
     public class MoverAdapter : MonoBehaviour, IDamageable
     {
         [Inject] private readonly AudioService _audioService;
         [Inject] private readonly VobService _vobService;
-
-        // Below this distance (in cm, like Gothic) a segment counts as rotation-only (OpenGothic threshold).
-        private const float _rotationOnlyThresholdCm = 0.01f;
-
-        // OpenGothic: rotation speeds of slow movers are scaled up, otherwise e.g. temple doors take minutes.
-        private const float _lowRotationSpeed = 0.006f;
-        private const float _lowRotationSpeedFactor = 300f;
-
-        // OpenGothic: G2's rocking harbour boats keep their slow speed (factor 7, measured) - with 300 they shook.
-        // Like them The Chronicles Of Myrtana's (Gothic 2 mod) boats in its harbour and at the coast.
-        private const float _boatRotationSpeedFactor = 7f;
-        private static readonly string[] _boatNamePrefixes =
-        {
-            "NW_HARBOUR_BOAT_", "HARBOURBOAT", "Q308_MOVER_BOAT_", "P17_BOAT_"
-        };
 
         private IMover _mover;
         private string _chainTarget;
@@ -73,7 +59,8 @@ namespace Gothic.Core.Adapters.Vob
         // A move stopped by culling (OnDisable): its segment and progress are in the VOB, OnEnable continues it.
         private bool _isMoveSuspended;
 
-        // An OpenTime mover waits to close (StayOpen()). The wait is a coroutine: culling ends it, OnEnable restarts it.
+        // An OpenTime mover waits to close (StayOpen()). The wait is a coroutine: culling ends it, OnEnable restarts
+        // it.
         private bool _isStayingOpen;
         private Coroutine _stayOpen;
 
@@ -109,8 +96,8 @@ namespace Gothic.Core.Adapters.Vob
         // Moved to another parent: the parent mover is looked up again.
         private void OnTransformParentChanged() => _isParentMoverResolved = false;
 
-        // Culling deactivates the GO and stops its coroutines: a loop or a move goes on where it stopped once it's back,
-        // an open OpenTime mover waits its whole stay-open time again.
+        // Culling deactivates the GO and stops its coroutines: a loop or a move goes on where it stopped once it's
+        // back, an open OpenTime mover waits its whole stay-open time again.
         private void OnEnable()
         {
             if (_isLooping && !_isMoving)
@@ -199,24 +186,18 @@ namespace Gothic.Core.Adapters.Vob
         }
 
         /// <summary>
-        /// The scripts read it (Ikarus' zCMover.moverState): opening/closing while moving (towards a key other than the
-        /// first / the first), open/closed once there. Loop movers keep theirs: "opening" means their loop runs
-        /// (IsLoopRunning).
+        /// The scripts read it (Ikarus' zCMover.moverState, MoverMotionRules.GetMoverState). Loop movers keep theirs.
         /// </summary>
         private void SetMoverState(bool isMoving, bool isOpen)
         {
-            if (_mover.Behavior == MoverBehavior.Loop)
-                return;
-
-            _mover.MoverState = (int)(isMoving
-                ? isOpen ? VmGothicEnums.MoverState.Opening : VmGothicEnums.MoverState.Closing
-                : isOpen ? VmGothicEnums.MoverState.Open : VmGothicEnums.MoverState.Closed);
+            var state = MoverMotionRules.GetMoverState(_mover.Behavior, isMoving, isOpen);
+            if (state.HasValue)
+                _mover.MoverState = (int)state.Value;
         }
 
         /// <summary>
-        /// A move saved while running (StoreMoveState()) continues inside its segment, without start sound. It ends
-        /// like the original move: opening at the last key, closing at the first. SingleKeys movers (goto messages)
-        /// stop at the segment's end key.
+        /// A move saved while running (StoreMoveState()) continues inside its segment, without start sound, to
+        /// MoverMotionRules.GetResumeDestination().
         /// </summary>
         private void ResumeSavedMove()
         {
@@ -235,15 +216,12 @@ namespace Gothic.Core.Adapters.Vob
             var step = Mathf.RoundToInt(_mover.AdvanceDir);
             var from = _mover.ActKeyframe;
             var next = _mover.NextKeyframe;
-            if (state is not (VmGothicEnums.MoverState.Opening or VmGothicEnums.MoverState.Closing) ||
-                Mathf.Abs(step) != 1 || _keyframes.Length < 2 || from < 0 || from >= _keyframes.Length ||
-                next != (from + step + _keyframes.Length) % _keyframes.Length)
+            if (!MoverMotionRules.IsRunningMove(state, step, from, next, _keyframes.Length))
                 return;
 
             var isOpening = state == VmGothicEnums.MoverState.Opening;
-            var destination = _mover.Behavior == MoverBehavior.SingleKeys
-                ? next
-                : isOpening ? _keyframes.Length - 1 : 0;
+            var destination = MoverMotionRules.GetResumeDestination(_mover.Behavior, isOpening, next,
+                _keyframes.Length);
             var progress = Mathf.Clamp01(Mathf.Abs(_mover.ActKeyframeF - from));
             Logger.Log($"[MoverAdapter] {_mover.Name} continues its move [{from}]->[{next}] ({progress:P0}) " +
                        $"to key {destination}.", LogCat.Vob);
@@ -351,8 +329,14 @@ namespace Gothic.Core.Adapters.Vob
         private void CalculateAllSegmentSeconds()
         {
             _segmentSpeed = _mover.Speed;
+            var isBoat = MoverMotionRules.IsBoat(_mover.Name);
             for (var i = 0; i < _keyframes.Length; i++)
-                _segmentSeconds[i] = CalculateSegmentSeconds(i, (i + 1) % _keyframes.Length, _segmentSpeed);
+            {
+                var (fromPos, fromRot) = _keyframes[i];
+                var (toPos, toRot) = _keyframes[(i + 1) % _keyframes.Length];
+                _segmentSeconds[i] = MoverMotionRules.GetSegmentSeconds(fromPos, fromRot, toPos, toRot, _segmentSpeed,
+                    isBoat);
+            }
         }
 
         /// <summary>
@@ -370,46 +354,6 @@ namespace Gothic.Core.Adapters.Vob
             Logger.Log($"[MoverAdapter] {_mover.Name} speed {_segmentSpeed} -> {_mover.Speed}", LogCat.Vob);
             CalculateAllSegmentSeconds();
             return true;
-        }
-
-        /// <summary>
-        /// Gothic's mover speed is cm per millisecond for moving segments (OpenGothic: ticks = length / speed).
-        /// Rotation-only segments treat it as rotations per second (slow ones scaled up, see OpenGothic
-        /// scaleRotSpeed - boats less, IsBoat()).
-        /// </summary>
-        private float CalculateSegmentSeconds(int from, int to, float speed)
-        {
-            if (speed <= 0f)
-                return 0f;
-
-            var lengthCm = Vector3.Distance(_keyframes[from].pos, _keyframes[to].pos) * 100f;
-            float milliseconds;
-            if (lengthCm > _rotationOnlyThresholdCm)
-            {
-                milliseconds = lengthCm / speed;
-            }
-            else
-            {
-                var angle = Quaternion.Angle(_keyframes[from].rot, _keyframes[to].rot);
-                var rotationSpeed = IsBoat() ? speed * _boatRotationSpeedFactor
-                    : speed < _lowRotationSpeed ? speed * _lowRotationSpeedFactor
-                    : speed;
-                milliseconds = angle / 360f * 1000f / rotationSpeed;
-            }
-
-            return Mathf.Max(1f, milliseconds) / 1000f;
-        }
-
-        private bool IsBoat()
-        {
-            var name = _mover.Name ?? string.Empty;
-            foreach (var prefix in _boatNamePrefixes)
-            {
-                if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            return false;
         }
 
         /// <summary>
@@ -504,10 +448,11 @@ namespace Gothic.Core.Adapters.Vob
                 while (elapsed < duration)
                 {
                     if (UpdateSegmentSpeed())
-                        (elapsed, duration) = KeepProgress(elapsed, duration, _segmentSeconds[segmentStart]);
+                        (elapsed, duration) = MoverMotionRules.KeepProgress(elapsed, duration,
+                            _segmentSeconds[segmentStart]);
                     elapsed += Time.deltaTime;
                     _segmentProgress = Mathf.Clamp01(elapsed / duration);
-                    var t = ApplySpeedCurve(_segmentProgress, false, false);
+                    var t = MoverMotionRules.ApplySpeedCurve(_mover.SpeedType, _segmentProgress, false, false);
                     SetPose(Vector3.Lerp(startPos, endPos, t), Quaternion.Slerp(startRot, endRot, t));
                     yield return null;
                 }
@@ -752,10 +697,12 @@ namespace Gothic.Core.Adapters.Vob
                 while (elapsed < duration)
                 {
                     if (UpdateSegmentSpeed())
-                        (elapsed, duration) = KeepProgress(elapsed, duration, _segmentSeconds[segmentIndex]);
+                        (elapsed, duration) = MoverMotionRules.KeepProgress(elapsed, duration,
+                            _segmentSeconds[segmentIndex]);
                     elapsed += Time.deltaTime;
                     _segmentProgress = Mathf.Clamp01(elapsed / duration);
-                    var t = ApplySpeedCurve(_segmentProgress, isFirstSegment, isLastSegment);
+                    var t = MoverMotionRules.ApplySpeedCurve(_mover.SpeedType, _segmentProgress, isFirstSegment,
+                        isLastSegment);
                     SetPose(Vector3.Lerp(startPos, endPos, t), Quaternion.Slerp(startRot, endRot, t));
                     yield return null;
                 }
@@ -768,49 +715,6 @@ namespace Gothic.Core.Adapters.Vob
             _isMoving = false;
             SetMoverState(false, toIdx != 0);
             onDone?.Invoke();
-        }
-
-        /// <summary>
-        /// A segment's time changed (UpdateSegmentSpeed()): elapsed so that it is as far into the segment as before.
-        /// </summary>
-        private static (float elapsed, float duration) KeepProgress(float elapsed, float oldDuration,
-            float newDuration)
-        {
-            var progress = oldDuration > 0f ? Mathf.Clamp01(elapsed / oldDuration) : 1f;
-            return (progress * newDuration, newDuration);
-        }
-
-        /// <summary>
-        /// OpenGothic calcProgress: "slow" types ease only the first/last segment of a move, the Segment* types
-        /// ease every segment.
-        /// </summary>
-        private float ApplySpeedCurve(float t, bool isFirstSegment, bool isLastSegment)
-        {
-            var slowStart = (2 - t) * t * t;
-            var slowEnd = ((1 - t) * t + 1) * t;
-            var slowStartEnd = (3 - 2 * t) * t * t;
-
-            switch (_mover.SpeedType)
-            {
-                case MoverSpeedType.SlowStartEnd:
-                    if (isFirstSegment && isLastSegment)
-                        return slowStartEnd;
-                    if (isFirstSegment)
-                        return slowStart;
-                    return isLastSegment ? slowEnd : t;
-                case MoverSpeedType.SegmentSlowStartEnd:
-                    return slowStartEnd;
-                case MoverSpeedType.SlowStart:
-                    return isFirstSegment ? slowStart : t;
-                case MoverSpeedType.SegmentSlowStart:
-                    return slowStart;
-                case MoverSpeedType.SlowEnd:
-                    return isLastSegment ? slowEnd : t;
-                case MoverSpeedType.SegmentSlowEnd:
-                    return slowEnd;
-                default:
-                    return t;
-            }
         }
 
         private void PlaySfx(string sfxName)

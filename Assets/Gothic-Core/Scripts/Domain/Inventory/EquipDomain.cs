@@ -57,7 +57,7 @@ namespace Gothic.Core.Domain.Inventory
             foreach (var conflicting in item.GetEquipConflicts(props.EquippedItems).ToList())
                 UnequipItemWithEffects(npc, conflicting, deferItemFunctions, updateArmorVisual: false);
 
-            props.EquippedItems.Add(item);
+            npc.GetUserData().AddEquippedItem(item);
             ApplyItemProtection(npc, item, 1);
             if (IsCreationArmor(npc, item))
                 props.CreationArmor = item.Index;
@@ -69,7 +69,6 @@ namespace Gothic.Core.Domain.Inventory
             else if (item.IsArmor())
                 UpdateArmorVisual(npc, item);
 
-            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc.GetUserData());
             Logger.Log($"[Equip] {npc.GetName(NpcNameSlot.Slot0)} equipped '{item.Name}'", LogCat.Npc);
         }
 
@@ -84,7 +83,7 @@ namespace Gothic.Core.Domain.Inventory
             if (equipped == null)
                 return false;
 
-            props.EquippedItems.Remove(equipped);
+            npc.GetUserData().RemoveEquippedItem(equipped);
             ApplyItemProtection(npc, equipped, -1);
             // Its on_equip didn't run - neither does its on_unequip (Jorn's first clothes, changed by Npc_ChangeArmor).
             var isCreationArmor = equipped.Index == props.CreationArmor || IsCreationArmor(npc, equipped);
@@ -98,7 +97,6 @@ namespace Gothic.Core.Domain.Inventory
             else if (updateArmorVisual && equipped.IsArmor())
                 UpdateArmorVisual(npc, null);
 
-            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc.GetUserData());
             Logger.Log($"[Equip] {npc.GetName(NpcNameSlot.Slot0)} unequipped '{equipped.Name}'", LogCat.Npc);
             return true;
         }
@@ -119,8 +117,8 @@ namespace Gothic.Core.Domain.Inventory
 
         /// <summary>
         /// The engine swaps the body mesh to the armor's visual_change (or back to the naked body) whenever an armor
-        /// is (un)equipped - Greg putting on Lobart's clothes, Pedro's novice robe, Cavalorn's disguise... Not built yet
-        /// (lazy loading): InitNpc picks up MdmName later.
+        /// is (un)equipped - Greg putting on Lobart's clothes, Pedro's novice robe, Cavalorn's disguise... Not built
+        /// yet (lazy loading): InitNpc picks up MdmName later.
         /// Save/load: equipped items are saved; SaveGameNpcDomain.RestoreEquipment re-derives MdmName from them.
         /// The VR hero has no Gothic body - only protection/effects apply.
         /// </summary>
@@ -177,8 +175,7 @@ namespace Gothic.Core.Domain.Inventory
                 return;
             }
 
-            npc.Props.EquippedItems.Remove(equipped);
-            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc);
+            npc.RemoveEquippedItem(equipped);
         }
 
         /// <summary>
