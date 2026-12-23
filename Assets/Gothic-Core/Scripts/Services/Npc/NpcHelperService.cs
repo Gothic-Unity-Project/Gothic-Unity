@@ -204,7 +204,8 @@ namespace Gothic.Core.Services.Npc
         /// Returns true and sets VM.other, if NPC was found.
         ///
         /// Hint:
-        /// As WldDetectNpc and WldDetectNpc seem to be the same logic except one parameter, we implement both in this function.
+        /// As WldDetectNpc and WldDetectNpc seem to be the same logic except one parameter, we implement both in this
+        /// function.
         /// </summary>
         public bool ExtWldDetectNpcEx(NpcInstance npcInstance, int specificNpcIndex, int aiState, int guild,
             bool detectPlayer)
@@ -231,7 +232,8 @@ namespace Gothic.Core.Services.Npc
                             specificNpcIndex == i.Instance.Index) // Specific NPC is found right now?
                 .Where(i => aiState < 0 || aiState == i.Vob.CurrentStateIndex)
                 .Where(i => guild < 0 || i.Instance.Guild == guild) // check guild
-                .Where(i => (i.Go.transform.position - npcPos).sqrMagnitude <= sensesRangeSqr) // detect only within senses range
+                // detect only within senses range
+                .Where(i => (i.Go.transform.position - npcPos).sqrMagnitude <= sensesRangeSqr)
                 .OrderBy(i => (i.Go.transform.position - npcPos).sqrMagnitude) // get nearest
                 .FirstOrDefault();
 
@@ -280,8 +282,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The world item behind 'item' (e.g. for AI_GotoItem/Npc_GetDistToItem after Wld_DetectItem): its own container,
-        /// or the one this NPC detected last if it is that item.
+        /// The world item behind 'item' (e.g. for AI_GotoItem/Npc_GetDistToItem after Wld_DetectItem): its own
+        /// container, or the one this NPC detected last if it is that item.
         /// </summary>
         public VobContainer GetWorldItemContainer(NpcInstance npc, ItemInstance item)
         {
@@ -409,8 +411,8 @@ namespace Gothic.Core.Services.Npc
 
         /// <summary>
         /// Npc_GetPermAttitude: the permanent attitude only, never the temporary one (ZS_Attack_End's hostile check).
-        /// Like the engine it is the NPC's attitude towards the hero; none set (Null, most G1 NPCs) or between two NPCs:
-        /// the guild table.
+        /// Like the engine it is the NPC's attitude towards the hero; none set (Null, most G1 NPCs) or between two
+        /// NPCs: the guild table.
         /// </summary>
         public VmGothicEnums.Attitude GetPermanentAttitude(NpcContainer self, NpcContainer other)
         {
@@ -425,7 +427,8 @@ namespace Gothic.Core.Services.Npc
 
         private VmGothicEnums.Attitude GetGuildAttitude(int selfGuild, int otherGuild)
         {
-            return (VmGothicEnums.Attitude)_gameStateService.GuildAttitudes[selfGuild * _gameStateService.GuildCount + otherGuild];
+            return (VmGothicEnums.Attitude)_gameStateService.GuildAttitudes[
+                selfGuild * _gameStateService.GuildCount + otherGuild];
         }
 
         private static bool IsHero(NpcContainer npc)
@@ -454,7 +457,8 @@ namespace Gothic.Core.Services.Npc
         /// Senses check based on C_NPC.senses: hearing and smelling only need the range check,
         /// seeing additionally needs a free line of sight (and FOV unless freeLOS is set).
         /// </summary>
-        public bool CanSenseNpc(NpcInstance self, NpcInstance other, bool freeLOS, float maxRangeMeters = float.MaxValue)
+        public bool CanSenseNpc(NpcInstance self, NpcInstance other, bool freeLOS,
+            float maxRangeMeters = float.MaxValue)
         {
             // An NPC that isn't in the world (culled, not spawned yet) senses nothing and can't be sensed.
             var selfGo = self?.GetUserData()?.Go;
@@ -462,7 +466,8 @@ namespace Gothic.Core.Services.Npc
             if (selfGo == null || otherGo == null)
                 return false;
 
-            var senseRangeMeters = Mathf.Min(self.SensesRange / 100f, maxRangeMeters); // daedalus values are in cm, we need them in m
+            // daedalus values are in cm, we need them in m
+            var senseRangeMeters = Mathf.Min(self.SensesRange / 100f, maxRangeMeters);
             var range = Vector3.Distance(otherGo.transform.position, selfGo.transform.position);
 
             if (range > senseRangeMeters)
@@ -482,8 +487,8 @@ namespace Gothic.Core.Services.Npc
             // (orcs: 20 m) - also standing still behind them. Sight keeps the full range (in front, or freeLOS);
             // hearing needs noise (walking/running) within half the range; smell only works close by.
             // Guides/followers keep the engine's senses (smell all around the senses
-            // range) - ZS_GuidePC sets SENSE_SMELL with HAI_DIST_ASSESS_MONSTER so B_AssessEnemy spots monsters on the way
-            // ("another one of these beasts"); with the quiet senses Baal Parvez only reacted once bitten.
+            // range) - ZS_GuidePC sets SENSE_SMELL with HAI_DIST_ASSESS_MONSTER so B_AssessEnemy spots monsters on the
+            // way ("another one of these beasts"); with the quiet senses Baal Parvez only reacted once bitten.
             if (!(IsInEscortState(self)))
                 return CanSenseNpcQuietly(self, other, senses, freeLOS, range, senseRangeMeters);
 
@@ -567,8 +572,8 @@ namespace Gothic.Core.Services.Npc
                 return false;
             }
 
-            // Hint: For forward direction check, we can't use HeadMesh as e.g., Molerat's head is rotated to have red axis (right) as forward.
-            //       OpenGothic is therefore using Body rotation, too.
+            // Hint: For forward direction check, we can't use HeadMesh as e.g., Molerat's head is rotated to have red
+            // axis (right) as forward. OpenGothic is therefore using Body rotation, too.
             var selfRoot = selfContainer.Go.transform;
             var otherRoot = otherContainer.Go.transform;
             var selfHead = selfContainer.PrefabProps.Head ?? selfRoot;
@@ -589,16 +594,17 @@ namespace Gothic.Core.Services.Npc
             var inSightRange = distanceToNpc <= self.SensesRange / 100f; // SensesRange is in cm.
 
             var hasLineOfSightCollisions = inSightRange &&
-                                           IsSightBlocked(selfRealHeadPosition, otherRealHeadPosition, selfRoot, otherRoot);
+                IsSightBlocked(selfRealHeadPosition, otherRealHeadPosition, selfRoot, otherRoot);
 
-            // Calculate horizontal direction only (ignore Y axis for FOV check), basically a Gobbo is only using x+z for FOV and hero standing in front of it will work correctly.
+            // Calculate horizontal direction only (ignore Y axis for FOV check), basically a Gobbo is only using x+z
+            // for FOV and hero standing in front of it will work correctly.
             var directionToTarget = new Vector3(
                 otherGroundPosition.x - selfGroundPosition.x,
                 0f,
                 otherGroundPosition.z - selfGroundPosition.z
             ).normalized;
-            // UseMob aligns the root with the mob slot, but sit transitions turn the body around - look the way it does.
-            // (BsSit is already set while walking to the mob, the state id only once seated.)
+            // UseMob aligns the root with the mob slot, but sit transitions turn the body around - look the way it
+            // does. (BsSit is already set while walking to the mob, the state id only once seated.)
             var isSeated = selfContainer.Props.BodyState == VmGothicEnums.BodyState.BsSit && selfContainer.IsUsingMob();
             var selfForward = isSeated ? -selfRoot.forward : selfRoot.forward;
             var selfForwardHorizontal = new Vector3(selfForward.x, 0f, selfForward.z).normalized;
@@ -652,7 +658,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The collider blocks the line: where the line meets it, or behind see-through polygons further in, it's solid.
+        /// The collider blocks the line: where the line meets it, or behind see-through polygons further in, it's
+        /// solid.
         /// </summary>
         private bool IsSolidAlong(RaycastHit hit, Vector3 direction, float lineLength)
         {

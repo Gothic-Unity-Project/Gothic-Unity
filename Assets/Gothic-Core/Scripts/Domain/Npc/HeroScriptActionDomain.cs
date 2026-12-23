@@ -45,7 +45,8 @@ namespace Gothic.Core.Domain.Npc
         /// The one gate of the hero's script actions (AI_PlayAni, AI_PlayAniBS, AI_Wait, AI_UseItemToState,
         /// AI_DrawWeapon, AI_ReadyMeleeWeapon, AI_ReadyRangedWeapon, AI_ReadySpell, AI_RemoveWeapon): true if npc is
         /// the hero and this domain takes the action. Animations and waits only play on his body while a cutscene
-        /// camera shows it (needsCutsceneCamera, EnableCutsceneCameras); weapon draws always (decided: also in dialogs).
+        /// camera shows it (needsCutsceneCamera, EnableCutsceneCameras); weapon draws always (decided: also in
+        /// dialogs).
         /// </summary>
         public bool IsHandled(NpcInstance npc, bool needsCutsceneCamera)
         {

@@ -182,11 +182,11 @@ namespace Gothic.Core.Domain.Npc
 
             var isRequirementCapped = false;
 
-            if (isHeroAttacker && weapon != null && !IsWeaponRequirementMet(attacker, weapon, out var requirement, out _,
-                    out _))
+            if (isHeroAttacker && weapon != null &&
+                !IsWeaponRequirementMet(attacker, weapon, out var requirement, out _, out _))
             {
-                Logger.Log($"[FightService] The hero lacks {requirement} for '{weapon.Name}' - {damage} damage capped " +
-                           "to 1", LogCat.Fight);
+                Logger.Log($"[FightService] The hero lacks {requirement} for '{weapon.Name}' - {damage} damage " +
+                           "capped to 1", LogCat.Fight);
                 damage = Mathf.Min(damage, 1);
                 isRequirementCapped = true;
             }
