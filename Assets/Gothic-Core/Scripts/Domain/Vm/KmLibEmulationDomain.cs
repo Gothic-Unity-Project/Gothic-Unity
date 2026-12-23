@@ -54,10 +54,10 @@ namespace Gothic.Core.Domain.Vm
         private const string _musicCurrentOverride = "MUSIC_CURRENTOVERRIDE";
 
         private const string _optionSection = "GAME";
-        // Written when Gothic.ini has no value yet (a player's choice stays): the hint on unread documents, the summon's
-        // health bar, vomiting after bad food and "(Niespróbowane)" on untasted dishes - on for immersion. The scripts
-        // set the first three to 1 themselves when missing (INIT_*_ALWAYS), the food one never (INIT_FOODBONUS_ALWAYS
-        // isn't called).
+        // Written when Gothic.ini has no value yet (a player's choice stays): the hint on unread documents, the
+        // summon's health bar, vomiting after bad food and "(Niespróbowane)" on untasted dishes - on for immersion.
+        // The scripts set the first three to 1 themselves when missing (INIT_*_ALWAYS), the food one never
+        // (INIT_FOODBONUS_ALWAYS isn't called).
         private static readonly string[] _defaultOnOptions =
         {
             "showUnreadDocsIndicator", "showSummonUI", "showEnableVomit", "showFoodBonus"
@@ -260,9 +260,9 @@ namespace Gothic.Core.Domain.Vm
 
         /// <summary>
         /// The engine's oCInformationManager has the talking NPC set while a dialog is open. KM 2.0 reads it through
-        /// Ikarus in ZS_Talk_Loop and keeps the NPC talking until it saw one (ZSTALKBUGFIX2) - we have no engine object
-        /// behind MEM_InformationMan, the NPC stayed in ZS_Talk forever and no other dialog started. The flag stands for
-        /// "the information manager had an NPC" once our dialog is open.
+        /// Ikarus in ZS_Talk_Loop and keeps the NPC talking until it saw one (ZSTALKBUGFIX2) - we have no engine
+        /// object behind MEM_InformationMan, the NPC stayed in ZS_Talk forever and no other dialog started. The flag
+        /// stands for "the information manager had an NPC" once our dialog is open.
         /// </summary>
         private void OnDialogOpened()
         {
