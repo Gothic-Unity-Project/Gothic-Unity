@@ -178,7 +178,7 @@ namespace Gothic.Core.Services.Npc
 
             // Externals run inside a script: on_unequip runs next frame, like the script equips (ExtEquipItem).
             if (item.StaysEquippedOutsideBackpack())
-                _equipDomain.RemoveEquippedWeapon(container, item);
+                _equipDomain.RemoveEquippedWeapon(container, item, withEffects: true);
             else
                 _equipDomain.UnequipItemWithEffects(npc, item, deferItemFunctions: true);
         }
