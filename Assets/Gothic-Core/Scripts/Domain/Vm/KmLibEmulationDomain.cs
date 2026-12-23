@@ -24,6 +24,7 @@ namespace Gothic.Core.Domain.Vm
     ///   VmLeGoFrameFunctionsDomain schedules them;
     /// - its information manager: an open dialog sets ZSTALKBUGFIX2 (OnDialogOpened);
     /// - its [GAME] options (MENU_OPT_GAME_PAGE2): defaults and the ones VR can't use (ApplyOptionDefaults);
+    /// - our option for its variables, around the global scripts (OnGlobalScriptsRunning);
     /// - an item's description function (C_ITEM.magic) before it is shown (RefreshItemDescription);
     /// - the telekinesis cast on a puzzle item (TryTelekinesisScriptTrigger).
     /// One per Gothic VM, owned by VmExternalService.
@@ -115,6 +116,8 @@ namespace Gothic.Core.Domain.Vm
                 LogCat.ZenKit);
             GlobalEventDispatcher.DialogOpened.AddListener(OnDialogOpened);
             GlobalEventDispatcher.DialogStartRefused.AddListener(OnDialogStartRefused);
+            GlobalEventDispatcher.StartupGlobalCalled.AddListener(OnGlobalScriptsRunning);
+            GlobalEventDispatcher.InitGlobalCalling.AddListener(OnGlobalScriptsRunning);
             ApplyOptionDefaults();
 
             if (vm.GetSymbolByName(_perFrameFunction) == null)
@@ -210,8 +213,10 @@ namespace Gothic.Core.Domain.Vm
         /// After STARTUP_GLOBAL (it sets the Hardcore parts of a new game from the chosen difficulty) and before
         /// INIT_GLOBAL (a loaded game has the saved value): our options the scripts read from their variables. Before
         /// the world's NPCs are made - their B_SetVisuals_* choose the monster overlays by HARDCORE_RANDOMFAI.
+        /// Sets it to 1 and never back to 0, on purpose: a game saved with the option keeps it
+        /// (Docs/adr/2026-12-22-km-engine-calls.md, round 2).
         /// </summary>
-        public void ApplyGameOptions()
+        private void OnGlobalScriptsRunning()
         {
             if (!IsKmLib || _configService.Gothic.GetInt(AdvancedEnemyBehaviourOption) != 1)
                 return;
@@ -245,6 +250,8 @@ namespace Gothic.Core.Domain.Vm
         {
             GlobalEventDispatcher.DialogOpened.RemoveListener(OnDialogOpened);
             GlobalEventDispatcher.DialogStartRefused.RemoveListener(OnDialogStartRefused);
+            GlobalEventDispatcher.StartupGlobalCalled.RemoveListener(OnGlobalScriptsRunning);
+            GlobalEventDispatcher.InitGlobalCalling.RemoveListener(OnGlobalScriptsRunning);
             _perFrameFunctions.Clear();
             IsKmLib = false;
         }
