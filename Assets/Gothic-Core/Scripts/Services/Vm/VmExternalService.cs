@@ -15,6 +15,7 @@ namespace Gothic.Core.Services.Vm
         private VmIkarusLeGoDomain _ikarusLeGoDomain;
         private KmLibEmulationDomain _kmLibDomain;
         private KmCraftingViewDomain _kmCraftingViewDomain;
+        private KmChoicePreviewDomain _kmChoicePreviewDomain;
 
         public void RegisterExternals()
         {
@@ -30,6 +31,9 @@ namespace Gothic.Core.Services.Vm
             // The Chronicles Of Myrtana 2.0's crafting panel, drawn with LeGo's screen functions.
             _kmCraftingViewDomain = new KmCraftingViewDomain().Inject();
             _kmCraftingViewDomain.Init();
+            // Its hover hooks on the dialog box the story needs (the Volfzacke puzzle).
+            _kmChoicePreviewDomain = new KmChoicePreviewDomain().Inject();
+            _kmChoicePreviewDomain.Init();
         }
 
         /// <summary>
@@ -82,6 +86,8 @@ namespace Gothic.Core.Services.Vm
         {
             _kmCraftingViewDomain?.Stop();
             _kmCraftingViewDomain = null;
+            _kmChoicePreviewDomain?.Stop();
+            _kmChoicePreviewDomain = null;
             _ikarusLeGoDomain?.Stop();
             _ikarusLeGoDomain = null;
             _kmLibDomain?.Stop();
