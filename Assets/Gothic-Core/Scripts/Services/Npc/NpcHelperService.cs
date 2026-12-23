@@ -52,6 +52,8 @@ namespace Gothic.Core.Services.Npc
         public NpcHelperService()
         {
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(OnLoadingSceneLoaded);
+            // An item of the old VM must not survive a load.
+            GlobalEventDispatcher.UnloadGameStart.AddListener(() => HeroReadiedMeleeWeapon = null);
         }
 
         private void OnLoadingSceneLoaded()
@@ -112,7 +114,7 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// The melee weapon the VR hero holds in a hand right now, or the one his body drew in a cutscene - his
         /// "readied" weapon for Npc_GetReadiedWeapon (e.g. orcs tolerate a hero holding the Ulu-Mulu,
-        /// C_OtherIsToleratedEnemy). Written by SetHeroReadiedMeleeWeapon only.
+        /// C_OtherIsToleratedEnemy). Written by SetHeroReadiedMeleeWeapon only, forgotten when a game is unloaded.
         /// </summary>
         public ItemInstance HeroReadiedMeleeWeapon { get; private set; }
 

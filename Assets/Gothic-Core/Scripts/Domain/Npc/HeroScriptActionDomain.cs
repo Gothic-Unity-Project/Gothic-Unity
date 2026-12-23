@@ -31,7 +31,13 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly VmCacheService _vmCacheService;
 
         // The hero's item state for AI_UseItemToState: -1 standing, 0.. the item's states (T_POTION_STAND_2_S0).
+        // Back to standing when a game is unloaded.
         private int _itemState = -1;
+
+        public HeroScriptActionDomain()
+        {
+            GlobalEventDispatcher.UnloadGameStart.AddListener(() => _itemState = -1);
+        }
 
         /// <summary>
         /// The step at its turn among the hero's lines in a dialog, else now.
