@@ -53,6 +53,13 @@ namespace Gothic.Core
 
         public static readonly UnityEvent<GameObject> MusicZoneEntered = new();
         public static readonly UnityEvent<GameObject> MusicZoneExited = new();
+
+        /// <summary>
+        /// Another music zone plays (MusicDomain): its VOB name (e.g. "SILBACH_VIL"), the world's default zone's when
+        /// the hero is in none. Raised at a world's start too. The Chronicles Of Myrtana's scripts hook the engine's
+        /// theme change (VmEngineCallDomain).
+        /// </summary>
+        public static readonly UnityEvent<string> MusicZoneChanged = new();
         public static readonly UnityEvent<string, string> LevelChangeTriggered = new();
         
         public static readonly UnityEvent GothicInisInitialized = new();
