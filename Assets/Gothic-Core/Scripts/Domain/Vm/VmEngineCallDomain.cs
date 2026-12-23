@@ -5,6 +5,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
+using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
 using Reflex.Attributes;
@@ -24,6 +25,8 @@ namespace Gothic.Core.Domain.Vm
     ///   - SetDialogueToldProperty(info, told): oCInfo.told - Q108 offers Kurt's dialog again.
     ///   - Mob_ChangeFocusName(vob, name): oCMob.name - mining spots run dry, searched places say "nothing".
     ///   - oCNpcInventory::Insert hooked to B_OnItemTaken(item): SQ118's weeds, teleport runes, item conversions.
+    ///   - Npc_DropUnconscious(npc, attacker): oCNpc::DropUnconscious - Q514's warriors out of the fight, Q515's
+    ///     Riordian, the OnDamage hooks' minimal damage (humans go down), the mind spell.
     /// Each one only when the scripts declare it with the expected signature. One per Gothic VM, owned by
     /// VmIkarusLeGoDomain.
     /// </summary>
@@ -63,6 +66,8 @@ namespace Gothic.Core.Domain.Vm
                 guard.OverrideFunction<int, int>("SETDIALOGUETOLDPROPERTY", SetDialogueTold);
             if (_vm.HasSignature("MOB_CHANGEFOCUSNAME", typeof(int), typeof(string), typeof(string)))
                 guard.OverrideFunction<int, string, string>("MOB_CHANGEFOCUSNAME", ChangeFocusName);
+            if (_vm.HasSignature("NPC_DROPUNCONSCIOUS", null, typeof(NpcInstance), typeof(NpcInstance)))
+                guard.OverrideFunction<NpcInstance, NpcInstance>("NPC_DROPUNCONSCIOUS", DropUnconscious);
 
             if (_vm.HasSignature(_itemTakenFunction, null, typeof(ItemInstance)))
             {
@@ -107,6 +112,25 @@ namespace Gothic.Core.Domain.Vm
         {
             // Resolved when called - injected, the dialogs closed a DI cycle through VmExternalService.
             ReflexProjectInstaller.DIContainer.Resolve<DialogService>().SetInfoTold(info, isTold != 0);
+        }
+
+        /// <summary>
+        /// Knocked out like by a hit (FightService.KnockOutByScript). The engine's float parameter (Ikarus passes 0)
+        /// is the time he stays down - ZS_Unconscious decides that here.
+        /// </summary>
+        private void DropUnconscious(NpcInstance npc, NpcInstance attacker)
+        {
+            var victim = npc?.GetUserData();
+            if (victim == null)
+            {
+                Logger.LogWarning("[Ikarus] Npc_DropUnconscious: no NPC in the world - nothing happens.",
+                    LogCat.ZenKit);
+                return;
+            }
+
+            // Resolved when called, like the dialogs: FightService reaches the VM services.
+            ReflexProjectInstaller.DIContainer.Resolve<FightService>()
+                .KnockOutByScript(victim, attacker?.GetUserData());
         }
 
         /// <returns>FALSE if the name is no symbol of the scripts (the script's own answer), else TRUE.</returns>
