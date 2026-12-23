@@ -58,6 +58,9 @@ namespace Gothic.VR.Services
         [Inject] private readonly UnityMonoService _unityMonoService;
 
         private bool _isInitialized;
+        // Counts the removes (and unloads): a draw into the hand that is grabbed a frame later (GrabNextFrame) is
+        // dropped if one came meanwhile - AI_RemoveWeapon runs a frame after the draw in a dialog's queue.
+        private int _drawGeneration;
 
         /// <summary>
         /// The fight mode of a script's draw the hero's body shows in a cutscene, NoWeapon if none.
@@ -76,6 +79,13 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.HeroWeaponDrawRequested.AddListener(OnDrawRequested);
             GlobalEventDispatcher.HeroWeaponRemoveRequested.AddListener(OnRemoveRequested);
             GlobalEventDispatcher.CutsceneCameraEnded.AddListener(OnCutsceneCameraEnded);
+            GlobalEventDispatcher.UnloadGameStart.AddListener(OnUnloadGameStart);
+        }
+
+        private void OnUnloadGameStart()
+        {
+            // VRWeaponService forgets the cutscene's draw itself.
+            _drawGeneration++;
         }
 
         private void OnDrawRequested(ItemInstance item, VmGothicEnums.WeaponState weaponState)
@@ -98,6 +108,7 @@ namespace Gothic.VR.Services
 
         private void OnRemoveRequested()
         {
+            _drawGeneration++;
             var previous = CutsceneDrawnState;
             var isCutsceneDraw = previous != VmGothicEnums.WeaponState.NoWeapon;
             if (isCutsceneDraw)
@@ -198,18 +209,30 @@ namespace Gothic.VR.Services
             if (handModel != null)
                 container.Go.transform.SetPositionAndRotation(handModel.transform.position,
                     handModel.transform.rotation);
-            _unityMonoService.StartCoroutine(GrabNextFrame(side.Value, container, grabbable, symbolName));
+            _unityMonoService.StartCoroutine(GrabNextFrame(side.Value, container, grabbable, symbolName,
+                _drawGeneration));
             return true;
         }
 
         /// <summary>
         /// A frame later: a backend may make a freshly spawned item grabbable only in its Start (XRI). Like the
-        /// favorites ring: the grab counted it into the inventory - one less in the backpack.
+        /// favorites ring: the grab counted it into the inventory - one less in the backpack. A remove (or unload)
+        /// meanwhile cancels it: G1's Milten ore scene draws, plays an animation and removes the weapon, the remove
+        /// ran first and found nothing, then the weapon stayed drawn.
         /// </summary>
         private IEnumerator GrabNextFrame(VrHandSide side, VobContainer container, VrInteractable grabbable,
-            string symbolName)
+            string symbolName, int drawGeneration)
         {
             yield return null;
+            if (drawGeneration != _drawGeneration)
+            {
+                Logger.Log($"[HeroScriptWeapon] {symbolName}: put away before it reached the {side} hand - not drawn",
+                    LogCat.VR);
+                if (container.Go != null)
+                    _vobService.RemoveWorldItem(container);
+                yield break;
+            }
+
             var rig = _vrPlayerService.Rig;
             if (container.Go == null || grabbable == null || rig == null || !IsHandFree(side) ||
                 !rig.TryGrabIntoHand(side, grabbable))
