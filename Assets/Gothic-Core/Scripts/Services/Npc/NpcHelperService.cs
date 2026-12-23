@@ -110,10 +110,20 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The melee weapon the VR hero holds in a hand right now (set by VRWeaponService) - his "readied" weapon for
-        /// Npc_GetReadiedWeapon (e.g. orcs tolerate a hero holding the Ulu-Mulu, C_OtherIsToleratedEnemy).
+        /// The melee weapon the VR hero holds in a hand right now, or the one his body drew in a cutscene - his
+        /// "readied" weapon for Npc_GetReadiedWeapon (e.g. orcs tolerate a hero holding the Ulu-Mulu,
+        /// C_OtherIsToleratedEnemy). Written by SetHeroReadiedMeleeWeapon only.
         /// </summary>
-        public ItemInstance HeroReadiedMeleeWeapon { get; set; }
+        public ItemInstance HeroReadiedMeleeWeapon { get; private set; }
+
+        /// <summary>
+        /// The one writer of HeroReadiedMeleeWeapon: VRWeaponService.UpdateHeroWeaponState, which owns the VR hero's
+        /// weapon state (hands and a script's draw) and sets his fight mode next to it.
+        /// </summary>
+        public void SetHeroReadiedMeleeWeapon(ItemInstance item)
+        {
+            HeroReadiedMeleeWeapon = item;
+        }
 
         /// <summary>
         /// The equipped melee weapon as the scripts see it (Npc_GetEquippedMeleeWeapon / Npc_HasEquippedMeleeWeapon).
