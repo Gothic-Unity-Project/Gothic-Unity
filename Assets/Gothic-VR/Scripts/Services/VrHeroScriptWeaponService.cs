@@ -34,8 +34,10 @@ namespace Gothic.VR.Services
     ///   PERC_DRAWWEAPON) - Npc_HasReadiedMeleeWeapon(hero) and Npc_IsInFightMode are true afterwards.
     /// - Put away: an equipped weapon in a hand goes into the backpack with the sheathe sound and stays equipped
     ///   (VrFavoritesService.KeepTakenWeaponEquipped).
-    /// - While a cutscene camera shows him his body draws it (VrHeroScenePose) and the fight mode is set meanwhile
-    ///   (scripts ask it). When the camera ends, a weapon still drawn goes into the VR hand.
+    /// - While a cutscene camera shows him his body draws it (HeroSceneWeaponChanged -> VrHeroScenePose) and the
+    ///   fight mode is set meanwhile (scripts ask it; VRWeaponService.SetScriptDrawnWeapon holds the draw). When the
+    ///   camera ends, a weapon still drawn goes into the VR hand. This service is the one listener of the draw and
+    ///   remove requests: it decides hand or body once, so no listener order matters.
     /// - Fists and magic: nothing for the hands (VR fists and runes are the player's own), only the fight mode in a
     ///   cutscene.
     /// Save/load: nothing kept. A weapon in a hand isn't saved as held (VRCarriedItemsSaveService) - after loading it's
@@ -50,17 +52,17 @@ namespace Gothic.VR.Services
         [Inject] private readonly PlayerService _playerService;
         [Inject] private readonly VobService _vobService;
         [Inject] private readonly VobMeshCullingService _vobMeshCullingService;
-        [Inject] private readonly NpcAiService _npcAiService;
-        [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly NpcInventoryService _npcInventoryService;
         [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly UnityMonoService _unityMonoService;
 
-        // Drawn by the hero's body in a cutscene: into the VR hand when the camera ends.
-        private ItemInstance _cutsceneItem;
-        private VmGothicEnums.WeaponState _cutsceneState = VmGothicEnums.WeaponState.NoWeapon;
         private bool _isInitialized;
+
+        /// <summary>
+        /// The fight mode of a script's draw the hero's body shows in a cutscene, NoWeapon if none.
+        /// </summary>
+        public VmGothicEnums.WeaponState CutsceneDrawnState => _vrWeaponService.ScriptDrawnState;
 
         /// <summary>
         /// Called once the VR scope is built (ReflexVRSceneInstaller).
@@ -74,7 +76,6 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.HeroWeaponDrawRequested.AddListener(OnDrawRequested);
             GlobalEventDispatcher.HeroWeaponRemoveRequested.AddListener(OnRemoveRequested);
             GlobalEventDispatcher.CutsceneCameraEnded.AddListener(OnCutsceneCameraEnded);
-            GlobalEventDispatcher.UnloadGameStart.AddListener(ForgetCutsceneDraw);
         }
 
         private void OnDrawRequested(ItemInstance item, VmGothicEnums.WeaponState weaponState)
@@ -82,11 +83,11 @@ namespace Gothic.VR.Services
             if (_cutsceneCameraService.IsPlaying)
             {
                 // His body draws it (VrHeroScenePose) - the scripts see him armed meanwhile.
-                _cutsceneItem = item;
-                _cutsceneState = weaponState;
-                if (weaponState is VmGothicEnums.WeaponState.W1H or VmGothicEnums.WeaponState.W2H)
-                    _npcHelperService.HeroReadiedMeleeWeapon = item;
-                _npcAiService.ExtSetHeroWeaponState(weaponState);
+                var previous = CutsceneDrawnState;
+                if (previous == weaponState)
+                    return;
+                _vrWeaponService.SetScriptDrawnWeapon(item, weaponState);
+                GlobalEventDispatcher.HeroSceneWeaponChanged.Invoke(item, previous, weaponState);
                 Logger.Log($"[HeroScriptWeapon] {weaponState} ({item?.Name ?? "no item"}) drawn by the body in the " +
                            "cutscene - into the VR hand once it ends", LogCat.VR);
                 return;
@@ -97,8 +98,14 @@ namespace Gothic.VR.Services
 
         private void OnRemoveRequested()
         {
-            var isCutsceneDraw = _cutsceneState != VmGothicEnums.WeaponState.NoWeapon;
-            ForgetCutsceneDraw();
+            var previous = CutsceneDrawnState;
+            var isCutsceneDraw = previous != VmGothicEnums.WeaponState.NoWeapon;
+            if (isCutsceneDraw)
+            {
+                // Only set while the camera shows him (CutsceneCameraEnded clears it): his body sheathes it.
+                _vrWeaponService.ClearScriptDrawnWeapon();
+                GlobalEventDispatcher.HeroSceneWeaponChanged.Invoke(null, previous, VmGothicEnums.WeaponState.NoWeapon);
+            }
             var count = PutAwayHeldWeapons();
             if (isCutsceneDraw || count > 0)
                 _vrWeaponService.UpdateHeroWeaponState();
@@ -109,22 +116,17 @@ namespace Gothic.VR.Services
 
         private void OnCutsceneCameraEnded(string cameraName)
         {
-            if (_cutsceneState == VmGothicEnums.WeaponState.NoWeapon)
+            var weaponState = CutsceneDrawnState;
+            if (weaponState == VmGothicEnums.WeaponState.NoWeapon)
                 return;
 
-            var item = _cutsceneItem;
-            var weaponState = _cutsceneState;
-            ForgetCutsceneDraw();
+            var item = _vrWeaponService.ScriptDrawnWeapon;
+            // The fight mode stays: the grab into the hand updates it (no PERC_ASSESSREMOVEWEAPON in between).
+            _vrWeaponService.ClearScriptDrawnWeapon();
             Logger.Log($"[HeroScriptWeapon] Cutscene {cameraName} over with {weaponState} drawn", LogCat.VR);
             // Fists, magic and a weapon that couldn't go into a hand: the fight mode follows the hands again.
             if (!TakeIntoHand(item, weaponState))
                 _vrWeaponService.UpdateHeroWeaponState();
-        }
-
-        private void ForgetCutsceneDraw()
-        {
-            _cutsceneItem = null;
-            _cutsceneState = VmGothicEnums.WeaponState.NoWeapon;
         }
 
         /// <summary>

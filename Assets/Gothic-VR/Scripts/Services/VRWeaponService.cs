@@ -58,6 +58,21 @@ namespace Gothic.VR.Services
         // Fists. Created on first use, like the stab finish (its services live in the VR scene scope).
         private VrFistDomain _fistDomain;
 
+        // A script's draw his body shows in a cutscene (VrHeroScriptWeaponService): it wins over the hands until it is
+        // sheathed or the camera ends. NoWeapon: none.
+        private ItemInstance _scriptDrawnWeapon;
+        private VmGothicEnums.WeaponState _scriptDrawnState = VmGothicEnums.WeaponState.NoWeapon;
+
+        /// <summary>
+        /// The weapon a script drew on the hero's body in a cutscene (null: fists, magic or none).
+        /// </summary>
+        public ItemInstance ScriptDrawnWeapon => _scriptDrawnWeapon;
+
+        /// <summary>
+        /// The fight mode of a script's draw in a cutscene, NoWeapon if none.
+        /// </summary>
+        public VmGothicEnums.WeaponState ScriptDrawnState => _scriptDrawnState;
+
         public void Init()
         {
             GlobalEventDispatcher.HeroWeaponAttackStarted.AddListener(OnWeaponAttackStarted);
@@ -66,6 +81,8 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.PlayerPrefUpdated.AddListener(OnPlayerPrefUpdated);
             GlobalEventDispatcher.MeleeHitLanded.AddListener(OnMeleeHitLanded);
             GlobalEventDispatcher.NpcAttributeChanged.AddListener(OnNpcAttributeChanged);
+            // An item of the old VM must not survive a load.
+            GlobalEventDispatcher.UnloadGameStart.AddListener(ClearScriptDrawnWeapon);
         }
 
         /// <summary>
@@ -279,13 +296,37 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
+        /// A script drew the hero's weapon while a cutscene camera shows his body (VrHeroScriptWeaponService): the
+        /// scripts see him armed (fight mode, Npc_GetReadiedWeapon) until ClearScriptDrawnWeapon.
+        /// </summary>
+        public void SetScriptDrawnWeapon(ItemInstance item, VmGothicEnums.WeaponState state)
+        {
+            _scriptDrawnWeapon = item;
+            _scriptDrawnState = state;
+            UpdateHeroWeaponState();
+        }
+
+        /// <summary>
+        /// The script's draw is over (sheathed, the camera ended, the game unloaded). The fight mode stays until the
+        /// next UpdateHeroWeaponState - callers update it, unless a grab into the hand follows and does.
+        /// </summary>
+        public void ClearScriptDrawnWeapon()
+        {
+            _scriptDrawnWeapon = null;
+            _scriptDrawnState = VmGothicEnums.WeaponState.NoWeapon;
+        }
+
+        /// <summary>
         /// Gothic knows only one readied weapon at a time. VR hands can hold several, so we pick:
-        /// melee weapon in any hand > held crossbow/bow > readied rune (VRRuneCaster) > fist > nothing.
-        /// NPCs react to the result via PERC_DRAWWEAPON/PERC_ASSESSFIGHTER/PERC_ASSESSREMOVEWEAPON.
+        /// a script's draw in a cutscene > melee weapon in any hand > held crossbow/bow > readied rune (VRRuneCaster) >
+        /// fist > nothing. NPCs react to the result via PERC_DRAWWEAPON/PERC_ASSESSFIGHTER/PERC_ASSESSREMOVEWEAPON.
+        /// The one writer of the hero's fight mode and readied melee weapon (NpcHelperService.HeroReadiedMeleeWeapon).
         /// </summary>
         public void UpdateHeroWeaponState()
         {
-            var state = _firstAttackDomain.GetWeaponState();
+            var state = _scriptDrawnState;
+            if (state == VmGothicEnums.WeaponState.NoWeapon)
+                state = _firstAttackDomain.GetWeaponState();
             if (state == VmGothicEnums.WeaponState.NoWeapon)
                 state = _secondAttackDomain.GetWeaponState();
             if (state == VmGothicEnums.WeaponState.NoWeapon)
@@ -297,7 +338,10 @@ namespace Gothic.VR.Services
 
             // Which melee weapon is readied - Npc_GetReadiedWeapon (orcs tolerate the Ulu-Mulu in the hero's hand).
             var meleeWeapon = _firstAttackDomain.WeaponVobContainer ?? _secondAttackDomain.WeaponVobContainer;
-            _npcHelperService.HeroReadiedMeleeWeapon = meleeWeapon?.GetItemInstance();
+            var isScriptMelee = _scriptDrawnState is VmGothicEnums.WeaponState.W1H or VmGothicEnums.WeaponState.W2H;
+            _npcHelperService.SetHeroReadiedMeleeWeapon(isScriptMelee
+                ? _scriptDrawnWeapon
+                : meleeWeapon?.GetItemInstance());
 
             _npcAiService.ExtSetHeroWeaponState(state);
         }
