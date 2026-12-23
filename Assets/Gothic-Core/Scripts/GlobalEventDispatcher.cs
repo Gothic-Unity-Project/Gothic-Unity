@@ -536,6 +536,20 @@ namespace Gothic.Core
         /// </summary>
         public static readonly UnityEvent<int, int> HeroItemsReceived = new();
 
+        // The world's global scripts (NpcInitializerDomain), synchronous: a listener runs before the next script.
+
+        /// <summary>
+        /// STARTUP_GLOBAL returned (a world's first visit), before STARTUP_{WORLD} inserts the world's NPCs.
+        /// The Chronicles Of Myrtana: our option for its variables (KmLibEmulationDomain).
+        /// </summary>
+        public static readonly UnityEvent StartupGlobalCalled = new();
+
+        /// <summary>
+        /// INIT_GLOBAL runs next (every world load - a loaded game has the saved script variables now).
+        /// The Chronicles Of Myrtana: our option for its variables again (KmLibEmulationDomain).
+        /// </summary>
+        public static readonly UnityEvent InitGlobalCalling = new();
+
         // Script moments that may change story variables (Kapitel, MIS_*): raised after the script returned.
 
         /// <summary>
