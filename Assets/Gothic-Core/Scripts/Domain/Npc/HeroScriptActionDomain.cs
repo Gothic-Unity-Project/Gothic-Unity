@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -61,9 +60,8 @@ namespace Gothic.Core.Domain.Npc
             if (hero?.Props == null)
                 return;
 
-            var equipped = hero.Props.EquippedItems;
-            var melee = equipped.FirstOrDefault(i => i.MainFlag == (int)VmGothicEnums.ItemFlags.ItemKatNf);
-            var ranged = equipped.FirstOrDefault(i => i.MainFlag == (int)VmGothicEnums.ItemFlags.ItemKatFf);
+            var melee = hero.Props.EquippedItems.GetEquippedMeleeWeapon();
+            var ranged = hero.Props.EquippedItems.GetEquippedRangedWeapon();
             var meleeState = melee == null
                 ? VmGothicEnums.WeaponState.NoWeapon
                 : melee.IsTwoHanded() ? VmGothicEnums.WeaponState.W2H : VmGothicEnums.WeaponState.W1H;

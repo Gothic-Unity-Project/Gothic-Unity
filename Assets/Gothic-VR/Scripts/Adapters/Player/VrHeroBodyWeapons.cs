@@ -141,27 +141,23 @@ namespace Gothic.VR.Adapters.Player
         private void Refresh()
         {
             _isDirty = false;
-            ItemInstance melee = null;
-            ItemInstance ranged = null;
-            var hero = _npcService.GetHeroContainer();
-            var equipped = hero?.Props?.EquippedItems;
-            if (equipped != null)
-            {
-                for (var i = 0; i < equipped.Count; i++)
-                {
-                    var item = equipped[i];
-                    if (item.GetHolsterSlotName() == null)
-                        continue;
-                    // A ranged flag wins over a melee one (ItemInstanceExtension.GetColliderKind).
-                    if (item.IsRangedWeapon())
-                        ranged ??= item;
-                    else
-                        melee ??= item;
-                }
-            }
+            // The same weapons the scripts and NPCs' fights see as equipped (ItemInstanceExtension).
+            var equipped = _npcService.GetHeroContainer()?.Props?.EquippedItems;
+            RefreshSlot(_melee, WithHolsterSlot(equipped.GetEquippedMeleeWeapon()));
+            RefreshSlot(_ranged, WithHolsterSlot(equipped.GetEquippedRangedWeapon()));
+        }
 
-            RefreshSlot(_melee, melee);
-            RefreshSlot(_ranged, ranged);
+        /// <summary>
+        /// The weapon, or null if it has no body slot to hang at (a weapon flag on top of another main flag).
+        /// </summary>
+        private static ItemInstance WithHolsterSlot(ItemInstance item)
+        {
+            if (item == null || item.GetHolsterSlotName() != null)
+                return item;
+
+            Logger.Log($"[VRHeroBodyWeapons] {item.Name} has no body slot (mainflag {item.MainFlag}) - not shown.",
+                LogCat.VR);
+            return null;
         }
 
         private void RefreshSlot(VrHeroBodyWeaponSlot slot, ItemInstance item)

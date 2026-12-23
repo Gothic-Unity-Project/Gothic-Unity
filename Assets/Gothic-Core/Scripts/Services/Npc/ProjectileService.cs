@@ -196,7 +196,7 @@ namespace Gothic.Core.Services.Npc
             if (shooter?.Go == null || target?.Go == null)
                 return false;
 
-            var weapon = _npcHelperService.ExtNpcGetEquippedRangedWeapon(shooter.Instance);
+            var weapon = _npcHelperService.GetFightEquippedRangedWeapon(shooter.Instance);
             var munition = GetMunition(weapon);
             if (munition == null)
                 return false;
@@ -299,7 +299,7 @@ namespace Gothic.Core.Services.Npc
         {
             if (npc == null)
                 return false;
-            var equipped = _npcHelperService.ExtNpcGetEquippedRangedWeapon(npc.Instance);
+            var equipped = _npcHelperService.GetFightEquippedRangedWeapon(npc.Instance);
             if (equipped != null && HasAmmo(npc, GetMunition(equipped)))
                 return true;
 
