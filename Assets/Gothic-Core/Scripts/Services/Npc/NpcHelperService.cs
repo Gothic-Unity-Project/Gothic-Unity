@@ -116,18 +116,38 @@ namespace Gothic.Core.Services.Npc
         public ItemInstance HeroReadiedMeleeWeapon { get; set; }
 
         /// <summary>
-        /// Melee weapons in the VR hero's holsters/quick slots - his "equipped" weapon for Npc_GetEquippedMeleeWeapon
-        /// (orcs also tolerate the Ulu-Mulu at the belt).
+        /// The equipped melee weapon as the scripts see it (Npc_GetEquippedMeleeWeapon / Npc_HasEquippedMeleeWeapon).
+        /// For the VR hero: the one in his hand, else the one he equipped (favorites ring, inventory, scripts) - KM's
+        /// dialogs, weapon buffs and amulets ask it, G2 only in dialogs (Alrik, the bandit at the pass). Guards react
+        /// to a drawn weapon (fight mode), not to this. Fight code keeps ExtNpcGetEquippedMeleeWeapon (null for him).
         /// </summary>
-        public readonly List<ItemInstance> HeroHolsteredMeleeWeapons = new();
+        public ItemInstance GetScriptEquippedMeleeWeapon(NpcInstance npc)
+        {
+            if (!IsHero(npc))
+                return ExtNpcGetEquippedMeleeWeapon(npc);
+
+            return HeroReadiedMeleeWeapon ?? GetHeroEquipped(npc, VmGothicEnums.ItemFlags.ItemKatNf);
+        }
 
         /// <summary>
-        /// The hero's equipped melee weapon for scripts that ask which one (Npc_GetEquippedMeleeWeapon): in a hand, else
-        /// at the belt. Npc_HasEquippedMeleeWeapon stays false for him (G2 guards would react to every belt weapon).
+        /// The equipped ranged weapon as the scripts see it (Npc_GetEquippedRangedWeapon /
+        /// Npc_HasEquippedRangedWeapon) - for the VR hero the bow or crossbow he equipped.
         /// </summary>
-        public ItemInstance GetHeroEquippedMeleeWeapon()
+        public ItemInstance GetScriptEquippedRangedWeapon(NpcInstance npc)
         {
-            return HeroReadiedMeleeWeapon ?? HeroHolsteredMeleeWeapons.FirstOrDefault();
+            return IsHero(npc)
+                ? GetHeroEquipped(npc, VmGothicEnums.ItemFlags.ItemKatFf)
+                : ExtNpcGetEquippedRangedWeapon(npc);
+        }
+
+        private bool IsHero(NpcInstance npc)
+        {
+            return npc != null && npc.Index == _gameStateService.GothicVm.GlobalHero?.Index;
+        }
+
+        private ItemInstance GetHeroEquipped(NpcInstance hero, VmGothicEnums.ItemFlags mainFlag)
+        {
+            return GetProperties(hero)?.EquippedItems.FirstOrDefault(i => i.MainFlag == (int)mainFlag);
         }
 
         public ItemInstance ExtNpcGetEquippedMeleeWeapon(NpcInstance npc)
