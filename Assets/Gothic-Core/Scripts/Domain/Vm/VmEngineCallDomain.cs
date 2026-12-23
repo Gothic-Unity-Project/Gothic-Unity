@@ -35,6 +35,12 @@ namespace Gothic.Core.Domain.Vm
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly SaveGameService _saveGameService;
+        // Injected when the scripts are loaded (VmIkarusLeGoDomain, built by VmExternalService.RegisterIkarusLeGo):
+        // the services are built by then, no DI cycle.
+        [Inject] private readonly DialogService _dialogService;
+        [Inject] private readonly FightService _fightService;
+        [Inject] private readonly VobService _vobService;
+        [Inject] private readonly GameTimeService _gameTimeService;
 
         private const string _inventoryInsertHook = "OCNPCINVENTORY__INSERT_HOOK";
         private const string _itemTakenFunction = "B_ONITEMTAKEN";
@@ -110,8 +116,7 @@ namespace Gothic.Core.Domain.Vm
 
         private void SetDialogueTold(int info, int isTold)
         {
-            // Resolved when called - injected, the dialogs closed a DI cycle through VmExternalService.
-            ReflexProjectInstaller.DIContainer.Resolve<DialogService>().SetInfoTold(info, isTold != 0);
+            _dialogService.SetInfoTold(info, isTold != 0);
         }
 
         /// <summary>
@@ -128,9 +133,7 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            // Resolved when called, like the dialogs: FightService reaches the VM services.
-            ReflexProjectInstaller.DIContainer.Resolve<FightService>()
-                .KnockOutByScript(victim, attacker?.GetUserData());
+            _fightService.KnockOutByScript(victim, attacker?.GetUserData());
         }
 
         /// <returns>FALSE if the name is no symbol of the scripts (the script's own answer), else TRUE.</returns>
@@ -139,7 +142,7 @@ namespace Gothic.Core.Domain.Vm
             if (_vm.GetSymbolByName(nameSymbol) == null)
                 return 0;
 
-            ReflexProjectInstaller.DIContainer.Resolve<VobService>().Visibility.SetFocusName(vobName, nameSymbol);
+            _vobService.Visibility.SetFocusName(vobName, nameSymbol);
             return 1;
         }
 
