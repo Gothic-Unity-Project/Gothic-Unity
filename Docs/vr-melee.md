@@ -132,18 +132,27 @@ Of Myrtana. Nobody runs the VR hero's own AI queue, so:
   by `DialogService` on each hero line, else the dialog NPC's), outside one and in mob dialogs right away. The hero's
   `AI_PlayAni`, `AI_PlayAniBS`, `AI_Wait` and `AI_UseItemToState` transitions go the same way, so they keep the
   script's order with the draws. Then `HeroWeaponDrawRequested` / `HeroWeaponRemoveRequested` (or
-  `HeroAnimationRequested` / `HeroWaitRequested`).
+  `HeroAnimationRequested` / `HeroWaitRequested`). `HeroScriptActionDomain.IsHandled` is the one gate of these
+  externals: the animations and waits only with `EnableCutsceneCameras`, the draws always (also in plain dialogs).
+- `VrHeroScriptWeaponService` is the one listener of the draw/remove requests and decides hand or body once.
 - First person (`VrHeroScriptWeaponService`): the weapon into the VR hand like the favorites ring's - out of a holster,
   else a new item from the backpack the hand grabs (`IVrRig.TryGrabIntoHand` a frame later, then one less in the
   backpack; it stays equipped). Melee and crossbow right, bow left, the other hand if busy, nothing if both are. The
   hand's grab sets the fight mode (`VRWeaponService.UpdateHeroWeaponState`). Removal: an equipped weapon in a hand into
-  the backpack with the sheathe sound, equipped again (`VrFavoritesService.KeepTakenWeaponEquipped`). XRI keeps a
-  selected item without the grip pressed until the grip is released once.
-- Seen from a cutscene camera (`VrHeroScenePose`): the standing draw of `WeaponDrawRules` (`t_Run_2_1H`,
-  `t_1H_2_1HRun`, then `s_1HRun`; sheathing `t_1HRun_2_1H`, `t_1H_2_Run`), the body's weapon copy moves to the hand
-  bone (`ZS_RIGHTHAND`, bows and crossbows `ZS_LEFTHAND`) at the track's `DEF_FIGHTMODE` frame
-  (`AnimationTrack.GetEventTime`), with the metal/wood draw sound. The service sets the fight mode for the scripts
-  meanwhile and puts the real weapon into the VR hand when the camera ends.
+  the backpack with the sheathe sound, equipped again (`VrFavoritesService.KeepTakenWeaponEquipped`). A removal before
+  the frame-later grab cancels it (G1's Milten ore scene: draw, animation, remove). XRI keeps a selected item without
+  the grip pressed until the grip is released once.
+- Seen from a cutscene camera: the service keeps the draw in `VRWeaponService.SetScriptDrawnWeapon` (it wins over the
+  hands in `UpdateHeroWeaponState`, the one writer of the hero's fight mode and readied melee weapon) and raises
+  `HeroSceneWeaponChanged` (before -> now). `VrHeroScenePose` plays the standing draw of `WeaponDrawRules`
+  (`t_Run_2_1H`, `t_1H_2_1HRun`, then `s_1HRun`; sheathing `t_1HRun_2_1H`, `t_1H_2_Run`), the body's weapon copy
+  moves to the hand bone (`ZS_RIGHTHAND`, bows and crossbows `ZS_LEFTHAND`) at the track's `DEF_FIGHTMODE` frame
+  (`AnimationTrack.GetEventTime`), with the metal/wood draw sound. When the camera ends the service puts the real
+  weapon into the VR hand.
+- Which item is the equipped melee or ranged weapon: `ItemInstanceExtension.GetEquippedMeleeWeapon` /
+  `GetEquippedRangedWeapon` for NPCs, scripts and the VR body alike. Scripts (`NpcHelperService.GetScriptEquipped*`)
+  see the VR hero's held, else equipped weapon; fight code (`GetFightEquipped*`) gets null for him - his hits carry
+  the held weapon.
 - Fists and magic only have the body's animations; the VR hands are the player's own.
 - Save/load: nothing saved. A weapon in a hand is in the backpack after loading, still equipped.
 
