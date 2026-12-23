@@ -67,7 +67,8 @@ namespace Gothic.Core.Services.Npc
 
         public bool HasAmmo(NpcContainer shooter, ItemInstance munition)
         {
-            return shooter != null && munition != null && _npcInventoryService.ExtNpcHasItems(shooter.Instance, munition.Index) > 0;
+            return shooter != null && munition != null &&
+                   _npcInventoryService.ExtNpcHasItems(shooter.Instance, munition.Index) > 0;
         }
 
         public void ConsumeAmmo(NpcContainer shooter, ItemInstance munition)
@@ -186,9 +187,9 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// An NPC's arrow/bolt, like the engine (OpenGothic
         /// Npc::shootBow / World::shootBullet) - from the drawing hand, aimed ballistically at the target's body
-        /// (dir.y += g/2 * t), flying with gravity. The hit chance (G1 dexterity, G2 bow/crossbow talent, by distance like
-        /// OpenGothic) decides at the shot: a miss is aimed past the target and flies on, the hero can dodge or take
-        /// cover. OpenGothic rolls it on impact - an arrow sticking in you without damage looked broken in VR.
+        /// (dir.y += g/2 * t), flying with gravity. The hit chance (G1 dexterity, G2 bow/crossbow talent, by distance
+        /// like OpenGothic) decides at the shot: a miss is aimed past the target and flies on, the hero can dodge or
+        /// take cover. OpenGothic rolls it on impact - an arrow sticking in you without damage looked broken in VR.
         /// Returns false without ammo or ranged weapon (the caller falls back to the old instant hit).
         /// </summary>
         public bool ShootAtTarget(NpcContainer shooter, NpcContainer target)
@@ -196,7 +197,7 @@ namespace Gothic.Core.Services.Npc
             if (shooter?.Go == null || target?.Go == null)
                 return false;
 
-            var weapon = _npcHelperService.ExtNpcGetEquippedRangedWeapon(shooter.Instance);
+            var weapon = _npcHelperService.GetFightEquippedRangedWeapon(shooter.Instance);
             var munition = GetMunition(weapon);
             if (munition == null)
                 return false;
@@ -240,8 +241,8 @@ namespace Gothic.Core.Services.Npc
         private const float _strafeTestDistance = 1.5f;
 
         /// <summary>
-        /// The real flight: the ballistic arc the shot would take, as a sphere of the projectile's radius - a line to the
-        /// target's chest said "free" while the arrow still hit the lantern post next to the hero.
+        /// The real flight: the ballistic arc the shot would take, as a sphere of the projectile's radius - a line to
+        /// the target's chest said "free" while the arrow still hit the lantern post next to the hero.
         /// </summary>
         private static bool IsShotPathClear(Vector3 origin, Vector3 targetPoint)
         {
@@ -299,7 +300,7 @@ namespace Gothic.Core.Services.Npc
         {
             if (npc == null)
                 return false;
-            var equipped = _npcHelperService.ExtNpcGetEquippedRangedWeapon(npc.Instance);
+            var equipped = _npcHelperService.GetFightEquippedRangedWeapon(npc.Instance);
             if (equipped != null && HasAmmo(npc, GetMunition(equipped)))
                 return true;
 
@@ -346,8 +347,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Like OpenGothic: G1 dexterity %, G2 the NPC's hit chance in the bow/crossbow talent; full at the shooter, that
-        /// value at the reference range, 0 at the max range.
+        /// Like OpenGothic: G1 dexterity %, G2 the NPC's hit chance in the bow/crossbow talent; full at the shooter,
+        /// that value at the reference range, 0 at the max range.
         /// </summary>
         private float GetHitChance(NpcContainer shooter, ItemInstance weapon, float distance)
         {

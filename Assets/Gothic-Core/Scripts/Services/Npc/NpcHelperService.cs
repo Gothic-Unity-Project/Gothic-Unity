@@ -52,6 +52,8 @@ namespace Gothic.Core.Services.Npc
         public NpcHelperService()
         {
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(OnLoadingSceneLoaded);
+            // An item of the old VM must not survive a load.
+            GlobalEventDispatcher.UnloadGameStart.AddListener(() => HeroReadiedMeleeWeapon = null);
         }
 
         private void OnLoadingSceneLoaded()
@@ -147,23 +149,33 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The melee weapon the VR hero holds in a hand right now (set by VRWeaponService) - his "readied" weapon for
-        /// Npc_GetReadiedWeapon (e.g. orcs tolerate a hero holding the Ulu-Mulu, C_OtherIsToleratedEnemy).
+        /// The melee weapon the VR hero holds in a hand right now, or the one his body drew in a cutscene - his
+        /// "readied" weapon for Npc_GetReadiedWeapon (e.g. orcs tolerate a hero holding the Ulu-Mulu,
+        /// C_OtherIsToleratedEnemy). Written by SetHeroReadiedMeleeWeapon only, forgotten when a game is unloaded.
         /// </summary>
-        public ItemInstance HeroReadiedMeleeWeapon { get; set; }
+        public ItemInstance HeroReadiedMeleeWeapon { get; private set; }
+
+        /// <summary>
+        /// The one writer of HeroReadiedMeleeWeapon: VRWeaponService.UpdateHeroWeaponState, which owns the VR hero's
+        /// weapon state (hands and a script's draw) and sets his fight mode next to it.
+        /// </summary>
+        public void SetHeroReadiedMeleeWeapon(ItemInstance item)
+        {
+            HeroReadiedMeleeWeapon = item;
+        }
 
         /// <summary>
         /// The equipped melee weapon as the scripts see it (Npc_GetEquippedMeleeWeapon / Npc_HasEquippedMeleeWeapon).
         /// For the VR hero: the one in his hand, else the one he equipped (favorites ring, inventory, scripts) - KM's
         /// dialogs, weapon buffs and amulets ask it, G2 only in dialogs (Alrik, the bandit at the pass). Guards react
-        /// to a drawn weapon (fight mode), not to this. Fight code keeps ExtNpcGetEquippedMeleeWeapon (null for him).
+        /// to a drawn weapon (fight mode), not to this. Fight code asks GetFightEquippedMeleeWeapon (null for him).
         /// </summary>
         public ItemInstance GetScriptEquippedMeleeWeapon(NpcInstance npc)
         {
             if (!IsHero(npc))
-                return ExtNpcGetEquippedMeleeWeapon(npc);
+                return GetFightEquippedMeleeWeapon(npc);
 
-            return HeroReadiedMeleeWeapon ?? GetHeroEquipped(npc, VmGothicEnums.ItemFlags.ItemKatNf);
+            return HeroReadiedMeleeWeapon ?? GetProperties(npc)?.EquippedItems.GetEquippedMeleeWeapon();
         }
 
         /// <summary>
@@ -173,8 +185,8 @@ namespace Gothic.Core.Services.Npc
         public ItemInstance GetScriptEquippedRangedWeapon(NpcInstance npc)
         {
             return IsHero(npc)
-                ? GetHeroEquipped(npc, VmGothicEnums.ItemFlags.ItemKatFf)
-                : ExtNpcGetEquippedRangedWeapon(npc);
+                ? GetProperties(npc)?.EquippedItems.GetEquippedRangedWeapon()
+                : GetFightEquippedRangedWeapon(npc);
         }
 
         private bool IsHero(NpcInstance npc)
@@ -182,44 +194,35 @@ namespace Gothic.Core.Services.Npc
             return npc != null && npc.Index == _gameStateService.GothicVm.GlobalHero?.Index;
         }
 
-        private ItemInstance GetHeroEquipped(NpcInstance hero, VmGothicEnums.ItemFlags mainFlag)
+        /// <summary>
+        /// The melee weapon an NPC fights with when he has one drawn (hit damage and effects, block sounds, the
+        /// weapon dropped when knocked out). Null for the VR hero on purpose: he fights with what his VR hands hold
+        /// (the hit carries its weapon), not with his equipped one - an equipped sword in the backpack must not hit,
+        /// block or fall out of his hand. Scripts ask GetScriptEquippedMeleeWeapon.
+        /// </summary>
+        public ItemInstance GetFightEquippedMeleeWeapon(NpcInstance npc)
         {
-            return GetProperties(hero)?.EquippedItems.FirstOrDefault(i => i.MainFlag == (int)mainFlag);
-        }
-
-        public ItemInstance ExtNpcGetEquippedMeleeWeapon(NpcInstance npc)
-        {
-            // VR hero never "draws" a melee weapon in the Gothic sense — physical VR hands handle combat.
-            // EquippedItems is populated by the startup script but does not reflect drawn state.
-            // Returning null prevents G2 guards from triggering ZS_REACTTOWEAPON via this check.
-            if (npc.Index == _gameStateService.GothicVm.GlobalHero?.Index)
+            if (IsHero(npc))
                 return null;
 
-            var meleeWeapon = GetProperties(npc).EquippedItems
-                .FirstOrDefault(i => i.MainFlag == (int)VmGothicEnums.ItemFlags.ItemKatNf);
-
-            return meleeWeapon;
+            return GetProperties(npc)?.EquippedItems.GetEquippedMeleeWeapon();
         }
 
-        public bool ExtNpcHasEquippedMeleeWeapon(NpcInstance npc)
+        /// <summary>
+        /// The bow or crossbow an NPC shoots with (arrows, ammo, the ranged fallback). Null for the VR hero, like
+        /// GetFightEquippedMeleeWeapon: his VR bow shoots itself. Scripts ask GetScriptEquippedRangedWeapon.
+        /// </summary>
+        public ItemInstance GetFightEquippedRangedWeapon(NpcInstance npc)
         {
-            return ExtNpcGetEquippedMeleeWeapon(npc) != null;
-        }
-
-        public ItemInstance ExtNpcGetEquippedRangedWeapon(NpcInstance npc)
-        {
-            if (npc.Index == _gameStateService.GothicVm.GlobalHero?.Index)
+            if (IsHero(npc))
                 return null;
 
-            var rangedWeapon = GetProperties(npc).EquippedItems
-                .FirstOrDefault(i => i.MainFlag == (int)VmGothicEnums.ItemFlags.ItemKatFf);
-
-            return rangedWeapon;
+            return GetProperties(npc)?.EquippedItems.GetEquippedRangedWeapon();
         }
 
-        public bool ExtNpcHasEquippedRangedWeapon(NpcInstance npc)
+        public bool HasFightEquippedRangedWeapon(NpcInstance npc)
         {
-            return ExtNpcGetEquippedRangedWeapon(npc) != null;
+            return GetFightEquippedRangedWeapon(npc) != null;
         }
 
         public bool ExtIsNpcOnFp(NpcInstance npc, string vobNamePart)
@@ -238,7 +241,8 @@ namespace Gothic.Core.Services.Npc
         /// Returns true and sets VM.other, if NPC was found.
         ///
         /// Hint:
-        /// As WldDetectNpc and WldDetectNpc seem to be the same logic except one parameter, we implement both in this function.
+        /// As WldDetectNpc and WldDetectNpc seem to be the same logic except one parameter, we implement both in this
+        /// function.
         /// </summary>
         public bool ExtWldDetectNpcEx(NpcInstance npcInstance, int specificNpcIndex, int aiState, int guild,
             bool detectPlayer)
@@ -265,7 +269,8 @@ namespace Gothic.Core.Services.Npc
                             specificNpcIndex == i.Instance.Index) // Specific NPC is found right now?
                 .Where(i => aiState < 0 || aiState == i.Vob.CurrentStateIndex)
                 .Where(i => guild < 0 || i.Instance.Guild == guild) // check guild
-                .Where(i => (i.Go.transform.position - npcPos).sqrMagnitude <= sensesRangeSqr) // detect only within senses range
+                // detect only within senses range
+                .Where(i => (i.Go.transform.position - npcPos).sqrMagnitude <= sensesRangeSqr)
                 .OrderBy(i => (i.Go.transform.position - npcPos).sqrMagnitude) // get nearest
                 .FirstOrDefault();
 
@@ -317,8 +322,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The world item behind 'item' (e.g. for AI_GotoItem/Npc_GetDistToItem after Wld_DetectItem): its own container,
-        /// or the one this NPC detected last if it is that item.
+        /// The world item behind 'item' (e.g. for AI_GotoItem/Npc_GetDistToItem after Wld_DetectItem): its own
+        /// container, or the one this NPC detected last if it is that item.
         /// </summary>
         public VobContainer GetWorldItemContainer(NpcInstance npc, ItemInstance item)
         {
@@ -446,8 +451,8 @@ namespace Gothic.Core.Services.Npc
 
         /// <summary>
         /// Npc_GetPermAttitude: the permanent attitude only, never the temporary one (ZS_Attack_End's hostile check).
-        /// Like the engine it is the NPC's attitude towards the hero; none set (Null, most G1 NPCs) or between two NPCs:
-        /// the guild table.
+        /// Like the engine it is the NPC's attitude towards the hero; none set (Null, most G1 NPCs) or between two
+        /// NPCs: the guild table.
         /// </summary>
         public VmGothicEnums.Attitude GetPermanentAttitude(NpcContainer self, NpcContainer other)
         {
@@ -462,7 +467,8 @@ namespace Gothic.Core.Services.Npc
 
         private VmGothicEnums.Attitude GetGuildAttitude(int selfGuild, int otherGuild)
         {
-            return (VmGothicEnums.Attitude)_gameStateService.GuildAttitudes[selfGuild * _gameStateService.GuildCount + otherGuild];
+            return (VmGothicEnums.Attitude)_gameStateService.GuildAttitudes[
+                selfGuild * _gameStateService.GuildCount + otherGuild];
         }
 
         private static bool IsHero(NpcContainer npc)
@@ -491,7 +497,8 @@ namespace Gothic.Core.Services.Npc
         /// Senses check based on C_NPC.senses: hearing and smelling only need the range check,
         /// seeing additionally needs a free line of sight (and FOV unless freeLOS is set).
         /// </summary>
-        public bool CanSenseNpc(NpcInstance self, NpcInstance other, bool freeLOS, float maxRangeMeters = float.MaxValue)
+        public bool CanSenseNpc(NpcInstance self, NpcInstance other, bool freeLOS,
+            float maxRangeMeters = float.MaxValue)
         {
             // An NPC that isn't in the world (culled, not spawned yet) senses nothing and can't be sensed.
             var selfGo = self?.GetUserData()?.Go;
@@ -499,7 +506,8 @@ namespace Gothic.Core.Services.Npc
             if (selfGo == null || otherGo == null)
                 return false;
 
-            var senseRangeMeters = Mathf.Min(self.SensesRange / 100f, maxRangeMeters); // daedalus values are in cm, we need them in m
+            // daedalus values are in cm, we need them in m
+            var senseRangeMeters = Mathf.Min(self.SensesRange / 100f, maxRangeMeters);
             var range = Vector3.Distance(otherGo.transform.position, selfGo.transform.position);
 
             if (range > senseRangeMeters)
@@ -519,8 +527,8 @@ namespace Gothic.Core.Services.Npc
             // engine - unless the other one sneaks (BS_SNEAK), so sneaking past works. Smell only close by. Neither
             // hearing nor smell needs a line of sight.
             // Guides/followers keep the engine's senses (smell all around the senses
-            // range) - ZS_GuidePC sets SENSE_SMELL with HAI_DIST_ASSESS_MONSTER so B_AssessEnemy spots monsters on the way
-            // ("another one of these beasts"); with the quiet senses Baal Parvez only reacted once bitten.
+            // range) - ZS_GuidePC sets SENSE_SMELL with HAI_DIST_ASSESS_MONSTER so B_AssessEnemy spots monsters on the
+            // way ("another one of these beasts"); with the quiet senses Baal Parvez only reacted once bitten.
             if (!(IsInEscortState(self)))
                 return CanSenseNpcQuietly(self, other, senses, freeLOS, range, senseRangeMeters);
 
@@ -625,8 +633,8 @@ namespace Gothic.Core.Services.Npc
                 return false;
             }
 
-            // Hint: For forward direction check, we can't use HeadMesh as e.g., Molerat's head is rotated to have red axis (right) as forward.
-            //       OpenGothic is therefore using Body rotation, too.
+            // Hint: For forward direction check, we can't use HeadMesh as e.g., Molerat's head is rotated to have red
+            // axis (right) as forward. OpenGothic is therefore using Body rotation, too.
             var selfRoot = selfContainer.Go.transform;
             var otherRoot = otherContainer.Go.transform;
             var selfHead = selfContainer.PrefabProps.Head ?? selfRoot;
@@ -647,16 +655,17 @@ namespace Gothic.Core.Services.Npc
             var inSightRange = distanceToNpc <= self.SensesRange / 100f; // SensesRange is in cm.
 
             var hasLineOfSightCollisions = inSightRange &&
-                                           IsSightBlocked(selfRealHeadPosition, otherRealHeadPosition, selfRoot, otherRoot);
+                IsSightBlocked(selfRealHeadPosition, otherRealHeadPosition, selfRoot, otherRoot);
 
-            // Calculate horizontal direction only (ignore Y axis for FOV check), basically a Gobbo is only using x+z for FOV and hero standing in front of it will work correctly.
+            // Calculate horizontal direction only (ignore Y axis for FOV check), basically a Gobbo is only using x+z
+            // for FOV and hero standing in front of it will work correctly.
             var directionToTarget = new Vector3(
                 otherGroundPosition.x - selfGroundPosition.x,
                 0f,
                 otherGroundPosition.z - selfGroundPosition.z
             ).normalized;
-            // UseMob aligns the root with the mob slot, but sit transitions turn the body around - look the way it does.
-            // (BsSit is already set while walking to the mob, the state id only once seated.)
+            // UseMob aligns the root with the mob slot, but sit transitions turn the body around - look the way it
+            // does. (BsSit is already set while walking to the mob, the state id only once seated.)
             var isSeated = selfContainer.Props.BodyState == VmGothicEnums.BodyState.BsSit && selfContainer.IsUsingMob();
             var selfForward = isSeated ? -selfRoot.forward : selfRoot.forward;
             var selfForwardHorizontal = new Vector3(selfForward.x, 0f, selfForward.z).normalized;
@@ -710,7 +719,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The collider blocks the line: where the line meets it, or behind see-through polygons further in, it's solid.
+        /// The collider blocks the line: where the line meets it, or behind see-through polygons further in, it's
+        /// solid.
         /// </summary>
         private bool IsSolidAlong(RaycastHit hit, Vector3 direction, float lineLength)
         {

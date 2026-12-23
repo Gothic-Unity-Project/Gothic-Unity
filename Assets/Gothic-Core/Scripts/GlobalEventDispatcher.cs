@@ -135,6 +135,13 @@ namespace Gothic.Core
         public static readonly UnityEvent<ItemInstance, VmGothicEnums.WeaponState> HeroWeaponDrawRequested = new();
         // AI_RemoveWeapon / AI_UnreadySpell on the hero, at its turn like the draw above.
         public static readonly UnityEvent HeroWeaponRemoveRequested = new();
+        /// <summary>
+        /// VR: a draw or remove above went to the hero's body, as a cutscene camera shows him (raised by
+        /// VrHeroScriptWeaponService, the one listener deciding hand or body). ItemInstance: the weapon drawn (null:
+        /// fists, magic, sheathed). WeaponStates: the fight mode of the body's draw before and now (NoWeapon: none).
+        /// </summary>
+        public static readonly UnityEvent<ItemInstance, VmGothicEnums.WeaponState, VmGothicEnums.WeaponState>
+            HeroSceneWeaponChanged = new();
         // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM)
         // only has its seconds.
         public static readonly UnityEvent<float> HeroLineStarted = new();

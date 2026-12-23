@@ -252,7 +252,7 @@ namespace Gothic.Core.Domain.Npc
             else if ((VmGothicEnums.WeaponState)attacker.Vob.FightMode == VmGothicEnums.WeaponState.Fist)
                 weapon = null;
             else
-                weapon = _npcHelperService.ExtNpcGetEquippedMeleeWeapon(attacker.Instance);
+                weapon = _npcHelperService.GetFightEquippedMeleeWeapon(attacker.Instance);
 
             var mask = weapon?.DamageType ?? attacker.Instance.DamageType;
             if (mask == 0)
@@ -273,11 +273,11 @@ namespace Gothic.Core.Domain.Npc
 
             var isRequirementCapped = false;
 
-            if (isHeroAttacker && weapon != null && !IsWeaponRequirementMet(attacker, weapon, out var requirement, out _,
-                    out _))
+            if (isHeroAttacker && weapon != null &&
+                !IsWeaponRequirementMet(attacker, weapon, out var requirement, out _, out _))
             {
-                Logger.Log($"[FightService] The hero lacks {requirement} for '{weapon.Name}' - {damage} damage capped " +
-                           "to 1", LogCat.Fight);
+                Logger.Log($"[FightService] The hero lacks {requirement} for '{weapon.Name}' - {damage} damage " +
+                           "capped to 1", LogCat.Fight);
                 damage = Mathf.Min(damage, 1);
                 isRequirementCapped = true;
             }

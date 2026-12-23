@@ -21,10 +21,11 @@ namespace Gothic.VR.Adapters.Player
     /// T_MAGRUN_2_HEASHOOT, 1 s, T_HEASHOOT_2_STAND when Xardas heals him), otherwise it stands at ease. Animations
     /// that lift or lower the whole body are VrHeroDownPose's.
     /// Weapons (AI_DrawWeapon, AI_ReadyMeleeWeapon, AI_ReadyRangedWeapon, AI_ReadySpell, AI_RemoveWeapon) in the same
-    /// order: Gothic's whole standing draw (WeaponDrawRules: t_Run_2_1H, t_1H_2_1HRun), the weapon goes from the belt
-    /// or back into the body's hand at the animation's DEF_FIGHTMODE frame (VrHeroBodyWeapons, with its sound), then he
-    /// stands in s_1HRun until it's sheathed the same way backwards. When the camera ends, the weapon goes back to the
-    /// body slot - VrHeroScriptWeaponService puts the real one into the VR hand.
+    /// order, once VrHeroScriptWeaponService gave them to the body (HeroSceneWeaponChanged): Gothic's whole standing
+    /// draw (WeaponDrawRules: t_Run_2_1H, t_1H_2_1HRun), the weapon goes from the belt or back into the body's hand at
+    /// the animation's DEF_FIGHTMODE frame (VrHeroBodyWeapons, with its sound), then he stands in s_1HRun until it's
+    /// sheathed the same way backwards. When the camera ends, the weapon goes back to the body slot -
+    /// VrHeroScriptWeaponService puts the real one into the VR hand.
     /// </summary>
     public class VrHeroScenePose : IDisposable
     {
@@ -33,7 +34,8 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly VRPlayerService _vrPlayerService;
 
         private const string _standingAnimation = "S_RUN";
-        // The people around him stand with it (their routines). Without it he stood ready to fight, arms away from the body.
+        // The people around him stand with it (their routines). Without it he stood ready to fight, arms away from the
+        // body.
         private const string _relaxedOverlay = "HUMANS_RELAXED.MDS";
         private static readonly string[] _idleAnimations =
         {
@@ -50,8 +52,7 @@ namespace Gothic.VR.Adapters.Player
 
         // How he stands between the steps: S_RUN, with a drawn weapon its s_1HRun.
         private string _stance = _standingAnimation;
-        // The fight mode of the body's draws (NoWeapon: nothing drawn) and the weapon drawn (its sounds).
-        private VmGothicEnums.WeaponState _drawnState = VmGothicEnums.WeaponState.NoWeapon;
+        // The weapon in the body's hand (its sounds) - which draw it is, VrHeroScriptWeaponService says.
         private ItemInstance _drawnItem;
         // The running step moves the weapon at this time (Time.time), null: none pending.
         private VrHeroSceneStep _weaponMoveStep;
@@ -66,8 +67,7 @@ namespace Gothic.VR.Adapters.Player
         {
             GlobalEventDispatcher.HeroAnimationRequested.AddListener(OnHeroAnimationRequested);
             GlobalEventDispatcher.HeroWaitRequested.AddListener(OnHeroWaitRequested);
-            GlobalEventDispatcher.HeroWeaponDrawRequested.AddListener(OnHeroWeaponDrawRequested);
-            GlobalEventDispatcher.HeroWeaponRemoveRequested.AddListener(OnHeroWeaponRemoveRequested);
+            GlobalEventDispatcher.HeroSceneWeaponChanged.AddListener(OnHeroSceneWeaponChanged);
             GlobalEventDispatcher.CutsceneCameraEnded.AddListener(OnCutsceneCameraEnded);
             GlobalEventDispatcher.HeroLineEnded.AddListener(OnHeroLineEnded);
         }
@@ -76,8 +76,7 @@ namespace Gothic.VR.Adapters.Player
         {
             GlobalEventDispatcher.HeroAnimationRequested.RemoveListener(OnHeroAnimationRequested);
             GlobalEventDispatcher.HeroWaitRequested.RemoveListener(OnHeroWaitRequested);
-            GlobalEventDispatcher.HeroWeaponDrawRequested.RemoveListener(OnHeroWeaponDrawRequested);
-            GlobalEventDispatcher.HeroWeaponRemoveRequested.RemoveListener(OnHeroWeaponRemoveRequested);
+            GlobalEventDispatcher.HeroSceneWeaponChanged.RemoveListener(OnHeroSceneWeaponChanged);
             GlobalEventDispatcher.CutsceneCameraEnded.RemoveListener(OnCutsceneCameraEnded);
             GlobalEventDispatcher.HeroLineEnded.RemoveListener(OnHeroLineEnded);
         }
@@ -118,30 +117,23 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// A script draws his weapon while the camera shows him: Gothic's standing draw for its fight mode. Fists and
-        /// magic have their own (t_Run_2_FIST, t_Run_2_MAG), only without a weapon to move.
+        /// A script draws or sheathes his weapon while the camera shows him: Gothic's standing draw for its fight mode.
+        /// Fists and magic have their own (t_Run_2_FIST, t_Run_2_MAG), only without a weapon to move.
         /// </summary>
-        private void OnHeroWeaponDrawRequested(ItemInstance item, VmGothicEnums.WeaponState weaponState)
+        private void OnHeroSceneWeaponChanged(ItemInstance item, VmGothicEnums.WeaponState previous,
+            VmGothicEnums.WeaponState weaponState)
         {
-            if (!_cutsceneCameraService.IsPlaying || weaponState == _drawnState)
-                return;
             // Another one drawn: that one goes first, like the engine.
-            if (_drawnState != VmGothicEnums.WeaponState.NoWeapon)
-                EnqueueWeaponSteps(_drawnState, isDrawing: false);
+            if (previous != VmGothicEnums.WeaponState.NoWeapon)
+            {
+                Logger.Log($"[VRHeroBody] Scene sheathe {previous}", LogCat.VR);
+                EnqueueWeaponSteps(previous, isDrawing: false);
+            }
+            if (weaponState == VmGothicEnums.WeaponState.NoWeapon)
+                return;
 
-            _drawnState = weaponState;
             EnqueueWeaponSteps(weaponState, isDrawing: true, item);
             Logger.Log($"[VRHeroBody] Scene draw {weaponState} ({item?.Name ?? "no item"})", LogCat.VR);
-        }
-
-        private void OnHeroWeaponRemoveRequested()
-        {
-            if (!_cutsceneCameraService.IsPlaying || _drawnState == VmGothicEnums.WeaponState.NoWeapon)
-                return;
-
-            Logger.Log($"[VRHeroBody] Scene sheathe {_drawnState}", LogCat.VR);
-            EnqueueWeaponSteps(_drawnState, isDrawing: false);
-            _drawnState = VmGothicEnums.WeaponState.NoWeapon;
         }
 
         private void EnqueueWeaponSteps(VmGothicEnums.WeaponState weaponState, bool isDrawing,
@@ -175,14 +167,13 @@ namespace Gothic.VR.Adapters.Player
             _waitUntil = 0f;
             _weaponMoveStep = null;
             _stance = _standingAnimation;
-            _drawnState = VmGothicEnums.WeaponState.NoWeapon;
             _drawnItem = null;
             _weapons.MoveToHolsters();
         }
 
         /// <summary>
-        /// An animation holds its last frame until the next one. After the last one he stands like his overlay tells him
-        /// (New Balance's PRE_START.MDS: holding his belly), or in his drawn weapon's stance.
+        /// An animation holds its last frame until the next one. After the last one he stands like his overlay tells
+        /// him (New Balance's PRE_START.MDS: holding his belly), or in his drawn weapon's stance.
         /// </summary>
         public void Update(VRHeroBodyAnimator animator)
         {

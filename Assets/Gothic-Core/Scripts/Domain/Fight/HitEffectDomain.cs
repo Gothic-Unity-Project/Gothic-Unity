@@ -130,7 +130,7 @@ namespace Gothic.Core.Domain.Fight
             var fightMode = (VmGothicEnums.WeaponState)attacker.Vob.FightMode;
             if (fightMode is not (VmGothicEnums.WeaponState.W1H or VmGothicEnums.WeaponState.W2H))
                 return null;
-            return _npcHelperService.ExtNpcGetEquippedMeleeWeapon(attacker.Instance);
+            return _npcHelperService.GetFightEquippedMeleeWeapon(attacker.Instance);
         }
 
         public static string GetMaterialTag(int material)

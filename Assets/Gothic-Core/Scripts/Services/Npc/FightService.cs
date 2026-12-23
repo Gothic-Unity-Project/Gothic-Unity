@@ -797,9 +797,9 @@ namespace Gothic.Core.Services.Npc
             var weapon = fightMode switch
             {
                 VmGothicEnums.WeaponState.W1H or VmGothicEnums.WeaponState.W2H
-                    => _npcHelperService.ExtNpcGetEquippedMeleeWeapon(npc.Instance),
+                    => _npcHelperService.GetFightEquippedMeleeWeapon(npc.Instance),
                 VmGothicEnums.WeaponState.Bow or VmGothicEnums.WeaponState.CBow
-                    => _npcHelperService.ExtNpcGetEquippedRangedWeapon(npc.Instance),
+                    => _npcHelperService.GetFightEquippedRangedWeapon(npc.Instance),
                 _ => null
             };
             if (weapon == null) return;

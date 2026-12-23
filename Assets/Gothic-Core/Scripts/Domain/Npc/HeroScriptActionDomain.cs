@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -8,6 +7,7 @@ using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services;
+using Gothic.Core.Services.Config;
 using Reflex.Attributes;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
@@ -30,9 +30,29 @@ namespace Gothic.Core.Domain.Npc
     {
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly VmCacheService _vmCacheService;
+        [Inject] private readonly ConfigService _configService;
 
         // The hero's item state for AI_UseItemToState: -1 standing, 0.. the item's states (T_POTION_STAND_2_S0).
+        // Back to standing when a game is unloaded.
         private int _itemState = -1;
+
+        public HeroScriptActionDomain()
+        {
+            GlobalEventDispatcher.UnloadGameStart.AddListener(() => _itemState = -1);
+        }
+
+        /// <summary>
+        /// The one gate of the hero's script actions (AI_PlayAni, AI_PlayAniBS, AI_Wait, AI_UseItemToState,
+        /// AI_DrawWeapon, AI_ReadyMeleeWeapon, AI_ReadyRangedWeapon, AI_ReadySpell, AI_RemoveWeapon): true if npc is
+        /// the hero and this domain takes the action. Animations and waits only play on his body while a cutscene
+        /// camera shows it (needsCutsceneCamera, EnableCutsceneCameras); weapon draws always (decided: also in
+        /// dialogs).
+        /// </summary>
+        public bool IsHandled(NpcInstance npc, bool needsCutsceneCamera)
+        {
+            return npc.IsHero(_gameStateService.GothicVm) &&
+                   (!needsCutsceneCamera || _configService.Dev.EnableCutsceneCameras);
+        }
 
         /// <summary>
         /// The step at its turn among the hero's lines in a dialog, else now.
@@ -61,9 +81,8 @@ namespace Gothic.Core.Domain.Npc
             if (hero?.Props == null)
                 return;
 
-            var equipped = hero.Props.EquippedItems;
-            var melee = equipped.FirstOrDefault(i => i.MainFlag == (int)VmGothicEnums.ItemFlags.ItemKatNf);
-            var ranged = equipped.FirstOrDefault(i => i.MainFlag == (int)VmGothicEnums.ItemFlags.ItemKatFf);
+            var melee = hero.Props.EquippedItems.GetEquippedMeleeWeapon();
+            var ranged = hero.Props.EquippedItems.GetEquippedRangedWeapon();
             var meleeState = melee == null
                 ? VmGothicEnums.WeaponState.NoWeapon
                 : melee.IsTwoHanded() ? VmGothicEnums.WeaponState.W2H : VmGothicEnums.WeaponState.W1H;
