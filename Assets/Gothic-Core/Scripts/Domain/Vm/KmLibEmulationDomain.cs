@@ -1,11 +1,15 @@
+using System;
 using System.Collections.Generic;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Config;
 using Reflex.Attributes;
 using ZenKit;
 using ZenKit.Daedalus;
+using ZenKit.Vobs;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Vm
@@ -20,7 +24,8 @@ namespace Gothic.Core.Domain.Vm
     ///   VmLeGoFrameFunctionsDomain schedules them;
     /// - its information manager: an open dialog sets ZSTALKBUGFIX2 (OnDialogOpened);
     /// - its [GAME] options (MENU_OPT_GAME_PAGE2): defaults and the ones VR can't use (ApplyOptionDefaults);
-    /// - an item's description function (C_ITEM.magic) before it is shown (RefreshItemDescription).
+    /// - an item's description function (C_ITEM.magic) before it is shown (RefreshItemDescription);
+    /// - the telekinesis cast on a puzzle item (TryTelekinesisScriptTrigger).
     /// One per Gothic VM, owned by VmExternalService.
     /// </summary>
     public class KmLibEmulationDomain
@@ -70,6 +75,10 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         public const string AdvancedEnemyBehaviourOption = "kmAdvancedEnemyBehaviour";
         private const string _randomFaiVariable = "HARDCORE_RANDOMFAI";
+
+        // Its Spell_Logic_Telekinesis asks this function about the focused item. True: the item is a puzzle's switch
+        // (MG101's cart and brick, Q514's lever, ...) - the script removed it and fired the puzzle, nothing flies.
+        private const string _telekinesisTriggerFunction = "TELEKINESIS_ISTRIGGERITEM";
 
         private readonly List<int> _perFrameFunctions = new();
         // The flag is set at every dialog - its log once per game (one VM) is enough for a build log.
@@ -155,6 +164,46 @@ namespace Gothic.Core.Domain.Vm
             {
                 vm.GlobalItem = oldItem;
             }
+        }
+
+        /// <summary>
+        /// Like the engine's cast with the item in focus: the mod's Spell_Logic_Telekinesis calls
+        /// TELEKINESIS_ISTRIGGERITEM with the focused item's instance. VR's pull skips Daedalus, so the item a hand
+        /// hovers goes there before it's pulled - Q514's lever had no other way to work. Decided by the function: a
+        /// game without it has no puzzle items.
+        /// </summary>
+        /// <returns>True if the script took the item as a puzzle switch (it removed the item and fired the puzzle).
+        /// </returns>
+        public bool TryTelekinesisScriptTrigger(VobContainer item)
+        {
+            var vm = _gameStateService.GothicVm;
+            var function = vm?.GetSymbolByName(_telekinesisTriggerFunction);
+            if (function is not { Type: DaedalusDataType.Function, Size: 1 })
+                return false;
+
+            var itemVob = item?.VobAs<IItem>();
+            var instance = itemVob != null ? vm.GetSymbolByName(itemVob.GetSymbolName()) : null;
+            if (instance == null)
+                return false;
+
+            int isTrigger;
+            try
+            {
+                using (new VmGlobalsScope(vm, vm.GlobalHero, vm.GlobalOther, vm.GlobalVictim))
+                    isTrigger = vm.Call<int, int>(function.Index, instance.Index);
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning($"[VRTelekinesisSpell] {_telekinesisTriggerFunction}({instance.Name}) failed: " +
+                                  $"{e.Message}", LogCat.VR);
+                return false;
+            }
+
+            if (isTrigger == 0)
+                return false;
+            Logger.Log($"[VRTelekinesisSpell] {instance.Name} is a script trigger - the script did the trick, " +
+                       "no pull", LogCat.VR);
+            return true;
         }
 
         /// <summary>

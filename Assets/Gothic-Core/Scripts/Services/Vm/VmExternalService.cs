@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Gothic.Core.Domain.Vm;
 using Gothic.Core.Extensions;
 using ZenKit.Daedalus;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 
 namespace Gothic.Core.Services.Vm
@@ -53,6 +54,16 @@ namespace Gothic.Core.Services.Vm
         public void RefreshItemDescription(ItemInstance item)
         {
             _kmLibDomain?.RefreshItemDescription(item);
+        }
+
+        /// <summary>
+        /// The telekinesis cast on a hovered item, before it's pulled: a mod's script may take it as a puzzle switch
+        /// (The Chronicles Of Myrtana's TELEKINESIS_ISTRIGGERITEM). False for other games.
+        /// </summary>
+        /// <returns>True if the script did the trick: the item doesn't fly, the cast is used up.</returns>
+        public bool TryTelekinesisScriptTrigger(VobContainer item)
+        {
+            return _kmLibDomain?.TryTelekinesisScriptTrigger(item) ?? false;
         }
 
         /// <summary>
