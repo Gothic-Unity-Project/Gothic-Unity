@@ -26,7 +26,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         private FightAiMove _move;
         
-        // e.g., when a Zombie is spawned away, it won't fight, but instead start to walk again. We need to say to the game: you're about 30cm closer than the center of NPC/Monster/Hero.
+        // e.g., when a Zombie is spawned away, it won't fight, but instead start to walk again. We need to say to the
+        // game: you're about 30cm closer than the center of NPC/Monster/Hero.
         // TODO - We might need a more mature alternative in the future if other monsters need different distances.
         private const float _npcMonsterVolumina = 0.3f;
 
@@ -87,7 +88,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 _move = fightAi?.GetRandomMove() ?? FightAiMove.Attack;
             }
             _move = AvoidBlockedShot(_move);
-            Logger.Log($"[Attack] {NpcInstance.GetName(NpcNameSlot.Slot0)} move={_move} fightMode={(VmGothicEnums.WeaponState)Vob.FightMode} tactic={tactic}" +
+            Logger.Log($"[Attack] {NpcInstance.GetName(NpcNameSlot.Slot0)} move={_move} " +
+                       $"fightMode={(VmGothicEnums.WeaponState)Vob.FightMode} tactic={tactic}" +
                        (NpcContainer.IsSpellMonsterInMelee ? " (spell monster in melee)" : ""), LogCat.Ai);
             StartAttackAction();
         }
@@ -139,8 +141,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         /// <summary>
         /// A melee fighter can't hit an enemy whose feet are above its body (the
-        /// hero on a rock above wolves) or who stands far below it (orcs at the foot of a castle wall). The distance was
-        /// 3D, so wolves bit a hero up a rock and guards ran off the wall into the orcs.
+        /// hero on a rock above wolves) or who stands far below it (orcs at the foot of a castle wall). The distance
+        /// was 3D, so wolves bit a hero up a rock and guards ran off the wall into the orcs.
         /// - Unreachable: no attack, it turns towards the enemy and waits.
         /// - With a ranged weapon equipped (a guard on the wall): it takes it (the next AI_Attack shoots).
         /// - Unreachable for _meleeUnreachableGiveUpSeconds: it gives up like an archer out of reach (attack state
@@ -320,7 +322,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         private string FindAiFunctionTemplate()
         {
-            var isInFocus = _npcAiService.ExtNpcCanSeeNpc(NpcInstance, _enemy, false, 30f); // 60° is also assumed by Open Gothic.
+            // 60° is also assumed by Open Gothic.
+            var isInFocus = _npcAiService.ExtNpcCanSeeNpc(NpcInstance, _enemy, false, 30f);
             // W-Range == Weapon range: the same distance the run stops at (AttackPlayAni), else it ran and stood.
             var distance = _fightService.GetFightDistance(NpcContainer, _enemy.GetUserData());
             var attackRange = GetAttackRange(NpcContainer.IsSpellMonsterInMelee);
@@ -332,19 +335,20 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             var weaponState = (VmGothicEnums.WeaponState)Vob.FightMode;
             var isRangedWeapon = !NpcContainer.IsSpellMonsterInMelee &&
-                                 weaponState is VmGothicEnums.WeaponState.Bow or VmGothicEnums.WeaponState.CBow or VmGothicEnums.WeaponState.Mage;
+                                 weaponState is VmGothicEnums.WeaponState.Bow or VmGothicEnums.WeaponState.CBow
+                                     or VmGothicEnums.WeaponState.Mage;
 
             // An archer facing the hero behind a pillar counts him as in
             // focus - the head-to-head line is blocked, so he only turned (already facing him) and froze. In focus, the
-            // attack move reaches AvoidBlockedShot, which steps aside to a free line of shot. (Before the W-Range check:
-            // bows/crossbows have a ~21 m (G1) / ~16 m (G2) W-Range, so a close archer uses the W tables.)
+            // attack move reaches AvoidBlockedShot, which steps aside to a free line of shot. (Before the W-Range
+            // check: bows/crossbows have a ~21 m (G1) / ~16 m (G2) W-Range, so a close archer uses the W tables.)
             if (weaponState is VmGothicEnums.WeaponState.Bow or VmGothicEnums.WeaponState.CBow && !isInFocus &&
                 !NpcContainer.IsSpellMonsterInMelee && _enemy?.GetUserData()?.Go != null &&
                 IsInAngle(NpcGo.transform, _enemy.GetUserData().Go.transform.position, _rangedFocusAngle))
                 isInFocus = true;
 
-            // Like the engine (OpenGothic FightAlgo::isInFocusAngle), a melee fighter's focus on the way to the enemy is
-            // only the angle: ZS_Attack sets senses_range to 10 m, but enemies are noticed from 15 m - he drew his
+            // Like the engine (OpenGothic FightAlgo::isInFocusAngle), a melee fighter's focus on the way to the enemy
+            // is only the angle: ZS_Attack sets senses_range to 10 m, but enemies are noticed from 15 m - he drew his
             // weapon and kept turning on the spot (no focus) until the monster came closer.
             if (!isInWRange && !isRangedWeapon && _enemy?.GetUserData()?.Go != null)
                 isInFocus = IsInAngle(NpcGo.transform, _enemy.GetUserData().Go.transform.position,
@@ -369,7 +373,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             return isInFocus ? FightConst.AttackActions.MyFkFocus : FightConst.AttackActions.MyGFkNoFocus;
         }
 
-        // FIXME - In the future, we need to handle more information than just playing the attack animations. But fine for the first iteration.
+        // FIXME - In the future, we need to handle more information than just playing the attack animations. But fine
+        // for the first iteration.
         // Shots in a row without a free line before the archer runs closer instead of stepping aside.
         private const int _maxBlockedShotStrafes = 2;
         // Fight turns stop inside the focus angle (30) with this tolerance.
@@ -427,17 +432,21 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                     _npcAiService.ExtAiWait(NpcInstance, 0.2f);
                     break;
                 case FightAiMove.Attack:
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.Attack), _move, _enemy);
+                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.Attack), _move,
+                        _enemy);
                     break;
                 case FightAiMove.Strafe:
                     // A blocked archer steps to the side with a free line of shot (AvoidBlockedShot).
                     if (_strafeSide < 0 || (_strafeSide == 0 && Random.Range(0, 2) == 0))
-                        _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.MoveL), _move, _enemy);
+                        _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.MoveL), _move,
+                            _enemy);
                     else
-                        _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.MoveR), _move, _enemy);
+                        _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.MoveR), _move,
+                            _enemy);
                     break;
                 case FightAiMove.Run:
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.Move), _move, _enemy);
+                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.Move), _move,
+                        _enemy);
                     break;
                 case FightAiMove.Turn:
                 case FightAiMove.TurnToHit:
@@ -456,7 +465,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                     PlaySwings(GetSwings(_move));
                     break;
                 case FightAiMove.Parry:
-                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackBlock), _move, _enemy);
+                    _npcAiService.PlayAttackAni(NpcInstance, GetAnimName(VmGothicEnums.AnimationType.AttackBlock),
+                        _move, _enemy);
                     break;
                 // No run-backwards loop exists in the assets; the parade jump-back is the closest match for both.
                 case FightAiMove.RunBack:
@@ -577,7 +587,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         private float GetDistance()
         {
-            return Vector3.Distance(NpcGo.transform.position, _enemy.GetUserData().Go.transform.position) - _npcMonsterVolumina;
+            return Vector3.Distance(NpcGo.transform.position, _enemy.GetUserData().Go.transform.position) -
+                   _npcMonsterVolumina;
         }
 
         /// <summary>

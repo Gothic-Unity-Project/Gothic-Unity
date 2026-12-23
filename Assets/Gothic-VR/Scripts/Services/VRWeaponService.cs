@@ -29,7 +29,8 @@ namespace Gothic.VR.Services
     /// <summary>
     /// Logic goes like this:
     /// * At first, our logic is executed in _firstAttackDomain. Either one handed or two handed.
-    /// * If we grab another weapon which is not handled by the first Domain already, then let's handle it by the _second one.
+    /// * If we grab another weapon which is not handled by the first Domain already, then let's handle it by the
+    ///   _second one.
     /// </summary>
     public class VRWeaponService
     {

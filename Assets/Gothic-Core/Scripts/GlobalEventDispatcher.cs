@@ -135,8 +135,8 @@ namespace Gothic.Core
         /// </summary>
         public static readonly UnityEvent<ItemInstance, VmGothicEnums.WeaponState, VmGothicEnums.WeaponState>
             HeroSceneWeaponChanged = new();
-        // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM) only
-        // has its seconds.
+        // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM)
+        // only has its seconds.
         public static readonly UnityEvent<float> HeroLineStarted = new();
         public static readonly UnityEvent HeroLineEnded = new();
 
@@ -179,7 +179,8 @@ namespace Gothic.Core
         /// <summary>
         /// The same write via NpcService.SetAttribute, with the amount it changed by (not 0) and why - hit numbers.
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcAttribute, int, AttributeChangeCause> NpcAttributeAmountChanged = new();
+        public static readonly UnityEvent<NpcContainer, NpcAttribute, int, AttributeChangeCause>
+            NpcAttributeAmountChanged = new();
 
         /// <summary>
         /// The hero's mana bar fades in (true) or out (false) - VR: while a rune or scroll is readied (VRRuneCaster).
@@ -269,7 +270,8 @@ namespace Gothic.Core
         /// (weapon, damageScale) - the ranged weapon (damage, damage type) + scale (VR bow: partly drawn string),
         ///                         1 = engine damage. A tuple: UnityEvent takes at most 4 arguments.
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, (ZenKit.Daedalus.ItemInstance weapon, float damageScale)> RangedHit = new();
+        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3,
+            (ZenKit.Daedalus.ItemInstance weapon, float damageScale)> RangedHit = new();
 
         /// <summary>
         /// NpcContainer - who performs the finishing move (attacker)

@@ -240,8 +240,8 @@ namespace Gothic.Core.Services.Npc
             if (victim?.Props == null || victim.Props.BodyState == VmGothicEnums.BodyState.BsDead)
                 return;
 
-            // Not built yet (the scripts' startup kills corpses) or culled: only the dead state - running ZS_Dead in the
-            // middle of the startup's VM call hung the loading. A culled NPC comes back lying dead (AiHandler).
+            // Not built yet (the scripts' startup kills corpses) or culled: only the dead state - running ZS_Dead in
+            // the middle of the startup's VM call hung the loading. A culled NPC comes back lying dead (AiHandler).
             // The VR hero has no animated body, but is always there: his death ends the game (drowning).
             var isHero = victim.Instance.IsHero(_gameStateService.GothicVm);
             if (!isHero && (victim.Go == null || victim.PrefabProps?.AnimationSystem == null))
@@ -476,8 +476,8 @@ namespace Gothic.Core.Services.Npc
             // A parry is its own state like the engine's - no hits while blocking.
             if (isHeroAttacker && damageOverride == null && _heroBlockDomain.IsHeroBlocking(attacker))
             {
-                Logger.Log($"[FightService] The hero blocks - his hit on {target.Instance.GetName(NpcNameSlot.Slot0)} " +
-                           "doesn't count", LogCat.Fight);
+                Logger.Log($"[FightService] The hero blocks - his hit on " +
+                           $"{target.Instance.GetName(NpcNameSlot.Slot0)} doesn't count", LogCat.Fight);
                 return true;
             }
 
@@ -556,7 +556,8 @@ namespace Gothic.Core.Services.Npc
                 return;
             }
 
-            Logger.Log($"[FightService.FinishingMove] {attacker.Instance.GetName(NpcNameSlot.Slot0)} executes {target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
+            Logger.Log($"[FightService.FinishingMove] {attacker.Instance.GetName(NpcNameSlot.Slot0)} executes " +
+                       $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
             var wasLying = target.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious;
             // He dies where he lies, with his death scream.
             var isLyingDeath = wasLying && TryPlayLyingDeath(target);
@@ -577,14 +578,14 @@ namespace Gothic.Core.Services.Npc
 
             Logger.LogWarning($"[FightService] Hero finished off by {attacker.Instance.GetName(NpcNameSlot.Slot0)} - " +
                               "DEAD", LogCat.Fight);
-            // The same death as any other (PERC_ASSESSMURDER, EndGame: locked, the death scream, the menu offers loading
-            // only).
+            // The same death as any other (PERC_ASSESSMURDER, EndGame: locked, the death scream, the menu offers
+            // loading only).
             Kill(hero, attacker);
         }
 
         /// <summary>
-        /// Like the engine (OpenGothic Npc's death: emitSoundSVM("SVM_%d_DEAD")) - the death scream (G1 hero: voice 15).
-        /// The hero from his own voice source (Output plays his lines there), NPCs from theirs.
+        /// Like the engine (OpenGothic Npc's death: emitSoundSVM("SVM_%d_DEAD")) - the death scream (G1 hero: voice
+        /// 15). The hero from his own voice source (Output plays his lines there), NPCs from theirs.
         /// </summary>
         private void PlayDeathScream(NpcContainer npc)
         {
@@ -634,14 +635,14 @@ namespace Gothic.Core.Services.Npc
                         continue;
                     animationSystem.StopAllAnimations();
                     animationSystem.PlayAnimation(animation);
-                    Logger.Log($"[FightService.FinishingMove] {target.Instance.GetName(NpcNameSlot.Slot0)} dies lying " +
-                               $"({animation})", LogCat.Npc);
+                    Logger.Log($"[FightService.FinishingMove] {target.Instance.GetName(NpcNameSlot.Slot0)} dies " +
+                               $"lying ({animation})", LogCat.Npc);
                     return true;
                 }
             }
 
-            Logger.LogWarning($"[FightService.FinishingMove] {target.Instance.GetName(NpcNameSlot.Slot0)}: no lying death " +
-                              "animation - falls like a standing death", LogCat.Npc);
+            Logger.LogWarning($"[FightService.FinishingMove] {target.Instance.GetName(NpcNameSlot.Slot0)}: no lying " +
+                              "death animation - falls like a standing death", LogCat.Npc);
             return false;
         }
 
@@ -679,7 +680,9 @@ namespace Gothic.Core.Services.Npc
                 return true;
 
             var hero = _npcService.GetHeroContainer();
-            if (hero == null || MeleeDamageDomain.IsWeaponRequirementMet(hero, weapon, out var requirement, out var attribute, out var value))
+            if (hero == null ||
+                MeleeDamageDomain.IsWeaponRequirementMet(hero, weapon, out var requirement, out var attribute,
+                    out var value))
                 return true;
 
             if (isMessageShown && Time.time - _lastCannotUseMessageTime > _cannotUseMessageSeconds)
@@ -716,8 +719,8 @@ namespace Gothic.Core.Services.Npc
             if (isMessageShown && Time.time - _lastCannotUseMessageTime > _cannotUseMessageSeconds)
             {
                 _lastCannotUseMessageTime = Time.time;
-                Logger.Log($"[FightService] The hero knows circle {circle}, '{rune.Description}' needs {rune.MagCircle}",
-                    LogCat.Fight);
+                Logger.Log($"[FightService] The hero knows circle {circle}, '{rune.Description}' needs " +
+                           $"{rune.MagCircle}", LogCat.Fight);
                 var function = vm.GetSymbolByName(DaedalusConst.GCanNotCast);
                 if (function != null)
                 {
@@ -769,7 +772,8 @@ namespace Gothic.Core.Services.Npc
             };
             if (weapon == null) return;
 
-            Logger.Log($"[DropWeapon] {npc.Instance.GetName(NpcNameSlot.Slot0)} drops '{weapon.Name}' idx={weapon.Index} fightMode={fightMode}", LogCat.Fight);
+            Logger.Log($"[DropWeapon] {npc.Instance.GetName(NpcNameSlot.Slot0)} drops '{weapon.Name}' " +
+                       $"idx={weapon.Index} fightMode={fightMode}", LogCat.Fight);
 
             _vobService.DropItemAtPosition(weapon.Index, npc.Go.transform.position);
 
@@ -787,7 +791,8 @@ namespace Gothic.Core.Services.Npc
             if (handGo != null && handGo.transform.childCount > 0)
             {
                 UnityEngine.Object.Destroy(handGo.transform.GetChild(0).gameObject);
-                Logger.Log($"[FightService] DropReadiedWeapon: removed weapon mesh from '{handSlotName}'", LogCat.Fight);
+                Logger.Log($"[FightService] DropReadiedWeapon: removed weapon mesh from " +
+                           $"'{handSlotName}'", LogCat.Fight);
             }
 
             // Reset FightMode so NPC returns to walk/run stance
@@ -805,8 +810,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The NPC dies: dead state, AI queue dropped, the dying animation (NpcDeathDomain), then ZS_Dead with the killer.
-        /// The hero's death ends the game (EndGame).
+        /// The NPC dies: dead state, AI queue dropped, the dying animation (NpcDeathDomain), then ZS_Dead with the
+        /// killer. The hero's death ends the game (EndGame).
         /// </summary>
         private void Kill(NpcContainer victim, NpcContainer killer, bool isDyingAnimationPlayed = false)
         {
