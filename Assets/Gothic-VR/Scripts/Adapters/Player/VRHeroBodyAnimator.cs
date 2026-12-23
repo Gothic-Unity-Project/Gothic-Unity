@@ -168,6 +168,23 @@ namespace Gothic.VR.Adapters.Player
             animationName == null ? null : _animationService.GetTrack(animationName, ResolveMds(animationName));
 
         /// <summary>
+        /// When the animation's DEF_FIGHTMODE event comes (seconds from its start, at speed 1) - the drawn weapon
+        /// changes place from the body slot to the hand or back then. -1 without one.
+        /// </summary>
+        public float GetFightModeEventTime(string animationName)
+        {
+            var track = GetTrack(animationName);
+            if (track?.EventTags == null)
+                return -1f;
+            foreach (var eventTag in track.EventTags)
+            {
+                if (eventTag.Type == ZenKit.EventType.SetFightMode)
+                    return track.GetEventTime(eventTag.Frame);
+            }
+            return -1f;
+        }
+
+        /// <summary>
         /// The animation played back to front (AnimationService.GetReversedAnimationName), null without it.
         /// </summary>
         public string GetReversedAnimationName(string animationName) =>
@@ -281,10 +298,7 @@ namespace Gothic.VR.Adapters.Player
             var isWrapped = time < previousTime;
             foreach (var sfx in track.SoundEffects)
             {
-                var eventFrame = (float)Math.Round((sfx.Frame - track.FirstFrame) * (track.Fps / track.FpsSource));
-                if (track.Direction == AnimationDirection.Backward)
-                    eventFrame = track.FrameCount - 1 - eventFrame;
-                eventFrame = Mathf.Clamp(eventFrame, 0, track.FrameCount - 1);
+                var eventFrame = track.GetEventFrame(sfx.Frame);
                 var isCrossed = isWrapped
                     ? eventFrame > previousFrame || eventFrame <= frame
                     : eventFrame > previousFrame && eventFrame <= frame;

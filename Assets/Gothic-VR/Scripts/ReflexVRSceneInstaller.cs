@@ -19,6 +19,7 @@ namespace Gothic.VR
             containerBuilder.OnContainerBuilt += (container) => container.Resolve<VrFavoritesService>().Init();
             containerBuilder.OnContainerBuilt += (container) => container.Resolve<VRHeroBlockService>().Init();
             containerBuilder.OnContainerBuilt += (container) => container.Resolve<VRMobNameService>().Init();
+            containerBuilder.OnContainerBuilt += (container) => container.Resolve<VrHeroScriptWeaponService>().Init();
 
             // The VR ports are implemented by the XR Interaction Toolkit. IVrRig lives on the player prefab.
             containerBuilder.AddSingleton(typeof(XriInput), typeof(IVrInput), typeof(XriInput));
@@ -46,6 +47,7 @@ namespace Gothic.VR
             containerBuilder.AddSingleton(typeof(VRCarriedItemsSaveService));
             containerBuilder.AddSingleton(typeof(VRHeroBlockService));
             containerBuilder.AddSingleton(typeof(VrFavoritesService));
+            containerBuilder.AddSingleton(typeof(VrHeroScriptWeaponService));
             containerBuilder.AddSingleton(typeof(VRPickpocketService));
             containerBuilder.AddSingleton(typeof(VrLootService));
         }

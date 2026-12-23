@@ -165,6 +165,33 @@ and crossbow (`ZS_CROSSBOW`) on the back; runes and scrolls have none.
 - Visual only: their colliders are removed, nothing to grab there (the hip and shoulder holsters are for that).
   Nothing saved.
 
+## Weapons drawn by scripts
+
+Dialogs and cutscenes draw the hero's weapon (`AI_DrawWeapon`, `AI_ReadyMeleeWeapon`, `AI_ReadyRangedWeapon`,
+`AI_ReadySpell`) and put it away (`AI_RemoveWeapon`, `AI_UnreadySpell`) - G2's Rod bet, intimidation in The Chronicles
+Of Myrtana. Nobody runs the VR hero's own AI queue, so:
+
+- `HeroScriptActionDomain` (owned by `NpcAiService`) picks the weapon when the script says it (the equipped one, after
+  an `AI_EquipBestMeleeWeapon` that equips right away; `WeaponDrawRules.ChooseDrawnState`) and runs the step at its
+  turn: in a dialog as a `RunCallback` in the queue that carries the hero's lines (`DialogModel.HeroLineQueueNpc`, set
+  by `DialogService` on each hero line, else the dialog NPC's), outside one and in mob dialogs right away. The hero's
+  `AI_PlayAni`, `AI_PlayAniBS`, `AI_Wait` and `AI_UseItemToState` transitions go the same way, so they keep the
+  script's order with the draws. Then `HeroWeaponDrawRequested` / `HeroWeaponRemoveRequested` (or
+  `HeroAnimationRequested` / `HeroWaitRequested`).
+- First person (`VrHeroScriptWeaponService`): the weapon into the VR hand like the favorites ring's - out of a holster,
+  else a new item from the backpack the hand grabs (`IVrRig.TryGrabIntoHand` a frame later, then one less in the
+  backpack; it stays equipped). Melee and crossbow right, bow left, the other hand if busy, nothing if both are. The
+  hand's grab sets the fight mode (`VRWeaponService.UpdateHeroWeaponState`). Removal: an equipped weapon in a hand into
+  the backpack with the sheathe sound, equipped again (`VrFavoritesService.KeepTakenWeaponEquipped`). XRI keeps a
+  selected item without the grip pressed until the grip is released once.
+- Seen from a cutscene camera (`VrHeroScenePose`): the standing draw of `WeaponDrawRules` (`t_Run_2_1H`,
+  `t_1H_2_1HRun`, then `s_1HRun`; sheathing `t_1HRun_2_1H`, `t_1H_2_Run`), the body's weapon copy moves to the hand
+  bone (`ZS_RIGHTHAND`, bows and crossbows `ZS_LEFTHAND`) at the track's `DEF_FIGHTMODE` frame
+  (`AnimationTrack.GetEventTime`), with the metal/wood draw sound. The service sets the fight mode for the scripts
+  meanwhile and puts the real weapon into the VR hand when the camera ends.
+- Fists and magic only have the body's animations; the VR hands are the player's own.
+- Save/load: nothing saved. A weapon in a hand is in the backpack after loading, still equipped.
+
 ## Weapon weight
 
 The grip always stays in the hand - only where the blade or head points follows its weight. Three parts:

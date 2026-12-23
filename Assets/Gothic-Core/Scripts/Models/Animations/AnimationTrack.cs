@@ -88,6 +88,30 @@ namespace Gothic.Core.Models.Animations
         }
 
         /// <summary>
+        /// A Gothic event frame (MDS frame number, e.g. DEF_FIGHTMODE at 6 of t_Move_2_1hMove 1..24) as a frame of
+        /// this track, counted from 0 as it plays:
+        /// (1) Gothic animations don't always start at frame 0 (t_Potion_Random_1 from 45) - normed to 0.
+        /// (2) Their key frames can be thinned (G1 t_Potion_* at 10 fps), the event numbers are at FpsSource (25).
+        /// (3) A reversed track plays its samples back to front - the event timeline mirrors with it.
+        /// (4) Events before or after the animation's frames are clamped to them.
+        /// </summary>
+        public float GetEventFrame(int eventFrame)
+        {
+            var frame = (float)System.Math.Round((eventFrame - FirstFrame) * (Fps / FpsSource));
+            if (Direction == AnimationDirection.Backward)
+                frame = FrameCount - 1 - frame;
+            return Mathf.Clamp(frame, 0, FrameCount - 1);
+        }
+
+        /// <summary>
+        /// When the event frame comes as the track plays (seconds from its start).
+        /// </summary>
+        public float GetEventTime(int eventFrame)
+        {
+            return GetEventFrame(eventFrame) * FrameTime;
+        }
+
+        /// <summary>
         /// Reuse the native buffers of an already baked track of the same real animation instead of baking
         /// a duplicate. Samples are always baked forward; tracks with Direction == Backward are played back
         /// to front at runtime (AnimationTrackInstance.CurrentFrame), so sharing is safe for them too.

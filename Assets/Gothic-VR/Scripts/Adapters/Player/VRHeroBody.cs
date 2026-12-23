@@ -143,8 +143,6 @@ namespace Gothic.VR.Adapters.Player
             _hands.Initialize();
             _downPose = new VrHeroDownPose(_neckBelowEyes, SolveArms).Inject();
             _downPose.Initialize();
-            _scenePose = new VrHeroScenePose().Inject();
-            _scenePose.Initialize();
             _face = new VrHeroFace();
             _face.Initialize();
             _locomotion = new VrHeroLocomotion().Inject();
@@ -153,6 +151,8 @@ namespace Gothic.VR.Adapters.Player
             _sleeves = new VrHeroSleeves(_meshCutter, _handMeshes).Inject();
             _weapons = new VrHeroBodyWeapons().Inject();
             _weapons.Initialize();
+            _scenePose = new VrHeroScenePose(_weapons).Inject();
+            _scenePose.Initialize();
             GlobalEventDispatcher.NpcVisualBodyChanged.AddListener(OnNpcVisualBodyChanged);
             GlobalEventDispatcher.BackpackInHandChanged.AddListener(OnBackpackInHandChanged);
         }

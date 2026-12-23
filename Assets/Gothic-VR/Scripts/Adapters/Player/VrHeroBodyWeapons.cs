@@ -1,5 +1,6 @@
 using Gothic.Core;
 using Gothic.Core.Adapters.Vob;
+using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -24,6 +25,7 @@ namespace Gothic.VR.Adapters.Player
     /// Updated on events only (NpcEquipmentChanged, HeroItemsChanged - every grab, release and holster change moves an
     /// item in or out of the inventory - and WorldSceneLoaded for holsters restored from a save). Per frame only the
     /// eyes' distance to the shown weapons is checked.
+    /// A cutscene's draw (VrHeroScenePose) moves the copy into the body's hand (MoveToHand) and back (MoveToHolsters).
     /// Save/load: nothing saved - the loaded equipment (NpcEquipmentChanged) and holsters (WorldSceneLoaded) rebuild
     /// it.
     /// </summary>
@@ -82,6 +84,44 @@ namespace Gothic.VR.Adapters.Player
             _ranged.Update(isBodyVisible, eyes, _eyeClearance);
         }
 
+        /// <summary>
+        /// A drawn weapon of this fight mode from its body slot into the body's hand (bows and crossbows the left one,
+        /// WeaponDrawRules). False if there is none on the body (not equipped, or the real one is in a hand/holster).
+        /// </summary>
+        public bool MoveToHand(WeaponState weaponState)
+        {
+            if (_body == null || !WeaponDrawRules.IsWeapon(weaponState))
+                return false;
+            if (_isDirty)
+                Refresh();
+
+            var slot = WeaponDrawRules.IsRanged(weaponState) ? _ranged : _melee;
+            var handName = WeaponDrawRules.GetHandSlotName(weaponState);
+            var hand = _body.FindChildRecursively(handName);
+            if (hand == null || !slot.IsShown || !slot.MoveTo(hand.transform))
+            {
+                Logger.Log($"[VRHeroBodyWeapons] No {weaponState} weapon on the body to draw into {handName}.",
+                    LogCat.VR);
+                return false;
+            }
+
+            Logger.Log($"[VRHeroBodyWeapons] {weaponState} weapon drawn into {handName}.", LogCat.VR);
+            return true;
+        }
+
+        /// <summary>
+        /// Drawn weapons back to their body slots (sheathed, or the cutscene is over). False if none was in the hand.
+        /// </summary>
+        public bool MoveToHolsters()
+        {
+            var wasInHand = _melee.IsInHand || _ranged.IsInHand;
+            if (wasInHand)
+                Logger.Log("[VRHeroBodyWeapons] Drawn weapon back to the body slot.", LogCat.VR);
+            _melee.MoveTo(null);
+            _ranged.MoveTo(null);
+            return wasInHand;
+        }
+
         private void OnNpcEquipmentChanged(NpcContainer npc)
         {
             if (npc != null && npc == _npcService.GetHeroContainer())
@@ -135,7 +175,12 @@ namespace Gothic.VR.Adapters.Player
             }
 
             if (slot.ItemIndex != item.Index)
+            {
+                // The old mesh goes first: the NPC weapon builder reuses the body slot's first child. Built before, a
+                // new weapon of the same slot (knife -> better sword) took the old one's object, which Set destroyed.
+                slot.Clear();
                 slot.Set(item.Index, Build(item));
+            }
 
             var isShown = !IsOutOfBackpack(item.Index);
             if (isShown != slot.IsShown)

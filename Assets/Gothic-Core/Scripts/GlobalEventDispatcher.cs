@@ -10,6 +10,7 @@ using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Trade;
 using Gothic.Core.Models.UI;
+using Gothic.Core.Models.Vm;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -117,6 +118,16 @@ namespace Gothic.Core
         public static readonly UnityEvent<string> HeroAnimationRequested = new();
         // AI_Wait on the hero (seconds) - between his animations above.
         public static readonly UnityEvent<float> HeroWaitRequested = new();
+
+        /// <summary>
+        /// A script draws the hero's weapon (AI_DrawWeapon, AI_ReadyMeleeWeapon, AI_ReadyRangedWeapon, AI_ReadySpell),
+        /// raised when it's its turn among the dialog lines (HeroScriptActionDomain). ItemInstance: the equipped weapon
+        /// to draw, null for fists and magic. WeaponState: the fight mode he ends in. VR: into the VR hand, or his
+        /// body draws it while a cutscene camera shows him.
+        /// </summary>
+        public static readonly UnityEvent<ItemInstance, VmGothicEnums.WeaponState> HeroWeaponDrawRequested = new();
+        // AI_RemoveWeapon / AI_UnreadySpell on the hero, at its turn like the draw above.
+        public static readonly UnityEvent HeroWeaponRemoveRequested = new();
         // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM) only
         // has its seconds.
         public static readonly UnityEvent<float> HeroLineStarted = new();
