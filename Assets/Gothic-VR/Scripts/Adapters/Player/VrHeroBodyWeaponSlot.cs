@@ -1,3 +1,4 @@
+using Gothic.Core.Extensions;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -6,11 +7,14 @@ namespace Gothic.VR.Adapters.Player
     /// <summary>
     /// One weapon mesh on the VR hero body (the melee or the ranged one) at its Gothic body slot (ZS_SWORD,
     /// ZS_LONGSWORD, ZS_BOW, ZS_CROSSBOW). Shown while the weapon is equipped and not in a hand or a holster; too close
-    /// to the eyes (the back's weapons over the shoulder) it only casts its shadow. Owned by VrHeroBodyWeapons.
+    /// to the eyes (the back's weapons over the shoulder) it only casts its shadow. A cutscene's draw moves it into
+    /// the body's hand and back (MoveTo). Owned by VrHeroBodyWeapons.
     /// </summary>
     public class VrHeroBodyWeaponSlot
     {
         private GameObject _go;
+        // The body slot bone it was built at (ZS_SWORD, ...) - where it goes back from the hand.
+        private Transform _holster;
         private MeshRenderer[] _renderers;
         // The weapon mesh's box in its own space: the eyes' distance to it, without allocations.
         private Bounds _localBounds;
@@ -26,6 +30,11 @@ namespace Gothic.VR.Adapters.Player
         public bool IsShown => _isShown;
 
         /// <summary>
+        /// In the body's hand (drawn in a cutscene), not at its body slot.
+        /// </summary>
+        public bool IsInHand => _go != null && _holster != null && _go.transform.parent != _holster;
+
+        /// <summary>
         /// Takes the built mesh (null: the body has no such slot - not tried again until the weapon changes).
         /// </summary>
         public void Set(int itemIndex, GameObject go)
@@ -35,6 +44,7 @@ namespace Gothic.VR.Adapters.Player
             _go = go;
             if (go == null)
                 return;
+            _holster = go.transform.parent;
 
             _renderers = go.GetComponentsInChildren<MeshRenderer>(true);
             var meshFilter = go.GetComponentInChildren<MeshFilter>(true);
@@ -68,10 +78,25 @@ namespace Gothic.VR.Adapters.Player
         public void Forget()
         {
             _go = null;
+            _holster = null;
             _renderers = null;
             ItemIndex = -1;
             _isShown = false;
             _isActive = false;
+        }
+
+        /// <summary>
+        /// The mesh to another bone of the body (a drawn weapon: ZS_RIGHTHAND), null: back to its body slot. False
+        /// without a mesh.
+        /// </summary>
+        public bool MoveTo(Transform bone)
+        {
+            var parent = bone != null ? bone : _holster;
+            if (_go == null || parent == null)
+                return false;
+            if (_go.transform.parent != parent)
+                _go.SetParent(parent.gameObject, true, true);
+            return true;
         }
 
         public void SetShown(bool isShown)

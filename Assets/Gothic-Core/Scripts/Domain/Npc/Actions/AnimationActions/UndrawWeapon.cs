@@ -1,5 +1,6 @@
 using System.Linq;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Npc;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
@@ -34,15 +35,12 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return;
             }
 
-            var prefix = AnimationService.GetWeaponAnimationPrefix(_weaponState);
             var walkMode = (VmGothicEnums.WalkMode)Vob.AiHuman.WalkMode;
 
             // Run mode: layer-1 sheath (t_1hRun_2_1h, DEF_UNDRAWSOUND at frame 5 of 20 = 25%).
             // Walk mode: layer-2 sheath (t_1hMove_2_Move, DEF_UNDRAWSOUND at frame 6 of 24 = 25%).
             // Both animations fire the weapon-stow event at ~25% of their duration.
-            var animationName = walkMode == VmGothicEnums.WalkMode.Run
-                ? $"t_{prefix}Run_2_{prefix}"
-                : $"t_{prefix}Move_2_Move";
+            var animationName = WeaponDrawRules.GetSheatheAnimation(_weaponState, walkMode);
 
             Logger.Log($"[UndrawWeapon] walkMode={walkMode} → playing '{animationName}'", LogCat.Animation);
 

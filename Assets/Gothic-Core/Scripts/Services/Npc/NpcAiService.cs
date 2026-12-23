@@ -29,6 +29,7 @@ namespace Gothic.Core.Services.Npc
 {
     public class NpcAiService
     {
+        private readonly HeroScriptActionDomain _heroScriptActions = new HeroScriptActionDomain().Inject();
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly WayNetService _wayNetService;
@@ -449,7 +450,7 @@ namespace Gothic.Core.Services.Npc
                 npcContainer));
 
             if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
-                GlobalEventDispatcher.HeroWaitRequested.Invoke(seconds);
+                _heroScriptActions.Wait(npcContainer, seconds);
         }
 
         /// <summary>
@@ -502,9 +503,10 @@ namespace Gothic.Core.Services.Npc
         {
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(name), npc.GetUserData()));
 
-            // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it right away.
+            // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it in the
+            // script's order (HeroScriptActionDomain).
             if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
-                GlobalEventDispatcher.HeroAnimationRequested.Invoke(name);
+                _heroScriptActions.PlayAnimation(npc.GetUserData(), name);
         }
 
         public void PlayAttackAni(NpcInstance npc, string name, FightAiMove move, NpcInstance moveTarget)
@@ -965,6 +967,10 @@ namespace Gothic.Core.Services.Npc
         public void ExtAiPlayAniBs(NpcInstance npc, string name, int bodyState)
         {
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAniBs(new AnimationAction(name, bodyState), npc.GetUserData()));
+
+            // Like AI_PlayAni: the VR hero's body plays it in a cutscene.
+            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+                _heroScriptActions.PlayAnimation(npc.GetUserData(), name);
         }
 
         public void ExtAiUnequipArmor(NpcInstance npc)
@@ -1141,6 +1147,10 @@ namespace Gothic.Core.Services.Npc
             npc.GetUserData().Props.AnimationQueue.Enqueue(new UseItemToState(
                 new AnimationAction(int0: itemId, int1: animationState),
                 npc.GetUserData()));
+
+            // The VR hero's body plays the item's transitions in a cutscene.
+            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+                _heroScriptActions.ChangeItemState(npc.GetUserData(), itemId, animationState);
         }
 
         public bool ExtNpcWasInState(NpcInstance npc, uint action)
@@ -1221,6 +1231,13 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtAiDrawWeapon(NpcInstance npc)
         {
+            // Nobody runs the VR hero's queue: the VR draws it into his hand or on his body (HeroScriptActionDomain).
+            if (npc.IsHero(_gameStateService.GothicVm))
+            {
+                _heroScriptActions.Draw(npc.GetUserData(), WeaponDrawRequest.Any);
+                return;
+            }
+
             var container = npc.GetUserData();
             var fightMode = (VmGothicEnums.WeaponState)container.Vob.FightMode;
             var stateLoop = container.Props.StateLoop;
@@ -1231,8 +1248,28 @@ namespace Gothic.Core.Services.Npc
             container.Props.AnimationQueue.Enqueue(new DrawWeapon(new AnimationAction(), container));
         }
 
+        /// <summary>
+        /// AI_ReadyMeleeWeapon: an NPC draws like AI_DrawWeapon, the hero his melee weapon (none: fists).
+        /// </summary>
+        public void ExtAiReadyMeleeWeapon(NpcInstance npc)
+        {
+            if (npc.IsHero(_gameStateService.GothicVm))
+            {
+                _heroScriptActions.Draw(npc.GetUserData(), WeaponDrawRequest.Melee);
+                return;
+            }
+
+            ExtAiDrawWeapon(npc);
+        }
+
         public void ExtAiReadyRangedWeapon(NpcInstance npc)
         {
+            if (npc.IsHero(_gameStateService.GothicVm))
+            {
+                _heroScriptActions.Draw(npc.GetUserData(), WeaponDrawRequest.Ranged);
+                return;
+            }
+
             var container = npc.GetUserData();
             // int0 == 1 --> DrawWeapon picks the equipped ranged weapon instead of the melee one.
             container.Props.AnimationQueue.Enqueue(new DrawWeapon(new AnimationAction(int0: 1), container));
@@ -1240,6 +1277,12 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtAiUndrawWeapon(NpcInstance npc)
         {
+            if (npc.IsHero(_gameStateService.GothicVm))
+            {
+                _heroScriptActions.Remove(npc.GetUserData());
+                return;
+            }
+
             var container = npc.GetUserData();
             var fightMode = (VmGothicEnums.WeaponState)container.Vob.FightMode;
             Logger.LogWarning($"[AI_RemoveWeapon] {npc.GetName(NpcNameSlot.Slot0)} fightMode={fightMode} — enqueueing UndrawWeapon", LogCat.Fight);
@@ -1330,6 +1373,12 @@ namespace Gothic.Core.Services.Npc
             if (alreadyReadied)
             {
                 Logger.Log($"[AI_ReadySpell] {npc.GetName(NpcNameSlot.Slot0)} spell={spellId} mana={investMana} — already readied, skipping re-draw", LogCat.Fight);
+                return;
+            }
+
+            if (npc.IsHero(_gameStateService.GothicVm))
+            {
+                _heroScriptActions.Draw(container, WeaponDrawRequest.Magic);
                 return;
             }
 
