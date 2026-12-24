@@ -149,6 +149,7 @@ namespace Gothic.VR.Adapters.Player
                 }
 
                 var forearm = forearmGo.AddComponent<SkinnedMeshRenderer>();
+                forearm.ExcludeFromBakedOcclusion();
                 forearm.sharedMesh = forearmMesh;
                 forearm.sharedMaterials = nakedRenderer.sharedMaterials;
                 forearm.bones = bones;

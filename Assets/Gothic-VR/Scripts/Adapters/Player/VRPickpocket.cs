@@ -320,7 +320,9 @@ namespace Gothic.VR.Adapters.Player
             model.AddComponent<MeshFilter>().sharedMesh = _purseMesh;
             var material = new Material(_purseMaterial);
             material.EnableKeyword("_EMISSION");
-            model.AddComponent<MeshRenderer>().sharedMaterial = material;
+            var modelRenderer = model.AddComponent<MeshRenderer>();
+            modelRenderer.sharedMaterial = material;
+            modelRenderer.ExcludeFromBakedOcclusion();
             model.transform.localRotation = _purseRotation;
             FitSize(model, _purseSize);
             model.transform.localPosition += _purseOffset;

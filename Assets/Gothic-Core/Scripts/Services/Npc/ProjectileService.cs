@@ -165,6 +165,7 @@ namespace Gothic.Core.Services.Npc
                 return;
 
             var trail = projectileGo.AddComponent<TrailRenderer>();
+            trail.ExcludeFromBakedOcclusion();
             trail.sharedMaterial = _textureService.WeaponTrailMaterial;
             trail.time = _trailSeconds;
             trail.startWidth = _trailWidth;
