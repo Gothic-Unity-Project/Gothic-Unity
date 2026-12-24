@@ -1,6 +1,8 @@
 # ADR: The crouch button lowers the view by an offset
 
-- Date: 2026-11-17
+- Date: 2026-12-24
+- Replaces: the camera part of decision 2 and the last sentence of decision 3 of [The VR hero kneels at chests](2026-12-12-vr-kneel-at-chests.md): the view is no longer held at the eyes of the kneeling pose and the crouch button no longer "stays as it was", the view lands there and then follows the head. When the hero kneels, which pose he takes and the comfort vignette stay in force
+- Technical details: VR interaction rig (Gothic-VR/Scripts/Interaction/Backends/Xri), VR hero body and its crouch height (Gothic-VR/Scripts/Adapters/Player)
 
 ## Context
 
