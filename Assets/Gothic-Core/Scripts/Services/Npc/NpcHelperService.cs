@@ -4,6 +4,7 @@ using System.Linq;
 using Gothic.Core.Adapters.Properties;
 using Gothic.Core.Adapters.Properties.Vobs;
 using Gothic.Core.Creator;
+using Gothic.Core.Domain.Vm;
 using Gothic.Core.Const;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -412,10 +413,9 @@ namespace Gothic.Core.Services.Npc
             }
 
             // The NPC is a parameter, but the helper and what it calls (Npc_SetTalentSkill, PrintScreen) may read self.
-            var oldSelf = vm.GlobalSelf;
-            vm.GlobalSelf = npc.Instance;
             try
             {
+                using var _ = new VmGlobalsScope(vm, npc.Instance, vm.GlobalOther, vm.GlobalVictim);
                 vm.Call(addFightSkill.Index, npc.Instance, (int)talent, difference);
                 Logger.Log($"[NpcHelperService] {name}: talent {talent} {percent}% ({DaedalusConst.BAddFightSkill})",
                     LogCat.Npc);
@@ -425,10 +425,6 @@ namespace Gothic.Core.Services.Npc
                 // A mod's helper that fails must not break the dev panel slider calling this.
                 Logger.LogError($"[NpcHelperService] {DaedalusConst.BAddFightSkill} failed for {name}, talent " +
                                 $"{talent} {difference:+#;-#}: {e}", LogCat.Npc);
-            }
-            finally
-            {
-                vm.GlobalSelf = oldSelf;
             }
         }
 
