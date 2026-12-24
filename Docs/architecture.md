@@ -121,7 +121,7 @@ time on every change.
 **Example:** `SaveGameService` orchestrates, the details live in `Domain/SaveGames/*`, the design in
 `Docs/save-game.md`. The NPC AI and fight classes are mapped in `Docs/npc-ai.md`, the VR melee ones in
 `Docs/vr-melee.md`, the VR ranged ones in `Docs/vr-ranged.md`, the lightmaps, lights and fires in
-`Docs/world-lighting.md`.
+`Docs/world-lighting.md`, the mob states and animations in `Docs/mobs.md`.
 
 ### 9. Leave it better, don't rewrite
 
@@ -165,6 +165,7 @@ removed from the baseline. Rule 5 is enforced by the asmdef references.
 | change VR melee (swings, fists, block, stab finish) | see the map in `Docs/vr-melee.md` |
 | change VR bows/crossbows (draw, shot, reload) | see the map in `Docs/vr-ranged.md` |
 | change world lights, lightmaps, fires, indoor sky | see the map in `Docs/world-lighting.md` |
+| change mobs: their state, who uses them, their own animations | see the map in `Docs/mobs.md` |
 | add a rule about an NPC, item or VOB | a property on its model or an extension in `Extensions/` |
 | add a use case with state (loading, saving, dialogs) | a service in `Services/<Area>/`, registered in `ReflexProjectInstaller` |
 | move a big piece of logic out of a service | `Domain/<Area>/<Name>Domain.cs`, created by the service |
@@ -179,13 +180,15 @@ removed from the baseline. Rule 5 is enforced by the asmdef references.
 ## Inside Gothic-VR
 
 VR interaction runs on the XR Interaction Toolkit backend. Game code doesn't know it: it talks to the ports.
+There is one backend: its port implementations are bound in `ReflexVRSceneInstaller`, and there is no "active
+backend" check.
 
 | Folder (`Gothic-VR/Scripts/`) | Holds | Uses |
 |---|---|---|
 | `Interaction/Models/` | VR value types (`VrHandSide`, `VrGrabArgs`, `VrHapticPreset`) | nothing else |
 | `Interaction/Ports/` | the VR framework as interfaces (`IVrRig`, `IVrInput`, `IVrHaptics`, `IVrSocket`) | Models |
 | `Interaction/Backends/Xri/` | the only code with XRI types: port implementations, bridges | Ports, Models, Components |
-| `Interaction/Components/` | backend-neutral MonoBehaviours with the Gothic behaviour (`VrSocketSlot`, `VrPhysicsHand`) | Ports, Models, Core |
+| `Interaction/Components/` | MonoBehaviours with the Gothic behaviour (`VrSocketSlot`, `VrPhysicsHand`) | Ports, Models, Core, the two XRI bridges next to them |
 | `Adapters/`, `Services/` | the game in VR (`VRBackpack`, `VrHapticsService`) | all of the above |
 
 1. **The backend executes, Gothic decides.** A Gothic rule lives in a component, the backend part next to it only
@@ -376,8 +379,10 @@ player's view, which in VR causes nausea.
 ### P4. Rendering has a budget
 
 **Rule:** A feature that adds draw calls, materials, realtime lights, shadows, transparency, post-processing or
-shader variants says what it costs on Quest in its PR, and has a quality setting if it's optional. Meshes share
-materials and texture arrays so they batch.
+shader variants says what it costs on Quest in its PR, and has a quality setting if it's optional. World and VOB
+shaders stay SRP batcher compatible: every `Properties` entry sits in `UnityPerMaterial`, the same in every pass, and
+world/VOB renderers get no `MaterialPropertyBlock`. A per-renderer value goes into the renderer's own material (the
+mesh builders give each one its own); meshes share texture arrays.
 
 **Why:** On a mobile GPU the frame is usually lost in rendering, not in C#. Each eye renders the scene, so every
 draw call and every overdrawn pixel counts.

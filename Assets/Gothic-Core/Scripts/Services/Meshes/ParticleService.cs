@@ -90,8 +90,10 @@ namespace Gothic.Core.Services.Meshes
                 anchor.transform.SetPositionAndRotation(position, Quaternion.identity);
                 if (follow != null)
                     anchor.transform.SetParent(follow, true);
+                // An effect that follows someone (sleep over the head, an aura, the hit effect on an NPC) moves with
+                // him - in the world it trailed behind a walking NPC.
                 var pfxGo = _meshService.CreateVobPfx(fx.VisNameS, parent: anchor, destroyAfterPlay: !isLooping,
-                    isFullRate: true);
+                    isFullRate: true, isFollowingEmitter: follow != null);
                 if (pfxGo == null)
                 {
                     UnityEngine.Object.Destroy(anchor);
@@ -123,7 +125,7 @@ namespace Gothic.Core.Services.Meshes
             {
                 var clip = _audioService.GetRandomSoundClip(fx.SfxId);
                 if (clip != null)
-                    AudioSource.PlayClipAtPoint(clip, position);
+                    _audioService.PlaySfxAtPoint(clip, position);
             }
 
             PlayVisualFx(fx.EmFxCreateS, position, follow, isLooping, skippedSfx, ownerMesh, created, depth + 1);
@@ -191,7 +193,7 @@ namespace Gothic.Core.Services.Meshes
             {
                 var clip = _audioService.GetRandomSoundClip(fx.SfxId);
                 if (clip != null)
-                    AudioSource.PlayClipAtPoint(clip, position);
+                    _audioService.PlaySfxAtPoint(clip, position);
             }
             Logger.Log($"[VisualFx] {fxName}: earthquake {radius:F0} m, {seconds:F1} s", LogCat.Mesh);
             GlobalEventDispatcher.VisualFxEarthquake.Invoke(position, radius, seconds);

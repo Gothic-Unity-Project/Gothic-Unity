@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Gothic.Core.Adapters.UI.Chronicle;
 using Gothic.Core.Models.Config;
 using TMPro;
 using UnityEngine;
@@ -11,7 +12,9 @@ namespace Gothic.Core.Adapters.UI.Menus
     /// <summary>
     /// World-space menu of the found game profiles (game + game ini) shown at start when there is more than one.
     /// One column per game (Gothic 1 left, Gothic 2 right) with its title and its profiles below. The layout lives in
-    /// the prefab; one entry prefab per profile is created at runtime, the VR laser / flat mouse clicks it.
+    /// the prefab; one entry prefab per profile is created at runtime, the VR laser / flat mouse clicks it. The
+    /// "What's new" button shows the Chronicle beside the columns: a side wing turned towards the player (the
+    /// prefab's ChronicleAnchor rotation), the menu moves left while it's open so both stay in view.
     /// </summary>
     public class GameProfileMenu : MonoBehaviour
     {
@@ -30,8 +33,18 @@ namespace Gothic.Core.Adapters.UI.Menus
         [Tooltip("Parent of the Gothic 2 entries; its layout group stacks them.")]
         [SerializeField] private RectTransform _gothic2Entries;
 
+        [Tooltip("\"What's new\" (chronicle.whatsnew): shows or hides the Chronicle page.")]
+        [SerializeField] private Button _whatsNewButton;
+
+        [Tooltip("Nested, inactive Chronicle page beside the columns, toggled by the \"What's new\" button.")]
+        [SerializeField] private ChroniclePage _chroniclePage;
+
         [Tooltip("Distance in meters the menu is placed in front of the camera.")]
         [SerializeField] private float _distanceToCamera = 1.2f;
+
+        [Tooltip("Meters the menu moves to the left while the Chronicle is open, so columns and Chronicle are " +
+                 "centered in front of the player.")]
+        [SerializeField] private float _chronicleShift = 0.3f;
 
         // The scene's teleport lands a frame or more later (XRI) - the
         // menu was placed in front of the falling camera, below the floor. It follows the camera this long.
@@ -40,6 +53,11 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         private Action<GameProfile> _onSelected;
         private bool _isSelected;
+
+        // Placement in front of the camera without the Chronicle shift. The shift is always applied on top of it,
+        // so toggling repeatedly never accumulates an offset.
+        private Vector3 _basePosition;
+        private Quaternion _baseRotation = Quaternion.identity;
 
         public void Build(IReadOnlyList<GameProfile> profiles, Action<GameProfile> onSelected)
         {
@@ -63,6 +81,9 @@ namespace Gothic.Core.Adapters.UI.Menus
             _gothic1Column.SetActive(hasGothic1);
             _gothic2Column.SetActive(hasGothic2);
 
+            _chroniclePage.gameObject.SetActive(false);
+            _whatsNewButton.onClick.AddListener(ToggleChronicle);
+
             PlaceInFrontOfCamera();
             _followCameraUntil = Time.unscaledTime + _followCameraSeconds;
         }
@@ -71,6 +92,16 @@ namespace Gothic.Core.Adapters.UI.Menus
         {
             if (Time.unscaledTime < _followCameraUntil)
                 PlaceInFrontOfCamera();
+        }
+
+        /// <summary>
+        /// No game is chosen yet: the Chronicle is in English and without pictures here (Docs/chronicle.md).
+        /// </summary>
+        private void ToggleChronicle()
+        {
+            var isOpen = !_chroniclePage.gameObject.activeSelf;
+            _chroniclePage.gameObject.SetActive(isOpen);
+            ApplyPlacement();
         }
 
         private void Select(GameProfile profile)
@@ -89,7 +120,9 @@ namespace Gothic.Core.Adapters.UI.Menus
             var cam = Camera.main;
             if (cam == null)
             {
-                transform.SetPositionAndRotation(new Vector3(0f, 1.5f, _distanceToCamera), Quaternion.identity);
+                _basePosition = new Vector3(0f, 1.5f, _distanceToCamera);
+                _baseRotation = Quaternion.identity;
+                ApplyPlacement();
                 return;
             }
 
@@ -98,8 +131,15 @@ namespace Gothic.Core.Adapters.UI.Menus
             forward = forward.sqrMagnitude < 0.001f ? Vector3.forward : forward.normalized;
 
             // A world-space canvas is read along its +Z axis, so it looks away from the camera.
-            transform.SetPositionAndRotation(cam.transform.position + forward * _distanceToCamera,
-                Quaternion.LookRotation(forward));
+            _baseRotation = Quaternion.LookRotation(forward);
+            _basePosition = cam.transform.position + forward * _distanceToCamera;
+            ApplyPlacement();
+        }
+
+        private void ApplyPlacement()
+        {
+            var shift = _chroniclePage.gameObject.activeSelf ? _chronicleShift : 0f;
+            transform.SetPositionAndRotation(_basePosition - _baseRotation * Vector3.right * shift, _baseRotation);
         }
     }
 }

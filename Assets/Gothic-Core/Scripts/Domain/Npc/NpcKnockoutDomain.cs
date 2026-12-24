@@ -74,6 +74,11 @@ namespace Gothic.Core.Domain.Npc
 
         public void KnockOutNpc(NpcContainer npc, NpcContainer attacker)
         {
+            // Like death (engine: Npc::onNoHealth quits the interaction either way), a smith knocked out at the anvil
+            // lets go of it: the mob stops and is free for others.
+            if (npc.PrefabProps?.CurrentInteractable != null)
+                _npcService.ReleaseMob(npc);
+
             // The hit already showed its number - no "+X HP" for going up to 1.
             _npcService.SetAttribute(npc, NpcAttribute.HitPoints, 1, cause: AttributeChangeCause.Knockout);
 
