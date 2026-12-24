@@ -81,6 +81,7 @@ namespace Gothic.VR.Domain.Player
                 else
                 {
                     _isFistSwinging[side] = false;
+                    _lastPunchSpeedTime.Remove(side);
                 }
             }
 
