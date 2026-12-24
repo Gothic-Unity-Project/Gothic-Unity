@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace Gothic.Core.Adapters.UI.Icons
 {
     /// <summary>
-    /// One rule for an icon drawn from the player's installation (achievement toast and page line, Chronicle
+    /// One rule for an icon drawn from the player's installation (achievement toast and page line, Changelog
     /// categories): the item's picture first, then the texture, else the placeholder. It only draws what it's given -
     /// which item or texture is the caller's (service's) decision. Item pictures are drawn upright, Gothic textures
     /// need the flip.

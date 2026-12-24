@@ -21,6 +21,5 @@ namespace Gothic.VR.Models.Vob
         public float MinTimeOver;
         public float MinTipPath;
         public float PathWindow;
-        public float WeaponVelocityDropPercentage;
     }
 }

@@ -7,7 +7,7 @@ using Gothic.Core.Manager;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Achievements;
 using Gothic.Core.Services.Caches;
-using Gothic.Core.Services.Chronicle;
+using Gothic.Core.Services.Changelog;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Culling;
@@ -116,6 +116,7 @@ namespace Gothic.Core
             containerBuilder.AddSingleton(typeof(NpcNavMeshService));
             containerBuilder.AddSingleton(typeof(ProjectileService));
             containerBuilder.AddSingleton(typeof(Services.Audio.GroundSoundService));
+            containerBuilder.AddSingleton(typeof(Services.Audio.ItemImpactService));
             containerBuilder.AddSingleton(typeof(DocService));
             containerBuilder.AddSingleton(typeof(Gothic.Core.Services.Inventory.StackSplitService));
             containerBuilder.AddSingleton(typeof(Gothic.Core.Services.Inventory.ItemUseService));
@@ -174,8 +175,8 @@ namespace Gothic.Core
             // Achievements
             containerBuilder.AddSingleton(typeof(AchievementService));
 
-            // Chronicle (in-game changelog)
-            containerBuilder.AddSingleton(typeof(ChronicleService));
+            // In-game Changelog
+            containerBuilder.AddSingleton(typeof(ChangelogService));
 
             // FIXME - Need to be migrated to a Service!
             containerBuilder.AddSingleton(typeof(VobInitializerDomain));

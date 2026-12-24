@@ -9,7 +9,7 @@ namespace Gothic.Core.Adapters.UI
 {
     /// <summary>
     /// One of Gothic's page arrows (O.TGA, U.TGA, as in the game menus: AbstractMenu.CreatePageArrow) in the
-    /// top/bottom right corner of a list, for pages built from prefabs (achievements, Chronicle). A UI picture, not
+    /// top/bottom right corner of a list, for pages built from prefabs (achievements, Changelog). A UI picture, not
     /// the menus' MeshRenderer button (UiButtonTextured): the VR help panel's background is a UI picture too, and the
     /// on-top pass (VRUiOnTop) draws meshes before it. Create it before the page's first show, so the on-top pass
     /// includes it. Where Gothic's arrows aren't loaded yet (game profile menu: no game chosen), a drawn triangle in

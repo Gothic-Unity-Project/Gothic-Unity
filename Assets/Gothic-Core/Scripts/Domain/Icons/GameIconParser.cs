@@ -6,7 +6,7 @@ namespace Gothic.Core.Domain.Icons
     /// <summary>
     /// The "icon" object of a data file to a GameIcon: { "items": ["ItMiHammer", "ItMi_Hammer"], "texture": "X.TGA" }.
     /// "item" (one name) and "items" (a name or a list) are both read, in that order. Everything is optional. Used by
-    /// the achievement definitions and the Chronicle.
+    /// the achievement definitions and the Changelog.
     /// </summary>
     public static class GameIconParser
     {
