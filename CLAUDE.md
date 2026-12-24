@@ -55,7 +55,7 @@ add Flat code for new features, and a feature being unreachable in Flat is not a
 
 Within Core, responsibility is further split into layers: **Model** (data) ← **Domain** (business logic) ⇄ **Service** (orchestration) ← **Adapter** (Unity integration). Arrows point to what a layer may use:
 - Models only use Models.
-- Domain and Services are one rank and may use each other. Domain classes are workers owned by a Service, created via `new XDomain().Inject()` (not registered in Reflex), and may `[Inject]` Services.
+- Domain and Services are one rank and may use each other. Domain classes are workers owned by a Service, created via `new XDomain().Inject()` (not registered in Reflex), and may `[Inject]` Services - or, for a stateless rule set, a static class with its state passed in (see `Docs/architecture.md`).
 - Nothing below Adapters uses Adapters.
 
 Principles, dependency rules and "where does my code go": `Docs/architecture.md`.
