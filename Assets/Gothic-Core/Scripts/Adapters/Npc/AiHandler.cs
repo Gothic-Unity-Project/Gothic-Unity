@@ -738,7 +738,7 @@ namespace Gothic.Core.Adapters.Npc
 
                 Properties.BodyState = VmGothicEnums.BodyState.BsStand;
 
-                PrefabProps.AnimationSystem.StopAllAnimations();
+                PrefabProps.AnimationSystem.StopAllAndStand();
             }
         }
 

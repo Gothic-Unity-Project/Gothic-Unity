@@ -16,6 +16,11 @@ namespace Gothic.Core.Const
         // The knocked out hero stands up again after this time.
         public const float HeroKnockoutRecoverySeconds = 10f;
 
+        // Meters above an NPC's feet where a hit or a weapon clash happens: OpenGothic's Npc::centerPosition (feet
+        // plus the pose's root height, about 1 m for a human) is the point of both addWeaponHitEffect and the
+        // block effect.
+        public const float NpcCenterHeight = 1f;
+
         // TODO - G1 only. G2 has different attack actions!
         public static class AttackActions
         {
@@ -74,6 +79,8 @@ namespace Gothic.Core.Const
         public const float HeroJumpBackFallbackSeconds = 0.4f;
         // Pause after a jump back before the next one: jump backs can't be chained into a run backwards.
         public const float HeroJumpBackCooldownSeconds = 0.5f;
+        // A hit from within this angle comes from the front (OpenGothic takeDamage: lastHitType) - the stumble steps back.
+        public const float FrontHitAngle = 90f;
         // The hero's facing in VR is his head, which turns more than a body - a bit more room than the engine's 30.
         public const float HeroFocusAngle = 45f;
 

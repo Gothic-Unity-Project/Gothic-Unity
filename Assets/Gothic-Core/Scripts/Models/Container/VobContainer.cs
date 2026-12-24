@@ -14,10 +14,22 @@ namespace Gothic.Core.Models.Container
     public class VobContainer
     {
         /// <summary>
-        /// The player holds it in a hand - any item, not only weapons: it is his (inventory), so NPCs neither detect
-        /// nor take it (Wld_DetectItem, AI_TakeItem). Set by the platform module on grab/release.
+        /// The player holds it in a hand - any item, not only weapons: it is his (inventory, IsOwnedByPlayer). Set by
+        /// the platform module on grab/release.
         /// </summary>
         public bool IsHeldByPlayer;
+
+        /// <summary>
+        /// The player carries it on his body (VR: a hip or shoulder holster): his inventory too (IsOwnedByPlayer).
+        /// Set by the platform module when it goes in and out.
+        /// </summary>
+        public bool IsCarriedByPlayer;
+
+        /// <summary>
+        /// In the player's hand or on his body: his inventory, not an item lying in the world - in Gothic it isn't in
+        /// the world at all. NPCs neither detect nor take it (Wld_DetectItem, AI_TakeItem).
+        /// </summary>
+        public bool IsOwnedByPlayer => IsHeldByPlayer || IsCarriedByPlayer;
 
         public IVirtualObject Vob;
 

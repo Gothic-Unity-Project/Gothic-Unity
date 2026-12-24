@@ -2041,7 +2041,7 @@ GameObject:
   - component: {fileID: 8250713708009195815}
   - component: {fileID: 2882467229303786160}
   m_Layer: 5
-  m_Name: Tab chronicle
+  m_Name: Tab changelog
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2441,7 +2441,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Chronicle
+  m_text: Changelog
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: ed34b05229166f3469c21b7208879736, type: 2}
   m_sharedMaterial: {fileID: 5152873236376385906, guid: ed34b05229166f3469c21b7208879736, type: 2}
@@ -2530,7 +2530,7 @@ MonoBehaviour:
       m_TableCollectionName: Gothic-UI
     m_TableEntryReference:
       m_KeyId: 0
-      m_Key: chronicle.tab
+      m_Key: changelog.tab
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
@@ -3611,7 +3611,7 @@ GameObject:
   - component: {fileID: 5573955286146097913}
   - component: {fileID: 5369939196392924752}
   m_Layer: 5
-  m_Name: Page chronicle
+  m_Name: Page changelog
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -6921,7 +6921,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2617145236371857738, guid: 6c94ca2c3257165f88ce50db67acd20e, type: 3}
       propertyPath: m_Name
-      value: ChronicleSeal
+      value: ChangelogSeal
       objectReference: {fileID: 0}
     - target: {fileID: 5976120928596012366, guid: 6c94ca2c3257165f88ce50db67acd20e, type: 3}
       propertyPath: m_Pivot.x

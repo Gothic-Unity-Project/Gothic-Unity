@@ -41,6 +41,7 @@ namespace Gothic.VR.Domain.Player
         private readonly List<(IVrGrabber Hand, VRFistHitbox Hitbox)> _fists = new();
         private readonly Dictionary<VrHandSide, float> _lastPunchTime = new();
         private readonly Dictionary<VrHandSide, bool> _isFistSwinging = new();
+        private readonly Dictionary<VrHandSide, float> _lastPunchSpeedTime = new();
         private SfxModel _fistSwingSound;
         private bool _isFistSwingSoundResolved;
         private float _nextHitboxRetryTime;
@@ -80,6 +81,7 @@ namespace Gothic.VR.Domain.Player
                 else
                 {
                     _isFistSwinging[side] = false;
+                    _lastPunchSpeedTime.Remove(side);
                 }
             }
 
@@ -112,6 +114,8 @@ namespace Gothic.VR.Domain.Player
             var side = hand.HandSide;
             var speed = _vrInput.GetControllerVelocity(side).magnitude;
             var isSwinging = speed >= Melee.FistPunchVelocity;
+            if (isSwinging)
+                _lastPunchSpeedTime[side] = Time.time;
             _isFistSwinging.TryGetValue(side, out var wasSwinging);
             _isFistSwinging[side] = isSwinging;
             if (!isSwinging || wasSwinging)
@@ -167,7 +171,8 @@ namespace Gothic.VR.Domain.Player
         }
 
         /// <summary>
-        /// A punch needs a swing (hand speed) like a weapon attack, and one punch per hand per moment.
+        /// A punch needs a swing (hand speed) like a weapon attack, and one punch per hand per moment. The swing may
+        /// have slowed down when the knuckles arrive (Melee.FistPunchAfterSwingSeconds).
         /// The damage is the engine's fist damage (FightService: strength, blunt).
         /// </summary>
         private void OnFistEnteredNpc(VRFistHitbox hitbox, NpcLoader npcLoader, Vector3 position)
@@ -185,10 +190,13 @@ namespace Gothic.VR.Domain.Player
             var side = hitbox.HandSide;
             var targetName = target.Instance.GetName(NpcNameSlot.Slot0);
             var speed = _vrInput.GetControllerVelocity(side).magnitude;
-            if (speed < Melee.FistPunchVelocity)
+            var secondsSinceSwing = _lastPunchSpeedTime.TryGetValue(side, out var swingTime)
+                ? Time.time - swingTime
+                : float.MaxValue;
+            if (speed < Melee.FistPunchVelocity && secondsSinceSwing > Melee.FistPunchAfterSwingSeconds)
             {
-                Logger.LogEditor($"[VRFist] {side} fist touched {targetName} - too slow ({speed:F1} m/s)",
-                    LogCat.Fight);
+                Logger.LogEditor($"[VRFist] {side} fist touched {targetName} - too slow ({speed:F1} m/s, no swing in " +
+                                 $"the last {Melee.FistPunchAfterSwingSeconds:F1} s)", LogCat.Fight);
                 return;
             }
             if (_lastPunchTime.TryGetValue(side, out var last) && Time.time - last < Melee.FistPunchCooldownSeconds)
@@ -196,8 +204,9 @@ namespace Gothic.VR.Domain.Player
 
             _lastPunchTime[side] = Time.time;
             GlobalEventDispatcher.FistPunchLanded.Invoke((int)side);
-            Logger.Log($"[VRFist] {side} punch at {speed:F1} m/s → {targetName}", LogCat.Fight);
-            GlobalEventDispatcher.FightHit.Invoke(hero, target, position, null);
+            Logger.Log($"[VRFist] {side} punch at {speed:F1} m/s ({Mathf.Min(secondsSinceSwing, 99f):F2} s after " +
+                       $"the swing) → {targetName}", LogCat.Fight);
+            GlobalEventDispatcher.FightHit.Invoke(hero, target, position, default);
         }
     }
 }

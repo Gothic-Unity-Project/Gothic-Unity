@@ -498,6 +498,41 @@ MonoBehaviour:
       kod\xF3w (tryb Marvina)"
     m_Metadata:
       m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: Pospieszny cios
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: "Cios, zanim bro\u0144 odpocznie, trafia s\u0142abo (wy\u0142.:
+      nic)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457690439680
+    m_Localized: Blok kierunkowy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Localized: "Blok dzia\u0142a tylko tam, gdzie patrzysz (wy\u0142.: z ka\u017Cdej
+      strony)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Localized: Zatrzymanie ostrza
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Localized: "Ostrze staje na moment tam, gdzie trafi (wy\u0142.: przechodzi)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Localized: "Ci\u0119\u017Car broni"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Localized: "Ci\u0119\u017Cka bro\u0144 ci\u0105gnie w d\xF3\u0142, z si\u0142\u0105
+      coraz mniej (wy\u0142.: nic nie wa\u017Cy)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
