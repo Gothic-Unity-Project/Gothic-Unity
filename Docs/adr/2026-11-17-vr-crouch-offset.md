@@ -17,5 +17,6 @@ The fixed height had a reason. The hero's body keeps its sneaking pose under the
 ## Consequences
 
 - The head moves the view again while crouched.
+- Kneeling at a chest works the same way: the view lands at the kneeling pose's eyes, then follows the head.
 - The hero's body follows the head while crouched, so its feet float or sink by as much as the head moved from where the button was pressed. Keeping the feet on the ground is a follow-up for the body, not for the view.
 - Pressing the button while already ducking lowers almost nothing. Standing up then gives the full view while the hero still sneaks, until the button is pressed again.
