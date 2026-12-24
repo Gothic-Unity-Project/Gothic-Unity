@@ -35,6 +35,10 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         private bool _isRunAttackActive;
         private float _runAttackHitTime;
         private float _runAttackSpeed;
+        private string _runAttackAnimName;
+        // Ended early (the hero's swing or hit) or waiting for a stumble: no hit, no follow-up at its end, and a
+        // parry or jump back waiting for the stumble doesn't defend (HeroBlockDomain).
+        private bool _isInterrupted;
         private bool _isRunKeptUnderStrike;
         private const float _runAttackChance = 0.5f;
         private const float _runAttackLeadDistance = 0.6f;
@@ -49,10 +53,15 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         private const float _minRangedFollowUpSeconds = 0.5f;
 
         /// <summary>
-        /// A melee/magic swing that hasn't reached its hit frame yet.
+        /// Ended early or waiting for a stumble: no swing, no defence.
+        /// </summary>
+        public bool IsInterrupted => _isInterrupted;
+
+        /// <summary>
+        /// A melee/magic swing that hasn't reached its hit frame yet - not one waiting for a stumble.
         /// </summary>
         public bool IsSwingInProgress =>
-            !IsFinishedFlag && !_hasHitFired && _move is FightAiMove.Attack or FightAiMove.AttackSide;
+            !IsFinishedFlag && !_isInterrupted && !_hasHitFired && _move is FightAiMove.Attack or FightAiMove.AttackSide;
         private string _activeTurnAnimName;
         private const float _turnThresholdDeg = 10f;
 
@@ -91,6 +100,17 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             if (_npcJumpFallFactory.Get(NpcContainer)?.IsBusy == true)
             {
                 IsFinishedFlag = true;
+                return;
+            }
+
+            // Stumbling from the hero's hit (FightService): like the engine, the move waits for the stumble and ends
+            // with it - the next AI_Attack decides anew. Waiting, not ending now: the AI loop would call AI_Attack
+            // again every frame.
+            if (Props.IsStumbling)
+            {
+                _isInterrupted = true;
+                Props.AttackComboLength = 0;
+                ActionEndEventTime = Props.HitStumbleUntil - Time.time;
                 return;
             }
 
@@ -208,6 +228,12 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         public override void Tick()
         {
+            if (_isInterrupted)
+            {
+                base.Tick();
+                return;
+            }
+
             if (_swimAnimName != null)
             {
                 SwimTick();
@@ -536,6 +562,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return false;
 
             var animName = $"t_{prefix}AttackMove";
+            _runAttackAnimName = animName;
             // The run's root motion moved the NPC - the strike has none, so it keeps the run speed (RunAttackTick).
             // The run isn't stopped: a strike on a higher layer plays over it - the legs keep running and the run's
             // root motion moves the NPC. A strike on the run's layer blends it out - then LungeForward() moves it.
@@ -607,8 +634,40 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return false;
 
             PrefabProps.AnimationSystem.StopAnimation(Action.String0);
-            IsFinishedFlag = true;
+            EndInterrupted();
             return true;
+        }
+
+        /// <summary>
+        /// The hero's hit lands (HeroInterruptDomain): like the engine (OpenGothic takeDamage: an interruptable body
+        /// state ends with visual.interrupt() before the stumble) the fight move - an attack, run attack, run or
+        /// strafe - stops, its hit never lands. A scavenger hit in its charge still bit the hero. A parry or jump back isn't interruptable
+        /// (BS_PARADE).
+        /// </summary>
+        public bool TryInterruptByHit()
+        {
+            if (IsFinishedFlag || _swimAnimName != null || _move is FightAiMove.Parry or FightAiMove.JumpBack)
+                return false;
+
+            PrefabProps.AnimationSystem.StopAnimation(Action.String0);
+            if (_runAttackAnimName != null)
+                PrefabProps.AnimationSystem.StopAnimation(_runAttackAnimName);
+            StopTurnAnimation();
+            _isRunKeptUnderStrike = false;
+            EndInterrupted();
+            return true;
+        }
+
+        /// <summary>
+        /// Ends the move before its end: its last Tick doesn't land the hit at the animation's end (the fallback of
+        /// attacks without DEF_OPT_FRAME) or start a ranged follow-up, and the combo starts over.
+        /// </summary>
+        private void EndInterrupted()
+        {
+            _isInterrupted = true;
+            Props.AttackComboLength = 0;
+            Props.ComboContinueAnimation = null;
+            IsFinishedFlag = true;
         }
 
         /// <summary>
