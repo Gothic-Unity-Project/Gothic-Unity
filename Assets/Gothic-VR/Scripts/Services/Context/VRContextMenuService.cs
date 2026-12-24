@@ -81,7 +81,9 @@ namespace Gothic.VR.Services.Context
             vrAccessibilityMenu.Items.Add(CreateAccessibilityBackButton(mainMenu));
 
             // VR hides all of the game menu but its subtitles option: the subtitles' text size and the color vision go
-            // below it.
+            // below it. The unsupported rows are removed, as a disabled row with text is only greyed out
+            // (AbstractMenu.ApplyItemState()) and would show through ours.
+            gameMenu.Items.RemoveAll(i => _vmService.DisabledGothicMenuSettings.Contains(i.Name));
             var menuStartY = _vmService.MenuStartY;
             var menuDY = _vmService.MenuDY;
             gameMenu.FindMenuItem("MENUITEM_GAME_BACK", out var gameBackIndex);
