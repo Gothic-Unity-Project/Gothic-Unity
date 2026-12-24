@@ -6,7 +6,7 @@ namespace Gothic.Core.Domain.Localization
 {
     /// <summary>
     /// A language map of a data file ({ "en": "...", "de": "..." }) to a LocalizedText. Language codes are stored
-    /// lower case. Used by the achievement definitions and the Chronicle.
+    /// lower case. Used by the achievement definitions and the Changelog.
     /// </summary>
     public static class LocalizedTextParser
     {

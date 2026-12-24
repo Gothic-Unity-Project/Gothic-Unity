@@ -11,10 +11,12 @@ namespace Gothic.VR.Adapters.Player
     /// <summary>
     /// The crouch button takes the camera to the eyes of the VR hero body's pose (IVrRig.CrouchHeightOverride): the
     /// sneak pose (S_SNEAK), or kneeling at a chest its kneel pose (S_CHESTSMALL_S0, ...) - lower, the neck under the
-    /// goggles pushed the body's feet into the floor. Each measured from the body's own root once the pose is fully
-    /// blended in - whatever the camera does meanwhile. The first crouch of a body starts at the rig's own height, the
-    /// first kneel in a pose at the sneak pose's. Raises VrHeroKneelChanged when the camera's target changes to or
-    /// from a kneel pose's height (the comfort vignette counts the camera's movement from then on).
+    /// goggles pushed the body's feet into the floor. The rig keeps that as an offset to the real head, it doesn't hold
+    /// the camera there: a head moved up or down takes the body with it (the neck stays under the goggles), so its feet
+    /// float or sink by that much. Each measured from the body's own root once the pose is fully blended in - whatever
+    /// the camera does meanwhile. The first crouch of a body starts at the rig's own height, the first kneel in a pose
+    /// at the sneak pose's. Raises VrHeroKneelChanged when the camera's target changes to or from a kneel pose's height
+    /// (the comfort vignette counts the camera's movement from then on).
     /// Worker of VRHeroBody (Bind per built body, Clear before a rebuild).
     /// </summary>
     public class VrHeroCrouchHeight

@@ -545,7 +545,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2617145236371857738, guid: 6c94ca2c3257165f88ce50db67acd20e, type: 3}
       propertyPath: m_Name
-      value: ChronicleSeal
+      value: ChangelogSeal
       objectReference: {fileID: 0}
     - target: {fileID: 5976120928596012366, guid: 6c94ca2c3257165f88ce50db67acd20e, type: 3}
       propertyPath: m_Pivot.x

@@ -88,7 +88,7 @@ Condition kinds (one per definition, `all`/`any` combine):
 Texts are in the file (not in the Unity string table), so a mod can bring its own. Missing language: English.
 Icons name an item instance (`"item": "ItMi_InnosEye_MIS"`), or several for G1 and G2 (`"items": ["ItMiHammer",
 "ItMi_Hammer"]`, the first the scripts have wins), or a texture from the installation (`"texture":
-"Map_OldCamp.tga"`), or both (the texture is the fallback). Same format as the Chronicle (`Models/Icons/GameIcon`,
+"Map_OldCamp.tga"`), or both (the texture is the fallback). Same format as the Changelog (`Models/Icons/GameIcon`,
 `Domain/Icons/GameIconParser`). Items are drawn once per session, on
 request, never at world load: the achievements page asks for the items of the shown page, a toast for its own item
 (`ItemIconService.Request` -> `ItemIconRenderDomain`: the item's own mesh via `VobService.CreateItemMesh`, its own
@@ -318,7 +318,7 @@ loaded at runtime.
 | toast | `Prefabs/UI/Achievements/AchievementToast` (`PrefabType.UiAchievementToast`), adapter `Adapters/UI/Achievements/AchievementToast`; created once by `PlayerScene` after `ZenKitBootstrapped`. Core prefab: screen overlay, top right (Flat). VR Prefab Variant `Resources/VR/Prefabs/UI/Achievements/AchievementToast`: world space, `VRFollowCamera` + `VRUiOnTop` like `PrintScreen` |
 | menu page | `Prefabs/UI/Achievements/AchievementsPage` (VR: referenced by `VRHelpCorePageTab`), adapters `AchievementsPage` + `AchievementsPageEntry`; calls `RecheckNow()` before `GetEntries()` on every open; 4 lines per page with Gothic's page arrows, icons requested for the shown page only. VR: help panel tab "Achievements" (`VRHelpCorePageTab` loads the page, `Docs/vr-help-panels.md`). Flat: no entry point yet - Flat has no in-game menu |
 | tier look (name + colour: Adanos blue, Beliar red) | `Adapters/UI/Achievements/AchievementTierStyle` |
-| shared with the Chronicle (`Docs/chronicle.md`) | texts `Models/Localization/LocalizedText` (parsed by `Domain/Localization/LocalizedTextParser`), icons `Models/Icons/GameIcon` (parsed by `Domain/Icons/GameIconParser`, item resolved by `ZenKitVmExtension.FirstExistingInstance`, drawn by `Adapters/UI/Icons/GameIconView`), file reading/writing `Domain/Files/` (`StreamingAssetReader`, `PlayerFileWriter`), page arrows `Adapters/UI/UiPageArrow` |
+| shared with the Changelog (`Docs/changelog.md`) | texts `Models/Localization/LocalizedText` (parsed by `Domain/Localization/LocalizedTextParser`), icons `Models/Icons/GameIcon` (parsed by `Domain/Icons/GameIconParser`, item resolved by `ZenKitVmExtension.FirstExistingInstance`, drawn by `Adapters/UI/Icons/GameIconView`), file reading/writing `Domain/Files/` (`StreamingAssetReader`, `PlayerFileWriter`), page arrows `Adapters/UI/UiPageArrow` |
 | UI texts | string table `Gothic-UI`, keys `achievements.*` (all locales; titles and descriptions come from the definition files) |
 | `LogCat.Achievements` | `Gothic-Core/Scripts/Logging/LogCat.cs` |
 | definition files | `Assets/StreamingAssets/Achievements/` |

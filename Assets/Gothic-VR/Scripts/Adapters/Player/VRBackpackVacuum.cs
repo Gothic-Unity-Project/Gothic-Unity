@@ -120,6 +120,14 @@ namespace Gothic.VR.Adapters.Player
                 return;
             }
 
+            // IVrSocket is a MonoBehaviour: Unity's null check. Without its slot it threw in every physics step.
+            if (_putIntoSocket as Object == null)
+            {
+                Logger.LogError("[VRBackpackVacuum] The backpack's put-into slot is gone. Vacuum disabled.", LogCat.VR);
+                enabled = false;
+                return;
+            }
+
             var opening = _putIntoSocket.Transform.position;
             PullItems(opening);
 
