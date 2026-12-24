@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 6135957084847071170}
   - component: {fileID: 4625770331309708354}
   m_Layer: 5
-  m_Name: ChronicleSeal
+  m_Name: ChangelogSeal
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -87,5 +87,5 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b242ffe78d0d2299692c0a097a72a63a, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Gothic.Core::Gothic.Core.Adapters.UI.Chronicle.ChronicleSeal
+  m_EditorClassIdentifier: Gothic.Core::Gothic.Core.Adapters.UI.Changelog.ChangelogSeal
   _seal: {fileID: 6135957084847071170}

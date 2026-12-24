@@ -1,19 +1,19 @@
 using System.Collections.Generic;
 using System.IO;
 using Gothic.Core.Const;
-using Gothic.Core.Domain.Chronicle;
+using Gothic.Core.Domain.Changelog;
 using Gothic.Core.Domain.Localization;
-using Gothic.Core.Models.Chronicle;
+using Gothic.Core.Models.Changelog;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace Gothic.Tests.EditMode.Chronicle
+namespace Gothic.Tests.EditMode.Changelog
 {
     /// <summary>
-    /// The Chronicle file format, the language fallback and the seen rule - without files of the player.
+    /// The Changelog file format, the language fallback and the seen rule - without files of the player.
     /// </summary>
-    public class ChronicleTest
+    public class ChangelogTest
     {
         private const string _sample = @"{
   ""version"": 1,
@@ -39,7 +39,7 @@ namespace Gothic.Tests.EditMode.Chronicle
         {
             var errors = new List<string>();
 
-            var data = ChronicleParser.Parse(_sample, errors);
+            var data = ChangelogParser.Parse(_sample, errors);
 
             Assert.AreEqual(1, data.Version);
             Assert.AreEqual(2, data.Categories.Count);
@@ -64,7 +64,7 @@ namespace Gothic.Tests.EditMode.Chronicle
         {
             var errors = new List<string>();
 
-            var data = ChronicleParser.Parse("{ not json", errors);
+            var data = ChangelogParser.Parse("{ not json", errors);
 
             Assert.AreEqual(1, errors.Count);
             Assert.IsNull(data.NewestReleaseId);
@@ -73,7 +73,7 @@ namespace Gothic.Tests.EditMode.Chronicle
         [Test]
         public void MissingLanguageFallsBackToEnglish()
         {
-            var data = ChronicleParser.Parse(_sample, new List<string>());
+            var data = ChangelogParser.Parse(_sample, new List<string>());
             var category = data.Categories[0];
             var entries = data.Releases[1].Sections[0].Entries;
 
@@ -96,11 +96,11 @@ namespace Gothic.Tests.EditMode.Chronicle
         [Test]
         public void SeenRuleMarksOnlyTheNewest()
         {
-            var domain = new ChronicleSeenDomain();
-            var seen = new ChronicleSeenData();
+            var domain = new ChangelogSeenDomain();
+            var seen = new ChangelogSeenData();
 
             Assert.IsTrue(domain.IsUnseen(seen, "0.4.0"), "Nothing opened yet.");
-            Assert.IsFalse(domain.IsUnseen(seen, null), "An empty Chronicle has nothing unseen.");
+            Assert.IsFalse(domain.IsUnseen(seen, null), "An empty Changelog has nothing unseen.");
 
             Assert.IsTrue(domain.MarkSeen(seen, "0.4.0"));
             Assert.IsFalse(domain.IsUnseen(seen, "0.4.0"));
@@ -114,11 +114,11 @@ namespace Gothic.Tests.EditMode.Chronicle
         [Test]
         public void ShippedFileParsesCompletelyWithEnglishAndGerman()
         {
-            var json = File.ReadAllText(Path.Combine(Application.streamingAssetsPath, Constants.Chronicle.FolderName,
-                Constants.Chronicle.FileName));
+            var json = File.ReadAllText(Path.Combine(Application.streamingAssetsPath, Constants.Changelog.FolderName,
+                Constants.Changelog.FileName));
             var errors = new List<string>();
 
-            var data = ChronicleParser.Parse(json, errors);
+            var data = ChangelogParser.Parse(json, errors);
 
             Assert.IsEmpty(errors, string.Join("\n", errors));
             Assert.Greater(data.Releases.Count, 0);

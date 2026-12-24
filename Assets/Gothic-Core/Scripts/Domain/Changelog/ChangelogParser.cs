@@ -2,25 +2,25 @@ using System;
 using System.Collections.Generic;
 using Gothic.Core.Domain.Icons;
 using Gothic.Core.Domain.Localization;
-using Gothic.Core.Models.Chronicle;
+using Gothic.Core.Models.Changelog;
 using Newtonsoft.Json.Linq;
 
-namespace Gothic.Core.Domain.Chronicle
+namespace Gothic.Core.Domain.Changelog
 {
     /// <summary>
-    /// The Chronicle file format (Docs/chronicle.md) to ChronicleData, JSON only: no files, no scripts. What doesn't
+    /// The Changelog file format (Docs/changelog.md) to ChangelogData, JSON only: no files, no scripts. What doesn't
     /// parse (a category, a release, a section) is skipped and named in errors; the rest is kept.
     /// </summary>
-    public static class ChronicleParser
+    public static class ChangelogParser
     {
         /// <summary>
         /// Format: { "version": 1, "categories": [ { "id", "title", "subtitle", "icon" } ],
         /// "releases": [ { "id", "date", "title", "sections": [ { "category", "entries": [ text ] } ] } ] }.
         /// Releases newest first. Ids must be unique.
         /// </summary>
-        public static ChronicleData Parse(string json, List<string> errors)
+        public static ChangelogData Parse(string json, List<string> errors)
         {
-            var data = new ChronicleData();
+            var data = new ChangelogData();
 
             JObject root;
             try
@@ -48,7 +48,7 @@ namespace Gothic.Core.Domain.Chronicle
             return data;
         }
 
-        private static void ParseCategories(JArray categories, ChronicleData data, List<string> errors)
+        private static void ParseCategories(JArray categories, ChangelogData data, List<string> errors)
         {
             var ids = new HashSet<string>();
             foreach (var token in categories)
@@ -69,12 +69,12 @@ namespace Gothic.Core.Domain.Chronicle
             }
         }
 
-        private static ChronicleCategory ParseCategory(JObject json)
+        private static ChangelogCategory ParseCategory(JObject json)
         {
             if (json == null)
                 throw new FormatException("an entry isn't an object");
 
-            var category = new ChronicleCategory { Id = json.Value<string>("id") };
+            var category = new ChangelogCategory { Id = json.Value<string>("id") };
             if (string.IsNullOrEmpty(category.Id))
                 throw new FormatException("the id is missing");
 
@@ -87,7 +87,7 @@ namespace Gothic.Core.Domain.Chronicle
             return category;
         }
 
-        private static void ParseReleases(JArray releases, ChronicleData data, List<string> errors)
+        private static void ParseReleases(JArray releases, ChangelogData data, List<string> errors)
         {
             var ids = new HashSet<string>();
             foreach (var token in releases)
@@ -108,12 +108,12 @@ namespace Gothic.Core.Domain.Chronicle
             }
         }
 
-        private static ChronicleRelease ParseRelease(JObject json, ChronicleData data, List<string> errors)
+        private static ChangelogRelease ParseRelease(JObject json, ChangelogData data, List<string> errors)
         {
             if (json == null)
                 throw new FormatException("an entry isn't an object");
 
-            var release = new ChronicleRelease
+            var release = new ChangelogRelease
             {
                 Id = json.Value<string>("id"),
                 Date = json.Value<string>("date") ?? string.Empty
@@ -141,7 +141,7 @@ namespace Gothic.Core.Domain.Chronicle
             return release;
         }
 
-        private static ChronicleSection ParseSection(JObject json, ChronicleData data)
+        private static ChangelogSection ParseSection(JObject json, ChangelogData data)
         {
             if (json == null)
                 throw new FormatException("it isn't an object");
@@ -154,7 +154,7 @@ namespace Gothic.Core.Domain.Chronicle
             if (json["entries"] is not JArray entries)
                 throw new FormatException("the \"entries\" list is missing");
 
-            var section = new ChronicleSection { Category = category };
+            var section = new ChangelogSection { Category = category };
             foreach (var entry in entries)
                 section.Entries.Add(LocalizedTextParser.Parse(entry, "entry"));
 

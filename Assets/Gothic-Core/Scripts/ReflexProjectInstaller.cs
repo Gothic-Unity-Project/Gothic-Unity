@@ -7,7 +7,7 @@ using Gothic.Core.Manager;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Achievements;
 using Gothic.Core.Services.Caches;
-using Gothic.Core.Services.Chronicle;
+using Gothic.Core.Services.Changelog;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Culling;
@@ -175,8 +175,8 @@ namespace Gothic.Core
             // Achievements
             containerBuilder.AddSingleton(typeof(AchievementService));
 
-            // Chronicle (in-game changelog)
-            containerBuilder.AddSingleton(typeof(ChronicleService));
+            // In-game Changelog
+            containerBuilder.AddSingleton(typeof(ChangelogService));
 
             // FIXME - Need to be migrated to a Service!
             containerBuilder.AddSingleton(typeof(VobInitializerDomain));
