@@ -159,24 +159,34 @@ namespace Gothic.Core.Services.Marvin
             {
                 var weapons = new List<MarvinWeaponEntry>();
                 var symbols = _gameStateService.GothicVm.GetInstanceSymbols("C_Item").ToList();
+                var skipped = 0;
                 foreach (var symbol in symbols)
                 {
                     await _frameSkipperService.TrySkipToNextFrame();
                     try
                     {
                         var item = _vmCacheService.TryGetItemData(symbol.Name);
+                        if (item == null)
+                        {
+                            skipped++;
+                            continue;
+                        }
+
                         var group = item.GetWeaponState();
                         if (group == WeaponState.NoWeapon)
                             continue;
                         var name = string.IsNullOrWhiteSpace(item.Name) ? symbol.Name : item.Name;
                         weapons.Add(new MarvinWeaponEntry(symbol.Name, name, item.DamageTotal, group));
                     }
-                    catch (Exception e)
+                    catch (Exception)
                     {
-                        Logger.LogWarning($"[MarvinDevService] Skipped item instance {symbol.Name}: {e.Message}",
-                            LogCat.Ui);
+                        skipped++;
                     }
                 }
+
+                if (skipped > 0)
+                    Logger.LogWarning($"[MarvinDevService] Weapon list: skipped {skipped} item instances that " +
+                                      "couldn't be read.", LogCat.Ui);
 
                 weapons.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
                 Logger.Log($"[MarvinDevService] Weapon list: {weapons.Count} of {symbols.Count} items", LogCat.Ui);
