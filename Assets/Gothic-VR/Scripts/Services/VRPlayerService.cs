@@ -162,12 +162,21 @@ namespace Gothic.VR.Services
 
         private async Task TryPutIntoHandNextFrame(VrHandSide side, VobContainer container, string itemInstance)
         {
-            await Task.Yield();
-            if (TryPutIntoHand(side, container))
-                Logger.Log($"[VRPlayerService] {itemInstance} put into the {side} hand", LogCat.VR);
-            else
-                Logger.LogWarning($"[VRPlayerService] {itemInstance} couldn't be put into the {side} hand - it " +
-                                  "lies at the hand", LogCat.VR);
+            // Started without await: an exception here would vanish unobserved.
+            try
+            {
+                await Task.Yield();
+                if (TryPutIntoHand(side, container))
+                    Logger.Log($"[VRPlayerService] {itemInstance} put into the {side} hand", LogCat.VR);
+                else
+                    Logger.LogWarning($"[VRPlayerService] {itemInstance} couldn't be put into the {side} hand - it " +
+                                      "lies at the hand", LogCat.VR);
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"[VRPlayerService] Putting {itemInstance} into the {side} hand failed: {e}",
+                    LogCat.VR);
+            }
         }
 
         /// <summary>
