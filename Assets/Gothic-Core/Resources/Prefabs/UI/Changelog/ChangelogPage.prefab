@@ -148,7 +148,7 @@ GameObject:
   - component: {fileID: 5212901396220363935}
   - component: {fileID: 6065379005153740123}
   m_Layer: 5
-  m_Name: ChroniclePage
+  m_Name: ChangelogPage
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -190,7 +190,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: dbc3f466de9a57a40aa8eddfb665a416, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Gothic.Core::Gothic.Core.Adapters.UI.Chronicle.ChroniclePage
+  m_EditorClassIdentifier: Gothic.Core::Gothic.Core.Adapters.UI.Changelog.ChangelogPage
   _headlineText: {fileID: 1864057286166852370}
   _releaseTitleText: {fileID: 4772570731075276716}
   _releaseInfoText: {fileID: 3589595770567172324}
@@ -591,7 +591,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d91933423d1281ba490f83d3b0fbd9fc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Gothic.Core::Gothic.Core.Adapters.UI.Chronicle.ChronicleSectionView
+  m_EditorClassIdentifier: Gothic.Core::Gothic.Core.Adapters.UI.Changelog.ChangelogSectionView
   _icon: {fileID: 8437303264765664341}
   _titleText: {fileID: 2260968105994935484}
   _subtitleText: {fileID: 6072458518652286995}

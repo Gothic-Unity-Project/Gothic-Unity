@@ -1,14 +1,14 @@
 using System.Collections.Generic;
 using Gothic.Core.Models.Localization;
 
-namespace Gothic.Core.Models.Chronicle
+namespace Gothic.Core.Models.Changelog
 {
     /// <summary>
     /// The entries of one category in a release.
     /// </summary>
-    public class ChronicleSection
+    public class ChangelogSection
     {
-        public ChronicleCategory Category;
+        public ChangelogCategory Category;
         public readonly List<LocalizedText> Entries = new();
     }
 }

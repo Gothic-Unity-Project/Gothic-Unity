@@ -1,33 +1,33 @@
 using System;
 using System.Collections.Generic;
-using Gothic.Core.Domain.Chronicle;
+using Gothic.Core.Domain.Changelog;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
-using Gothic.Core.Models.Chronicle;
+using Gothic.Core.Models.Changelog;
 using Reflex.Attributes;
 using ZenKit;
 using Logger = Gothic.Core.Logging.Logger;
 
-namespace Gothic.Core.Services.Chronicle
+namespace Gothic.Core.Services.Changelog
 {
     /// <summary>
-    /// The Chronicle, the in-game changelog (Docs/chronicle.md). Init() reads the releases (StreamingAssets, also the
+    /// The in-game Changelog (Docs/changelog.md). Init() reads the releases (StreamingAssets, also the
     /// Android read) and the player's seen state once, while loading.
     ///
     /// Usage:
     /// * GetReleases() -> the releases (newest first) in the current language, icons resolved for the running game.
-    /// * HasUnseen -> the seals. ChronicleSeenChanged tells when it changed.
+    /// * HasUnseen -> the seals. ChangelogSeenChanged tells when it changed.
     /// * MarkNewestSeen() -> the page, every time it opens (it opens on the newest release).
     /// </summary>
-    public class ChronicleService
+    public class ChangelogService
     {
         [Inject] private readonly GameStateService _gameStateService;
 
-        private readonly ChronicleFileDomain _fileDomain = new();
-        private readonly ChronicleSeenDomain _seenDomain = new();
+        private readonly ChangelogFileDomain _fileDomain = new();
+        private readonly ChangelogSeenDomain _seenDomain = new();
 
-        private ChronicleData _data = new();
-        private ChronicleSeenData _seen = new();
+        private ChangelogData _data = new();
+        private ChangelogSeenData _seen = new();
 
         // Category id -> resolved icon item (null: none of its items is in the scripts), for _resolvedVm.
         private readonly Dictionary<string, string> _iconItems = new();
@@ -53,29 +53,29 @@ namespace Gothic.Core.Services.Chronicle
             catch (Exception e)
             {
                 // An optional feature must not break game start.
-                Logger.LogError($"[Chronicle] Loading failed ({e.Message}): no Chronicle this session.",
-                    LogCat.Chronicle);
-                _data = new ChronicleData();
-                _seen = new ChronicleSeenData();
+                Logger.LogError($"[Changelog] Loading failed ({e.Message}): no Changelog this session.",
+                    LogCat.Changelog);
+                _data = new ChangelogData();
+                _seen = new ChangelogSeenData();
             }
 
-            Logger.Log($"[Chronicle] {_data.Releases.Count} release(s), newest >{_data.NewestReleaseId}<, " +
-                       $"last opened >{_seen.LastSeenReleaseId}<.", LogCat.Chronicle);
-            GlobalEventDispatcher.ChronicleSeenChanged.Invoke();
+            Logger.Log($"[Changelog] {_data.Releases.Count} release(s), newest >{_data.NewestReleaseId}<, " +
+                       $"last opened >{_seen.LastSeenReleaseId}<.", LogCat.Changelog);
+            GlobalEventDispatcher.ChangelogSeenChanged.Invoke();
         }
 
         /// <summary>
         /// The releases, newest first, in GameStateService.Language (English before a game is chosen or where a
         /// language is missing). Built anew on every call - only when the page opens or flips.
         /// </summary>
-        public List<ChroniclePageRelease> GetReleases()
+        public List<ChangelogPageRelease> GetReleases()
         {
             var language = _gameStateService.Language;
             var canDrawIcons = CanDrawIcons;
-            var releases = new List<ChroniclePageRelease>(_data.Releases.Count);
+            var releases = new List<ChangelogPageRelease>(_data.Releases.Count);
             foreach (var release in _data.Releases)
             {
-                var pageRelease = new ChroniclePageRelease
+                var pageRelease = new ChangelogPageRelease
                 {
                     Id = release.Id,
                     Date = release.Date,
@@ -85,7 +85,7 @@ namespace Gothic.Core.Services.Chronicle
                 foreach (var section in release.Sections)
                 {
                     var category = section.Category;
-                    var pageSection = new ChroniclePageSection
+                    var pageSection = new ChangelogPageSection
                     {
                         CategoryId = category.Id,
                         Title = category.Title.Get(language),
@@ -114,14 +114,14 @@ namespace Gothic.Core.Services.Chronicle
                 return;
 
             _seenDomain.Save(_seen);
-            GlobalEventDispatcher.ChronicleSeenChanged.Invoke();
+            GlobalEventDispatcher.ChangelogSeenChanged.Invoke();
         }
 
         /// <summary>
         /// The first of the category's items that the running game's scripts have (G1 and G2 name items differently).
         /// Resolved once per VM.
         /// </summary>
-        private string ResolveIconItem(ChronicleCategory category)
+        private string ResolveIconItem(ChangelogCategory category)
         {
             var vm = _gameStateService.GothicVm;
             if (vm != _resolvedVm)
@@ -135,9 +135,9 @@ namespace Gothic.Core.Services.Chronicle
 
             resolved = vm.FirstExistingInstance(category.Icon.Items);
             if (resolved == null && category.Icon.Items.Count > 0)
-                Logger.LogWarning($"[Chronicle] Category {category.Id}: none of its icon items " +
+                Logger.LogWarning($"[Changelog] Category {category.Id}: none of its icon items " +
                                   $"({string.Join(", ", category.Icon.Items)}) is in the scripts - showing its " +
-                                  "texture or nothing.", LogCat.Chronicle);
+                                  "texture or nothing.", LogCat.Changelog);
 
             _iconItems[category.Id] = resolved;
             return resolved;

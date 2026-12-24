@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Gothic.Core.Adapters.UI.Chronicle;
+using Gothic.Core.Adapters.UI.Changelog;
 using Gothic.Core.Models.Config;
 using TMPro;
 using UnityEngine;
@@ -13,8 +13,8 @@ namespace Gothic.Core.Adapters.UI.Menus
     /// World-space menu of the found game profiles (game + game ini) shown at start when there is more than one.
     /// One column per game (Gothic 1 left, Gothic 2 right) with its title and its profiles below. The layout lives in
     /// the prefab; one entry prefab per profile is created at runtime, the VR laser / flat mouse clicks it. The
-    /// "What's new" button shows the Chronicle beside the columns: a side wing turned towards the player (the
-    /// prefab's ChronicleAnchor rotation), the menu moves left while it's open so both stay in view.
+    /// "What's new" button shows the Changelog beside the columns: a side wing turned towards the player (the
+    /// prefab's ChangelogAnchor rotation), the menu moves left while it's open so both stay in view.
     /// </summary>
     public class GameProfileMenu : MonoBehaviour
     {
@@ -33,18 +33,18 @@ namespace Gothic.Core.Adapters.UI.Menus
         [Tooltip("Parent of the Gothic 2 entries; its layout group stacks them.")]
         [SerializeField] private RectTransform _gothic2Entries;
 
-        [Tooltip("\"What's new\" (chronicle.whatsnew): shows or hides the Chronicle page.")]
+        [Tooltip("\"What's new\" (changelog.whatsnew): shows or hides the Changelog page.")]
         [SerializeField] private Button _whatsNewButton;
 
-        [Tooltip("Nested, inactive Chronicle page beside the columns, toggled by the \"What's new\" button.")]
-        [SerializeField] private ChroniclePage _chroniclePage;
+        [Tooltip("Nested, inactive Changelog page beside the columns, toggled by the \"What's new\" button.")]
+        [SerializeField] private ChangelogPage _changelogPage;
 
         [Tooltip("Distance in meters the menu is placed in front of the camera.")]
         [SerializeField] private float _distanceToCamera = 1.2f;
 
-        [Tooltip("Meters the menu moves to the left while the Chronicle is open, so columns and Chronicle are " +
+        [Tooltip("Meters the menu moves to the left while the Changelog is open, so columns and Changelog are " +
                  "centered in front of the player.")]
-        [SerializeField] private float _chronicleShift = 0.3f;
+        [SerializeField] private float _changelogShift = 0.3f;
 
         // The scene's teleport lands a frame or more later (XRI) - the
         // menu was placed in front of the falling camera, below the floor. It follows the camera this long.
@@ -54,7 +54,7 @@ namespace Gothic.Core.Adapters.UI.Menus
         private Action<GameProfile> _onSelected;
         private bool _isSelected;
 
-        // Placement in front of the camera without the Chronicle shift. The shift is always applied on top of it,
+        // Placement in front of the camera without the Changelog shift. The shift is always applied on top of it,
         // so toggling repeatedly never accumulates an offset.
         private Vector3 _basePosition;
         private Quaternion _baseRotation = Quaternion.identity;
@@ -81,8 +81,8 @@ namespace Gothic.Core.Adapters.UI.Menus
             _gothic1Column.SetActive(hasGothic1);
             _gothic2Column.SetActive(hasGothic2);
 
-            _chroniclePage.gameObject.SetActive(false);
-            _whatsNewButton.onClick.AddListener(ToggleChronicle);
+            _changelogPage.gameObject.SetActive(false);
+            _whatsNewButton.onClick.AddListener(ToggleChangelog);
 
             PlaceInFrontOfCamera();
             _followCameraUntil = Time.unscaledTime + _followCameraSeconds;
@@ -95,12 +95,12 @@ namespace Gothic.Core.Adapters.UI.Menus
         }
 
         /// <summary>
-        /// No game is chosen yet: the Chronicle is in English and without pictures here (Docs/chronicle.md).
+        /// No game is chosen yet: the Changelog is in English and without pictures here (Docs/changelog.md).
         /// </summary>
-        private void ToggleChronicle()
+        private void ToggleChangelog()
         {
-            var isOpen = !_chroniclePage.gameObject.activeSelf;
-            _chroniclePage.gameObject.SetActive(isOpen);
+            var isOpen = !_changelogPage.gameObject.activeSelf;
+            _changelogPage.gameObject.SetActive(isOpen);
             ApplyPlacement();
         }
 
@@ -138,7 +138,7 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         private void ApplyPlacement()
         {
-            var shift = _chroniclePage.gameObject.activeSelf ? _chronicleShift : 0f;
+            var shift = _changelogPage.gameObject.activeSelf ? _changelogShift : 0f;
             transform.SetPositionAndRotation(_basePosition - _baseRotation * Vector3.right * shift, _baseRotation);
         }
     }

@@ -446,10 +446,10 @@ namespace Gothic.Core
         public static readonly UnityEvent<AchievementDefinition, AchievementTier> AchievementUnlocked = new();
 
         /// <summary>
-        /// The player opened the newest Chronicle release, or the Chronicle was loaded (ChronicleService). The seals
-        /// read ChronicleService.HasUnseen then.
+        /// The player opened the newest Changelog release, or the Changelog was loaded (ChangelogService). The seals
+        /// read ChangelogService.HasUnseen then.
         /// </summary>
-        public static readonly UnityEvent ChronicleSeenChanged = new();
+        public static readonly UnityEvent ChangelogSeenChanged = new();
 
         /// <summary>
         /// An item's picture was drawn (ItemIconService, one per frame on request). string = item instance name;

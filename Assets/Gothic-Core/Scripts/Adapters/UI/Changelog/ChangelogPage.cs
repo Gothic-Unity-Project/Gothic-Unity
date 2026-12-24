@@ -3,9 +3,9 @@ using System.Collections;
 using System.Collections.Generic;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
-using Gothic.Core.Models.Chronicle;
+using Gothic.Core.Models.Changelog;
 using Gothic.Core.Services.Caches;
-using Gothic.Core.Services.Chronicle;
+using Gothic.Core.Services.Changelog;
 using Gothic.Core.Services.Meshes;
 using Gothic.Services.UI;
 using Reflex.Attributes;
@@ -15,10 +15,10 @@ using UnityEngine.Events;
 using UnityEngine.UI;
 using Logger = Gothic.Core.Logging.Logger;
 
-namespace Gothic.Core.Adapters.UI.Chronicle
+namespace Gothic.Core.Adapters.UI.Changelog
 {
     /// <summary>
-    /// The Chronicle, what's new in the game (Docs/chronicle.md). VR: help panel tab (VRHelpCorePageTab references this
+    /// The Changelog, what's new in the game (Docs/changelog.md). VR: help panel tab (VRHelpCorePageTab references this
     /// prefab); game profile menu: a nested instance. Shows one release: its title, version and
     /// date, the older/newer buttons, and its sections (category icon, title, subtitle, entries). The entries are
     /// paged with Gothic's up/down arrows right of the list, like AchievementsPage. A page is filled by measured
@@ -28,13 +28,13 @@ namespace Gothic.Core.Adapters.UI.Chronicle
     /// measure right only then), never per frame. Opens on the newest release and marks it seen. Item icons not drawn
     /// yet are requested for the shown sections only and swapped in when ready.
     /// </summary>
-    public class ChroniclePage : MonoBehaviour
+    public class ChangelogPage : MonoBehaviour
     {
-        private const string _headlineKey = "chronicle.tab";
-        private const string _olderKey = "chronicle.older";
-        private const string _newerKey = "chronicle.newer";
+        private const string _headlineKey = "changelog.tab";
+        private const string _olderKey = "changelog.older";
+        private const string _newerKey = "changelog.newer";
 
-        [Tooltip("\"Chronicle\" (chronicle.tab).")]
+        [Tooltip("\"Changelog\" (changelog.tab).")]
         [SerializeField] private TMP_Text _headlineText;
         [Tooltip("The release's title, e.g. \"The Smith's Hammer\".")]
         [SerializeField] private TMP_Text _releaseTitleText;
@@ -42,18 +42,18 @@ namespace Gothic.Core.Adapters.UI.Chronicle
         [SerializeField] private TMP_Text _releaseInfoText;
         [Tooltip("Shows the next older release. Hidden on the oldest.")]
         [SerializeField] private Button _olderButton;
-        [Tooltip("Label of the older button (chronicle.older).")]
+        [Tooltip("Label of the older button (changelog.older).")]
         [SerializeField] private TMP_Text _olderText;
         [Tooltip("Shows the next newer release. Hidden on the newest.")]
         [SerializeField] private Button _newerButton;
-        [Tooltip("Label of the newer button (chronicle.newer).")]
+        [Tooltip("Label of the newer button (changelog.newer).")]
         [SerializeField] private TMP_Text _newerText;
         [Tooltip("The list area. The page arrows sit at its right edge.")]
         [SerializeField] private RectTransform _listRoot;
         [Tooltip("Parent of the sections (layout group, top aligned). Its parent's height is the page's height.")]
         [SerializeField] private RectTransform _content;
         [Tooltip("Inactive section, cloned per section of a page. Also measures the entries for the paging.")]
-        [SerializeField] private ChronicleSectionView _sectionTemplate;
+        [SerializeField] private ChangelogSectionView _sectionTemplate;
         [Tooltip("Width and height of a page arrow (Canvas units).")]
         [SerializeField] private float _arrowSize = 40f;
         [Tooltip("Distance of a page arrow from the list's right and top/bottom edge (Canvas units), off the frame.")]
@@ -63,16 +63,16 @@ namespace Gothic.Core.Adapters.UI.Chronicle
         [Tooltip("Optional. Down arrow where Gothic's (U.TGA) isn't loaded yet: the game profile menu.")]
         [SerializeField] private Texture _fallbackArrowDown;
 
-        [Inject] private readonly ChronicleService _chronicleService;
+        [Inject] private readonly ChangelogService _changelogService;
         [Inject] private readonly LocalizationService _localizationService;
         [Inject] private readonly TextureCacheService _textureCacheService;
         [Inject] private readonly ItemIconService _itemIconService;
         [Inject] private readonly TextureService _textureService;
 
-        private readonly List<ChronicleSectionView> _sectionViews = new();
+        private readonly List<ChangelogSectionView> _sectionViews = new();
         // Where each page of the shown release starts: x = section, y = entry.
         private readonly List<Vector2Int> _pageStarts = new();
-        private List<ChroniclePageRelease> _releases = new();
+        private List<ChangelogPageRelease> _releases = new();
         private GameObject _pageUpArrow;
         private GameObject _pageDownArrow;
         private int _releaseIndex;
@@ -103,9 +103,9 @@ namespace Gothic.Core.Adapters.UI.Chronicle
             _newerText.text = _localizationService.GetText(_newerKey);
 
             // Anew on every open: the language is known once a game is chosen.
-            _releases = _chronicleService.GetReleases();
+            _releases = _changelogService.GetReleases();
             ShowRelease(0);
-            _chronicleService.MarkNewestSeen();
+            _changelogService.MarkNewestSeen();
         }
 
         private void OnDisable()
@@ -204,7 +204,7 @@ namespace Gothic.Core.Adapters.UI.Chronicle
         /// </summary>
         /// <param name="isShown">Fill the section views; otherwise only measure.</param>
         /// <returns>Sections on this page.</returns>
-        private int FillPage(ChroniclePageRelease release, ref int section, ref int entry, bool isShown)
+        private int FillPage(ChangelogPageRelease release, ref int section, ref int entry, bool isShown)
         {
             var contentLayout = _content.GetComponent<VerticalLayoutGroup>();
             var viewport = (RectTransform)_content.parent;
@@ -265,7 +265,7 @@ namespace Gothic.Core.Adapters.UI.Chronicle
             Refresh();
         }
 
-        private ChronicleSectionView GetSectionView(int index)
+        private ChangelogSectionView GetSectionView(int index)
         {
             if (index < _sectionViews.Count)
                 return _sectionViews[index];
@@ -284,21 +284,21 @@ namespace Gothic.Core.Adapters.UI.Chronicle
             var texture = gothicArrow != null ? gothicArrow.mainTexture : null;
             var isGothicTexture = texture != null;
             return UiPageArrow.Create(_listRoot, arrowName, isGothicTexture ? texture : fallback, isGothicTexture,
-                isTop, _arrowSize, _arrowMargin, onClick, LogCat.Chronicle);
+                isTop, _arrowSize, _arrowMargin, onClick, LogCat.Changelog);
         }
 
         /// <summary>
         /// An item not drawn yet shows the texture or nothing until ItemIconReady.
         /// </summary>
-        private void ShowIcon(ChronicleSectionView view)
+        private void ShowIcon(ChangelogSectionView view)
         {
             var item = view.Section.IconItem;
             if (item != null && _itemIconService.TryGetIcon(item) == null)
                 _itemIconService.Request(item);
 
             if (!view.ShowIcon(_itemIconService, _textureCacheService))
-                Logger.LogWarning($"[ChroniclePage] Icon texture >{view.Section.IconTexture}< of category " +
-                                  $">{view.Section.CategoryId}< not found.", LogCat.Chronicle);
+                Logger.LogWarning($"[ChangelogPage] Icon texture >{view.Section.IconTexture}< of category " +
+                                  $">{view.Section.CategoryId}< not found.", LogCat.Changelog);
         }
     }
 }

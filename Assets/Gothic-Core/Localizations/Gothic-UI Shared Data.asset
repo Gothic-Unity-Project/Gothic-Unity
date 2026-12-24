@@ -608,19 +608,19 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 200716578993856512
-    m_Key: chronicle.tab
+    m_Key: changelog.tab
     m_Metadata:
       m_Items: []
   - m_Id: 200716579010633728
-    m_Key: chronicle.whatsnew
+    m_Key: changelog.whatsnew
     m_Metadata:
       m_Items: []
   - m_Id: 200716579010633729
-    m_Key: chronicle.older
+    m_Key: changelog.older
     m_Metadata:
       m_Items: []
   - m_Id: 200716579010633730
-    m_Key: chronicle.newer
+    m_Key: changelog.newer
     m_Metadata:
       m_Items: []
   - m_Id: 204996457690439680
