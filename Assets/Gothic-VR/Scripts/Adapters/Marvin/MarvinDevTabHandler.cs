@@ -32,9 +32,9 @@ namespace Gothic.VR.Adapters.Marvin
         [Inject] private readonly VRPlayerService _vrPlayerService;
 
         private const int _filterMaxLength = 24;
+        // Same row as the Logs and Inspector tabs' buttons.
         private const float _sectionRowY = 200;
-        private const float _sectionSpacing = 190;
-        private static readonly Vector2 _sectionButtonSize = new(180, 50);
+        private const float _sectionButtonHeight = 50;
         private static readonly Vector2 _sectionSize = new(750, 350);
 
         private readonly List<(MarvinDevSection Section, ToggleButton Button)> _sections = new();
@@ -72,16 +72,27 @@ namespace Gothic.VR.Adapters.Marvin
                 TakeWeapon));
             Add(factory, new MarvinDevStatsSection(Area("Stats"), factory, _devService, _resourceCacheService,
                 hoverHaptics));
+            PlaceSectionButtons();
             Logger.Log("[MarvinDevTabHandler] Built", LogCat.Ui);
         }
 
         private void Add(MarvinUiFactory factory, MarvinDevSection section)
         {
-            var x = (_sections.Count - 1.5f) * _sectionSpacing;
-            var button = factory.CreateToggleButton((RectTransform)transform, section.Title,
-                new Vector2(x, _sectionRowY), _sectionButtonSize, () => Show(section));
+            var button = factory.CreateToggleButton((RectTransform)transform, section.Title, Vector2.zero,
+                Vector2.zero, () => Show(section));
             section.Root.gameObject.SetActive(false);
             _sections.Add((section, button));
+        }
+
+        private void PlaceSectionButtons()
+        {
+            var width = MarvinUiFactory.RowButtonWidth(_sections.Count, _sectionSize.x);
+            for (var i = 0; i < _sections.Count; i++)
+            {
+                var x = MarvinUiFactory.RowX(i, _sections.Count, _sectionSize.x);
+                MarvinUiFactory.Place((RectTransform)_sections[i].Button.transform, new Vector2(x, _sectionRowY),
+                    new Vector2(width, _sectionButtonHeight));
+            }
         }
 
         private void Show(MarvinDevSection section)

@@ -51,18 +51,25 @@ namespace Gothic.VR.Adapters.Marvin
             _openFilterKeyboard = openFilterKeyboard;
             _takeWeapon = takeWeapon;
 
+            // Group buttons fill the row left of the filter button, all a gap apart.
+            const float filterWidth = 160;
+            var groupsWidth = Width - filterWidth - MarvinUiFactory.Gap;
+            var groupsCenter = -Width / 2 + groupsWidth / 2;
+            var groupButtonSize = new Vector2(MarvinUiFactory.RowButtonWidth(_groups.Length, groupsWidth),
+                TopRowHeight);
             for (var i = 0; i < _groups.Length; i++)
             {
                 var group = _groups[i].Group;
-                _groupButtons[i] = factory.CreateToggleButton(root, _groups[i].Label,
-                    new Vector2(-322 + 113 * i, TopRowY), new Vector2(105, TopRowHeight), () => SetGroup(group));
+                var x = groupsCenter + MarvinUiFactory.RowX(i, _groups.Length, groupsWidth);
+                _groupButtons[i] = factory.CreateToggleButton(root, _groups[i].Label, new Vector2(x, TopRowY),
+                    groupButtonSize, () => SetGroup(group));
             }
-            _filterButton = factory.CreateButton(root, string.Empty, new Vector2(282, TopRowY),
-                new Vector2(180, TopRowHeight), () => _openFilterKeyboard(_filter, SetFilter));
+            _filterButton = factory.CreateButton(root, string.Empty, new Vector2(Width / 2 - filterWidth / 2, TopRowY),
+                new Vector2(filterWidth, TopRowHeight), () => _openFilterKeyboard(_filter, SetFilter));
 
             var listArea = factory.CreateArea(root, "List", new Vector2(0, ListY), new Vector2(Width, ListHeight));
             _list = listArea.gameObject.AddComponent<MarvinPagedListView>();
-            _list.Init(factory, 2, 5, 8);
+            _list.Init(factory, 2, ListRows, MarvinUiFactory.Gap);
             _list.PageChanged += UpdateStatus;
 
             _status = factory.CreateText(root, string.Empty, new Vector2(0, StatusY), new Vector2(Width, StatusHeight),

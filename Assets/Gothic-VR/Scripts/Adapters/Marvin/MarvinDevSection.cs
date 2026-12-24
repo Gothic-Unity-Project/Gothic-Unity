@@ -8,14 +8,18 @@ namespace Gothic.VR.Adapters.Marvin
     /// </summary>
     public abstract class MarvinDevSection
     {
-        // Layout inside a section (750 x 350, center origin): a row of buttons, the list, a status line.
-        protected const float TopRowY = 150;
-        protected const float TopRowHeight = 40;
-        protected const float ListY = -10;
-        protected const float ListHeight = 270;
-        protected const float StatusY = -162;
-        protected const float StatusHeight = 25;
+        // Layout inside a section (750 x 350, center origin): a row of buttons, the list, a status line, each a
+        // MarvinUiFactory.Gap apart. The section buttons sit above, at y 175..225.
         protected const float Width = 750;
+        protected const float TopRowHeight = 40;
+        protected const float TopRowY = 175 - MarvinUiFactory.Gap - TopRowHeight / 2;
+        protected const float StatusHeight = 25;
+        protected const float StatusY = -175 + StatusHeight / 2;
+        protected const float ListTop = TopRowY - TopRowHeight / 2 - MarvinUiFactory.Gap;
+        protected const float ListBottom = StatusY + StatusHeight / 2 + MarvinUiFactory.Gap / 2;
+        protected const float ListHeight = ListTop - ListBottom;
+        protected const float ListY = (ListTop + ListBottom) / 2;
+        protected const int ListRows = 4;
 
         public readonly RectTransform Root;
         public abstract string Title { get; }

@@ -16,6 +16,13 @@ serialized `_tabButtons` / `_tabContents` (same order):
 | Inspector | `MarvinInspectorTabHandler` | `IMarvinPropertyCollector` values of a grabbed object or the hero |
 | Dev | `MarvinDevTabHandler` | test fights fast: switches, spawn, weapons, stats |
 
+The `+` button right of the tabs (`MarvinPanelSizeHandler`, on the prefab root) doubles the panel (`_bigScale`) and
+`-` shrinks it back. The top edge stays where it is, so the big panel grows away from the hand, docked or floating.
+Docking it back to the hand makes it small again. Runtime only, starts small.
+
+Buttons and rows keep `MarvinUiFactory.Gap` (16) apart: the prefab's tabs and tab rows use the same value, the Dev tab
+places its buttons with `MarvinUiFactory.RowX` / `RowButtonWidth`.
+
 Every `Selectable` of the panel ticks in the hand whose laser points at it (`MarvinHoverHaptics`, preset `Touch`).
 Static elements are added in `MarvinRootHandler.Start`; a tab that creates elements at runtime adds them with
 `MarvinRootHandler.HoverHaptics.AddTo(go)` (`MarvinPropertyListView` and `MarvinUiFactory` do).

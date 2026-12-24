@@ -18,6 +18,11 @@ namespace Gothic.VR.Adapters.Marvin
         private static readonly Color _textColor = new(0.933f, 0.933f, 0.933f, 1f);
         private const float _disabledTextAlpha = 0.35f;
 
+        /// <summary>
+        /// Space between neighbouring buttons and between rows of the Marvin panel.
+        /// </summary>
+        public const float Gap = 16;
+
         private readonly ResourceCacheService _resourceCacheService;
         private readonly MarvinHoverHaptics _hoverHaptics;
 
@@ -100,7 +105,24 @@ namespace Gothic.VR.Adapters.Marvin
             return button;
         }
 
-        private static void Place(RectTransform rect, Vector2 position, Vector2 size)
+        /// <summary>
+        /// Width of each of count equal buttons that fill rowWidth with Gap between them.
+        /// </summary>
+        public static float RowButtonWidth(int count, float rowWidth)
+        {
+            return (rowWidth - Gap * (count - 1)) / count;
+        }
+
+        /// <summary>
+        /// Center x of button index of count equal buttons that fill rowWidth, the row centered on 0.
+        /// </summary>
+        public static float RowX(int index, int count, float rowWidth)
+        {
+            var width = RowButtonWidth(count, rowWidth);
+            return -rowWidth / 2 + width / 2 + index * (width + Gap);
+        }
+
+        public static void Place(RectTransform rect, Vector2 position, Vector2 size)
         {
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
             rect.anchoredPosition = position;

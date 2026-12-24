@@ -24,8 +24,8 @@ namespace Gothic.VR.Adapters.Marvin
 
         private readonly RectTransform _content;
         // The rows start below the top row; the Dev area ends where the status line of the other sections ends.
-        private readonly float _contentTop = TopRowY - TopRowHeight / 2 - 5;
-        private readonly float _availableHeight = TopRowY - TopRowHeight / 2 - 5 - (StatusY - StatusHeight / 2);
+        private readonly float _contentTop = ListTop;
+        private readonly float _availableHeight = ListTop - (StatusY - StatusHeight / 2);
 
         private NpcContainer _npc;
         private ToggleButton _npcButton;
@@ -39,12 +39,13 @@ namespace Gothic.VR.Adapters.Marvin
         {
             _devService = devService;
 
-            var buttonSize = new Vector2(230, TopRowHeight);
-            _heroButton = factory.CreateToggleButton(root, "Hero", new Vector2(-250, TopRowY), buttonSize, ShowHero);
-            _focusButton = factory.CreateToggleButton(root, "NPC in focus", new Vector2(0, TopRowY), buttonSize,
+            var buttonSize = new Vector2(MarvinUiFactory.RowButtonWidth(3, Width), TopRowHeight);
+            Vector2 At(int index) => new(MarvinUiFactory.RowX(index, 3, Width), TopRowY);
+            _heroButton = factory.CreateToggleButton(root, "Hero", At(0), buttonSize, ShowHero);
+            _focusButton = factory.CreateToggleButton(root, "NPC in focus", At(1), buttonSize,
                 () => ShowNpc(_devService.GetFocusNpc(), "No NPC in focus - point a hand at one", _focusButton));
-            _lastSpawnedButton = factory.CreateToggleButton(root, "Last spawned NPC", new Vector2(250, TopRowY),
-                buttonSize, () => ShowNpc(_devService.GetLastSpawned(), "No spawned NPC alive", _lastSpawnedButton));
+            _lastSpawnedButton = factory.CreateToggleButton(root, "Last spawned NPC", At(2), buttonSize,
+                () => ShowNpc(_devService.GetLastSpawned(), "No spawned NPC alive", _lastSpawnedButton));
 
             // The rows start at the top left corner below the buttons.
             _content = factory.CreateArea(root, "Properties", Vector2.zero, new Vector2(Width, 310));

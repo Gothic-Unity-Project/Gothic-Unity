@@ -38,16 +38,20 @@ namespace Gothic.VR.Adapters.Marvin
             _devService = devService;
             _openFilterKeyboard = openFilterKeyboard;
 
-            _filterButton = factory.CreateButton(root, string.Empty, new Vector2(-225, TopRowY),
-                new Vector2(290, TopRowHeight), () => _openFilterKeyboard(_filter, SetFilter));
-            _countButton = factory.CreateButton(root, string.Empty, new Vector2(-5, TopRowY),
-                new Vector2(130, TopRowHeight), CycleCount);
-            _clearButton = factory.CreateButton(root, string.Empty, new Vector2(230, TopRowY),
-                new Vector2(280, TopRowHeight), () => _devService.ClearSpawned());
+            // Filter | count | clear, centered, a gap apart.
+            const float sideWidth = 280;
+            const float countWidth = 130;
+            const float sideX = countWidth / 2 + MarvinUiFactory.Gap + sideWidth / 2;
+            _filterButton = factory.CreateButton(root, string.Empty, new Vector2(-sideX, TopRowY),
+                new Vector2(sideWidth, TopRowHeight), () => _openFilterKeyboard(_filter, SetFilter));
+            _countButton = factory.CreateButton(root, string.Empty, new Vector2(0, TopRowY),
+                new Vector2(countWidth, TopRowHeight), CycleCount);
+            _clearButton = factory.CreateButton(root, string.Empty, new Vector2(sideX, TopRowY),
+                new Vector2(sideWidth, TopRowHeight), () => _devService.ClearSpawned());
 
             var listArea = factory.CreateArea(root, "List", new Vector2(0, ListY), new Vector2(Width, ListHeight));
             _list = listArea.gameObject.AddComponent<MarvinPagedListView>();
-            _list.Init(factory, 3, 5, 8);
+            _list.Init(factory, 3, ListRows, MarvinUiFactory.Gap);
             _list.PageChanged += UpdateStatus;
 
             _status = factory.CreateText(root, string.Empty, new Vector2(0, StatusY), new Vector2(Width, StatusHeight),

@@ -39,17 +39,22 @@ namespace Gothic.VR.Adapters.Marvin
             _devService = devService;
             _marvinService = marvinService;
 
-            _hitboxesButton = factory.CreateToggleButton(root, "Show hitboxes", new Vector2(-185, 125), _buttonSize,
+            // Two columns, rows a gap apart from the section buttons (top 175) down.
+            const float column = 185;
+            var row1 = 175 - MarvinUiFactory.Gap - _buttonSize.y / 2;
+            var row2 = row1 - _buttonSize.y - MarvinUiFactory.Gap;
+            var row3 = row2 - _buttonSize.y - MarvinUiFactory.Gap;
+            _hitboxesButton = factory.CreateToggleButton(root, "Show hitboxes", new Vector2(-column, row1), _buttonSize,
                 () => _marvinService.SetView(MarvinView.Hitboxes, !_marvinService.IsViewOn(MarvinView.Hitboxes)));
-            _freezeButton = factory.CreateToggleButton(root, "Freeze spawned NPCs", new Vector2(185, 125),
+            _freezeButton = factory.CreateToggleButton(root, "Freeze spawned NPCs", new Vector2(column, row1),
                 _buttonSize, () => _devService.SetFreeze(!_devService.IsFreezeOn));
-            _godModeButton = factory.CreateToggleButton(root, "God mode", new Vector2(-185, 60), _buttonSize,
+            _godModeButton = factory.CreateToggleButton(root, "God mode", new Vector2(-column, row2), _buttonSize,
                 () => _devService.ToggleGodMode());
-            _clearButton = factory.CreateButton(root, "Clear spawned NPCs", new Vector2(185, 60), _buttonSize,
+            _clearButton = factory.CreateButton(root, "Clear spawned NPCs", new Vector2(column, row2), _buttonSize,
                 () => _devService.ClearSpawned());
-            _teleportButton = factory.CreateButton(root, "Teleport to quiet spot", new Vector2(-185, -5), _buttonSize,
-                Teleport);
-            factory.CreateText(root, ColliderDebugVisual.BuildLegend(), new Vector2(0, -85),
+            _teleportButton = factory.CreateButton(root, "Teleport to quiet spot", new Vector2(-column, row3),
+                _buttonSize, Teleport);
+            factory.CreateText(root, ColliderDebugVisual.BuildLegend(), new Vector2(0, -92),
                 new Vector2(Width - 60, 70), TextAlignmentOptions.Center, true);
             _status = factory.CreateText(root, string.Empty, new Vector2(0, StatusY), new Vector2(Width, StatusHeight),
                 TextAlignmentOptions.Center);

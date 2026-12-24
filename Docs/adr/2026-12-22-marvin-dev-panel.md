@@ -24,6 +24,8 @@ The original game has Marvin mode with a typed console (insert, set attributes, 
 11. **Long lists on the development page turn their pages by swiping with the laser pointer, not with buttons.** Only on this page: the console keeps its page buttons. Not chosen: swiping on every page of the panel.
 12. **Every button, switch and slider of the Marvin panel gives a soft tick in the hand that points at it.** Not chosen: ticks only on the new page; ticks in every menu of the game.
 13. **The panel docks lower, below the left hand,** so it no longer sits inside the arm behind the hand. Not chosen: leaving it where it was.
+14. **A size button switches the panel between small and big.** Small stays the default under the hand; big is for reading and working on the panel, and it grows away from the hand. Not chosen: one bigger panel for everyone, which covers more of the view when the panel is not needed.
+15. **Buttons on the panel keep a clear gap between each other,** on every tab. Not chosen: buttons touching edge to edge as before, which made it easy to point at the wrong one.
 
 ## Consequences
 
