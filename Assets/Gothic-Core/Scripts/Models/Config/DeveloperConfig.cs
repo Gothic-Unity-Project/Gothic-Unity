@@ -46,6 +46,11 @@ namespace Gothic.Core.Models.Config
         [ConditionalField(fieldToCheck: nameof(PreselectGameVersion), compareValues: true)]
         public GameVersion GameVersion = GameVersion.Gothic1;
 
+        [Separator("Improvements")]
+        [Tooltip("Small additions beyond the original game, e.g. G2: Fellan's hammering is heard from Alwin's sheep " +
+                 "pen. Searching this flag lists all improvements.")]
+        public bool EnableImprovements = true;
+
         [Separator("Mod")]
         [Tooltip("Pre-select a mod.")]
         public bool PreSelectMod;

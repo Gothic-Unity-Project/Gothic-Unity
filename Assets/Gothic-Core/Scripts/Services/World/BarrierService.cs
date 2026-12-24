@@ -80,7 +80,7 @@ namespace Gothic.Core.Services.World
 
             for (var i = 0; i < _thunderSoundSources.Length; i++)
             {
-                _thunderSoundSources[i] = _barrier.AddComponent<AudioSource>();
+                _thunderSoundSources[i] = _audioService.AddSfxSource(_barrier);
                 _thunderSoundSources[i].volume = 0.3f; // We reduce its sound, as it's too noisy with 100%. Like music, we start with 0.3f.
                 // AddThunder(i);
             }
