@@ -30,7 +30,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
     /// </summary>
     public class XriRig : MonoBehaviour, IVrRig
     {
-        [Inject] private readonly IVrInput _vrInput;
+        [Inject] private readonly XriInput _xriInput;
         [Inject] private readonly LedgeService _ledgeService;
 
         // The pointer line's color while it points at something.
@@ -125,11 +125,14 @@ namespace Gothic.VR.Interaction.Backends.Xri
                  "the player really crouches.")] [SerializeField]
         private float _crouchDetectionMargin = 0.2f;
 
+        [Tooltip("The camera never goes lower than this (m above the floor) because of the crouch button, however low " +
+                 "the head is.")] [SerializeField]
+        private float _minCrouchedCameraHeight = 0.3f;
+
         [Tooltip("Below this HMD height (m), the Standing setting doesn't scale (no headset, not tracked yet).")]
         [SerializeField]
         private float _minCalibrationHeight = 0.5f;
 
-        private XriInput _xriInput;
         private List<IVrGrabber> _handGrabbers;
         // GetHandVisual/GetHandColliders are asked several times per frame (hero body, locks, popups): the hands are
         // found once per side (0 = left, 1 = right), again once destroyed or moved off their controller.
@@ -147,6 +150,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private bool _isSprintLatched;
         private bool _isCrouching;
         private float _crouchOffset;
+        // The player's own head height when the crouch button went on - the crouch offset is measured from it.
+        private float _crouchStandingHeight;
         // SetEyeHeightOverride(): the camera is held at this height, reached at once (behind a fade).
         private float? _eyeHeightOverride;
         private bool _isEyeHeightJumpPending;
@@ -222,6 +227,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
         public bool IsCrouching => _isCrouching || CameraHeight <= _crouchHeight + _crouchDetectionMargin;
 
         public float? CrouchHeightOverride { get; set; }
+
+        public float CrouchOffset => _crouchOffset;
 
         /// <summary>
         /// Added to the camera offset on top of crouching (UpdateCrouch).
@@ -371,12 +378,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         private void Start()
         {
-            _xriInput = _vrInput as XriInput;
-            if (_xriInput == null)
-                Logger.LogError("XriRig needs the XRI backend (XriInput). Sprinting and crouching won't work.",
-                    LogCat.VR);
-            else
-                CreateTeleportAimer();
+            CreateTeleportAimer();
 
             // Snapping has to run right after XRI moved the body this frame (see SnapToGround()).
             _bodyTransformer = _moveProvider.mediator != null ? _moveProvider.mediator.bodyTransformer : null;
@@ -662,20 +664,21 @@ namespace Gothic.VR.Interaction.Backends.Xri
 
         private void UpdateCrouch()
         {
+            var standingCameraHeight = CameraHeight + _crouchOffset;
             if (_canCrouch && _xriInput != null && _xriInput.GetGothicAction(XriGothicAction.Crouch).IsJustActivated)
+            {
                 _isCrouching = !_isCrouching;
+                if (_isCrouching)
+                    _crouchStandingHeight = standingCameraHeight;
+            }
 
             // The camera offset's height is owned by XROrigin (CameraYOffset in Device mode, 0 in Floor mode).
-            // The player's height offset moves it up/down, crouching moves it down on top, so that the camera ends
-            // at _crouchHeight (or CrouchHeightOverride). The CharacterController follows the camera height on its next
-            // move (XriBodyManipulator).
+            // The player's height offset moves it up/down, crouching moves it down on top. The CharacterController
+            // follows the camera height on its next move (XriBodyManipulator).
             var baseOffset = GetTrackingOriginMode() == TrackingOriginModeFlags.Floor
                 ? 0f
                 : _origin.CameraYOffset;
-            var standingCameraHeight = CameraHeight + _crouchOffset;
-            var targetHeight = _eyeHeightOverride ??
-                               (_isCrouching ? CrouchHeightOverride ?? _crouchHeight : (float?)null);
-            var targetOffset = targetHeight.HasValue ? Mathf.Max(0f, standingCameraHeight - targetHeight.Value) : 0f;
+            var targetOffset = GetTargetCrouchOffset(standingCameraHeight);
             _crouchOffset = _isEyeHeightJumpPending
                 ? targetOffset
                 : Mathf.MoveTowards(_crouchOffset, targetOffset, _crouchSpeed * Time.deltaTime);
@@ -684,6 +687,25 @@ namespace Gothic.VR.Interaction.Backends.Xri
             var position = CameraOffset.localPosition;
             position.y = baseOffset + _heightOffset - _crouchOffset + CameraYOffset;
             CameraOffset.localPosition = position;
+        }
+
+        /// <summary>
+        /// How far the camera is lowered below the player's real head.
+        /// - Eye height override (lying down): the camera stays at that height whatever the head does.
+        /// - Crouch button: a fixed offset, taken from the head's height when the button went on, that puts the
+        ///   camera at _crouchHeight (or CrouchHeightOverride) at that moment. From there the view follows the real
+        ///   head: leaning down goes lower, stretching goes higher.
+        /// </summary>
+        private float GetTargetCrouchOffset(float standingCameraHeight)
+        {
+            if (_eyeHeightOverride.HasValue)
+                return Mathf.Max(0f, standingCameraHeight - _eyeHeightOverride.Value);
+            if (!_isCrouching)
+                return 0f;
+
+            var offset = Mathf.Max(0f, _crouchStandingHeight - (CrouchHeightOverride ?? _crouchHeight));
+            // A head held low on top of the button must not take the camera into the floor.
+            return Mathf.Min(offset, Mathf.Max(0f, standingCameraHeight - _minCrouchedCameraHeight));
         }
 
         public void SetEyeHeightOverride(float? meters)

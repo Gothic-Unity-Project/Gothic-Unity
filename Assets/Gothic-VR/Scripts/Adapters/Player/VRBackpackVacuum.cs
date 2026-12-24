@@ -73,7 +73,7 @@ namespace Gothic.VR.Adapters.Player
             _backpack = GetComponent<VrInteractable>();
             _putIntoSocket = GetComponentsInChildren<MonoBehaviour>(true)
                 .OfType<IVrSocket>()
-                .FirstOrDefault(i => _putIntoSlotNames.Contains(((MonoBehaviour)i).name) && IsActiveSocket(i));
+                .FirstOrDefault(i => _putIntoSlotNames.Contains(((MonoBehaviour)i).name));
             _itemLayerMask = 1 << Constants.VobItemLayer;
 
             if (_backpack == null || _putIntoSocket == null)
@@ -107,14 +107,6 @@ namespace Gothic.VR.Adapters.Player
                     VRConstants.BackpackVacuumDefaultValue) == 1;
         }
 
-        /// <summary>
-        /// Prefabs carry the sockets of all backends - only the active backend's bridge holds anything.
-        /// </summary>
-        private static bool IsActiveSocket(IVrSocket socket)
-        {
-            return socket is not IVrSocketBackend backend || backend.IsActive;
-        }
-
         private void OnDisable()
         {
             UntrackAll();
@@ -125,6 +117,14 @@ namespace Gothic.VR.Adapters.Player
             if (!_isOptionOn || !IsBackpackInHand())
             {
                 UntrackAll();
+                return;
+            }
+
+            // IVrSocket is a MonoBehaviour: Unity's null check. Without its slot it threw in every physics step.
+            if (_putIntoSocket as Object == null)
+            {
+                Logger.LogError("[VRBackpackVacuum] The backpack's put-into slot is gone. Vacuum disabled.", LogCat.VR);
+                enabled = false;
                 return;
             }
 
