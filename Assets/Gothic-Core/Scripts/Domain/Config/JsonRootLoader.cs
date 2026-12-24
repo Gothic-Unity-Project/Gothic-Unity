@@ -73,6 +73,9 @@ namespace Gothic.Core.Domain.Config
                 JsonUtility.FromJsonOverwrite(devJson, loadedSettings);
             }
 
+            loadedSettings.ConfiguredGothic1Path = loadedSettings.Gothic1Path;
+            loadedSettings.ConfiguredGothic2Path = loadedSettings.Gothic2Path;
+
             // We need to do a final check for Gothic installation path and which one to ultimately use.
             loadedSettings.Gothic1Path = AlterGothicInstallationPath(loadedSettings.Gothic1Path, GameVersion.Gothic1);
             loadedSettings.Gothic2Path = AlterGothicInstallationPath(loadedSettings.Gothic2Path, GameVersion.Gothic2);

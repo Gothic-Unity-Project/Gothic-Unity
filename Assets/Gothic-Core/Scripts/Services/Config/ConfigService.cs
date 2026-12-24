@@ -273,5 +273,32 @@ namespace Gothic.Core.Services.Config
             return PathExtension.FindIgnoringCase(rootPath, "_work") != null &&
                    PathExtension.FindIgnoringCase(rootPath, "Data") != null;
         }
+
+        /// <summary>
+        /// For error logs: which folder got checked for this game, what is missing there, and the GameSettings.json
+        /// path if the checked folder is only its fallback (JsonRootLoader).
+        /// </summary>
+        public string DescribeInstallationCheck(GameVersion version)
+        {
+            var isGothic1 = version == GameVersion.Gothic1;
+            var rootPath = isGothic1 ? Root.Gothic1Path : Root.Gothic2Path;
+            var configuredPath = isGothic1 ? Root.ConfiguredGothic1Path : Root.ConfiguredGothic2Path;
+
+            string result;
+            if (!Directory.Exists(rootPath))
+                result = "folder doesn't exist";
+            else
+            {
+                var missing = new[] { "_work", "Data" }
+                    .Where(i => PathExtension.FindIgnoringCase(rootPath, i) == null)
+                    .ToList();
+                result = missing.Count == 0 ? "ok" : $"missing inside: {string.Join(", ", missing)}";
+            }
+
+            var fallbackHint = configuredPath == rootPath
+                ? ""
+                : $" - default folder, as the GameSettings path >{configuredPath}< doesn't exist";
+            return $"{version}: >{rootPath}< ({result}){fallbackHint}";
+        }
     }
 }
