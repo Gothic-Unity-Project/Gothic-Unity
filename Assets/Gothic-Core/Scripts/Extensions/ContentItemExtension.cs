@@ -10,7 +10,8 @@ namespace Gothic.Core.Extensions
 {
     /// <summary>
     /// Item lists as Gothic stores them as text: oCMobContainer.contents, oCNpc packed inventory, Marvin/config values.
-    /// E.g. "ITFO_APPLE:5;ITMW_1H_SWORD_01" (an item without amount counts once).
+    /// E.g. "ITFO_APPLE:5,ITMW_1H_SWORD_01" (an item without amount counts once). Gothic writes ',' between items,
+    /// Gothic-Unity 0.4.0 and older ';': reading accepts both.
     /// </summary>
     public static class ContentItemExtension
     {
@@ -25,7 +26,8 @@ namespace Gothic.Core.Extensions
             if (string.IsNullOrEmpty(contents))
                 return result;
 
-            var items = contents.Split(_itemNameSeparators);
+            // Gothic ends a packed category with a separator when an equipped item left it ("ITMW_1H_MACE_01:1,").
+            var items = contents.Split(_itemNameSeparators, StringSplitOptions.RemoveEmptyEntries);
 
             foreach (var item in items)
             {
@@ -41,7 +43,7 @@ namespace Gothic.Core.Extensions
             return result;
         }
 
-        public static string PackItems(this IEnumerable<ContentItem> items, char separator = ';')
+        public static string PackItems(this IEnumerable<ContentItem> items, char separator = ',')
         {
             return string.Join(separator, items.Select(i => $"{i.Name}:{i.Amount}"));
         }
@@ -72,7 +74,7 @@ namespace Gothic.Core.Extensions
         /// </summary>
         public static void PackContainerContents(this IContainer container, IEnumerable<ContentItem> items)
         {
-            container.Contents = items.PackItems(',');
+            container.Contents = items.PackItems();
         }
     }
 }

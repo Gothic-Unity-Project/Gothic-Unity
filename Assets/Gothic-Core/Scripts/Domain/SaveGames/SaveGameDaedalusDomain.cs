@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.SaveGames;
 using Gothic.Core.Services;
 using Gothic.Core.Services.World;
 using Reflex.Attributes;
@@ -10,17 +11,26 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.Core.Domain.SaveGames
 {
     /// <summary>
-    /// Global game state stored inside SAVEDAT.SAV: Daedalus globals, game time and guild attitudes.
+    /// Global game state stored inside SAVEDAT.SAV: Daedalus globals, game time, guild attitudes and the info list.
     /// Info states (told dialogs) and log topics are written into SaveGame.State directly at runtime
-    /// (DialogService, StoryService).
+    /// (SaveGameService.SetInfoTold(), StoryService).
+    ///
+    /// Info list: like Gothic, it holds every C_INFO instance of the scripts (told or not). It's filled once per
+    /// SaveGame (PrepareInfoStates()) and never grows while playing: Npc_KnowsInfo of a non-info symbol (e.g. a
+    /// script passing INTTOSTRING) is false and adds nothing.
     /// </summary>
     public class SaveGameDaedalusDomain
     {
         // SAVEDAT.SAV always stores a 42x42 guild table (G1 and G2).
         private const int _guildTableSize = 42;
 
+        private const string _infoClassName = "C_Info";
+
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly GameTimeService _gameTimeService;
+
+        // Positions inside the info list of the current SaveGame. Rebuilt whenever the SaveGame is replaced.
+        private readonly InfoStateIndex _infoIndex = new();
 
 
         public void Flush(SaveGame save)
@@ -98,6 +108,64 @@ namespace Gothic.Core.Domain.SaveGames
 
             Logger.Log($"[SaveGame] Daedalus state restored: {restored} symbols ({skipped} skipped), " +
                        $"day {save.State.Day} {save.State.Hour}:{save.State.Minute:D2}.", LogCat.Loading);
+        }
+
+        /// <summary>
+        /// Call whenever the runtime SaveGame is replaced (new game, loaded, re-opened after saving), after the VM
+        /// exists: every C_INFO of the scripts missing in the save's info list is added as not told (a new game,
+        /// a script update or a mod adds infos), and the name index is rebuilt. Infos of the save which the scripts
+        /// don't know anymore are kept (Gothic keeps them as well).
+        /// </summary>
+        public void PrepareInfoStates(SaveGame save)
+        {
+            _infoIndex.Clear();
+            var state = save.State;
+            var count = state.InfoStateCount;
+            for (var i = 0; i < count; i++)
+                _infoIndex.Add(state.GetInfoState(i).Name, i);
+
+            var vm = _gameStateService.GothicVm;
+            if (vm == null)
+            {
+                Logger.LogWarning("[SaveGame] GothicVm not available. Info list isn't completed.", LogCat.Loading);
+                return;
+            }
+
+            var added = 0;
+            foreach (var symbol in vm.GetInstanceSymbols(_infoClassName))
+            {
+                if (_infoIndex.Contains(symbol.Name))
+                    continue;
+
+                state.AddInfoState(new SaveInfoState { Name = symbol.Name, Told = false });
+                _infoIndex.Add(symbol.Name, count++);
+                added++;
+            }
+
+            Logger.Log($"[SaveGame] Info list: {count} infos ({added} added from the scripts).", LogCat.Loading);
+        }
+
+        /// <summary>
+        /// Npc_KnowsInfo: the info was told. Unknown names (no C_INFO) are false.
+        /// </summary>
+        public bool IsInfoKnown(SaveGame save, string infoName)
+        {
+            return _infoIndex.TryGetIndex(infoName, out var index) && save.State.GetInfoState(index).Told;
+        }
+
+        public void SetInfoTold(SaveGame save, string infoName)
+        {
+            var infoState = new SaveInfoState { Name = infoName, Told = true };
+            if (_infoIndex.TryGetIndex(infoName, out var index))
+            {
+                save.State.SetInfoState(index, infoState);
+                return;
+            }
+
+            // Every C_INFO is listed by PrepareInfoStates(). Kept anyway, so a told dialog is never lost.
+            Logger.LogWarning($"[SaveGame] Info {infoName} isn't part of the info list. Adding it.", LogCat.Loading);
+            _infoIndex.Add(infoName, save.State.InfoStateCount);
+            save.State.AddInfoState(infoState);
         }
 
         /// <summary>

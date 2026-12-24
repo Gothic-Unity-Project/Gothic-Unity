@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Gothic.Core.Models.Proxy;
@@ -40,6 +41,17 @@ namespace Gothic.Core.Extensions
 
             Marshal.Copy(values, 0, ptr, (int)Math.Min((ulong)values.Length, count));
             return true;
+        }
+
+        /// <summary>
+        /// We look talents up by list position (GetTalent(type)), so the list holds one talent per type at index ==
+        /// type. Replaces all talents; a null entry becomes an empty talent of that type.
+        /// </summary>
+        public static void SetTalentsByType(this INpc npc, IReadOnlyList<ITalent> talentsByType)
+        {
+            npc.ClearTalents();
+            for (var i = 0; i < talentsByType.Count; i++)
+                npc.AddTalent(talentsByType[i] ?? new Talent { Type = i });
         }
     }
 }

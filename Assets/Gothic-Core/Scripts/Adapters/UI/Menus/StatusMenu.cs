@@ -118,7 +118,7 @@ namespace Gothic.Core.Adapters.UI.Menus
                 else
                 {
                     var parts = skillText.Split("|");
-                    var partIndex = Math.Min(talent.Skill, parts.Length - 1);
+                    var partIndex = Math.Min(talent?.Skill ?? 0, parts.Length - 1);
                     skillFormatted = parts[partIndex];
                 }
 
@@ -133,7 +133,7 @@ namespace Gothic.Core.Adapters.UI.Menus
             // looks lost after loading although it's there.
             var learned = string.Join(", ", Enumerable.Range(0, vob.TalentCount)
                 .Select(i => (Index: i, Talent: vob.GetTalent(i)))
-                .Where(t => t.Talent.Skill != 0 || t.Talent.Value != 0)
+                .Where(t => t.Talent != null && (t.Talent.Skill != 0 || t.Talent.Value != 0))
                 .Select(t => $"{t.Index}={t.Talent.Skill}/{t.Talent.Value}"));
             Logger.Log($"[StatusMenu] Talents: count={vob.TalentCount}, titles={talentTitles.Count}, " +
                        $"rows filled={filledRows}, learned (index=skill/value): {learned}", LogCat.Ui);

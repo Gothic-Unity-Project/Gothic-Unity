@@ -53,6 +53,11 @@ namespace Gothic.Tests.PlayMode
             Assert.AreEqual(1, items[1].Amount, "An item without amount counts once.");
             Assert.AreEqual("ITFO_APPLE:5,ITMW_1H_SWORD_01:1,ITPO_HEALTH_01:2", items.PackItems(','));
             Assert.AreEqual(0, ((string)null).UnpackItems().Count);
+
+            // Gothic ends a category with ',' when an equipped item left it (G1 saves, e.g. SFB_1000_SENYAN).
+            var gothicPacked = "ITMW_1H_NAILMACE_01:1,".UnpackItems();
+            Assert.AreEqual(1, gothicPacked.Count, "A trailing separator isn't an item.");
+            Assert.AreEqual("ITMW_1H_NAILMACE_01:1", gothicPacked.PackItems());
         }
 
         /// <summary>
