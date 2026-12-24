@@ -1,6 +1,7 @@
 # ADR: A development page in Marvin mode and a hitbox view you can switch in game
 
 - Date: 2026-12-22
+- Replaces: the part of decision 2 of [UI and Marvin](2026-11-03-ui-and-marvin.md) that kept cheat buttons off the Marvin panel (the rest of decision 2, the commands themselves, stays in force)
 - Technical details: Docs/marvin.md
 
 ## Context
