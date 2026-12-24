@@ -1,7 +1,5 @@
 using System.Collections;
 using Gothic.Core.Const;
-using Gothic.Core.Domain.Npc.Actions;
-using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -74,6 +72,11 @@ namespace Gothic.Core.Domain.Npc
 
         public void KnockOutNpc(NpcContainer npc, NpcContainer attacker)
         {
+            // Like death (engine: Npc::onNoHealth quits the interaction either way), a smith knocked out at the anvil
+            // lets go of it: the mob stops and is free for others.
+            if (npc.PrefabProps?.CurrentInteractable != null)
+                _npcService.ReleaseMob(npc);
+
             // The hit already showed its number - no "+X HP" for going up to 1.
             _npcService.SetAttribute(npc, NpcAttribute.HitPoints, 1, cause: AttributeChangeCause.Knockout);
 
@@ -123,6 +126,11 @@ namespace Gothic.Core.Domain.Npc
                     npc.Instance.SetAiVar(aivWasDefeated, 1);
                 }
 
+                // Like the engine (onNoHealth) he forgets what he was about to do and senses nothing more: a queued
+                // sheathing held the state back, and a reaction to this very hit could stop the fall. ExtAiStartState
+                // clears the rest, ZS_Unconscious enables its own perceptions.
+                npc.Props.AnimationQueue.Clear();
+                npc.Props.Perceptions.Clear();
                 // ClearState(false) inside ExtAiStartState resets BodyState=BsStand — set BsUnconscious after.
                 // Not a script call: the old state's _End (e.g. ZS_ProclaimAndPunish_End) ran on the downed NPC and
                 // queued weapon draws and new states - ZS_Unconscious never started and he reacted to everything.
@@ -145,10 +153,11 @@ namespace Gothic.Core.Domain.Npc
             if (npc.PrefabProps != null)
             {
                 _physicsService.DisablePhysicsForNpc(npc.PrefabProps);
-                npc.Props.AnimationQueue.Enqueue(
-                    new PlayAni(new AnimationAction(string0: DaedalusConst.AniStandToWounded), npc));
-                npc.Props.AnimationQueue.Enqueue(
-                    new PlayAni(new AnimationAction(string0: DaedalusConst.AniWounded), npc));
+                // Played beside the AI queue like the engine (setAnim), it goes on into S_WOUNDED by itself. In the queue
+                // ZS_Unconscious waited until he lay on the ground - G2 pays the victory's experience there, five
+                // seconds late.
+                if (!npc.PrefabProps.AnimationSystem.PlayAnimation(DaedalusConst.AniStandToWounded))
+                    npc.PrefabProps.AnimationSystem.PlayAnimation(DaedalusConst.AniWounded);
             }
 
             // Summons fighting the NPC stop like the scripts (ZS_MM_Attack_Loop ends on C_NpcIsDown) - their queued
@@ -196,6 +205,12 @@ namespace Gothic.Core.Domain.Npc
                     continue;
 
                 candidate.Vob.AttitudeTemp = candidate.Vob.Attitude;
+
+                // A downed NPC (knocked out by someone else while it fought the hero) wakes up calm too, but keeps its
+                // queue: clearing it took the lying animations (ZS_Unconscious's T_STAND_2_WOUNDED, S_WOUNDED) - it
+                // stood while still unconscious. Its weapon was dropped when it went down.
+                if (candidate.IsDown())
+                    continue;
 
                 // Like the engine, the fight ends the moment the hero is down. The NPC's running chase/attack kept
                 // its queue busy for seconds, so ZS_Attack_Loop never saw C_NpcIsDown(hero) - a citizen ran in

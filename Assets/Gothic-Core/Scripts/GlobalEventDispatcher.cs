@@ -1,5 +1,6 @@
 ﻿using System;
 using Gothic.Core.Adapters.Npc;
+using Gothic.Core.Models.Achievements;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Doc;
@@ -40,6 +41,12 @@ namespace Gothic.Core
         public static readonly UnityEvent<DateTime> GameTimeMinuteChangeCallback = new();
         public static readonly UnityEvent<DateTime> GameTimeHourChangeCallback = new();
 
+        /// <summary>
+        /// The game time jumped while a world runs (Wld_SetTime: the hero slept, a night with Nadja; Marvin's
+        /// "set time"). Not raised while a world loads (its STARTUP_* scripts set the time).
+        /// </summary>
+        public static readonly UnityEvent GameTimeSkipped = new();
+
         public static readonly UnityEvent<GameObject> MusicZoneEntered = new();
         public static readonly UnityEvent<GameObject> MusicZoneExited = new();
         public static readonly UnityEvent<string, string> LevelChangeTriggered = new();
@@ -76,6 +83,11 @@ namespace Gothic.Core
         public static readonly UnityEvent<string> PlayVideo = new();
 
         /// <summary>
+        /// The cinema opened for the first of the queued videos - the world is paused until VideoPlaybackFinished.
+        /// </summary>
+        public static readonly UnityEvent VideoPlaybackStarted = new();
+
+        /// <summary>
         /// All queued videos are played (or skipped) and the cinema is closed again.
         /// </summary>
         public static readonly UnityEvent VideoPlaybackFinished = new();
@@ -96,14 +108,11 @@ namespace Gothic.Core
         }
 
         /// <summary>
-        /// Attack window state transitions. Fired by AttackWindowStateMachine.
-        /// NpcContainer is the combatant whose attack window changed (player or NPC/Monster).
+        /// The hero's weapon attack (VR: a swing, VrWeaponAttackDomain) starts / ends because the weapon recovered.
+        /// NpcContainer - the attacker, VobContainer - the weapon (one per hand in VR).
         /// </summary>
-        public static readonly UnityEvent<NpcContainer> FightWindowInitial = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowComboFailed = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowAttack = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowWaitingForCombo = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowCombo = new();
+        public static readonly UnityEvent<NpcContainer, VobContainer> HeroWeaponAttackStarted = new();
+        public static readonly UnityEvent<NpcContainer, VobContainer> HeroWeaponRecovered = new();
 
         public static readonly UnityEvent<NpcContainer, NpcContainer> SetHeroAsTarget = new();
 
@@ -126,10 +135,10 @@ namespace Gothic.Core
         /// NpcContainer - who attacks
         /// NpcContainer - who got hit
         /// Vector3      - at which position
-        /// ItemInstance - the weapon the hero hit with (VR: the one in his hand - it isn't equipped), null for fists.
-        ///                NPC hits pass null - their damage comes from their equipped weapon.
+        /// MeleeStrike  - what it hits with: the hero's weapon (null: fists, and NPCs' own weapon) and whether it is
+        ///                Gothic's weak hit whatever the roll (VR: a swing while the weapon recovered)
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, ItemInstance> FightHit = new();
+        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, MeleeStrike> FightHit = new();
 
         /// <summary>
         /// The hero starts a melee swing (VR: the held weapon got faster than its attack threshold) - the engine's
@@ -152,9 +161,9 @@ namespace Gothic.Core
         /// A melee hit that landed (not parried, blocked, in a dialog, ...) - blood.
         /// NpcContainer - who attacks
         /// NpcContainer - who got hit
-        /// Vector3      - at which position
+        /// MeleeHit     - with what, where, and whether it was a full hit
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3> MeleeHitLanded = new();
+        public static readonly UnityEvent<NpcContainer, NpcContainer, MeleeHit> MeleeHitLanded = new();
 
         /// <summary>
         /// NpcContainer - caster
@@ -234,7 +243,8 @@ namespace Gothic.Core
         public static readonly UnityEvent HeroWokeUp = new();
 
         /// <summary>
-        /// Daedalus Npc_RemoveInvItem(s) only (not our own VR inventory syncs).
+        /// Daedalus Npc_RemoveInvItem(s), and a mob taking its useWithItem (a pan takes one raw mutton) - not our own
+        /// VR inventory syncs.
         /// NpcContainer - whose inventory lost the item
         /// int - item instance index
         /// int - amount
@@ -308,6 +318,10 @@ namespace Gothic.Core
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
         public static readonly UnityEvent<int> FistPunchLanded = new();
 
+        // VR: the hero took a weapon into his hand he lacks the requirements for (FightService prints what's missing).
+        // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
+        public static readonly UnityEvent<int> HeroGrabbedUnusableWeapon = new();
+
         // VR magic: the rune hand locked an NPC as the target of thrown spells (VrSpellLockDomain).
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
         public static readonly UnityEvent<int> HeroSpellTargetLocked = new();
@@ -332,6 +346,11 @@ namespace Gothic.Core
         // Backpack (VR): the backpack is in a hand now (true) or in none any more (false). Raised by VRBackpack.
         public static readonly UnityEvent<bool> BackpackInHandChanged = new();
 
+        // VR hero body: the crouch camera's target changed to a kneel pose's eye height (true, kneeling at a chest)
+        // or back from it (false) - the camera goes down or up from now on. Raised by VrHeroCrouchHeight when it
+        // applies or releases the measured kneel height (IVrRig.CrouchHeightOverride), not when the kneel starts.
+        public static readonly UnityEvent<bool> VrHeroKneelChanged = new();
+
         // Text on screen for some seconds (Daedalus PrintScreen()/AI_PrintScreen()/Print() or engine messages like
         // Marvin's "testmode on").
         public static readonly UnityEvent<PrintScreenMessage> PrintScreen = new();
@@ -339,6 +358,10 @@ namespace Gothic.Core
         // Game menu (MenuHandler): a (sub)menu got opened - also when switching between submenus. GameObject is the
         // opened submenu.
         public static readonly UnityEvent<GameObject> MenuOpened = new();
+
+        // The hero's mob dialog (a MOBSI's choices at the anvil, a shrine, a bookstand) closed, or the mob's
+        // [onStateFunc]_S1 opened none (DialogService). The mob he used rests again (MobAnimationService).
+        public static readonly UnityEvent MobDialogEnded = new();
 
         // Trading (TradeService) started with this NPC: the VR trade counter opens, the dialog goes on.
         public static readonly UnityEvent<NpcContainer> TradeStarted = new();
@@ -351,11 +374,98 @@ namespace Gothic.Core
         // Game menu (MenuHandler) got closed completely.
         public static readonly UnityEvent MenuClosed = new();
 
+        // Facts other areas can react to (achievements first). Raised once, where they happen.
+
+        /// <summary>
+        /// Log_SetTopicStatus (StoryService): topic text (as the scripts produce it), new status.
+        /// </summary>
+        public static readonly UnityEvent<string, SaveTopicStatus> LogTopicStatusChanged = new();
+
+        /// <summary>
+        /// Npc_SetTrueGuild on the hero (NpcAiService.ExtSetTrueGuild, also Marvin's guild cheat): the guild.
+        /// </summary>
+        public static readonly UnityEvent<int> HeroTrueGuildChanged = new();
+
+        /// <summary>
+        /// A dialog info was told (DialogService), before its info function runs (DialogInfoFinished comes after).
+        /// int = info symbol index.
+        /// </summary>
+        public static readonly UnityEvent<int> DialogInfoTold = new();
+
+        /// <summary>
+        /// An NPC died (FightService.Kill, once - not for corpses restored from a save).
+        /// NpcContainer - victim
+        /// NpcContainer - killer (the victim itself for falls, drowning, Marvin's kill). A kill by the hero's summon
+        ///                counts as the hero's: killer.GetCreditedAttacker(hero) (NpcContainerExtension).
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, NpcContainer> NpcKilled = new();
+
+        /// <summary>
+        /// The hero's packed inventory changed (NpcInventoryService: CreateInvItems, RemoveInvItems).
+        /// int = item instance symbol index.
+        /// </summary>
+        public static readonly UnityEvent<int> HeroItemsChanged = new();
+
+        // Script moments that may change story variables (Kapitel, MIS_*): raised after the script returned.
+
+        /// <summary>
+        /// A dialog info's or choice's function returned (DialogService.CallInformation). int = function symbol index.
+        /// </summary>
+        public static readonly UnityEvent<int> DialogInfoFinished = new();
+
+        /// <summary>
+        /// ZS_Dead and ZS_Dead_Loop of a dead NPC returned (NpcDeathDomain.RunZsDead), also for an NPC dead on spawn.
+        /// G2 counts dragons there (MIS_AllDragonsDead, UndeadDragonIsDead, RavenIsDead).
+        /// </summary>
+        public static readonly UnityEvent<NpcInstance> NpcDeathScriptsFinished = new();
+
+        /// <summary>
+        /// An item function (on_state[0], on_equip, on_unequip) returned (ItemUseService.CallItemFunction).
+        /// </summary>
+        public static readonly UnityEvent<ItemInstance> ItemFunctionFinished = new();
+
+        /// <summary>
+        /// A mob's "[onStateFunc]_S1" returned (MobInteractionService, VR dig spots). string = function name.
+        /// </summary>
+        public static readonly UnityEvent<string> MobStateFunctionFinished = new();
+
+        /// <summary>
+        /// An oCTriggerScript's function returned (TriggerScriptHandler). string = function name.
+        /// </summary>
+        public static readonly UnityEvent<string> TriggerScriptFinished = new();
+
+        /// <summary>
+        /// The scripts called IntroduceChapter (StoryService) - the chapter screen shows a moment later.
+        /// string = chapter title.
+        /// </summary>
+        public static readonly UnityEvent<string> ChapterIntroduced = new();
+
+        /// <summary>
+        /// An achievement was earned or upgraded to a better tier. Raised only by AchievementService - the toast and
+        /// the menu page read AchievementService.GetEntries() then.
+        /// </summary>
+        public static readonly UnityEvent<AchievementDefinition, AchievementTier> AchievementUnlocked = new();
+
+        /// <summary>
+        /// The player opened the newest Changelog release, or the Changelog was loaded (ChangelogService). The seals
+        /// read ChangelogService.HasUnseen then.
+        /// </summary>
+        public static readonly UnityEvent ChangelogSeenChanged = new();
+
+        /// <summary>
+        /// An item's picture was drawn (ItemIconService, one per frame on request). string = item instance name;
+        /// ItemIconService.TryGetIcon() has it now (or null if the item has nothing to draw).
+        /// </summary>
+        public static readonly UnityEvent<string> ItemIconReady = new();
+
         // Marvin: the list of recently executed commands changed.
         public static readonly UnityEvent MarvinRecentCommandsChanged = new();
         // Marvin mode got activated (true) or deactivated (false).
         public static readonly UnityEvent<bool> MarvinModeChanged = new();
         // The Gothic-Unity logo in the menu got clicked. VR uses the event data to vibrate the clicking hand.
         public static readonly UnityEvent<PointerEventData> MarvinLogoPoked = new();
+        // The Gothic logo in the menu got clicked (not the click completing the Marvin pokes). GameObject is the
+        // logo - the VR help panels switch on their own logo only.
+        public static readonly UnityEvent<GameObject> GothicLogoClicked = new();
     }
 }

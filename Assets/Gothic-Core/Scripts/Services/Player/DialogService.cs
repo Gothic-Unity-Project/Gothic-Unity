@@ -43,6 +43,13 @@ namespace Gothic.Core.Manager
         private const float _heroQueueActionTimeout = 30f;
         private bool _isHeroQueueRunning;
 
+        /// <summary>
+        /// A dialog is open or the hero's queue is about to open one (a mob's _S1 queued AI_ProcessInfos). Like the
+        /// engine, no mob is used then: a second grab at a bed started a new mob dialog that destroyed the open one's
+        /// anchor - with the dialog box on it - and every dialog after failed (Bartok turned to the hero, said nothing).
+        /// </summary>
+        public bool IsBusy => _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning;
+
         private readonly DialogHeroHoldDomain _heroHoldDomain = new DialogHeroHoldDomain().Inject();
 
         /// <summary>
@@ -61,6 +68,8 @@ namespace Gothic.Core.Manager
         /// </summary>
         private void StopDialogOnUnloadGame()
         {
+            // The hero queue's coroutine stops with the scene without its finally - the flag would block mobs (IsBusy).
+            _isHeroQueueRunning = false;
             var dialogNpc = _gameStateService.Dialogs.CurrentDialogNpc;
             if (!_gameStateService.Dialogs.IsInDialog || dialogNpc == null)
                 return;
@@ -433,8 +442,18 @@ namespace Gothic.Core.Manager
         /// </summary>
         public void PrepareMobDialog(GameObject anchor)
         {
+            // The open dialog's box hangs on the old anchor - end it first (moves the box away), or it's destroyed
+            // with the anchor and every later dialog fails. MobInteractionService doesn't get here while busy.
+            var openDialogNpc = _gameStateService.Dialogs.CurrentDialogNpc;
+            if (_gameStateService.Dialogs.IsInDialog && openDialogNpc != null)
+            {
+                Logger.LogWarning("[MobDialog] A new mob dialog while one is open - closing the open one.",
+                    LogCat.Dialog);
+                StopDialog(openDialogNpc);
+            }
+
             if (MobDialogAnchor != null)
-                Object.Destroy(MobDialogAnchor);
+                DestroyMobDialogAnchor();
 
             MobDialogAnchor = anchor;
             _isHeroQueueRunning = false;
@@ -452,8 +471,17 @@ namespace Gothic.Core.Manager
             if (MobDialogAnchor == null || isDialogPending)
                 return;
 
+            DestroyMobDialogAnchor();
+        }
+
+        /// <summary>
+        /// The mob dialog is over (or never opened): its anchor goes, the mob the hero used rests again.
+        /// </summary>
+        private void DestroyMobDialogAnchor()
+        {
             Object.Destroy(MobDialogAnchor);
             MobDialogAnchor = null;
+            GlobalEventDispatcher.MobDialogEnded.Invoke();
         }
 
         /// <summary>
@@ -588,10 +616,7 @@ namespace Gothic.Core.Manager
 
             // EndDialog moved the dialog box away from the anchor - it can go now.
             if (IsMobDialog(npc))
-            {
-                Object.Destroy(MobDialogAnchor);
-                MobDialogAnchor = null;
-            }
+                DestroyMobDialogAnchor();
 
             // Hide subtitles from both dialog partners. A destroyed NPC took its subtitles with it.
             _npcService.GetHeroContainer().PrefabProps.NpcSubtitles.HideSubtitles();
@@ -647,6 +672,9 @@ namespace Gothic.Core.Manager
                 Logger.LogError($"Dialog function threw an exception - dialog may be incomplete: {ex}",
                     LogCat.Dialog);
             }
+
+            // After the function: the variables it set (Kapitel, MIS_*) are seen now (DialogInfoTold came before).
+            GlobalEventDispatcher.DialogInfoFinished.Invoke(information);
 
             var animationQueue = npcContainer.Props.AnimationQueue;
 
@@ -726,17 +754,28 @@ namespace Gothic.Core.Manager
                 Told = true
             };
             
+            var isStored = false;
             for (var i = 0; i < allStates.InfoStateCount; i++)
             {
                 if (allStates.GetInfoState(i).Name == infoInstanceName)
                 {
                     allStates.SetInfoState(i, infoState);
-                    return;
+                    isStored = true;
+                    break;
                 }
             }
-            
+
             // If not yet existing, then create it.
-            allStates.AddInfoState(infoState);
+            if (!isStored)
+                allStates.AddInfoState(infoState);
+
+            // Before the info function runs: variables it sets are seen at DialogInfoFinished.
+            GlobalEventDispatcher.DialogInfoTold.Invoke(informationIndex);
+        }
+
+        public bool IsInfoTold(int informationIndex)
+        {
+            return GetInfoState(informationIndex).Told;
         }
 
         private GameObject GetGo(NpcInstance npc)
