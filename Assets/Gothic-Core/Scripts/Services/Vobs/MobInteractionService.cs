@@ -259,9 +259,6 @@ namespace Gothic.Core.Services.Vobs
             }
 
             _playerService.RemoveItem(mob.Item);
-            // A copy in a hand or holster goes with it (VRHeldItemSyncService), like a script taking it.
-            GlobalEventDispatcher.ScriptRemovedInvItems.Invoke(hero, item.Index, 1);
-
             // Both transitions swap the item: G2's forge on the way in (raw steel to hot steel), G1's pan, forge, anvil
             // and cooling barrel on the way out (T_PAN_S1_2_S0: raw mutton to fried mutton before ItemRemove).
             var leaveAnim = mds.Animations.FirstOrDefault(a => a.Name.EqualsIgnoreCase($"T_{scheme}_S1_2_S0"));
@@ -280,6 +277,11 @@ namespace Gothic.Core.Services.Vobs
             var isPutBack = leaveAnim?.EventTags.Any(e => e.Type == EventType.ItemRemove) ?? false;
             if (isPutBack)
                 _playerService.AddItem(handItem);
+
+            // Raised after the put-back: a mob that gives the same tool back (pickaxe, scoop) took nothing. Otherwise a
+            // copy in a hand or holster goes with it (VRHeldItemSyncService), like a script taking it.
+            if (!isPutBack || !handItem.EqualsIgnoreCase(mob.Item))
+                GlobalEventDispatcher.ScriptRemovedInvItems.Invoke(hero, item.Index, 1);
 
             Logger.Log($"[MobItem] '{loader.name}' ({scheme}): '{mob.Item}' taken" +
                        (isPutBack ? $", '{handItem}' back into the inventory" : " and used up"), LogCat.Vob);
