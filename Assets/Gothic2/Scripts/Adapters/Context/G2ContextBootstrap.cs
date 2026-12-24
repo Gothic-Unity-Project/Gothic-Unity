@@ -1,6 +1,8 @@
 ﻿using Gothic.Core.Adapters.Context;
 using Gothic.Core.Models.Context;
+using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
+using Gothic.G2.Services.Audio;
 using Gothic.G2.Services.Context;
 using Gothic.G2.Services.Fight;
 using Gothic.Core;
@@ -18,6 +20,8 @@ namespace Gothic.G2.Adapters.Context
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly ContextMeleeDamageRuleService _contextMeleeDamageRuleService;
         [Inject] private readonly ContextRangedCombatService _contextRangedCombatService;
+        [Inject] private readonly ContextSoundRangeService _contextSoundRangeService;
+        [Inject] private readonly ConfigService _configService;
 
 
         protected override void RegisterControlModule(Controls controls)
@@ -33,6 +37,10 @@ namespace Gothic.G2.Adapters.Context
             _contextGameVersionService.SetImpl(new G2ContextService().Inject());
             _contextMeleeDamageRuleService.SetImpl(new G2MeleeDamageRule().Inject());
             _contextRangedCombatService.SetImpl(new G2RangedCombatService().Inject());
+
+            // Improvements beyond the original game: vanilla G2 only, a mod keeps its own world.
+            if (_configService.Dev.EnableImprovements && !_configService.IsModActive)
+                _contextSoundRangeService.SetImpl(new G2SoundRangeService().Inject());
         }
     }
 }

@@ -16,6 +16,13 @@ unless a module is named. Decisions: `Docs/adr/2026-10-31-npc-ai-port.md`.
    `VmExternalSupport`, `VmExternalGuard` (no exception crosses into the VM).
 3. The external calls the service of its area, mostly `Services/Npc/NpcAiService`. `AI_*` externals queue an
    action from `Domain/Npc/Actions/AnimationActions/` into `NpcProperties.AnimationQueue`.
+4. The daily routine (`Services/Npc/NpcRoutineService`, every game minute): when a visible NPC's routine entry changes
+   (time or `Npc_ExchangeRoutine`) and its state belongs to the routine (`Vob.CurrentStateIsRoutine`, also states the
+   routine state started itself, e.g. G2 `ZS_GotoBed` -> `ZS_Sleep`), the state ends with its `_End` (`LoopState.End`)
+   and the new entry's state starts. Perception/`AI_StartState` states and the dialog partner are left alone.
+   After a time jump (`GameTimeSkipped`) `NpcService.ResetNpcsAfterTimeSkip` recalculates the routines without
+   ending states (`RecalculateAllNpcRoutines(endRoutineStates: false)`): its reset starts the visible NPCs over.
+   Decisions: `Docs/adr/2026-11-25-routine-change-ends-state.md`.
 
 ## Who owns what
 
@@ -26,6 +33,7 @@ unless a module is named. Decisions: `Docs/adr/2026-10-31-npc-ai-port.md`.
 | `Domain/Npc/HeroSpellStateDomain` (NpcAiService) | sleep/freeze spells on the hero |
 | `Services/Npc/NpcHelperService` | senses (`CanSenseNpc`, `CanSeeNpc`), perception ranges, person/guild attitude |
 | `Services/Npc/FightService` | how an NPC goes down: a hit (`FightHit`), hit points gone, knockout, death, finishing moves (the NPCs' and the hero's), the hero's death; the hero's prehit swing |
+| `Domain/Npc/HeroInterruptDomain` (FightService) | the hero cuts an NPC's move short: his swing (prehit) and his hit (the move ends, the next waits for the stumble: `NpcProperties.IsStumbling`) |
 | `Domain/Npc/FightRangeDomain` (FightService) | the engine's fight distance (`prefferedAttackDistance`: guild bases + weapon range): W-range, run stop, strike reach, `AI_GotoNpc` stop |
 | `Domain/Npc/MeleeDamageDomain` | melee damage: roll, damage types, protection; the formula comes from `IMeleeDamageRule` (G1/G2) |
 | `Domain/Npc/SpellHitDomain` | an NPC casting its spell (`CastNpcSpell`) and spells reaching NPCs: ASSESSMAGIC, area/spread hits, burning, Windfist throw |
@@ -67,6 +75,9 @@ features of the port on or off - check them before you assume a behaviour comes 
 | fix an `AI_*` / `Npc_*` external | the family's `Vm*ExternalDomain` registers it, `NpcAiService` implements it |
 | change which fight move an NPC chooses | `Attack` |
 | change how a swing, combo or hit frame plays | `AttackPlayAni` |
+| change what the hero's swing or hit interrupts | `HeroInterruptDomain` (`AttackPlayAni.TryInterrupt*` end the move) |
+| change which parade an NPC shows (Gothic 1 and 2 names) | `AnimationService.GetParadeAnimationName` |
+| change how an NPC stumbles when hit (front: a step back) | `FightService.OnHitChangeAnimation` |
 | change how an NPC runs after its target (stuck, ladders, give up) | `NpcChaseMovement` |
 | change melee damage | `MeleeDamageDomain`, G1/G2 formula in the module's `*MeleeDamageRule` |
 | change spell effects or an NPC's spell cast | `SpellHitDomain` |
@@ -74,5 +85,6 @@ features of the port on or off - check them before you assume a behaviour comes 
 | change parry/block | `HeroBlockDomain`, the VR side in `VRContextHeroBlockService` (rule) and `VRHeroBlockService` (props, contacts); VR overview in `Docs/vr-melee.md` |
 | change who reacts to a hit | `DamagePerceptionDomain` |
 | change knockout or death | `NpcKnockoutDomain`, `NpcDeathDomain` |
+| change which items an NPC finds and picks up (`Wld_DetectItem`, `AI_TakeItem`) | `NpcHelperService.ExtWldDetectItem`, `TakeItem`; the hero's items in a hand or holster are never world items (`VobContainer.IsOwnedByPlayer`) |
 | change falling, climbing, fall damage | `NpcFallDomain`, `LedgeService`; `NpcJumpFall` only moves |
 | add a rule the scripts don't have | the owning class above, behind a new `DeveloperConfig` flag (+ `Production.asset`), listed in the ADR |

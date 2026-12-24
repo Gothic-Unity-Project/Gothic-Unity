@@ -479,6 +479,71 @@ MonoBehaviour:
   - m_Id: 196653647161597952
     m_Localized: "Quante lampade e fuochi proiettano ombre e fin dove. Riducila sui
       PC pi\xF9 lenti"
+  - m_Id: 196002124818051072
+    m_Localized: Obiettivi
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124834828288
+    m_Localized: '{0} / {1} ottenuti'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124839022592
+    m_Localized: 'Questa partita: {0}'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124839022593
+    m_Localized: Nessuna partita in corso
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124839022594
+    m_Localized: Gli obiettivi sono disattivati.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124839022596
+    m_Localized: Non disponibile
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124839022597
+    m_Localized: Obiettivo ottenuto
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196080985626931200
+    m_Localized: "{0}: gioco normale, salvi e carichi quando vuoi\n{1}: trucchi (modalit\xE0
+      Marvin) usati"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: Colpo affrettato
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: 'Un colpo prima che l''arma sia pronta colpisce debole (disatt.:
+      niente)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457690439680
+    m_Localized: Parata direzionale
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Localized: 'La parata copre solo dove guardi (disatt.: tutti i lati)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Localized: Arresto all'impatto
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Localized: 'La lama si ferma un istante quando colpisce (disatt.: attraversa)'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Localized: Peso dell'arma
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Localized: "Le armi pesanti tirano verso il basso, meno con pi\xF9 forza (disatt.:
+      senza peso)"
     m_Metadata:
       m_Items: []
   references:

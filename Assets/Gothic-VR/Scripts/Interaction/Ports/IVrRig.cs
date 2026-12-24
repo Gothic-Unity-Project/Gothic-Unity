@@ -8,7 +8,7 @@ namespace Gothic.VR.Interaction.Ports
 {
     /// <summary>
     /// The VR player body: tracked head/controllers, character controller, locomotion and screen fade.
-    /// Implemented by the active VR backend, which lives on the player prefab root.
+    /// Implemented by XriRig, which lives on the player prefab root.
     /// </summary>
     public interface IVrRig
     {
@@ -170,15 +170,22 @@ namespace Gothic.VR.Interaction.Ports
         }
 
         /// <summary>
-        /// Camera height in m above the floor while the crouch button is on, null = the rig's own. The VR hero body
-        /// sets the eye height of its sneak pose - lower, its neck under the goggles pushed its feet into the floor.
-        /// Default: not supported.
+        /// Camera height in m above the floor the crouch button lowers the view to when it goes on, null = the rig's
+        /// own. From there the real head moves the view up and down (never into the floor), so the camera is only at
+        /// this height while the head stays where it was. The VR hero body sets the eye height of its sneak or kneel
+        /// pose. Default: not supported.
         /// </summary>
         float? CrouchHeightOverride
         {
             get => null;
             set { }
         }
+
+        /// <summary>
+        /// How far in m the crouch button has moved the camera down right now - it moves there and back up smoothly.
+        /// Default: 0, for backends without crouching.
+        /// </summary>
+        float CrouchOffset => 0f;
 
         /// <summary>
         /// Holds the camera at this height in m above the floor (the hero lying on the ground without the VR hero

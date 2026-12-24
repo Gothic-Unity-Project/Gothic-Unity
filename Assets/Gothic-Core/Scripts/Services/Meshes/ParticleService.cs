@@ -6,6 +6,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Npc;
 using MyBox;
@@ -90,8 +91,10 @@ namespace Gothic.Core.Services.Meshes
                 anchor.transform.SetPositionAndRotation(position, Quaternion.identity);
                 if (follow != null)
                     anchor.transform.SetParent(follow, true);
+                // An effect that follows someone (sleep over the head, an aura, the hit effect on an NPC) moves with
+                // him - in the world it trailed behind a walking NPC.
                 var pfxGo = _meshService.CreateVobPfx(fx.VisNameS, parent: anchor, destroyAfterPlay: !isLooping,
-                    isFullRate: true);
+                    isFullRate: true, isFollowingEmitter: follow != null);
                 if (pfxGo == null)
                 {
                     UnityEngine.Object.Destroy(anchor);
@@ -123,7 +126,7 @@ namespace Gothic.Core.Services.Meshes
             {
                 var clip = _audioService.GetRandomSoundClip(fx.SfxId);
                 if (clip != null)
-                    AudioSource.PlayClipAtPoint(clip, position);
+                    _audioService.PlaySfxAtPoint(clip, position);
             }
 
             PlayVisualFx(fx.EmFxCreateS, position, follow, isLooping, skippedSfx, ownerMesh, created, depth + 1);
@@ -191,7 +194,7 @@ namespace Gothic.Core.Services.Meshes
             {
                 var clip = _audioService.GetRandomSoundClip(fx.SfxId);
                 if (clip != null)
-                    AudioSource.PlayClipAtPoint(clip, position);
+                    _audioService.PlaySfxAtPoint(clip, position);
             }
             Logger.Log($"[VisualFx] {fxName}: earthquake {radius:F0} m, {seconds:F1} s", LogCat.Mesh);
             GlobalEventDispatcher.VisualFxEarthquake.Invoke(position, radius, seconds);
@@ -349,7 +352,7 @@ namespace Gothic.Core.Services.Meshes
             UnityEngine.Object.Destroy(flightGo, _npcSpellFadeSeconds);
         }
 
-        private void EmitBlood(NpcContainer _, NpcContainer target, Vector3 position)
+        private void EmitBlood(NpcContainer _, NpcContainer target, MeleeHit hit)
         {
             if (target == null || target.Instance == null)
                 return;
@@ -364,7 +367,7 @@ namespace Gothic.Core.Services.Meshes
                 emitter = _defaultBloodEmitter;
 
             // Create particle effect at the hit position
-            var bloodGo = _meshService.CreateVobPfx(emitter, position, Quaternion.identity, parent: target.Go,
+            var bloodGo = _meshService.CreateVobPfx(emitter, hit.Position, Quaternion.identity, parent: target.Go,
                 destroyAfterPlay: true);
             if (bloodGo == null)
                 return;

@@ -4,6 +4,7 @@ using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
+using Gothic.VR.Interaction.Simulation;
 using Gothic.Core.Extensions;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -186,6 +187,8 @@ namespace Gothic.VR.Interaction.Components
 
         private Transform _attachPoint;
         private Rigidbody _heldBody;
+        // The held item's weight: a heavy weapon hangs in the hand.
+        private VrHeldItemWeight _heldWeight;
         private VrPhysicsHandContact _heldContact;
         private VrHeldItemVisual _heldVisual;
         private float _heldVisualBlocked = 1f;
@@ -382,6 +385,7 @@ namespace Gothic.VR.Interaction.Components
                 return;
 
             _heldBody = body;
+            _heldWeight = body.TryGetComponent<VrInteractable>(out var interactable) ? interactable.Weight : null;
             _heldGrip = grip;
             _heldTargetRotation = targetRotation;
             UpdateHeldGrip();
@@ -426,6 +430,7 @@ namespace Gothic.VR.Interaction.Components
             _heldGrip = null;
             _heldTargetRotation = null;
             _heldBody = null;
+            _heldWeight = null;
             _heldBlockedTime = float.NegativeInfinity;
         }
 
@@ -451,7 +456,10 @@ namespace Gothic.VR.Interaction.Components
                 _lastBodyContactTime = time;
 
             if (isHeldItem && IsBlocking(collision.rigidbody))
+            {
                 _heldBlockedTime = time;
+                _heldWeight?.Block(_heldBody.rotation);
+            }
 
             if (!isEnter || !_isActive || collision.contactCount == 0)
                 return;
@@ -611,7 +619,8 @@ namespace Gothic.VR.Interaction.Components
             }
 
             UpdateHeldGrip();
-            GetHandPoseOnGrip(itemPosition, itemRotation, out var position, out var rotation);
+            GetHandPoseOnGrip(itemPosition, itemRotation, GetHandItemRotation(itemRotation), out var position,
+                out var rotation);
             transform.SetPositionAndRotation(position, rotation);
 
             GetTargetPose(out var targetPosition, out _);
@@ -619,16 +628,27 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// Two hands hold the item and this one isn't its owner: the hand's pose on its grip, where ShowOnGrip() shows
-        /// it before rendering. For bodies posed in LateUpdate (VRHeroBody's fists), which showed the controller.
+        /// The hand's pose on its grip where ShowOnGrip() shows it before rendering: the second of two hands holding the
+        /// item, or a hand its weight turns. For bodies posed in LateUpdate (VRHeroBody's fists), which showed the
+        /// controller.
         /// </summary>
-        public bool TryGetSecondHandGripPose(out Vector3 position, out Quaternion rotation)
+        public bool TryGetShownGripPose(out Vector3 position, out Quaternion rotation)
         {
             position = default;
             rotation = default;
-            if (_heldVisual == null || _heldBody == null || _attachPoint == null || _heldVisual.HolderCount < 2 ||
-                _heldVisual.IsOwner(this))
+            if (_heldVisual == null || _heldBody == null || _attachPoint == null)
                 return false;
+
+            if (_heldVisual.IsOwner(this))
+            {
+                if (!IsHeldItemTilted() || !_heldVisual.TryGetShownPose(out var ownPosition, out var ownRotation))
+                    return false;
+
+                UpdateHeldGrip();
+                GetHandPoseOnGrip(ownPosition, ownRotation, GetHandItemRotation(ownRotation), out position,
+                    out rotation);
+                return true;
+            }
 
             UpdateHeldGrip();
 
@@ -684,7 +704,16 @@ namespace Gothic.VR.Interaction.Components
         private void GetHandPoseOnGrip(Vector3 itemPosition, Quaternion itemRotation, out Vector3 position,
             out Quaternion rotation)
         {
-            var gripRotation = itemRotation * _heldGripLocalRotation;
+            GetHandPoseOnGrip(itemPosition, itemRotation, itemRotation, out position, out rotation);
+        }
+
+        /// <summary>
+        /// handItemRotation: the item's rotation the hand is turned by, where it differs from the item's own.
+        /// </summary>
+        private void GetHandPoseOnGrip(Vector3 itemPosition, Quaternion itemRotation, Quaternion handItemRotation,
+            out Vector3 position, out Quaternion rotation)
+        {
+            var gripRotation = handItemRotation * _heldGripLocalRotation;
             var gripPosition = itemPosition +
                                itemRotation * Vector3.Scale(_heldBody.transform.lossyScale, _heldGripLocalPosition);
 
@@ -720,7 +749,11 @@ namespace Gothic.VR.Interaction.Components
                 return false;
 
             UpdateHeldGrip();
-            GetHandPoseOnGrip(_heldBody.position, _heldBody.rotation, out position, out rotation);
+            // The item as the hand holds it, without what its weight adds.
+            var itemPose = new Pose(_heldBody.position, _heldBody.rotation);
+            if (_heldWeight != null)
+                itemPose = _heldWeight.GetHandPoseOfBody(itemPose);
+            GetHandPoseOnGrip(itemPose.position, itemPose.rotation, out position, out rotation);
 
             // Still flying to the hand (distance grab, after a snap): not held in the hand yet. Once settled, a big
             // gap means the item got wedged: the hand stays with it until it snaps as stuck (and lets go).
@@ -729,6 +762,19 @@ namespace Gothic.VR.Interaction.Components
                                      _heldMaxGripDistance * _heldMaxGripDistance;
 
             return _isHeldItemSettled && IsHeldItemBlocked();
+        }
+
+        /// <summary>
+        /// The item's weight turns it visibly out of the hand: the hand is shown on its grip.
+        /// </summary>
+        internal bool IsHeldItemTilted()
+        {
+            return _heldWeight != null && _heldWeight.IsTilted;
+        }
+
+        private Quaternion GetHandItemRotation(Quaternion itemRotation)
+        {
+            return _heldWeight?.GetHandItemRotation(itemRotation) ?? itemRotation;
         }
 
         private bool IsHeldItemBlocked()
@@ -763,8 +809,8 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// Item pose with its grip on the attach point (where XRI's VelocityTracking moves it to). Two hands: the
-        /// grabber's rotation (turned by both hands), the grip stays on this hand.
+        /// Item pose with its grip on the attach point (where XRI's VelocityTracking moves it to), turned around it by
+        /// the item's weight. Two hands: the grabber's rotation (turned by both hands), the grip stays on this hand.
         /// </summary>
         private void GetHeldItemGluedPose(out Vector3 position, out Quaternion rotation)
         {
@@ -774,6 +820,12 @@ namespace Gothic.VR.Interaction.Components
                 : attachRotation * Quaternion.Inverse(_heldGripLocalRotation);
             position = attachPosition -
                        rotation * Vector3.Scale(_heldBody.transform.lossyScale, _heldGripLocalPosition);
+            if (_heldWeight == null)
+                return;
+
+            var turned = _heldWeight.Turn(new Pose(position, rotation));
+            position = turned.position;
+            rotation = turned.rotation;
         }
 
         /// <summary>
