@@ -24,7 +24,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
     /// - A right hand attach transform: XRI holds an item with one static attach pose for both hands, so a pose made
     ///   for the left hand turned the item around in the right one (the backpack).
     ///
-    /// Disabled in the prefab. XriInteractableBridge enables it on the XRI backend once the runtime colliders exist.
+    /// Disabled in the prefab. XriInteractableBridge enables it once the runtime colliders exist.
     /// </summary>
     public class GothicGrabInteractable : XRGrabInteractable
     {
@@ -46,7 +46,12 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private RigidbodyInterpolation _interpolationBeforeGrab;
         private bool _isInterpolationOverridden;
         private bool _isSocketDetach;
+        // DropWithoutThrow: the coming Detach leaves the item still.
+        private bool _isThrowSkipped;
         private bool _isTwoHandTransformerMissingLogged;
+        private XriHeldWeightDriver _weightDriver;
+        // Lazy: XRI may select or release the item before its Awake ran.
+        private XriHeldWeightDriver WeightDriver => _weightDriver ??= new XriHeldWeightDriver(this);
 
         // A hand this close (m) to the item's colliders grabs it when distance grabs are off.
         private const float _nearGrabDistance = 0.25f;
@@ -54,12 +59,12 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private const float _rayHitTolerance = 0.05f;
 
         /// <summary>
-        /// false: only a hand right at it grabs it (IVrInteractableBackend.IsDistanceGrabbable).
+        /// false: only a hand right at it grabs it (XriInteractableBridge.IsDistanceGrabbable).
         /// </summary>
         public bool IsDistanceGrabbable { get; set; } = true;
 
         /// <summary>
-        /// See the serialized field (also set at runtime, IVrInteractableBackend.IsOneHandOnly).
+        /// See the serialized field (also set at runtime, XriInteractableBridge.IsOneHandOnly).
         /// </summary>
         public bool IsOneHandOnly
         {
@@ -113,10 +118,47 @@ namespace Gothic.VR.Interaction.Backends.Xri
         {
             if (interactor is not XriSocketBridge &&
                 (IsLockedInSocket || IsHeldByOtherHand(interactor) || IsTooFarFor(interactor) ||
-                 IsDistanceGrabOfHeldItem(interactor) || IsOutOfLineReach(interactor)))
+                 IsDistanceGrabOfHeldItem(interactor) || IsOutOfLineReach(interactor) || IsGrabRefused(interactor)))
                 return false;
 
             return base.IsSelectableBy(interactor);
+        }
+
+        /// <summary>
+        /// VrInteractable.CanGrab says no (a water pipe an NPC smokes). Only for a new grab: XRI asks again while the
+        /// hand holds it.
+        /// </summary>
+        private bool IsGrabRefused(IXRSelectInteractor interactor)
+        {
+            if (interactorsSelecting.Contains(interactor))
+                return false;
+
+            _vrInteractable ??= GetComponent<VrInteractable>();
+            var canGrab = _vrInteractable != null ? _vrInteractable.CanGrab : null;
+            return canGrab != null && !canGrab();
+        }
+
+        /// <summary>
+        /// Set up as a handle (VrInteractable.AddHandle, a water pipe's mouthpiece) before its GameObject is activated:
+        /// held without being moved (tracking off, kinematic, like a door leaf), never thrown or unparented, only right
+        /// at a hand and by one hand at a time.
+        /// </summary>
+        internal void SetUpAsHandle()
+        {
+            movementType = MovementType.Kinematic;
+            trackPosition = false;
+            trackRotation = false;
+            trackScale = false;
+            throwOnDetach = false;
+            unparentTransformOnGrab = false;
+            IsDistanceGrabbable = false;
+            _isOneHandOnly = true;
+
+            if (TryGetComponent<Rigidbody>(out var body))
+            {
+                body.isKinematic = true;
+                body.useGravity = false;
+            }
         }
 
         /// <summary>
@@ -191,16 +233,24 @@ namespace Gothic.VR.Interaction.Backends.Xri
         public override void ProcessInteractable(XRInteractionUpdateOrder.UpdatePhase updatePhase)
         {
             // The socket's VobLoader holds the item. Late is kept: it finishes a detach after the socket released it.
-            if (IsSocketed && updatePhase != XRInteractionUpdateOrder.UpdatePhase.Late)
+            var isSocketed = IsSocketed;
+            if (isSocketed && updatePhase != XRInteractionUpdateOrder.UpdatePhase.Late)
+                return;
+
+            // The held item's weight and hit-stop, around XRI's processing of the phase.
+            if (!WeightDriver.BeforeProcess(updatePhase, isSocketed))
                 return;
 
             base.ProcessInteractable(updatePhase);
+            WeightDriver.AfterProcess(updatePhase);
         }
 
         protected override void OnSelectEntering(SelectEnterEventArgs args)
         {
             if (args.interactorObject is not XriSocketBridge)
                 ReleaseFromSockets();
+            // A drop that was refused doesn't take away the next throw.
+            _isThrowSkipped = false;
 
             // Before base: XRGrabInteractable.Grab() stores isKinematic, which it restores on drop.
             if (_bridge != null)
@@ -214,6 +264,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
             base.OnSelectEntered(args);
             if (interactorsSelecting.Count > 1)
                 UseTwoHandTransformer();
+            else if (args.interactorObject is not XriSocketBridge)
+                WeightDriver.Begin(args.interactorObject);
         }
 
         /// <summary>
@@ -283,6 +335,16 @@ namespace Gothic.VR.Interaction.Backends.Xri
             base.OnSelectExiting(args);
         }
 
+        protected override void OnSelectExited(SelectExitEventArgs args)
+        {
+            base.OnSelectExited(args);
+            if (isSelected)
+                return;
+
+            // After the Released listeners (raised in base): whatever they set, the next grab starts weightless.
+            WeightDriver.End();
+        }
+
         protected override void Grab()
         {
             if (!IsSocketed)
@@ -297,8 +359,24 @@ namespace Gothic.VR.Interaction.Backends.Xri
             unparentTransformOnGrab = isUnparenting;
         }
 
+        /// <summary>
+        /// Lets go from every grabber without a throw: the item falls from where it is, still (XriInteractableBridge.
+        /// Drop). XRI computes the throw on the release and applies it in Detach, late in the same frame.
+        /// </summary>
+        internal void DropWithoutThrow()
+        {
+            if (!isSelected || interactionManager == null)
+                return;
+
+            _isThrowSkipped = true;
+            interactionManager.CancelInteractableSelection((IXRSelectInteractable)this);
+        }
+
         protected override void Detach()
         {
+            var isThrowSkipped = _isThrowSkipped;
+            _isThrowSkipped = false;
+
             // No throw out of a socket (and no warning for kinematic items).
             if (_isSocketDetach)
             {
@@ -309,6 +387,14 @@ namespace Gothic.VR.Interaction.Backends.Xri
             // Kinematic leaves (doors, chest lids: VrHinge swings them on itself) aren't thrown either.
             if (TryGetComponent<Rigidbody>(out var body) && body.isKinematic)
                 return;
+
+            // Velocity tracking moved the item with the hand's speed - it keeps none of it.
+            if (isThrowSkipped)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                return;
+            }
 
             base.Detach();
         }

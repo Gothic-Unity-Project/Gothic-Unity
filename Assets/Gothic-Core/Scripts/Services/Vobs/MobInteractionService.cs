@@ -35,6 +35,7 @@ namespace Gothic.Core.Services.Vobs
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly FireService _fireService;
+        [Inject] private readonly MobAnimationService _mobAnimationService;
 
         /// <summary>
         /// Doors use VR hinge physics and chests their lid physics - not the mob/trigger path.
@@ -45,7 +46,7 @@ namespace Gothic.Core.Services.Vobs
             if (vob is not IInteractiveObject)
                 return false;
 
-            return !((vob is IDoor && !vob.IsBed()) || vob is IContainer);
+            return !vob.IsHingeMob();
         }
 
         /// <summary>
@@ -61,6 +62,13 @@ namespace Gothic.Core.Services.Vobs
             var vm = _gameStateService.GothicVm;
             if (loader.Container.Vob is not IInteractiveObject mob || vm == null)
                 return;
+
+            // While talking (or a mob dialog is about to open) no mob is used - VR grabs fire repeatedly.
+            if (_dialogService.IsBusy)
+            {
+                Logger.Log($"[MobInteractionService] {loader.gameObject.name} ignored - a dialog is open", LogCat.Vob);
+                return;
+            }
 
             // Touching a fireplace/torch lights it or puts it out until its mob routine switches (FireService).
             if (mob is IFire && _fireService.TryToggle(loader.gameObject))
@@ -118,6 +126,7 @@ namespace Gothic.Core.Services.Vobs
             // stateNum (the number of its states), which a save game must keep.
             var container = loader.Container;
             var senderName = container.Vob.Name;
+            var previousState = container.MobState;
             if (container.MobState > 0)
             {
                 container.MobState = 0;
@@ -128,6 +137,9 @@ namespace Gothic.Core.Services.Vobs
                 container.MobState = 1;
                 _vobService.DispatchTrigger(target, senderName);
             }
+
+            // The lever or wheel swings into its new state and stays there (no user keeps it busy).
+            _mobAnimationService.OnStateChanged(container, null, Math.Max(0, previousState), container.MobState);
         }
 
         /// <summary>
@@ -171,6 +183,13 @@ namespace Gothic.Core.Services.Vobs
             try
             {
                 _dialogService.PrepareMobDialog(createDialogAnchor());
+
+                // The mob works while its dialog is open (the anvil sparks while the hero chooses what to forge), like
+                // for a smith. It rests when the dialog closes, or right after its transition if _S1 opens none
+                // (GlobalEventDispatcher.MobDialogEnded). Only after PrepareMobDialog: it ends an old anchor, whose
+                // MobDialogEnded -> StopHeroUse would stop this use at once.
+                _mobAnimationService.StartHeroUse(loader.Container, hero);
+
                 _vmService.CallAsHero(functionName, LogCat.Dialog);
                 Logger.Log($"[MobDialog] Called '{functionName}' for '{loader.name}'.", LogCat.Dialog);
             }
@@ -179,6 +198,8 @@ namespace Gothic.Core.Services.Vobs
                 // E.g. DocService's target for the page: never left pointing at this mob.
                 endStateFunction?.Invoke();
             }
+
+            GlobalEventDispatcher.MobStateFunctionFinished.Invoke(functionName);
 
             // Not every _S1 opens a dialog (e.g. a script only prints a message) - then the anchor isn't needed.
             _dialogService.ReleaseUnusedMobDialogAnchor();
@@ -238,24 +259,55 @@ namespace Gothic.Core.Services.Vobs
             }
 
             _playerService.RemoveItem(mob.Item);
-            var handItem = mob.Item;
-            foreach (var tag in useAnim.EventTags)
-            {
-                if (tag.Type == EventType.ItemExchange && !string.IsNullOrEmpty(tag.Item))
-                    handItem = tag.Item;
-            }
+            // Both transitions swap the item: G2's forge on the way in (raw steel to hot steel), G1's pan, forge, anvil
+            // and cooling barrel on the way out (T_PAN_S1_2_S0: raw mutton to fried mutton before ItemRemove).
+            var leaveAnim = mds.Animations.FirstOrDefault(a => a.Name.EqualsIgnoreCase($"T_{scheme}_S1_2_S0"));
+            var handItem = GetExchangedItem(mob.Item, useAnim, leaveAnim);
 
-            if (!string.IsNullOrEmpty(mob.OnStateChangeFunction))
+            var isStateFunctionUsed = !string.IsNullOrEmpty(mob.OnStateChangeFunction) &&
                 TryUseMobStateFunction(loader, mob, createDialogAnchor, beginStateFunction, isItemInHand: true);
 
-            var leaveAnim = mds.Animations.FirstOrDefault(a => a.Name.EqualsIgnoreCase($"T_{scheme}_S1_2_S0"));
+            // Without a dialog (the forge turns the raw steel into hot steel) the mob works once: there and back.
+            if (!isStateFunctionUsed)
+            {
+                _mobAnimationService.StartHeroUse(loader.Container, hero);
+                _mobAnimationService.StopHeroUse();
+            }
+
             var isPutBack = leaveAnim?.EventTags.Any(e => e.Type == EventType.ItemRemove) ?? false;
             if (isPutBack)
                 _playerService.AddItem(handItem);
 
+            // Raised after the put-back: a mob that gives the same tool back (pickaxe, scoop) took nothing. Otherwise a
+            // copy in a hand or holster goes with it (VRHeldItemSyncService), like a script taking it.
+            if (!isPutBack || !handItem.EqualsIgnoreCase(mob.Item))
+                GlobalEventDispatcher.ScriptRemovedInvItems.Invoke(hero, item.Index, 1);
+
             Logger.Log($"[MobItem] '{loader.name}' ({scheme}): '{mob.Item}' taken" +
                        (isPutBack ? $", '{handItem}' back into the inventory" : " and used up"), LogCat.Vob);
             return true;
+        }
+
+        /// <summary>
+        /// The item in the hand after both use transitions: the last ItemExchange wins, none keeps the used item.
+        /// </summary>
+        private static string GetExchangedItem(string usedItem, ZenKit.IAnimation useAnim,
+            ZenKit.IAnimation leaveAnim)
+        {
+            var handItem = usedItem;
+            foreach (var anim in new[] { useAnim, leaveAnim })
+            {
+                if (anim == null)
+                    continue;
+
+                foreach (var tag in anim.EventTags)
+                {
+                    if (tag.Type == EventType.ItemExchange && !string.IsNullOrEmpty(tag.Item))
+                        handItem = tag.Item;
+                }
+            }
+
+            return handItem;
         }
 
         /// <summary>

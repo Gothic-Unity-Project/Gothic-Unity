@@ -256,24 +256,36 @@ namespace Gothic.Core.Services.Vobs
                 return null; // no item
             }
             var item = _vmCacheService.TryGetItemData(itemId);
+            if (item == null)
+            {
+                Logger.LogWarning($"Symbol {itemId} is no item instance - no item mesh created.", LogCat.Vob);
+                return null;
+            }
 
             return _initializerDomain.CreateItemMesh(item, parentGo, default);
         }
 
         /// <summary>
         /// Create item with mesh only. No special handling like grabbing etc.
-        /// e.g. used for NPCs drinking beer mesh in their hand.
+        /// e.g. used for an item a model script puts into an NPC's hand (DEF_CREATE_ITEM). Returns null when no mesh
+        /// was built.
         /// </summary>
-        public void CreateItemMesh(string itemName, GameObject parentGo)
+        public GameObject CreateItemMesh(string itemName, GameObject parentGo)
         {
-            if (itemName == "")
+            if (string.IsNullOrEmpty(itemName))
             {
-                return;
+                return null;
             }
 
             var item = _vmCacheService.TryGetItemData(itemName);
+            if (item == null)
+            {
+                Logger.LogWarning($"'{itemName}' is no item instance in the scripts - no item mesh created.",
+                    LogCat.Vob);
+                return null;
+            }
 
-            _initializerDomain.CreateItemMesh(item, parentGo, default);
+            return _initializerDomain.CreateItemMesh(item, parentGo, default);
         }
 
         /// <summary>
@@ -716,10 +728,21 @@ namespace Gothic.Core.Services.Vobs
             // Movers, triggers and chests are asked by name (Wld_SendTrigger, Mob_HasItems); ignores other types.
             _gameStateService.RegisterNamedVob(container);
 
-            switch (container.Vob.Type)
+            var type = container.Vob.Type;
+
+            // Beds that are oCMobDoor vobs (G2's Old Camp BEDHIGH_2_OC, also built as beds by VobInitializerDomain) are
+            // AI_UseMob mobs like the engine: NPCs never found them for ZS_Sleep and slept standing next to them.
+            if (type == VirtualObjectType.oCMobDoor && container.Vob.IsBed())
+            {
+                Logger.Log($"[VobService] '{container.Vob.Visual?.Name}' is an oCMobDoor bed - usable by NPCs.",
+                    LogCat.Vob);
+                type = VirtualObjectType.oCMobBed;
+            }
+
+            switch (type)
             {
                 // case VirtualObjectType.oCMOB: // FIXME - Needed? e.g. IMovableObject
-                // oCMobDoor excluded: doors use VR hinge physics for interaction, not AI_UseMob.
+                // oCMobDoor excluded: doors use VR hinge physics for interaction, not AI_UseMob (beds: above).
                 case VirtualObjectType.oCMobFire:
                 case VirtualObjectType.oCMobInter:
                 case VirtualObjectType.oCMobBed:
@@ -976,8 +999,6 @@ namespace Gothic.Core.Services.Vobs
             Object.Destroy(container.Go);
         }
 
-        private static readonly int _dropColliderLayer = LayerMask.NameToLayer("TransparentFX");
-
         /// <summary>
         /// Spawns an item VOB at a given world position with physics — used for weapon drops on NPC death/knockout.
         /// </summary>
@@ -1012,26 +1033,22 @@ namespace Gothic.Core.Services.Vobs
             _vobMeshCullingService.AddCullingEntry(container);
             _saveGameService.CurrentWorldData.Vobs.Add(container.Vob);
 
-            // Add a solid BoxCollider so the existing Rigidbody has something to rest on world geometry.
-            // IMPORTANT: do NOT add a second Rigidbody — the oCItem prefab already has one (kinematic by
-            // default). VrWeaponAttackDomain.TryHandle() does GetComponentInChildren<Rigidbody>() to track
-            // weapon velocity; a second root Rigidbody would shadow the prefab's one and break hit detection
-            // for weapons picked directly from the ground.
+            // It falls and lies on the item mesh's own colliders. No collider here: the Rigidbody is on the item below
+            // this loader, the loader stays where it was dropped - a box on it was an invisible obstacle for held weapons
+            // there, long after the item was picked up.
+            // Do NOT add a second Rigidbody either, the oCItem prefab has one (kinematic by default): one on the loader
+            // would be found first (GetComponentInChildren) and break the hit detection of weapons picked up from the
+            // ground.
             if (container.Go != null)
             {
-                // On a child on TransparentFX - it rests on the world
-                // (Default) but neither blocks the hero (Player, Hand) nor stops arrows/bolts. On the loader (Default) an
-                // archer's missed bolts lay in the ground in front of the hero, blocked his way and the next bolts hit
-                // them - they piled up in one spot. Grabbing uses the item mesh's own colliders.
-                var colliderGo = container.Go;
-                colliderGo = new GameObject("DropCollider") { layer = _dropColliderLayer };
-                colliderGo.transform.SetParent(container.Go.transform, false);
-                var col = colliderGo.AddComponent<BoxCollider>();
-                col.size = new Vector3(0.1f, 0.06f, 0.5f);
-                col.center = new Vector3(0f, 0.03f, 0f);
-
                 var rb = container.Go.GetComponentInChildren<Rigidbody>();
-                if (rb != null)
+                if (rb != null && !rb.GetComponentsInChildren<Collider>().Any(c => !c.isTrigger))
+                {
+                    // A mod's item without a usable mesh: nothing to lie on, it would fall through the world forever.
+                    Logger.LogWarning($"[VobService] '{sym.Name}' has no collider - it stays where it was dropped.",
+                        LogCat.Vob);
+                }
+                else if (rb != null)
                 {
                     rb.isKinematic = false;
                     rb.mass = 1f;
@@ -1055,7 +1072,7 @@ namespace Gothic.Core.Services.Vobs
             {
                 if (container.Vob is not IItem vobItem) continue;
                 if (container.Go == null) continue;
-                if (container.IsHeldByPlayer) continue;
+                if (container.IsOwnedByPlayer) continue;
 
                 var rb = container.Go.GetComponent<Rigidbody>();
                 if (rb != null && rb.isKinematic) continue;
@@ -1111,6 +1128,16 @@ namespace Gothic.Core.Services.Vobs
                 i != null && i != user && i.PrefabProps != null && i.PrefabProps.CurrentInteractable == mob &&
                 (i.Props.CurrentInteractableStateId >= 0 ||
                  i.Props.CurrentAction is Gothic.Core.Domain.Npc.Actions.AnimationActions.UseMob));
+        }
+
+        /// <summary>
+        /// A living NPC other than except uses this mob right now or walks to it (GetOtherMobUsers) - "busy" for a
+        /// mob the hero takes hold of (a VR water pipe). Not MobState: above 0 it also means switched or open (levers,
+        /// lids), and a state saved while an NPC used the mob comes back with a load without that NPC at it.
+        /// </summary>
+        public bool IsUsedByOtherNpc(VobContainer mob, NpcContainer except)
+        {
+            return mob != null && GetOtherMobUsers(mob, except).Any(i => !i.Props.IsDead);
         }
 
         private int GetSlotCount(VobContainer mob)

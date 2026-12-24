@@ -190,6 +190,7 @@ namespace Gothic.VR.Adapters.UI
             _savedTimeScale = Time.timeScale;
             Time.timeScale = 0f;
             LockPlayer();
+            GlobalEventDispatcher.VideoPlaybackStarted.Invoke();
 
             // Stays where it is (no head following). PlayVideo often comes before the script teleports the hero - the
             // screen is placed anew then.
