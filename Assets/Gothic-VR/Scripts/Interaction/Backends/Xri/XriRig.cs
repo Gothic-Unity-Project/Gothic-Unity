@@ -117,6 +117,10 @@ namespace Gothic.VR.Interaction.Backends.Xri
                  "the player really crouches.")] [SerializeField]
         private float _crouchDetectionMargin = 0.2f;
 
+        [Tooltip("The camera never goes lower than this (m above the floor) because of the crouch button, however low " +
+                 "the head is.")] [SerializeField]
+        private float _minCrouchedCameraHeight = 0.3f;
+
         [Tooltip("Below this HMD height (m), the Standing setting doesn't scale (no headset, not tracked yet).")]
         [SerializeField]
         private float _minCalibrationHeight = 0.5f;
@@ -140,8 +144,6 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private float _crouchOffset;
         // The player's own head height when the crouch button went on - the crouch offset is measured from it.
         private float _crouchStandingHeight;
-        // The camera never goes lower than this (m above the floor) by the crouch button, however low the head is.
-        private const float _minCrouchedCameraHeight = 0.3f;
         // SetEyeHeightOverride(): the camera is held at this height, reached at once (behind a fade).
         private float? _eyeHeightOverride;
         private bool _isEyeHeightJumpPending;
