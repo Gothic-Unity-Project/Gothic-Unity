@@ -904,10 +904,10 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The stumble moves the NPC away from the hit (OpenGothic Npc::takeDamage): hit from the front it steps back
-        /// (T_STUMBLEB), from behind it stumbles forward (T_STUMBLE). Always T_STUMBLE, a scavenger hit in its face
-        /// jumped 1.75 m at the hero. Plays on top of what runs (HeroInterruptDomain ends an attack). Returns its
-        /// length in seconds, 0 without one.
+        /// Plays the stumble on top of what runs (HeroInterruptDomain ends an attack). It moves the NPC away from the
+        /// hit (OpenGothic Npc::takeDamage): hit from the front it steps back (T_STUMBLEB), from behind it stumbles
+        /// forward (T_STUMBLE). Always T_STUMBLE, a scavenger hit in its face jumped 1.75 m at the hero.
+        /// Returns the length in seconds of the stumble that plays, 0 without one.
         /// </summary>
         private float OnHitChangeAnimation(NpcContainer attacker, NpcContainer target)
         {
@@ -916,12 +916,11 @@ namespace Gothic.Core.Services.Npc
 
             var isFromFront = attacker.Go != null && target.Go != null && Attack.IsInAngle(target.Go.transform,
                 attacker.Go.transform.position, FightConst.FrontHitAngle);
-            // A model without the step back still shows that it was hit.
             var animationSystem = target.PrefabProps.AnimationSystem;
-            var animName = _animationService.GetAnimationName(isFromFront
-                ? VmGothicEnums.AnimationType.StumbleB
-                : VmGothicEnums.AnimationType.StumbleA, target);
+            var animName = _animationService.GetAnimationName(
+                isFromFront ? VmGothicEnums.AnimationType.StumbleB : VmGothicEnums.AnimationType.StumbleA, target);
             var isPlaying = animationSystem.PlayAnimation(animName);
+            // A model without the step back still shows that it was hit.
             if (!isPlaying && isFromFront)
             {
                 animName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleA, target);
