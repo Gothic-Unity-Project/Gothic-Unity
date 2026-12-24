@@ -339,7 +339,14 @@ namespace Gothic.Core.Services.Npc
         // FIXME - In OpenGothic it adds MDS overlays based on skill level.
         public void ExtNpcSetTalentSkill(NpcInstance npc, VmGothicEnums.Talent talent, int skillValue)
         {
-            var vob = npc.GetUserData()!.Vob;
+            var userData = npc.GetUserData();
+            if (userData == null)
+            {
+                Logger.LogWarning($"[NpcHelperService] ExtNpcSetTalentSkill: NPC {npc.Index} has no user data.", LogCat.Npc);
+                return;
+            }
+
+            var vob = userData.Vob;
             var existing = vob.GetTalent((int)talent);
             vob.SetTalent((int)talent, new Talent
             {
@@ -351,7 +358,14 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtNpcSetTalentValue(NpcInstance npc, VmGothicEnums.Talent talent, int level)
         {
-            var vob = npc.GetUserData()!.Vob;
+            var userData = npc.GetUserData();
+            if (userData == null)
+            {
+                Logger.LogWarning($"[NpcHelperService] ExtNpcSetTalentValue: NPC {npc.Index} has no user data.", LogCat.Npc);
+                return;
+            }
+
+            var vob = userData.Vob;
             var existing = vob.GetTalent((int)talent);
             vob.SetTalent((int)talent, new Talent
             {
