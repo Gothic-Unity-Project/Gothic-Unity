@@ -63,7 +63,8 @@ namespace Gothic.Core.Adapters.Scenes
                     // If the Gothic installation directory is not set, show an error message and exit.
                     _invalidInstallationDir.SetActive(true);
                     throw new ArgumentException($"{preselectedVersion} installation couldn't be found inside " +
-                                                ">GameSettings.json< file.");
+                                                ">GameSettings.json< file. Checked folder:\n" +
+                                                _configService.DescribeInstallationCheck(preselectedVersion));
                 }
 
                 return;
@@ -72,7 +73,9 @@ namespace Gothic.Core.Adapters.Scenes
             var profiles = _configService.FindGameProfiles();
             if (profiles.Count == 0)
             {
-                Logger.LogWarning("No installation of Gothic1 nor Gothic2 found.", LogCat.Loading);
+                Logger.LogWarning("No installation of Gothic1 nor Gothic2 found. Checked folders:\n" +
+                                  $"{_configService.DescribeInstallationCheck(GameVersion.Gothic1)}\n" +
+                                  _configService.DescribeInstallationCheck(GameVersion.Gothic2), LogCat.Loading);
                 _invalidInstallationDir.SetActive(true);
             }
             else if (profiles.Count == 1)

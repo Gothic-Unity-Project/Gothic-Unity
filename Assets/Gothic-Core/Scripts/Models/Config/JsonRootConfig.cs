@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 
 namespace Gothic.Core.Models.Config
 {
@@ -6,6 +7,9 @@ namespace Gothic.Core.Models.Config
     {
         public string Gothic1Path;
         public string Gothic2Path;
+        // The paths as written in GameSettings(.dev).json, before a missing folder got replaced by a default one.
+        [NonSerialized] public string ConfiguredGothic1Path;
+        [NonSerialized] public string ConfiguredGothic2Path;
         // Mods in their own game copies, offered in the game selection next to the games' own inis.
         public List<JsonModFolder> ModFolders;
         public string LogLevel;
