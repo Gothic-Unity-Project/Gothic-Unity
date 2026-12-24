@@ -480,6 +480,73 @@ MonoBehaviour:
   - m_Id: 199062989416570881
     m_Localized: "Po hlubok\xE9m p\xE1du hrdina le\u017E\xED a vst\xE1v\xE1: pohled
       z\u016Fstane stranou (nekles\xE1) nebo klesne a vstane s t\u011Blem"
+  - m_Id: 196002124818051072
+    m_Localized: "\xDAsp\u011Bchy"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124834828288
+    m_Localized: "{0} / {1} z\xEDsk\xE1no"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124839022592
+    m_Localized: 'Tato hra: {0}'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124839022593
+    m_Localized: "\u017D\xE1dn\xE1 hra neb\u011B\u017E\xED"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124839022594
+    m_Localized: "\xDAsp\u011Bchy jsou vypnut\xE9."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124839022596
+    m_Localized: "Nedostupn\xE9"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196002124839022597
+    m_Localized: "\xDAsp\u011Bch z\xEDsk\xE1n"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196080985626931200
+    m_Localized: "{0}: b\u011B\u017En\xE9 hran\xED, ukl\xE1d\xE1n\xED a na\u010D\xEDt\xE1n\xED
+      dle libosti\n{1}: pou\u017Eity cheaty (re\u017Eim Marvin)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645421264896
+    m_Localized: "Ukvapen\xFD \xFAder"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963645492568064
+    m_Localized: "\xDAder d\u0159\xEDv, ne\u017E je zbra\u0148 p\u0159ipraven\xE1,
+      zas\xE1hne slab\u011B (vyp.: nic)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457690439680
+    m_Localized: "Sm\u011Brov\xE9 blokov\xE1n\xED"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965632
+    m_Localized: "Blok kryje jen sm\u011Br, kam se d\xEDv\xE1\u0161 (vyp.: v\u0161echny
+      strany)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965633
+    m_Localized: "Zastaven\xED \u010Depele"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965634
+    m_Localized: "\u010Cepel se p\u0159i z\xE1sahu na okam\u017Eik zastav\xED (vyp.:
+      projde)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965635
+    m_Localized: "V\xE1ha zbran\u011B"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 204996457744965636
+    m_Localized: "T\u011B\u017Ek\xE9 zbran\u011B t\xE1hnou dol\u016F, s v\u011Bt\u0161\xED
+      silou m\xE9n\u011B (vyp.: nic nev\xE1\u017E\xED)"
     m_Metadata:
       m_Items: []
   - m_Id: 199086245615902720
