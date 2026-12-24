@@ -281,7 +281,7 @@ namespace Gothic.Core.Domain.Vm
 
         public void Npc_SetTalentValue(NpcInstance npc, int talent, int level)
         {
-            _npcService.ExtNpcSetTalentValue(npc, (VmGothicEnums.Talent)talent, level);
+            _npcHelperService.ExtNpcSetTalentValue(npc, (VmGothicEnums.Talent)talent, level);
             _support.LogInstantExternal(nameof(Npc_ChangeAttribute), npc, talent, level);
         }
 
@@ -353,7 +353,7 @@ namespace Gothic.Core.Domain.Vm
 
         public void Npc_SetTalentSkill(NpcInstance npc, int talent, int level)
         {
-            _npcService.ExtNpcSetTalentSkill(npc, (VmGothicEnums.Talent)talent, level);
+            _npcHelperService.ExtNpcSetTalentSkill(npc, (VmGothicEnums.Talent)talent, level);
         }
 
         public string Npc_GetNearestWP(NpcInstance npc)

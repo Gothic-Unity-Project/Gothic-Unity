@@ -23,6 +23,7 @@ using Gothic.Core.Services.Vm;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
 using Gothic.Core.Extensions;
+using JetBrains.Annotations;
 using MyBox;
 using Reflex.Attributes;
 using UnityEngine;
@@ -200,19 +201,20 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Spawns the NPC instance with the given Daedalus symbol name during gameplay.
+        /// Spawns the NPC instance with the given Daedalus symbol name during gameplay. Null if it isn't an instance.
         /// </summary>
-        public bool SpawnNpcByName(string symbolName, Vector3 position, Quaternion rotation)
+        [CanBeNull]
+        public NpcContainer SpawnNpcByName(string symbolName, Vector3 position, Quaternion rotation)
         {
             var symbol = _gameStateService.GothicVm.GetSymbolByName(symbolName);
             if (symbol == null || symbol.Type != DaedalusDataType.Instance)
             {
                 Logger.LogWarning($"[NpcService] SpawnNpcByName: '{symbolName}' is no Daedalus instance", LogCat.Npc);
-                return false;
+                return null;
             }
 
-            _initializerDomain.SpawnNpcRuntime(symbol.Index, position, rotation);
-            return true;
+            _initializerDomain.SpawnNpcRuntime(symbol.Index, position, rotation, out var spawned);
+            return spawned;
         }
 
         public async Task CreateWorldNpcs(LoadingService loading)
@@ -252,35 +254,6 @@ namespace Gothic.Core.Services.Npc
         public GameObject SpawnNpcRuntime(int npcIndex, Vector3 position, Quaternion rotation, NpcInstance summonedBy = null)
         {
             return _initializerDomain.SpawnNpcRuntime(npcIndex, position, rotation, summonedBy);
-        }
-
-        public void ExtNpcSetTalentValue(NpcInstance npc, VmGothicEnums.Talent talent, int level)
-        {
-            var vob = npc.GetUserData()!.Vob;
-            var existing = vob.GetTalent((int)talent);
-            vob.SetTalent((int)talent, new Talent
-            {
-                Type  = (int)talent,
-                Skill = existing?.Skill ?? 0,
-                Value = level
-            });
-        }
-
-        /// <summary>
-        /// Like the engine, the fight talents' skill levels come with their overlays (HUMANS_1HST1.MDS, ...).
-        /// </summary>
-        public void ExtNpcSetTalentSkill(NpcInstance npc, VmGothicEnums.Talent talent, int skillValue)
-        {
-            var container = npc.GetUserData()!;
-            var vob = container.Vob;
-            var existing = vob.GetTalent((int)talent);
-            vob.SetTalent((int)talent, new Talent
-            {
-                Type  = (int)talent,
-                Skill = skillValue,
-                Value = existing?.Value ?? 0
-            });
-            _animationService.UpdateTalentOverlay(container, talent, skillValue);
         }
 
         public void ExtMdlSetVisual(NpcInstance npc, string visual)

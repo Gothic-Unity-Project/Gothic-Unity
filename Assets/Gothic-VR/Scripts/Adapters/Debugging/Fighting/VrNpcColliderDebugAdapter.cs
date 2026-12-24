@@ -1,6 +1,6 @@
-using Gothic.Core.Debugging.Fighting;
+using Gothic.Core.Adapters.Debugging.Fighting;
 
-namespace Gothic.VR.Debugging.Fighting
+namespace Gothic.VR.Adapters.Debugging.Fighting
 {
     public class VrNpcColliderDebugAdapter : NpcColliderDebugAdapter
     {

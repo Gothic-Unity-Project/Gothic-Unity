@@ -21,6 +21,10 @@ namespace Gothic.Core.Const
         // block effect.
         public const float NpcCenterHeight = 1f;
 
+        // An NPC's melee hit lands on a target within this angle (degrees) to each side of its forward
+        // (FightService.GetMeleeHitZone).
+        public const float NpcMeleeHitMaxAngle = 60f;
+
         // TODO - G1 only. G2 has different attack actions!
         public static class AttackActions
         {

@@ -216,7 +216,9 @@ namespace Gothic.Core.Models.Config
         public bool EnableNpcLooting;
 
         [Separator("Debug")]
-        [Tooltip("Draw wireframe boxes for all NPC bone colliders. Green = active (attack window), White = inactive. Works in all builds including release.")]
+        [Tooltip("Start value of the Marvin hitbox view: wireframe boxes for all NPC bone colliders. " +
+                 "Green = active (attack window), White = inactive. Switch it in game: Marvin Dev tab " +
+                 "'Show hitboxes' or console 'show hitboxes'. Works in all builds including release.")]
         public bool ShowNpcColliders;
 
 
