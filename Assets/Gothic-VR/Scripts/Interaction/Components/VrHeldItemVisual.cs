@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.VR.Interaction.Simulation;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -11,7 +12,7 @@ namespace Gothic.VR.Interaction.Components
     ///
     /// One per item, shared by all hands holding it. The first hand (owner, XRI's primary hand) sets the item pose.
     /// With two hands, every hand is shown on its grip, like HVR's jointed hands: the item's pose comes from both
-    /// hands, so neither controller pose matches it.
+    /// hands, so neither controller pose matches it. So is a hand whose item its weight turns (VrItemWeightSimulation).
     ///
     /// Render-only: the transform is set right before rendering (after the late-latched controller pose) and put
     /// back to the Rigidbody pose after rendering and before each physics step, so the physics never sees it.
@@ -27,6 +28,8 @@ namespace Gothic.VR.Interaction.Components
         private Quaternion _localRotation = Quaternion.identity;
         private bool _hasPose;
         private bool _isOverridden;
+        // Its hit-stop (VrHeldItemWeight.HoldStill): shown at the body's pose, then blended back into the hand.
+        private VrHeldItemWeight _heldWeight;
 
         public int HolderCount => _holders.Count;
 
@@ -36,6 +39,9 @@ namespace Gothic.VR.Interaction.Components
             {
                 visual = body.gameObject.AddComponent<VrHeldItemVisual>();
                 visual._body = body;
+                visual._heldWeight = body.TryGetComponent<VrInteractable>(out var interactable)
+                    ? interactable.Weight
+                    : null;
             }
 
             visual.Remove(hand);
@@ -143,10 +149,20 @@ namespace Gothic.VR.Interaction.Components
             var anchorRotation = _anchor.rotation;
             var position = _anchor.position + anchorRotation * _localPosition;
             var rotation = anchorRotation * _localRotation;
+
+            // Held still: where the body stopped, the hand on the grip (the ghost hand shows the controller).
+            var holdStillWeight = _heldWeight != null ? _heldWeight.GetHoldStillWeight() : 0f;
+            if (holdStillWeight > 0f)
+            {
+                position = Vector3.Lerp(position, _body.position, holdStillWeight);
+                rotation = Quaternion.Slerp(rotation, _body.rotation, holdStillWeight);
+            }
+
             transform.SetPositionAndRotation(position, rotation);
             _isOverridden = true;
 
-            if (_holders.Count < 2)
+            if (_holders.Count == 0 || (_holders.Count < 2 && holdStillWeight <= 0f &&
+                                        (_holders[0].Hand == null || !_holders[0].Hand.IsHeldItemTilted())))
                 return;
 
             foreach (var (hand, grip) in _holders)

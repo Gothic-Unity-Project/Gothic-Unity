@@ -292,8 +292,8 @@ namespace Gothic.Core.Services.Npc
                 // (inside a closed VR chest or backpack).
                 if (container.Go == null || !container.Go.activeInHierarchy) continue;
 
-                // The player's item - NPCs must not detect (and later AI_TakeItem) it out of their hand.
-                if (container.IsHeldByPlayer) continue;
+                // The player's item - NPCs must not detect (and later AI_TakeItem) it out of his hand or holster.
+                if (container.IsOwnedByPlayer) continue;
 
                 // Use actual GO position (physics may have moved it)
                 var dist = Vector3.Distance(container.Go.transform.position, npcPos);
@@ -489,6 +489,25 @@ namespace Gothic.Core.Services.Npc
                     return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// The hero's company: guides and followers (escort states), party members (AIV_PARTYMEMBER: Mordrag leading
+        /// the hero) and his summons (AIV_MM_PARTYMEMBER). An AIV_* constant the scripts don't have counts as unset.
+        /// </summary>
+        public bool IsHeroCompanion(NpcInstance npc)
+        {
+            if (npc == null)
+                return false;
+            if (IsInEscortState(npc))
+                return true;
+            return IsAiVarSet(npc, DaedalusConst.AivPartyMember) || IsAiVarSet(npc, DaedalusConst.AivMmPartyMember);
+        }
+
+        private bool IsAiVarSet(NpcInstance npc, string aivarName)
+        {
+            var symbol = _gameStateService.GothicVm.GetSymbolByName(aivarName);
+            return symbol != null && npc.GetAiVar(symbol.GetInt(0)) != 0;
         }
 
         private bool CanSenseNpcQuietly(NpcInstance self, NpcInstance other, VmGothicEnums.NpcSenses senses,
