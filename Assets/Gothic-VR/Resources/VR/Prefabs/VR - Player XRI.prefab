@@ -1579,6 +1579,7 @@ MonoBehaviour:
   _discRenderer: {fileID: 1508322107506867912}
   _fullMoveSpeed: 3
   _fullTurnSpeed: 90
+  _fullCrouchSpeed: 1.5
   _fadeSpeed: 4
   _closedClearAngles:
   - 35
@@ -4716,7 +4717,6 @@ MonoBehaviour:
   _minTimeOver: 0.06
   _minTipPath: 0.35
   _pathWindow: 0.2
-  _weaponVelocityDropPercentage: 0.5
 --- !u!114 &6245187427461270548
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5665,7 +5665,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2617145236371857738, guid: 6c94ca2c3257165f88ce50db67acd20e, type: 3}
       propertyPath: m_Name
-      value: ChronicleSeal
+      value: ChangelogSeal
       objectReference: {fileID: 0}
     - target: {fileID: 5976120928596012366, guid: 6c94ca2c3257165f88ce50db67acd20e, type: 3}
       propertyPath: m_Pivot.x

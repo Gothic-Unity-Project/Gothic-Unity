@@ -108,14 +108,11 @@ namespace Gothic.Core
         }
 
         /// <summary>
-        /// Attack window state transitions. Fired by AttackWindowStateMachine.
-        /// NpcContainer is the combatant whose attack window changed (player or NPC/Monster).
+        /// The hero's weapon attack (VR: a swing, VrWeaponAttackDomain) starts / ends because the weapon recovered.
+        /// NpcContainer - the attacker, VobContainer - the weapon (one per hand in VR).
         /// </summary>
-        public static readonly UnityEvent<NpcContainer> FightWindowInitial = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowComboFailed = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowAttack = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowWaitingForCombo = new();
-        public static readonly UnityEvent<NpcContainer> FightWindowCombo = new();
+        public static readonly UnityEvent<NpcContainer, VobContainer> HeroWeaponAttackStarted = new();
+        public static readonly UnityEvent<NpcContainer, VobContainer> HeroWeaponRecovered = new();
 
         public static readonly UnityEvent<NpcContainer, NpcContainer> SetHeroAsTarget = new();
 
@@ -138,10 +135,10 @@ namespace Gothic.Core
         /// NpcContainer - who attacks
         /// NpcContainer - who got hit
         /// Vector3      - at which position
-        /// ItemInstance - the weapon the hero hit with (VR: the one in his hand - it isn't equipped), null for fists.
-        ///                NPC hits pass null - their damage comes from their equipped weapon.
+        /// MeleeStrike  - what it hits with: the hero's weapon (null: fists, and NPCs' own weapon) and whether it is
+        ///                Gothic's weak hit whatever the roll (VR: a swing while the weapon recovered)
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, ItemInstance> FightHit = new();
+        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, MeleeStrike> FightHit = new();
 
         /// <summary>
         /// The hero starts a melee swing (VR: the held weapon got faster than its attack threshold) - the engine's
@@ -164,9 +161,9 @@ namespace Gothic.Core
         /// A melee hit that landed (not parried, blocked, in a dialog, ...) - blood.
         /// NpcContainer - who attacks
         /// NpcContainer - who got hit
-        /// Vector3      - at which position
+        /// MeleeHit     - with what, where, and whether it was a full hit
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3> MeleeHitLanded = new();
+        public static readonly UnityEvent<NpcContainer, NpcContainer, MeleeHit> MeleeHitLanded = new();
 
         /// <summary>
         /// NpcContainer - caster
@@ -246,7 +243,8 @@ namespace Gothic.Core
         public static readonly UnityEvent HeroWokeUp = new();
 
         /// <summary>
-        /// Daedalus Npc_RemoveInvItem(s) only (not our own VR inventory syncs).
+        /// Daedalus Npc_RemoveInvItem(s), and a mob taking its useWithItem (a pan takes one raw mutton) - not our own
+        /// VR inventory syncs.
         /// NpcContainer - whose inventory lost the item
         /// int - item instance index
         /// int - amount
@@ -319,6 +317,10 @@ namespace Gothic.Core
         // Fists (VR): a punch hit an NPC - raised right before its FightHit (VrFistDomain).
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
         public static readonly UnityEvent<int> FistPunchLanded = new();
+
+        // VR: the hero took a weapon into his hand he lacks the requirements for (FightService prints what's missing).
+        // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
+        public static readonly UnityEvent<int> HeroGrabbedUnusableWeapon = new();
 
         // VR magic: the rune hand locked an NPC as the target of thrown spells (VrSpellLockDomain).
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
@@ -445,10 +447,10 @@ namespace Gothic.Core
         public static readonly UnityEvent<AchievementDefinition, AchievementTier> AchievementUnlocked = new();
 
         /// <summary>
-        /// The player opened the newest Chronicle release, or the Chronicle was loaded (ChronicleService). The seals
-        /// read ChronicleService.HasUnseen then.
+        /// The player opened the newest Changelog release, or the Changelog was loaded (ChangelogService). The seals
+        /// read ChangelogService.HasUnseen then.
         /// </summary>
-        public static readonly UnityEvent ChronicleSeenChanged = new();
+        public static readonly UnityEvent ChangelogSeenChanged = new();
 
         /// <summary>
         /// An item's picture was drawn (ItemIconService, one per frame on request). string = item instance name;

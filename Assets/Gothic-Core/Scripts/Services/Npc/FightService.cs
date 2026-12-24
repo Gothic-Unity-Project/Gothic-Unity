@@ -1,11 +1,13 @@
 using System.Linq;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Fight;
 using Gothic.Core.Domain.Npc;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Config;
@@ -44,7 +46,8 @@ namespace Gothic.Core.Services.Npc
         private readonly NpcDeathDomain _deathDomain = new NpcDeathDomain().Inject();
         private readonly NpcKnockoutDomain _knockoutDomain = new NpcKnockoutDomain().Inject();
         private readonly MeleeDamageDomain _meleeDamageDomain = new MeleeDamageDomain().Inject();
-        private readonly HeroBlockDomain _heroBlockDomain = new HeroBlockDomain().Inject();
+        private readonly HitEffectDomain _hitEffectDomain;
+        private readonly HeroBlockDomain _heroBlockDomain;
         private readonly DamagePerceptionDomain _damagePerceptionDomain = new DamagePerceptionDomain().Inject();
         private readonly FightRangeDomain _fightRangeDomain = new FightRangeDomain().Inject();
         private readonly HeroInterruptDomain _heroInterruptDomain = new HeroInterruptDomain().Inject();
@@ -57,6 +60,9 @@ namespace Gothic.Core.Services.Npc
             // Spells and projectiles hit through OnHit with their own damage and protection.
             _spellHitDomain = new SpellHitDomain(ApplyHit).Inject();
             _rangedHitDomain = new RangedHitDomain(ApplyHit).Inject();
+            // Hits and the hero's block play their clash the same way.
+            _hitEffectDomain = new HitEffectDomain().Inject();
+            _heroBlockDomain = new HeroBlockDomain(_hitEffectDomain).Inject();
         }
 
         /// <summary>
@@ -116,15 +122,6 @@ namespace Gothic.Core.Services.Npc
 
             hero.Props.MeleePrehitUntil = Time.time + FightConst.HeroPrehitSeconds;
             _heroInterruptDomain.OnHeroSwing(hero);
-        }
-
-        /// <summary>
-        /// VR reports that an NPC's weapon (or fist) touched the hero's held
-        /// weapon while he blocks (HeroBlockDomain).
-        /// </summary>
-        public void ReportBlockContact(NpcContainer attacker)
-        {
-            _heroBlockDomain.ReportBlockContact(attacker);
         }
 
         /// <summary>
@@ -225,7 +222,7 @@ namespace Gothic.Core.Services.Npc
                     or VmGothicEnums.BodyState.BsUnconscious)
                 return;
 
-            if (_meleeDamageDomain.ApplyHit(hero, hero, damage, (int)DamageType.Magic))
+            if (_meleeDamageDomain.ApplyHit(hero, hero, damage, (int)DamageType.Magic).IsDown)
             {
                 Logger.LogWarning("[FightService] The hero zapped himself down", LogCat.Fight);
                 _knockoutDomain.KnockOutHero(hero, hero);
@@ -235,9 +232,9 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// A melee hit. heroWeapon: the weapon the hero hit with (VR hand), null for fists and NPC hits.
         /// </summary>
-        private void OnFightHit(NpcContainer attacker, NpcContainer target, Vector3 position, ItemInstance heroWeapon)
+        private void OnFightHit(NpcContainer attacker, NpcContainer target, Vector3 position, MeleeStrike strike)
         {
-            OnHit(attacker, target, position, damageOverride: null, heroWeapon: heroWeapon);
+            OnHit(attacker, target, position, damageOverride: null, strike: strike);
         }
 
         /// <summary>
@@ -250,7 +247,7 @@ namespace Gothic.Core.Services.Npc
         }
 
         private void OnHit(NpcContainer attacker, NpcContainer target, Vector3 position, int? damageOverride,
-            int overrideProtectionIndex = (int)DamageType.Fire, ItemInstance heroWeapon = null)
+            int overrideProtectionIndex = (int)DamageType.Fire, MeleeStrike strike = default)
         {
             if (target.Props.IsDead)
                 return;
@@ -261,7 +258,7 @@ namespace Gothic.Core.Services.Npc
 
             if (!isHero && target.IsKnockedOut())
             {
-                OnHitOnKnockedOut(attacker, target, position, damageOverride, heroWeapon);
+                OnHitOnKnockedOut(attacker, target, position, damageOverride, strike);
                 return;
             }
 
@@ -272,21 +269,39 @@ namespace Gothic.Core.Services.Npc
 
             var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
 
-            if (IsHitBlocked(attacker, target, position, isHero, isHeroAttacker, damageOverride, heroWeapon))
+            var heroWeapon = strike.HeroWeapon;
+            if (IsHitBlocked(attacker, target, isHero, isHeroAttacker, damageOverride, heroWeapon))
                 return;
-
-            // Blood only now - not for a parried or blocked hit.
-            if (damageOverride == null)
-                GlobalEventDispatcher.MeleeHitLanded.Invoke(attacker, target, position);
 
             Logger.Log($"[FightService.OnHit] *** {attacker.Instance.GetName(NpcNameSlot.Slot0)} HIT " +
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
-            if (_meleeDamageDomain.ApplyHit(attacker, target, damageOverride, overrideProtectionIndex, heroWeapon))
+            var hit = _meleeDamageDomain.ApplyHit(attacker, target, damageOverride, overrideProtectionIndex,
+                heroWeapon, strike.IsForcedWeak);
+
+            // Only now - not for a parried or blocked hit. After the damage, which tells a full hit from Gothic's weak
+            // one.
+            if (damageOverride == null)
+                RaiseMeleeHitLanded(attacker, target, position, strike, hit.IsFullHit);
+
+            if (hit.IsDown)
                 GoDown(attacker, target, isHero, damageOverride);
             else
                 ReactToHurt(attacker, target, isHeroAttacker);
 
             _damagePerceptionDomain.BroadcastDamagePerceptions(attacker, target);
+        }
+
+        /// <summary>
+        /// A melee hit landed: the weapon's sound and particles on the body, then MeleeHitLanded (blood, VR haptics and
+        /// hit-stop).
+        /// </summary>
+        private void RaiseMeleeHitLanded(NpcContainer attacker, NpcContainer target, Vector3 position,
+            MeleeStrike strike, bool isFullHit)
+        {
+            // The hero's held weapon touched the body there (VR); other hits meet between both.
+            var heroWeapon = strike.HeroWeapon;
+            _hitEffectDomain.PlayWeaponHit(attacker, target, heroWeapon, heroWeapon != null ? position : null);
+            GlobalEventDispatcher.MeleeHitLanded.Invoke(attacker, target, new MeleeHit(strike, position, isFullHit));
         }
 
         /// <summary>
@@ -316,9 +331,9 @@ namespace Gothic.Core.Services.Npc
         /// finish (IsHeroFinishingMove). Both go through FightFinishingMove.
         /// </summary>
         private void OnHitOnKnockedOut(NpcContainer attacker, NpcContainer target, Vector3 position,
-            int? damageOverride, ItemInstance heroWeapon)
+            int? damageOverride, MeleeStrike strike)
         {
-            if (!IsHeroFinishingMove(attacker, target, damageOverride, heroWeapon))
+            if (!IsHeroFinishingMove(attacker, target, damageOverride, strike.HeroWeapon))
             {
                 Logger.Log($"[FightService] {attacker.Instance.GetName(NpcNameSlot.Slot0)}'s hit doesn't hurt " +
                            $"knocked out {target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Fight);
@@ -330,7 +345,7 @@ namespace Gothic.Core.Services.Npc
             if (_knockoutDomain.IsInKnockoutGraceTime(target))
                 return;
 
-            GlobalEventDispatcher.MeleeHitLanded.Invoke(attacker, target, position);
+            RaiseMeleeHitLanded(attacker, target, position, strike, isFullHit: true);
             GlobalEventDispatcher.FightFinishingMove.Invoke(attacker, target);
         }
 
@@ -356,8 +371,8 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// A parry or block takes the hit (HeroBlockDomain).
         /// </summary>
-        private bool IsHitBlocked(NpcContainer attacker, NpcContainer target, Vector3 position, bool isHero,
-            bool isHeroAttacker, int? damageOverride, ItemInstance heroWeapon)
+        private bool IsHitBlocked(NpcContainer attacker, NpcContainer target, bool isHero, bool isHeroAttacker,
+            int? damageOverride, ItemInstance heroWeapon)
         {
             // The hero's hit on a parrying / jumping back NPC.
             if (!isHero && isHeroAttacker && _heroBlockDomain.TryBlockNpcHit(attacker, target, heroWeapon))
@@ -372,9 +387,7 @@ namespace Gothic.Core.Services.Npc
             }
 
             // The hero's parry: an NPC's melee hit (no damage override: not a spell or projectile).
-            // A hit that missed the block lands a moment later.
-            return isHero && damageOverride == null &&
-                   _heroBlockDomain.TryBlockHeroHit(attacker, target, () => OnHit(attacker, target, position, null));
+            return isHero && damageOverride == null && _heroBlockDomain.TryBlockHeroHit(attacker, target);
         }
 
         /// <summary>
@@ -429,7 +442,7 @@ namespace Gothic.Core.Services.Npc
             {
                 Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} took damage, " +
                            "playing hurt animation", LogCat.Npc);
-                var stumbleSeconds = OnHitChangeAnimation(target);
+                var stumbleSeconds = OnHitChangeAnimation(attacker, target);
                 if (isHeroAttacker)
                     _heroInterruptDomain.OnHeroHit(target, stumbleSeconds);
             }
@@ -740,19 +753,29 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Plays the stumble on top of what runs (HeroInterruptDomain ends an attack). Returns its length in seconds,
-        /// 0 without one.
+        /// Plays the stumble on top of what runs (HeroInterruptDomain ends an attack). It moves the NPC away from the
+        /// hit (OpenGothic Npc::takeDamage): hit from the front it steps back (T_STUMBLEB), from behind it stumbles
+        /// forward (T_STUMBLE). Always T_STUMBLE, a scavenger hit in its face jumped 1.75 m at the hero.
+        /// Returns the length in seconds of the stumble that plays, 0 without one.
         /// </summary>
-        private float OnHitChangeAnimation(NpcContainer target)
+        private float OnHitChangeAnimation(NpcContainer attacker, NpcContainer target)
         {
             if (target.PrefabProps == null || target.PrefabProps.AnimationSystem == null)
                 return 0f;
 
-            var animName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleA, target);
+            var isFromFront = attacker.Go != null && target.Go != null && Attack.IsInAngle(target.Go.transform,
+                attacker.Go.transform.position, FightConst.FrontHitAngle);
             var animationSystem = target.PrefabProps.AnimationSystem;
-            var stumbleSeconds = animationSystem.PlayAnimation(animName)
-                ? animationSystem.GetAnimationDuration(animName)
-                : 0f;
+            var animName = _animationService.GetAnimationName(
+                isFromFront ? VmGothicEnums.AnimationType.StumbleB : VmGothicEnums.AnimationType.StumbleA, target);
+            var isPlaying = animationSystem.PlayAnimation(animName);
+            // A model without the step back still shows that it was hit.
+            if (!isPlaying && isFromFront)
+            {
+                animName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.StumbleA, target);
+                isPlaying = animationSystem.PlayAnimation(animName);
+            }
+            var stumbleSeconds = isPlaying ? animationSystem.GetAnimationDuration(animName) : 0f;
 
             // The stumble may push the NPC over an edge - the sleeping fall check has to see it.
             _npcJumpFallFactory.Wake(target);
