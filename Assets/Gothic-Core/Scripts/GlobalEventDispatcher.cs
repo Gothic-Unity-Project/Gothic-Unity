@@ -4,6 +4,7 @@ using Gothic.Core.Models.Achievements;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Doc;
+using Gothic.Core.Models.Marvin;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Trade;
 using Gothic.Core.Models.UI;
@@ -460,6 +461,8 @@ namespace Gothic.Core
         public static readonly UnityEvent MarvinRecentCommandsChanged = new();
         // Marvin mode got activated (true) or deactivated (false).
         public static readonly UnityEvent<bool> MarvinModeChanged = new();
+        // A Marvin debug view (e.g. the hitboxes) got switched on (true) or off (false) - MarvinService.SetView.
+        public static readonly UnityEvent<MarvinView, bool> MarvinViewChanged = new();
         // The Gothic-Unity logo in the menu got clicked. VR uses the event data to vibrate the clicking hand.
         public static readonly UnityEvent<PointerEventData> MarvinLogoPoked = new();
         // The Gothic logo in the menu got clicked (not the click completing the Marvin pokes). GameObject is the

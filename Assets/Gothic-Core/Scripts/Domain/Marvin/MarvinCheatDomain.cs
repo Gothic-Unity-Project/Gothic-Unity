@@ -1,7 +1,10 @@
+using System.Collections.Generic;
 using Gothic.Core.Creator;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Marvin;
 using Gothic.Core.Models.UI;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
@@ -25,6 +28,7 @@ namespace Gothic.Core.Domain.Marvin
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly GameTimeService _gameTimeService;
+        [Inject] private readonly MarvinService _marvinService;
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly NpcService _npcService;
         [Inject] private readonly NpcAiService _npcAiService;
@@ -62,15 +66,23 @@ namespace Gothic.Core.Domain.Marvin
 
         public bool AddLevels()
         {
+            return AddLevels(_levelsPerLevelCheat, _manaMaxPerLevelCheat);
+        }
+
+        /// <summary>
+        /// Level-ups as if earned: learning points and maximum hit points per level, hit points and mana full.
+        /// manaMaxBonus: extra maximum mana (the level cheat gives some).
+        /// </summary>
+        public bool AddLevels(int levels, int manaMaxBonus = 0)
+        {
             var hero = _npcService.GetHeroContainer();
             var oldLevel = hero.Vob.Level;
 
-            _npcService.SetLevel(hero, oldLevel + _levelsPerLevelCheat);
-            _npcService.SetLp(hero, hero.Vob.Lp + _levelsPerLevelCheat * _learnPointsPerLevel);
+            _npcService.SetLevel(hero, oldLevel + levels);
+            _npcService.SetLp(hero, hero.Vob.Lp + levels * _learnPointsPerLevel);
 
-            var hpMax = GetHeroAttribute(hero, NpcAttribute.HitPointsMax)
-                        + _levelsPerLevelCheat * _hitPointsMaxPerLevel;
-            var manaMax = GetHeroAttribute(hero, NpcAttribute.ManaMax) + _manaMaxPerLevelCheat;
+            var hpMax = GetHeroAttribute(hero, NpcAttribute.HitPointsMax) + levels * _hitPointsMaxPerLevel;
+            var manaMax = GetHeroAttribute(hero, NpcAttribute.ManaMax) + manaMaxBonus;
             _npcService.SetAttribute(hero, NpcAttribute.HitPointsMax, hpMax);
             _npcService.SetAttribute(hero, NpcAttribute.HitPoints, hpMax);
             _npcService.SetAttribute(hero, NpcAttribute.ManaMax, manaMax);
@@ -126,33 +138,40 @@ namespace Gothic.Core.Domain.Marvin
         /// </summary>
         public bool Insert(string instanceName, int amount, bool isItem)
         {
-            if (isItem)
-            {
-                _playerService.AddItem(instanceName, amount);
-                Logger.Log($"[MarvinCheatDomain] Inserted item {instanceName} x{amount}", LogCat.Ui);
-                return true;
-            }
+            if (!isItem)
+                return InsertNpcs(instanceName, amount).Count > 0;
 
+            _playerService.AddItem(instanceName, amount);
+            Logger.Log($"[MarvinCheatDomain] Inserted item {instanceName} x{amount}", LogCat.Ui);
+            return true;
+        }
+
+        /// <summary>
+        /// Spawns up to _maxSpawnedNpcs NPCs side by side in front of the hero, facing like him. Returns them.
+        /// </summary>
+        public List<NpcContainer> InsertNpcs(string instanceName, int amount)
+        {
+            var spawned = new List<NpcContainer>();
             var heroGo = _npcService.GetHeroContainer()?.Go;
             if (heroGo == null)
             {
                 Logger.LogWarning("[MarvinCheatDomain] Insert: hero GameObject not found", LogCat.Ui);
-                return false;
+                return spawned;
             }
 
-            var spawned = 0;
             var count = Mathf.Clamp(amount, 1, _maxSpawnedNpcs);
             for (var i = 0; i < count; i++)
             {
                 // Side by side, so they don't spawn into each other.
                 var sideOffset = heroGo.transform.right * (i - (count - 1) / 2f);
                 var position = heroGo.transform.position + heroGo.transform.forward * _spawnDistance + sideOffset;
-                if (_npcService.SpawnNpcByName(instanceName, position, heroGo.transform.rotation))
-                    spawned++;
+                var npc = _npcService.SpawnNpcByName(instanceName, position, heroGo.transform.rotation);
+                if (npc != null)
+                    spawned.Add(npc);
             }
 
-            Logger.Log($"[MarvinCheatDomain] Inserted NPC {instanceName} x{spawned}", LogCat.Ui);
-            return spawned > 0;
+            Logger.Log($"[MarvinCheatDomain] Inserted NPC {instanceName} x{spawned.Count}", LogCat.Ui);
+            return spawned;
         }
 
         /// <summary>
@@ -175,6 +194,18 @@ namespace Gothic.Core.Domain.Marvin
             GlobalEventDispatcher.PrintScreen.Invoke(
                 new PrintScreenMessage($"God mode {state}", _messagePos, _messagePos, _messageFont, _messageSeconds));
             Logger.Log($"[MarvinCheatDomain] God mode {state}", LogCat.Ui);
+            return true;
+        }
+
+        /// <summary>
+        /// Switches a debug view (e.g. the hitboxes) on or off; the state shows as a screen message.
+        /// </summary>
+        public bool ToggleView(MarvinView view)
+        {
+            var isOn = !_marvinService.IsViewOn(view);
+            _marvinService.SetView(view, isOn);
+            GlobalEventDispatcher.PrintScreen.Invoke(new PrintScreenMessage($"{view} {(isOn ? "ON" : "OFF")}",
+                _messagePos, _messagePos, _messageFont, _messageSeconds));
             return true;
         }
 

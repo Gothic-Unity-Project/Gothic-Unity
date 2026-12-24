@@ -31,8 +31,6 @@ namespace Gothic.VR.Domain.Player
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly IVrInput _vrInput;
 
-        private const int _twoHandedFlags = (int)VmGothicEnums.ItemFlags.Item2HdAxe | (int)VmGothicEnums.ItemFlags.Item2HdSwd;
-
         private bool _soundPlayed;
         private SfxModel _swingSwordSound;
         private float _soundPlayTime;
@@ -284,7 +282,7 @@ namespace Gothic.VR.Domain.Player
 
         private bool Is2HD()
         {
-            return (WeaponVobContainer.GetItemInstance().Flags & _twoHandedFlags) != 0;
+            return WeaponVobContainer.GetItemInstance().IsTwoHanded();
         }
 
         /// <summary>

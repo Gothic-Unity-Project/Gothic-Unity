@@ -170,6 +170,7 @@ namespace Gothic.Core
             // Marvin
             containerBuilder.AddSingleton(typeof(MarvinService));
             containerBuilder.AddSingleton(typeof(MarvinCommandService));
+            containerBuilder.AddSingleton(typeof(MarvinDevService));
 
             // Achievements
             containerBuilder.AddSingleton(typeof(AchievementService));

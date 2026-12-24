@@ -7,9 +7,9 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Audio;
+using Gothic.Core.Models.Marvin;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
-using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Player;
 using Gothic.VR.Adapters.Player;
 using Gothic.VR.Interaction.Models;
@@ -31,7 +31,7 @@ namespace Gothic.VR.Domain.Player
     {
         [Inject] private readonly AudioService _audioService;
         [Inject] private readonly PlayerService _playerService;
-        [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly MarvinService _marvinService;
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
@@ -75,7 +75,7 @@ namespace Gothic.VR.Domain.Player
                 if (isFist)
                 {
                     TickFistSwing(hand, hitbox);
-                    hitbox.SetDebugVisible(_configService.Dev.ShowNpcColliders);
+                    hitbox.SetDebugVisible(_marvinService.IsViewOn(MarvinView.Hitboxes));
                 }
                 else
                 {

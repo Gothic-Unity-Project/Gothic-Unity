@@ -18,5 +18,11 @@ namespace Gothic.Core.Services.Context
         /// animations only in the .msb.
         /// </summary>
         bool PrefersCompiledModelScript { get; }
+
+        /// <summary>
+        /// A quiet open spot of the world (Gothic world name, e.g. WORLD) to test fights in - Marvin's dev panel
+        /// teleports there. False for worlds without one (mods' own worlds).
+        /// </summary>
+        bool TryGetDevSpot(string worldName, out string waypoint);
     }
 }

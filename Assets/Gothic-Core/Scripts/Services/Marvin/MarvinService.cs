@@ -2,6 +2,7 @@ using System;
 using System.Text;
 using Gothic.Core.Const;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Marvin;
 using Gothic.Core.Models.UI;
 using Gothic.Core.Services.Config;
 using Reflex.Attributes;
@@ -36,6 +37,8 @@ namespace Gothic.Core.Manager
         public GameObject MarvinSelectionGO;
 
         private bool? _isMarvinMode;
+        // Indexed by MarvinView. Null until the first query reads the start values.
+        private bool[] _viewsOn;
         private readonly StringBuilder _typedText = new();
         private int _logoPokes;
         private bool _isMenuOpenedInGame;
@@ -44,6 +47,26 @@ namespace Gothic.Core.Manager
         /// Toggled in game by every player. DeveloperConfig.PreselectMarvinMode is only a shortcut to start with it on.
         /// </summary>
         public bool IsMarvinMode => _isMarvinMode ??= _configService.Dev.PreselectMarvinMode;
+
+        /// <summary>
+        /// A debug view switched in Marvin mode. Runtime only: DeveloperConfig.ShowNpcColliders is the hitbox view's
+        /// start value. Switching Marvin mode off leaves the views as they are.
+        /// </summary>
+        public bool IsViewOn(MarvinView view)
+        {
+            return GetViews()[(int)view];
+        }
+
+        public void SetView(MarvinView view, bool isOn)
+        {
+            var views = GetViews();
+            if (views[(int)view] == isOn)
+                return;
+
+            views[(int)view] = isOn;
+            Logger.Log($"[MarvinService] View {view} {(isOn ? "on" : "off")}", LogCat.Ui);
+            GlobalEventDispatcher.MarvinViewChanged.Invoke(view, isOn);
+        }
 
         /// <summary>
         /// Whether typing and logo pokes currently count (menu open inside a game world).
@@ -114,6 +137,16 @@ namespace Gothic.Core.Manager
                 SetMarvinMode(true);
             else if (typed.EndsWith(_deactivationCode, StringComparison.Ordinal) || (isPoked && IsMarvinMode))
                 SetMarvinMode(false);
+        }
+
+        private bool[] GetViews()
+        {
+            if (_viewsOn != null)
+                return _viewsOn;
+
+            _viewsOn = new bool[Enum.GetValues(typeof(MarvinView)).Length];
+            _viewsOn[(int)MarvinView.Hitboxes] = _configService.Dev.ShowNpcColliders;
+            return _viewsOn;
         }
 
         private void SetMarvinMode(bool isActive)

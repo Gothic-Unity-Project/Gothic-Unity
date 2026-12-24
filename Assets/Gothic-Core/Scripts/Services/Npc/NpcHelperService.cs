@@ -4,6 +4,7 @@ using System.Linq;
 using Gothic.Core.Adapters.Properties;
 using Gothic.Core.Adapters.Properties.Vobs;
 using Gothic.Core.Creator;
+using Gothic.Core.Domain.Vm;
 using Gothic.Core.Const;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -335,6 +336,45 @@ namespace Gothic.Core.Services.Npc
             return GetTalentInRange(npc, skillId)?.Value ?? 0;
         }
 
+        // FIXME - In OpenGothic it adds MDS overlays based on skill level.
+        public void ExtNpcSetTalentSkill(NpcInstance npc, VmGothicEnums.Talent talent, int skillValue)
+        {
+            var userData = npc.GetUserData();
+            if (userData == null)
+            {
+                Logger.LogWarning($"[NpcHelperService] ExtNpcSetTalentSkill: NPC {npc.Index} has no user data.", LogCat.Npc);
+                return;
+            }
+
+            var vob = userData.Vob;
+            var existing = vob.GetTalent((int)talent);
+            vob.SetTalent((int)talent, new Talent
+            {
+                Type  = (int)talent,
+                Skill = skillValue,
+                Value = existing?.Value ?? 0
+            });
+        }
+
+        public void ExtNpcSetTalentValue(NpcInstance npc, VmGothicEnums.Talent talent, int level)
+        {
+            var userData = npc.GetUserData();
+            if (userData == null)
+            {
+                Logger.LogWarning($"[NpcHelperService] ExtNpcSetTalentValue: NPC {npc.Index} has no user data.", LogCat.Npc);
+                return;
+            }
+
+            var vob = userData.Vob;
+            var existing = vob.GetTalent((int)talent);
+            vob.SetTalent((int)talent, new Talent
+            {
+                Type  = (int)talent,
+                Skill = existing?.Skill ?? 0,
+                Value = level
+            });
+        }
+
         // A talent the vob doesn't have (yet) is 0 - ZenKit errors out of range.
         private ITalent GetTalentInRange(NpcInstance npc, int skillId)
         {
@@ -352,6 +392,54 @@ namespace Gothic.Core.Services.Npc
                 return npc.Instance.GetHitChance((NpcTalent)talentIndex);
 
             return npc.Vob.GetTalent(talentIndex).Value;
+        }
+
+        /// <summary>
+        /// Whether the scripts have a helper that adds fight skill (G2's B_AddFightSkill: hit chance and skill tier).
+        /// G1 has none: its B_GiveSkill sets a weapon talent's skill tier and value apart.
+        /// </summary>
+        public bool HasFightSkillHelper()
+        {
+            return _gameStateService.GothicVm.GetSymbolByName(DaedalusConst.BAddFightSkill) != null;
+        }
+
+        /// <summary>
+        /// Sets the percentage GetTalentPercent shows. For the weapon talents a script helper that adds fight skill
+        /// (G2's B_AddFightSkill: hitchance and the skill level that goes with it) gets the difference, so the scripts'
+        /// rule applies - mods included. Without one (G1) the talent value is the percentage.
+        /// </summary>
+        public void SetTalentPercent(NpcContainer npc, VmGothicEnums.Talent talent, int percent)
+        {
+            var difference = percent - GetTalentPercent(npc, (int)talent);
+            if (difference == 0)
+                return;
+
+            var name = npc.Instance.GetName(NpcNameSlot.Slot0);
+            var vm = _gameStateService.GothicVm;
+            var addFightSkill = talent <= VmGothicEnums.Talent.Crossbow
+                ? vm.GetSymbolByName(DaedalusConst.BAddFightSkill)
+                : null;
+            if (addFightSkill == null)
+            {
+                ExtNpcSetTalentValue(npc.Instance, talent, percent);
+                Logger.Log($"[NpcHelperService] {name}: talent {talent} {percent}% (talent value)", LogCat.Npc);
+                return;
+            }
+
+            // The NPC is a parameter, but the helper and what it calls (Npc_SetTalentSkill, PrintScreen) may read self.
+            try
+            {
+                using var _ = new VmGlobalsScope(vm, npc.Instance, vm.GlobalOther, vm.GlobalVictim);
+                vm.Call(addFightSkill.Index, npc.Instance, (int)talent, difference);
+                Logger.Log($"[NpcHelperService] {name}: talent {talent} {percent}% ({DaedalusConst.BAddFightSkill})",
+                    LogCat.Npc);
+            }
+            catch (Exception e)
+            {
+                // A mod's helper that fails must not break the dev panel slider calling this.
+                Logger.LogError($"[NpcHelperService] {DaedalusConst.BAddFightSkill} failed for {name}, talent " +
+                                $"{talent} {difference:+#;-#}: {e}", LogCat.Npc);
+            }
         }
 
         public VmGothicEnums.Attitude GetPersonAttitude(NpcContainer self, NpcContainer other)

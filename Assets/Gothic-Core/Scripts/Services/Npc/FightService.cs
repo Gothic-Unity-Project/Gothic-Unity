@@ -69,6 +69,17 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
+        /// Where an NPC's melee hit on target lands (AttackPlayAni.TryFireHit): within reach (m, horizontal, from
+        /// center to center) and maxAngle (degrees) to each side of its forward. The target can dodge by stepping out
+        /// of it. The Marvin hitbox view draws the same zone.
+        /// </summary>
+        public void GetMeleeHitZone(NpcContainer attacker, NpcContainer target, out float reach, out float maxAngle)
+        {
+            reach = GetPreferredAttackDistance(attacker, target, attacker.IsSpellMonsterInMelee);
+            maxAngle = FightConst.NpcMeleeHitMaxAngle;
+        }
+
+        /// <summary>
         /// Horizontal distance (m) compared with GetPreferredAttackDistance().
         /// </summary>
         public float GetFightDistance(NpcContainer self, NpcContainer target)
@@ -466,6 +477,11 @@ namespace Gothic.Core.Services.Npc
             {
                 Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} took damage " +
                            "mid-swing - keeps swinging", LogCat.Npc);
+            }
+            else if (target.Props.IsDevFrozen)
+            {
+                Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} took damage - frozen " +
+                           "(Marvin), no stumble", LogCat.Npc);
             }
             else
             {

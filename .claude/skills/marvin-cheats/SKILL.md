@@ -13,8 +13,9 @@ Marvin is the in-game debug menu (name from Gothic's own marvin mode). Before ad
 ## How Marvin works
 
 - Lives in `Gothic-VR/Scripts/Adapters/Marvin/` (VR only). Flat mode has no equivalent as of now.
-- `MarvinRootHandler` shows three tabs: **Logs** (`MarvinLogsTabHandler`, UberLogger view with severity/category
-  filter), **Marvin** (`MarvinTabHandler`) and **Inspector** (`MarvinInspectorTabHandler`).
+- `MarvinRootHandler` shows four tabs, wired by its serialized `_tabButtons` / `_tabContents` arrays (same order):
+  **Logs** (`MarvinLogsTabHandler`, UberLogger view with severity/category filter), **Marvin** (`MarvinTabHandler`),
+  **Inspector** (`MarvinInspectorTabHandler`) and **Dev** (`MarvinDevTabHandler`). Full guide: `Docs/marvin.md`.
 - The whole menu is only active while `MarvinService.IsMarvinMode` is true. Every player can toggle it in game
   (no flag needed): menu open → type `marvin`/`42` or click the Gothic-Unity logo 3 times → menu close
   (`MarvinService.OnMenuClosed`, event `GlobalEventDispatcher.MarvinModeChanged`).
@@ -26,7 +27,15 @@ Marvin is the in-game debug menu (name from Gothic's own marvin mode). Before ad
   adapters can use it too) and returns `MarvinPropertyHeader` (section title) and
   `MarvinProperty<T>(name, getter, setter, min, max)` entries. Supported: `bool`, `int`, `float`.
   Example: `VRPlayerWeaponInteraction.CollectMarvinInspectorProperties`.
-- `MarvinService` (Core) only holds the selection state.
+- `MarvinService` (Core) holds the selection state and the debug view switches (`IsViewOn` / `SetView`, event
+  `GlobalEventDispatcher.MarvinViewChanged`). A new debug view = a `MarvinView` entry in
+  `Gothic.Core.Models.Marvin` + a listener on `MarvinViewChanged` in the drawing adapter. Its start value may come
+  from `DeveloperConfig` (the hitbox view reads `DeveloperConfig.ShowNpcColliders` that way). Views are runtime only.
+  Existing: `MarvinView.Hitboxes` (`NpcColliderDebugAdapter`, `VRWeaponHitboxDebugView`).
+- **Dev tab** = test-fight actions (spawn, freeze, weapons, stats, switches). The logic is a method on
+  `MarvinDevService` (Core, ProjectScope); the buttons are a `MarvinDevSection` subclass (VR,
+  `Gothic-VR/Scripts/Adapters/Marvin/`) built through `MarvinUiFactory`. Hover haptics are added automatically to
+  every `Selectable` of the panel. Details: `Docs/marvin.md`.
 - **Marvin tab = command console** (like the original F2 console, typed on the `VirtualKeyboard`). Grammar in
   `MarvinCommandService.BuildCommands()`: `root.Add("goto").Add("waypoint").Add(value).Runs(values => ...)`,
   `.Describe()`, `.Only(GameVersion...)`. Values: `MarvinClosedSetValue` (waypoints, instances, guilds - lazy, via
@@ -40,6 +49,7 @@ Marvin is the in-game debug menu (name from Gothic's own marvin mode). Before ad
 |---|---|
 | Tuning value you want to feel out in VR (forces, velocities, thresholds) | Needed before or during boot (paths, mod, game version, log level) |
 | Debug switch you flip right before a scenario (e.g. ZSpy logs) | Editor-only helpers, spawn/skip options |
+| Debug visualisation you switch while playing (a `MarvinView`) | Visualisation needed from boot in every build |
 | Attached to one object type (weapon, NPC, hero) | Anything read once at registration/startup |
 
 Caveats:
