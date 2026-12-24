@@ -678,7 +678,11 @@ namespace Gothic.VR.Adapters.Player
 
             var vobContainer = args.Interactable.GetComponentInParent<VobLoader>()?.Container;
             if (vobContainer == null)
+            {
+                Logger.LogWarning("[VRBackpack] Item put into holster has no VobLoader - not marked as the hero's.",
+                    LogCat.VR);
                 return;
+            }
 
             // The hero's now: NPCs waking up next to him don't take it off his hip (Wld_DetectItem, AI_TakeItem).
             vobContainer.IsCarriedByPlayer = true;
