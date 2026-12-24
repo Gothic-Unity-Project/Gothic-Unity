@@ -6,7 +6,7 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.VR.Adapters.UI.Menus
 {
     /// <summary>
-    /// A help panel page that shows a Core page (achievements: AchievementsPage, Chronicle: ChroniclePage prefab,
+    /// A help panel page that shows a Core page (achievements: AchievementsPage, Changelog: ChangelogPage prefab,
     /// referenced directly in _pagePrefab): loads it into this page the first time it's shown. The page injects and
     /// refreshes itself whenever it's shown.
     /// The in-game menu is drawn on top of the world (VRUiOnTop), but its pass runs before this page exists: the page's
@@ -15,7 +15,7 @@ namespace Gothic.VR.Adapters.UI.Menus
     /// </summary>
     public class VRHelpCorePageTab : MonoBehaviour
     {
-        [Tooltip("The Core page prefab to show (Gothic-Core Resources/Prefabs/UI: AchievementsPage, ChroniclePage).")]
+        [Tooltip("The Core page prefab to show (Gothic-Core Resources/Prefabs/UI: AchievementsPage, ChangelogPage).")]
         [SerializeField] private GameObject _pagePrefab;
         [Tooltip("Scale of the Core page (Canvas units) inside this help page.")]
         [SerializeField] private float _pageScale = 0.01f;

@@ -149,8 +149,8 @@ namespace Gothic.VR.Adapters.Vob
             _vrPlayerService.SetGrab(args);
 
             // The engine's "missing ... points" (G_CanNotUse) for a weapon the hero can't use - a melee weapon hits
-            // for 1, a bow/crossbow doesn't shoot.
-            TryShowWeaponRequirement();
+            // for 1, a bow/crossbow doesn't shoot. The hand feels it too, the message is easily missed.
+            TryShowWeaponRequirement(args.HandSide);
 
             // One hand is enough for ranged weapons.
             SetRangedWeaponHeld(true);
@@ -199,12 +199,17 @@ namespace Gothic.VR.Adapters.Vob
             _dynamicMaterialService.ResetDynamicValue(gameObject, Constants.ShaderPropertyTransparency,
                 Constants.ShaderPropertyTransparencyDefault);
 
-            _vobMeshCullingService?.StopTrackVobPositionUpdates(gameObject);
             _vrPlayerService.UnsetGrab(args);
 
-            // Bows/crossbows shoot as long as any hand holds them (UnsetGrab above already forgot this hand).
+            // Only once no hand holds it any more (UnsetGrab above already forgot this hand).
             if (!_vrPlayerService.IsHeldInHand(_interactable))
+            {
+                // Freezes the item as soon as it lies still. Still in the other hand, its body stopped in the air while
+                // it was shown in the hand: no hits, and no hand could grab it again.
+                _vobMeshCullingService?.StopTrackVobPositionUpdates(gameObject);
+                // Bows/crossbows shoot as long as any hand holds them.
                 SetRangedWeaponHeld(false);
+            }
 
             // An open document closes when no hand holds the item any more (also on its way into a socket - the hand
             // lets go first). A read sealed letter is used up then.
@@ -598,12 +603,13 @@ namespace Gothic.VR.Adapters.Vob
             _dynamicMaterialService.ResetAllDynamicValues(gameObject);
         }
 
-        private void TryShowWeaponRequirement()
+        private void TryShowWeaponRequirement(VrHandSide handSide)
         {
             var container = GetComponentInParent<VobLoader>()?.Container;
             if (container != null && container.Vob.Type == ZenKit.Vobs.VirtualObjectType.oCItem &&
-                (container.IsMeleeWeapon() || container.IsRangedWeapon()))
-                _fightService.CheckHeroWeaponRequirement(container.GetItemInstance(), isMessageShown: true);
+                (container.IsMeleeWeapon() || container.IsRangedWeapon()) &&
+                !_fightService.CheckHeroWeaponRequirement(container.GetItemInstance(), isMessageShown: true))
+                GlobalEventDispatcher.HeroGrabbedUnusableWeapon.Invoke((int)handSide);
         }
     }
 }

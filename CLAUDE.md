@@ -152,7 +152,7 @@ Enforced via `.editorconfig` and the [Coding Style Guide wiki](https://github.co
 - Max line width: 120 characters
 - Use `[Tooltip]` attributes instead of field comments
 - No regions; one class per file
-- 4-space indentation, CRLF line endings, UTF-8
+- 4-space indentation, LF line endings (as stored in git), UTF-8
 
 Namespaces follow folder structure: `Gothic.Core.Services.Npc`, `Gothic.VR.Adapters.Player`, etc.
 

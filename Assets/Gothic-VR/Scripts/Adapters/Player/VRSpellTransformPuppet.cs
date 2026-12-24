@@ -705,7 +705,7 @@ namespace Gothic.VR.Adapters.Player
             var best = _npcService.GetClosestNpcInFront(_monster.Go.transform.position, _monster.Go.transform.forward,
                 _attackReach, _attackAngle);
             if (best != null)
-                GlobalEventDispatcher.FightHit.Invoke(hero, best, best.Go.transform.position, null);
+                GlobalEventDispatcher.FightHit.Invoke(hero, best, best.Go.transform.position, default);
         }
 
         private void UpdateTransformBackInput()
