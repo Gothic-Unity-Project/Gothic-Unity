@@ -1,5 +1,6 @@
 using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Const;
+using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Marvin;
@@ -8,6 +9,7 @@ using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Player;
 using Reflex.Attributes;
 using UnityEngine;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Adapters.Debugging.Fighting
 {
@@ -27,6 +29,7 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
 
         private const float _fanHeight = 0.05f;
         private const int _fanSegments = 24;
+        private const int _maxBoxAttempts = 120;
 
         // Radius 1, scaled by the reach - no mesh is built per frame.
         private static Mesh _fanMesh;
@@ -38,6 +41,7 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
         private ColliderHitTracker _hitTracker;
         private GameObject _fanGo;
         private Material _fanMaterial;
+        private int _boxAttempts;
 
         private void Awake()
         {
@@ -68,7 +72,16 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
         {
             // The collider gets its size from NpcMeshBuilder after Start().
             if (_boxRenderer == null && !TryCreateBox())
+            {
+                // The material is a hard failure; the collider may still arrive, so it gets a few frames.
+                if (ColliderDebugVisual.BaseMaterial == null || ++_boxAttempts >= _maxBoxAttempts)
+                {
+                    Logger.LogWarning($"[NpcColliderDebugAdapter] {name}: no hit box or debug material - no " +
+                                      "hitbox view for this NPC.", LogCat.Fight);
+                    enabled = false;
+                }
                 return;
+            }
 
             UpdateBoxColor();
             UpdateReachFan();
@@ -76,8 +89,8 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
 
         private bool TryCreateBox()
         {
-            _collider = GetComponent<BoxCollider>();
-            _npcLoader = GetComponentInParent<NpcLoader>();
+            _collider ??= GetComponent<BoxCollider>();
+            _npcLoader ??= GetComponentInParent<NpcLoader>();
             if (_collider == null || ColliderDebugVisual.BaseMaterial == null)
                 return false;
 

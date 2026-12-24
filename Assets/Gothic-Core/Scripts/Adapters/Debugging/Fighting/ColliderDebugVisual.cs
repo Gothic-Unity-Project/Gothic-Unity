@@ -22,7 +22,7 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
         public static readonly Color ColorWeapon = new(0.2f, 0.6f, 1f, 0.35f);
 
         private static Material _baseMaterial;
-        private static bool _isMissingLogged;
+        private static bool _isMaterialLoaded;
 
         /// <summary>
         /// The see-through debug material, loaded once. Callers make their own instance to color it.
@@ -31,13 +31,14 @@ namespace Gothic.Core.Adapters.Debugging.Fighting
         {
             get
             {
-                if (_baseMaterial != null)
+                // A failed load is remembered too: callers ask every frame.
+                if (_isMaterialLoaded)
                     return _baseMaterial;
 
+                _isMaterialLoaded = true;
                 _baseMaterial = Resources.Load<Material>(_materialPath);
-                if (_baseMaterial == null && !_isMissingLogged)
+                if (_baseMaterial == null)
                 {
-                    _isMissingLogged = true;
                     Logger.LogWarning($"Hitbox debug material 'Resources/{_materialPath}' is missing - the Marvin " +
                                       "hitbox view draws nothing.", LogCat.Fight);
                 }
