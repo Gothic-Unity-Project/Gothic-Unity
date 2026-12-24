@@ -87,8 +87,10 @@ and hand change. A swing is one attack, however long it lasts: the next one star
 Defaults (prefab `VR - Player XRI`, `VRPlayerWeaponInteraction`, tunable in Marvin): 1H hand 1.2 / tip 3.0 m/s, 2H hand
 1.0 / tip 2.5 m/s, 0.06 s over, 0.35 m tip path in 0.2 s, thrust 2.5 m/s. Marvin changes apply on the next grab. The
 `[VrSwing]` editor log shows the values that started each attack. Fists keep their own rule (`VrFistDomain`,
-`Melee.FistPunchVelocity`, the hand's speed at the moment the knuckles touch the NPC); a touch slower than that is no
-punch and logs `[VRFist] ... too slow for a punch` also in builds.
+`Melee.FistPunchVelocity`): the hand at that speed when the knuckles touch, or up to
+`Melee.FistPunchAfterSwingSeconds` before - the physical hand stops at the body, the knuckles often reach the head
+only after the swing slowed down.. A touch slower than that is no punch and logs
+`[VRFist] ... too slow` also in builds.
 
 ## Stab finish and blocks
 

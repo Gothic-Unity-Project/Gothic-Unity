@@ -80,6 +80,14 @@ next step (`Physics.autoSyncTransforms` is off). A kinematic Rigidbody wasn't ad
 into one compound body, which changes how XRI, the physics hands and trigger zones see the mob, for one object moving
 a few seconds.
 
+The item swap (`MobInteractionService.TryUseMobWithItemEvents`, ADR 2026-12-21-mob-item-swap-and-held-stacks) reads
+`Humans.mds` `T_[scheme]_S0_2_S1` and `_S1_2_S0`: the last `ItemExchange` of both is the item in the hand, an
+`ItemRemove` in the back transition puts it into the inventory. G1's pan, forge, anvil, cooling barrel and grindstone
+and G2's pan swap on the way back (`T_PAN_S1_2_S0`: `ItFoMutton`), G2's forge on the way in. After the put-back the used item
+leaves the inventory with `GlobalEventDispatcher.ScriptRemovedInvItems` (not when the mob gives the same item back),
+so `VRHeldItemSyncService` removes the copy in a hand or
+holster - or shrinks a bigger stack there by the taken amount.
+
 ## A mob's own animations
 
 Like the engine (OpenGothic `Interactive::setState`), a mob with an `.MDS` visual plays animations of its own model

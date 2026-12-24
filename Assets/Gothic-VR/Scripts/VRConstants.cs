@@ -218,6 +218,10 @@ namespace Gothic.VR
             // Seconds before the same fist can hit again.
             public const float FistPunchCooldownSeconds = 0.5f;
 
+            // A fist that reached the punch speed this many seconds before its knuckles touch an NPC still hits: the
+            // physical hand stops at the body, so the knuckles often reach the head only after the swing slowed down.
+            public const float FistPunchAfterSwingSeconds = 0.3f;
+
             // Seconds between tries to find the fist hitbox while it is missing.
             public const float FistHitboxRetrySeconds = 2f;
 

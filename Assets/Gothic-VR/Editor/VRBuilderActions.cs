@@ -20,18 +20,17 @@ namespace Gothic.VR.Editor
         [MenuItem("Gothic/Build/PCVR", priority = 20)]
         private static void PerformWindows64Build()
         {
-            if (!IsPlatformReady(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64))
+            if (!EnsurePlatform(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64))
                 return;
 
             var targetPath = _targetDir + "/Windows64/" + _appName + ".exe";
-
             GenericBuild(_scenes, targetPath, BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64, BuildOptions.None);
         }
 
         [MenuItem("Gothic/Build/Pico", priority = 21)]
         private static void PerformPicoBuild()
         {
-            if (!IsPlatformReady(BuildTargetGroup.Android, BuildTarget.Android))
+            if (!EnsurePlatform(BuildTargetGroup.Android, BuildTarget.Android))
                 return;
 
             var targetPath = _targetDir + "/Pico/" + _appName + ".apk";
@@ -42,7 +41,7 @@ namespace Gothic.VR.Editor
         [MenuItem("Gothic/Build/Quest", priority = 22)]
         private static void PerformQuestBuild()
         {
-            if (!IsPlatformReady(BuildTargetGroup.Android, BuildTarget.Android))
+            if (!EnsurePlatform(BuildTargetGroup.Android, BuildTarget.Android))
                 return;
 
             var targetPath = _targetDir + "/Quest/" + _appName + ".apk";
@@ -51,16 +50,18 @@ namespace Gothic.VR.Editor
         }
 
         /// <summary>
-        /// Switching the platform recompiles the scripts. Building in the same call failed in Unity 6 with "Unable to
-        /// build with the current configuration" (Addressables/SBP sees the build profile as not ready), or built with
-        /// what URP remembered of the other platform: a PCVR build after a Quest build had no SSAO shader and logged an
-        /// error every frame. false: switched now, start the build again after the compilation.
-        /// CI starts with -buildTarget, so the platform already matches there.
+        /// Returns false if the platform had to be switched first. The build needs to be started again then.
         /// </summary>
-        private static bool IsPlatformReady(BuildTargetGroup buildTargetGroup, BuildTarget buildTarget)
+        private static bool EnsurePlatform(BuildTargetGroup buildTargetGroup, BuildTarget buildTarget)
         {
+            // The platform selected in the Editor can differ from the active one. Unity checks the scripting backend of
+            // the selected one: with Android (IL2CPP) selected, a Windows build on Linux fails with
+            // "Unable to build with the current configuration".
+            EditorUserBuildSettings.selectedBuildTargetGroup = buildTargetGroup;
+
             if (EditorUserBuildSettings.activeBuildTarget == buildTarget)
                 return true;
+
 
             // Nobody starts it again there: without an error code it looked like a build.
             if (Application.isBatchMode)
@@ -71,6 +72,9 @@ namespace Gothic.VR.Editor
                 return false;
             }
 
+            // Switching the platform recompiles the scripts, which must finish before a build can start.
+            // In the same call Unity 6 built with what URP remembered of the other platform (a PCVR build after
+            // a Quest build had no SSAO shader). CI starts with -buildTarget, so the platform already matches there.
             EditorUserBuildSettings.SwitchActiveBuildTarget(buildTargetGroup, buildTarget);
             Debug.LogWarning($"Switched the platform to {buildTarget}. Wait for the compilation to finish " +
                              "and start the build again.");

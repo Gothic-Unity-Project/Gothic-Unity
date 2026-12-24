@@ -55,7 +55,8 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// The items in a hand right now (VobContainer.IsHeldByPlayer) - kept instead of scanning every VOB. Added on
+        /// The items in a hand right now (VobContainer.IsHeldByPlayer; holstered ones are the hero's too, see
+        /// IsCarriedByPlayer) - kept instead of scanning every VOB. Added on
         /// grab, removed on release, when the object is destroyed (ForgetPlayerCollision) and with the world.
         /// </summary>
         public IReadOnlyCollection<VobContainer> HeldItems => _heldItems;

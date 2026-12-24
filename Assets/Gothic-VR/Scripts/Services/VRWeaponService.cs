@@ -194,7 +194,8 @@ namespace Gothic.VR.Services
 
         /// <summary>
         /// The weapon is wielded: one of the attack domains handles it (a melee weapon in the hero's hand). Whether any
-        /// item is held at all is VobContainer.IsHeldByPlayer (VRPlayerService).
+        /// item is held at all is VobContainer.IsHeldByPlayer (VRPlayerService). Holstered items are the hero's too
+        /// (IsCarriedByPlayer): IsOwnedByPlayer covers both.
         /// </summary>
         public bool IsWielded(VobContainer vobContainer)
         {

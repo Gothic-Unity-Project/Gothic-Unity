@@ -28,7 +28,7 @@ namespace Gothic.Core.Logging
         Audio,
         Debug,
         Achievements,
-        Chronicle,
+        Changelog,
         Coop,
     }
 }

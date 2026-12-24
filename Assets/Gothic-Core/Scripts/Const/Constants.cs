@@ -107,16 +107,16 @@ namespace Gothic.Core.Const
         }
 
         /// <summary>
-        /// Folder and file names of the Chronicle, the in-game changelog (Docs/chronicle.md).
+        /// Folder and file names of the in-game Changelog (Docs/changelog.md).
         /// </summary>
-        public static class Chronicle
+        public static class Changelog
         {
             // StreamingAssets/<FolderName>/<FileName>: the releases.
-            public const string FolderName = "Chronicle";
-            public const string FileName = "chronicle.json";
+            public const string FolderName = "Changelog";
+            public const string FileName = "changelog.json";
 
             // <persistentDataPath>/<SeenFileName>: the newest release the player opened.
-            public const string SeenFileName = "Chronicle.json";
+            public const string SeenFileName = "Changelog.json";
         }
 
         /// <summary>

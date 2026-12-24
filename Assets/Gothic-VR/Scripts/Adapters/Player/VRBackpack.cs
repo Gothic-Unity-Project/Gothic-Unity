@@ -665,19 +665,24 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private void OnItemPutIntoHolster(VrGrabArgs args)
         {
-            // Restored from a save game. It's part of the inventory already.
-            if (_carriedItemsSaveService.ConsumeSilentPlacement(args.Interactable))
+            // Restored from a save game: part of the inventory already. Unpaid trader goods don't become the hero's.
+            var isRestored = _carriedItemsSaveService.ConsumeSilentPlacement(args.Interactable);
+            if (!isRestored && TryReturnTradeGoods(args.Interactable))
                 return;
 
-            // Unpaid trader goods don't become the hero's.
-            if (TryReturnTradeGoods(args.Interactable))
+            var vobContainer = args.Interactable.GetComponentInParent<VobLoader>()?.Container;
+            if (vobContainer == null)
+            {
+                Logger.LogWarning("[VRBackpack] Item put into holster has no VobLoader - not marked as the hero's.",
+                    LogCat.VR);
                 return;
+            }
 
-            var vobLoader = args.Interactable.GetComponentInParent<VobLoader>();
+            // The hero's now: NPCs waking up next to him don't take it off his hip (Wld_DetectItem, AI_TakeItem).
+            vobContainer.IsCarriedByPlayer = true;
 
-            var vobContainer = vobLoader.Container;
-
-            _playerService.PickUpItem(vobContainer);
+            if (!isRestored)
+                _playerService.PickUpItem(vobContainer);
         }
 
         private void OnItemPutIntoBackpack(VrGrabArgs args)
@@ -752,11 +757,15 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private void OnItemPutOutOfHolster(VrGrabArgs args)
         {
+            // Off the body: a hand taking it keeps it the hero's (IsHeldByPlayer), otherwise it lies in the world.
+            var vobLoader = args.Interactable.GetComponentInParent<VobLoader>();
+            if (vobLoader != null)
+                vobLoader.Container.IsCarriedByPlayer = false;
+
             // Emptied for a new game / loaded save. The inventory is replaced anyway.
             if (_carriedItemsSaveService.ConsumeSilentRelease(args.Interactable))
                 return;
 
-            var vobLoader = args.Interactable.GetComponentInParent<VobLoader>();
             if (vobLoader == null)
                 return;
 

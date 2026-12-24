@@ -1245,7 +1245,7 @@ namespace Gothic.Core.Services.Vobs
             {
                 if (container.Vob is not IItem vobItem) continue;
                 if (container.Go == null) continue;
-                if (container.IsHeldByPlayer) continue;
+                if (container.IsOwnedByPlayer) continue;
 
                 var rb = container.Go.GetComponent<Rigidbody>();
                 if (rb != null && rb.isKinematic) continue;

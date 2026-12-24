@@ -9,7 +9,7 @@ using Gothic.Core.Manager;
 using Gothic.Core.Models.Config;
 using Gothic.Core.Services.Achievements;
 using Gothic.Core.Services.Caches;
-using Gothic.Core.Services.Chronicle;
+using Gothic.Core.Services.Changelog;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Coop;
@@ -72,7 +72,7 @@ namespace Gothic.Core.Services
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly StaticCacheService _staticCacheService;
         [Inject] private readonly AchievementService _achievementService;
-        [Inject] private readonly ChronicleService _chronicleService;
+        [Inject] private readonly ChangelogService _changelogService;
         [Inject] private readonly CoopService _coopService;
 
 
@@ -132,7 +132,7 @@ namespace Gothic.Core.Services
             _gameEndingService.Init();
             _pluginClockService.Init();
             _achievementService.Init();
-            _chronicleService.Init();
+            _changelogService.Init();
         }
 
         /// <summary>

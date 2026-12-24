@@ -356,12 +356,10 @@ namespace Gothic.Core.Services.Vobs
             }
 
             _playerService.RemoveItem(mob.Item);
-            var handItem = mob.Item;
-            foreach (var tag in useAnim.EventTags)
-            {
-                if (tag.Type == EventType.ItemExchange && !string.IsNullOrEmpty(tag.Item))
-                    handItem = tag.Item;
-            }
+            // Both transitions swap the item: G2's forge on the way in (raw steel to hot steel), G1's pan, forge, anvil
+            // and cooling barrel on the way out (T_PAN_S1_2_S0: raw mutton to fried mutton before ItemRemove).
+            var leaveAnim = mds.Animations.FirstOrDefault(a => a.Name.EqualsIgnoreCase($"T_{scheme}_S1_2_S0"));
+            var handItem = GetExchangedItem(mob.Item, useAnim, leaveAnim);
 
             var isStateFunctionUsed = !string.IsNullOrEmpty(mob.OnStateChangeFunction) &&
                 TryUseMobStateFunction(loader, mob, createDialogAnchor, beginStateFunction, isItemInHand: true);
@@ -373,7 +371,6 @@ namespace Gothic.Core.Services.Vobs
                 _mobAnimationService.StopHeroUse();
             }
 
-            var leaveAnim = mds.Animations.FirstOrDefault(a => a.Name.EqualsIgnoreCase($"T_{scheme}_S1_2_S0"));
             var isPutBack = leaveAnim?.EventTags.Any(e => e.Type == EventType.ItemRemove) ?? false;
             // His own item back, or a new one the animation exchanged it for (the forge's hot steel).
             if (isPutBack && handItem.EqualsIgnoreCase(mob.Item))
@@ -381,9 +378,36 @@ namespace Gothic.Core.Services.Vobs
             else if (isPutBack)
                 _playerService.AddItem(handItem);
 
+            // Raised after the put-back: a mob that gives the same tool back (pickaxe, scoop) took nothing. Otherwise a
+            // copy in a hand or holster goes with it (VRHeldItemSyncService), like a script taking it.
+            if (!isPutBack || !handItem.EqualsIgnoreCase(mob.Item))
+                GlobalEventDispatcher.ScriptRemovedInvItems.Invoke(hero, item.Index, 1);
+
             Logger.Log($"[MobItem] '{loader.name}' ({scheme}): '{mob.Item}' taken" +
                        (isPutBack ? $", '{handItem}' back into the inventory" : " and used up"), LogCat.Vob);
             return true;
+        }
+
+        /// <summary>
+        /// The item in the hand after both use transitions: the last ItemExchange wins, none keeps the used item.
+        /// </summary>
+        private static string GetExchangedItem(string usedItem, ZenKit.IAnimation useAnim,
+            ZenKit.IAnimation leaveAnim)
+        {
+            var handItem = usedItem;
+            foreach (var anim in new[] { useAnim, leaveAnim })
+            {
+                if (anim == null)
+                    continue;
+
+                foreach (var tag in anim.EventTags)
+                {
+                    if (tag.Type == EventType.ItemExchange && !string.IsNullOrEmpty(tag.Item))
+                        handItem = tag.Item;
+                }
+            }
+
+            return handItem;
         }
 
         /// <summary>

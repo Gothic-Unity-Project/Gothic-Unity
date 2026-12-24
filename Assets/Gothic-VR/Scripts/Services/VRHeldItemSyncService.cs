@@ -20,7 +20,7 @@ namespace Gothic.VR.Services
 {
     /// <summary>
     /// V1: items in VR hands and body holsters count as hero inventory. Keeps those physical copies in sync when a
-    /// script takes items from the hero.
+    /// script or a mob (a pan taking raw mutton) takes items from the hero.
     /// </summary>
     public class VRHeldItemSyncService
     {
@@ -85,7 +85,7 @@ namespace Gothic.VR.Services
             // Holsters first - a script taking an item rarely means the one the player is actively holding.
             foreach (var (socket, container) in socketed)
             {
-                if (surplus <= 0)
+                if (surplus <= 0 || TryShrinkStack(container, ref surplus))
                     return;
                 surplus -= GetAmount(container);
                 socket.ForceRelease();
@@ -94,7 +94,7 @@ namespace Gothic.VR.Services
 
             foreach (var (_, container) in held)
             {
-                if (surplus <= 0)
+                if (surplus <= 0 || TryShrinkStack(container, ref surplus))
                     return;
                 surplus -= GetAmount(container);
 
@@ -108,6 +108,24 @@ namespace Gothic.VR.Services
                 }
                 _vobService.RemoveWorldItem(container);
             }
+        }
+
+        /// <summary>
+        /// A stack bigger than what was taken stays where it is with the rest (one of five held raw mutton fried at a
+        /// pan). The inventory already lost the taken ones, and putting the stack away or dropping it counts the
+        /// smaller amount (VRPlayerService.UnsetGrab).
+        /// </summary>
+        private static bool TryShrinkStack(VobContainer container, ref int surplus)
+        {
+            var amount = GetAmount(container);
+            if (amount <= surplus)
+                return false;
+
+            ((IItem)container.Vob).Amount = amount - surplus;
+            Logger.Log($"[VRHeldItemSyncService] Stack of '{container.Vob.Name}' shrinks from {amount} to " +
+                       $"{amount - surplus}.", LogCat.VR);
+            surplus = 0;
+            return true;
         }
 
         private static bool IsSameItem(VobContainer container, string itemName)

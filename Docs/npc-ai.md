@@ -272,5 +272,6 @@ features of the port on or off - check them before you assume a behaviour comes 
 | change parry/block | `HeroBlockDomain`, the VR side in `VRContextHeroBlockService` (rule) and `VRHeroBlockService` (props, contacts); VR overview in `Docs/vr-melee.md` |
 | change who reacts to a hit | `DamagePerceptionDomain` |
 | change knockout or death | `NpcKnockoutDomain`, `NpcDeathDomain` |
+| change which items an NPC finds and picks up (`Wld_DetectItem`, `AI_TakeItem`) | `NpcHelperService.ExtWldDetectItem`, `TakeItem`; the hero's items in a hand or holster are never world items (`VobContainer.IsOwnedByPlayer`) |
 | change falling, climbing, fall damage | `NpcFallDomain`, `LedgeService`; `NpcJumpFall` only moves |
 | add a rule the scripts don't have | the owning class above, behind a new `DeveloperConfig` flag (+ `Production.asset`), listed in the ADR |

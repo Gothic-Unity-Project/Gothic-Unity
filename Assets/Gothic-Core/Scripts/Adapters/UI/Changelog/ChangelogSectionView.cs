@@ -1,22 +1,22 @@
 using System.Collections.Generic;
 using System.Globalization;
 using Gothic.Core.Adapters.UI.Icons;
-using Gothic.Core.Models.Chronicle;
+using Gothic.Core.Models.Changelog;
 using Gothic.Core.Services.Caches;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace Gothic.Core.Adapters.UI.Chronicle
+namespace Gothic.Core.Adapters.UI.Changelog
 {
     /// <summary>
-    /// One section of a Chronicle page: category icon, title, subtitle and the entries of this page (a slice, the
-    /// rest is on the next page). Filled by ChroniclePage. Entry lines are pooled copies of the inactive template, each
+    /// One section of a Changelog page: category icon, title, subtitle and the entries of this page (a slice, the
+    /// rest is on the next page). Filled by ChangelogPage. Entry lines are pooled copies of the inactive template, each
     /// a bullet with a hanging indent (TMP indent tag: wrapped lines align with the text, not the bullet).
     /// Also measures, for the page's paging: the header's height and an entry's height at a width (TMP preferred
     /// values of the template, no layout pass).
     /// </summary>
-    public class ChronicleSectionView : MonoBehaviour
+    public class ChangelogSectionView : MonoBehaviour
     {
         [Tooltip("The category's picture. Hidden when there is none (no game loaded, or not in the installation).")]
         [SerializeField] private RawImage _icon;
@@ -41,7 +41,7 @@ namespace Gothic.Core.Adapters.UI.Chronicle
         /// <summary>
         /// The section shown, to swap in an item icon once it's drawn.
         /// </summary>
-        public ChroniclePageSection Section { get; private set; }
+        public ChangelogPageSection Section { get; private set; }
 
         /// <summary>
         /// Height of the header and the gap to the entries (Canvas units).
@@ -60,7 +60,7 @@ namespace Gothic.Core.Adapters.UI.Chronicle
 
         /// <param name="firstEntry">Index of the first entry on this page.</param>
         /// <param name="entryCount">Entries on this page.</param>
-        public void Show(ChroniclePageSection section, int firstEntry, int entryCount)
+        public void Show(ChangelogPageSection section, int firstEntry, int entryCount)
         {
             Section = section;
             _titleText.text = section.Title;
