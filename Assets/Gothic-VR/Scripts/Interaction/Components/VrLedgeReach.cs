@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using Gothic.Core;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Movement;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Movement;
 using Gothic.VR.Domain.Player;
@@ -18,6 +20,11 @@ namespace Gothic.VR.Interaction.Components
     /// climbable lip it reaches, so that the hand can grip it. What a grip does is VrLedgeClimb's part.
     /// Hints (Gothic.ini ledgeHints): a hand near a climbable lip half closes and ticks once, with ledgeHints Glow a
     /// short strip glows on the lip. Nothing is shown from afar.
+    /// Reach (VrLedgeReachMode): in the hero's jump (HeroFallService.Phase Jumping) and _jumpReachGrace after its
+    /// landing, a hand reaches lips _jumpReach away. The anchor's grab box stretches to the hand
+    /// (VrLedgeAnchor.ReachTo), the hints are on in full, and the backend pulls the body on the grip until the hand
+    /// sits on the lip (IVrGripOffset) - from there the climb is a normal one. While falling no ledge can be grabbed,
+    /// like in Gothic (Immersion option ledgeGrabFalling turns it on, with the normal reach).
     /// Owns whether ledge climbing is on (Climber): VrLedgeClimb and VrLedgeLocomotion work only while the reach does.
     ///
     /// Sits on the player rig. Runs before XRI's interaction manager (-105), so that the anchors are in place when the
@@ -29,6 +36,7 @@ namespace Gothic.VR.Interaction.Components
     {
         [Inject] private readonly LedgeService _ledgeService;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly HeroFallService _heroFallService;
 
         [Tooltip("Grab point put on a lip. One is created per hand.")] [SerializeField]
         private VrLedgeAnchor _anchorPrefab;
@@ -44,19 +52,36 @@ namespace Gothic.VR.Interaction.Components
         [SerializeField]
         private float _anchorKeepMargin = 0.05f;
 
+        [Tooltip("In a jump: distance in m between hand and lip from which the hand can grip it. The lip's grab box " +
+                 "stretches to the hand, the grip pulls the body until the hand sits on the lip.")]
+        [SerializeField]
+        private float _jumpReach = 0.6f;
+
+        [Tooltip("Seconds after a jump's landing in which the jump reach still holds: a grip at the top of a jump " +
+                 "that landed a frame early still works.")]
+        [SerializeField]
+        private float _jumpReachGrace = 0.2f;
+
+        // A hand this close (m) to where the jump reach's probe last found nothing isn't probed again.
+        private const float JumpProbeStep = 0.05f;
+
         private readonly VrLedgeAnchor[] _anchors = new VrLedgeAnchor[2];
         private readonly VrBlockHand[] _blockHands = new VrBlockHand[2];
         private readonly IVrGrabber[] _grabbers = new IVrGrabber[2];
         private readonly bool[] _isInTouchRange = new bool[2];
+        // Per hand: where the jump reach's probe last found no lip, null = probe.
+        private readonly Vector3?[] _jumpProbeMisses = new Vector3?[2];
+        private readonly List<VrInteractable> _touched = new();
 
         private VrLedgeClimber _climber;
         private bool _isClimberChecked;
         private GameObject _anchorRoot;
         private VrLedgeHint _hint = (VrLedgeHint)VRConstants.LedgeHintsDefaultValue;
         private float _baseFeetY;
+        private VrLedgeReachMode _reachMode;
 
         /// <summary>
-        /// A hand gripped an anchor. Raised within XRI's select event.
+        /// A hand gripped an anchor. Raised within the backend's select event, after a pull onto the lip.
         /// </summary>
         public event Action<VrLedgeAnchor, VrGrabArgs> Grabbed;
 
@@ -93,6 +118,10 @@ namespace Gothic.VR.Interaction.Components
                 return;
             }
 
+            _reachMode = new VrLedgeReachMode(_ledgeService, _jumpReach, _jumpReachGrace)
+            {
+                IsGrabWhileFalling = VRConstants.LedgeGrabFallingDefaultValue == 1
+            };
             CreateAnchors();
             FindHands();
             ReadSettings();
@@ -121,6 +150,12 @@ namespace Gothic.VR.Interaction.Components
 
         private void Update()
         {
+            // Before the guards: the mode follows the hero's jump and fall also while nothing is shown.
+            var rig = _climber.Rig;
+            var phase = _heroFallService?.Phase ?? HeroAirPhase.Grounded;
+            if (_reachMode.Update(phase, rig.IsClimbing, Time.time))
+                OnReachModeChanged();
+
             if (IsSuspended)
             {
                 HideHand(VrHandSide.Left);
@@ -128,7 +163,6 @@ namespace Gothic.VR.Interaction.Components
                 return;
             }
 
-            var rig = _climber.Rig;
             if (rig.IsGrounded && !rig.IsClimbing)
                 _baseFeetY = _climber.Feet.y;
 
@@ -175,13 +209,19 @@ namespace Gothic.VR.Interaction.Components
                 return;
             }
 
-            if (!CanReach(side))
+            if (_reachMode.Current == VrLedgeReachKind.Blocked || !CanReach(side))
             {
                 HideHand(side);
                 return;
             }
 
             var hand = GetHand(side).position;
+            if (_reachMode.Current == VrLedgeReachKind.Jump)
+            {
+                UpdateJumpReach(side, anchor, hand);
+                return;
+            }
+
             if (anchor.Contains(hand, _anchorKeepMargin))
             {
                 UpdateHints(side, Vector3.Distance(hand, VrLedgeClimber.ClosestOnLip(anchor.Info, hand)));
@@ -199,6 +239,76 @@ namespace Gothic.VR.Interaction.Components
 
             anchor.Place(info, point);
             UpdateHints(side, distance);
+        }
+
+        /// <summary>
+        /// The hand's anchor in the jump reach: kept while the hand stays within the reach of its lip (and beside it,
+        /// by the keep margin), else placed on the nearest lip within the reach. Its box stretches to the hand, so the
+        /// hand grips from there, and the hints are on in full.
+        /// </summary>
+        private void UpdateJumpReach(VrHandSide side, VrLedgeAnchor anchor, Vector3 hand)
+        {
+            // The stretched box would win XRI's pick over a ladder or item at the hand (it's ranked by the lip, not
+            // by the box): the ledge yields to what the hand touches.
+            if (IsTouchingOther(side))
+            {
+                HideHand(side);
+                return;
+            }
+
+            if (!anchor.IsWithinReach(hand, _jumpReach, _anchorKeepMargin) && !TryPlaceInJumpReach(side, anchor, hand))
+            {
+                HideHand(side);
+                return;
+            }
+
+            anchor.ReachTo(hand);
+            SetTouch(side, true);
+            anchor.SetGlow(_hint == VrLedgeHint.Glow ? 1f : 0f);
+        }
+
+        /// <summary>
+        /// The nearest lip within the jump reach. Pre-gate: a hand that stays within JumpProbeStep of where the probe
+        /// last found nothing isn't probed again (up to 5 rays down plus the wall rays) - the world doesn't change
+        /// within a jump.
+        /// </summary>
+        private bool TryPlaceInJumpReach(VrHandSide side, VrLedgeAnchor anchor, Vector3 hand)
+        {
+            var index = (int)side;
+            var miss = _jumpProbeMisses[index];
+            if (miss.HasValue && (hand - miss.Value).sqrMagnitude < JumpProbeStep * JumpProbeStep)
+                return false;
+
+            var info = _climber.ProbeAtHand(hand, _baseFeetY, _jumpReach);
+            var point = VrLedgeClimber.ClosestOnLip(info, hand);
+            if (!info.IsClimbable || Vector3.Distance(hand, point) > _jumpReach)
+            {
+                _jumpProbeMisses[index] = hand;
+                return false;
+            }
+
+            _jumpProbeMisses[index] = null;
+            anchor.Place(info, point);
+            return true;
+        }
+
+        /// <summary>
+        /// The hand's direct grab range holds an interactable other than the ledge anchors.
+        /// </summary>
+        private bool IsTouchingOther(VrHandSide side)
+        {
+            var grabber = _grabbers[(int)side];
+            if (grabber == null)
+                return false;
+
+            grabber.GetTouched(_touched);
+            foreach (var interactable in _touched)
+            {
+                if (interactable != _anchors[0].Interactable && interactable != _anchors[1].Interactable)
+                    return true;
+            }
+
+            return false;
         }
 
         private bool CanReach(VrHandSide side)
@@ -229,6 +339,24 @@ namespace Gothic.VR.Interaction.Components
             _isInTouchRange[index] = isTouching;
             if (isTouching)
                 GlobalEventDispatcher.LedgeTouched.Invoke(index);
+        }
+
+        /// <summary>
+        /// A new jump probes afresh. When the jump reach ends, the anchors it stretched go and the hands place them
+        /// again with the new reach. The hints stay - a hand that still touches its lip doesn't tick again.
+        /// </summary>
+        private void OnReachModeChanged()
+        {
+            _jumpProbeMisses[0] = null;
+            _jumpProbeMisses[1] = null;
+            if (_reachMode.Current == VrLedgeReachKind.Jump)
+                return;
+
+            foreach (var anchor in _anchors)
+            {
+                if (!anchor.IsHeld)
+                    anchor.Hide();
+            }
         }
 
         private void HideHand(VrHandSide side)
@@ -297,14 +425,18 @@ namespace Gothic.VR.Interaction.Components
         private void ReadSettings()
         {
             var gothicIni = _configService.Gothic;
-            if (gothicIni != null)
-                _hint = (VrLedgeHint)gothicIni.GetInt(VRConstants.IniNames.LedgeHints,
-                    VRConstants.LedgeHintsDefaultValue);
+            if (gothicIni == null)
+                return;
+
+            _hint = (VrLedgeHint)gothicIni.GetInt(VRConstants.IniNames.LedgeHints,
+                VRConstants.LedgeHintsDefaultValue);
+            _reachMode.IsGrabWhileFalling = gothicIni.GetInt(VRConstants.IniNames.LedgeGrabFalling,
+                VRConstants.LedgeGrabFallingDefaultValue) == 1;
         }
 
         private void OnPlayerPrefUpdated(string key, object value)
         {
-            if (key == VRConstants.IniNames.LedgeHints)
+            if (key is VRConstants.IniNames.LedgeHints or VRConstants.IniNames.LedgeGrabFalling)
                 ReadSettings();
         }
     }

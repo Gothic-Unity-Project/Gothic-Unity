@@ -657,6 +657,18 @@ MonoBehaviour:
     m_Key: menuitem.weaponWeight.description
     m_Metadata:
       m_Items: []
+  - m_Id: 199086245615902720
+    m_Key: menuitem.ledgeGrabFalling.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651456
+    m_Key: menuitem.ledgeGrabFalling.value
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086245653651457
+    m_Key: menuitem.ledgeGrabFalling.description
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

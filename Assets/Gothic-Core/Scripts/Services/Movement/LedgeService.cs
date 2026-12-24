@@ -94,11 +94,13 @@ namespace Gothic.Core.Services.Movement
         }
 
         /// <summary>
-        /// A ledge at a point near its lip (a hand), counted from the floor the climb starts from.
+        /// A ledge at a point near its lip (a hand), counted from the floor the climb starts from. reach (m): the lip
+        /// may also be this much further away (a hand in a jump, LedgeProbeDomain.ProbeEdge).
         /// </summary>
-        public LedgeInfo ProbeEdge(Vector3 nearPoint, Vector3 approach, float baseFeetY, LedgeBody body)
+        public LedgeInfo ProbeEdge(Vector3 nearPoint, Vector3 approach, float baseFeetY, LedgeBody body,
+            float reach = 0f)
         {
-            return _probeDomain.ProbeEdge(nearPoint, approach, baseFeetY, body, HeroRules);
+            return _probeDomain.ProbeEdge(nearPoint, approach, baseFeetY, body, HeroRules, reach);
         }
 
         /// <summary>
@@ -108,6 +110,16 @@ namespace Gothic.Core.Services.Movement
         public LedgeInfo ProbeTop(Vector3 target, Vector3 from, LedgeBody body)
         {
             return _probeDomain.ProbeTop(target, from, body, HeroRules);
+        }
+
+        /// <summary>
+        /// Whether the hero can catch a ledge in this air phase (HeroFallService.Phase): not while falling, like in
+        /// Gothic - a falling hero lands. allowWhileFalling: the player's option to catch ledges anyway (VR's
+        /// ledgeGrabFalling). How far a hand reaches is up to the platform.
+        /// </summary>
+        public bool CanCatchLedge(HeroAirPhase phase, bool allowWhileFalling)
+        {
+            return phase != HeroAirPhase.Falling || allowWhileFalling;
         }
 
         private static LedgeRules CreateHeroRules(GuildValuesInstance values)
