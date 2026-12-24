@@ -251,8 +251,8 @@ namespace Gothic.VR.Services
         }
 
         /// <summary>
-        /// How many are in the backpack: the inventory without those in the hands and holsters (IsHeldByPlayer). The
-        /// backpack's own sockets are player sockets too (the page shown) - those are in it.
+        /// How many are in the backpack: the inventory without those in the hands (IsHeldByPlayer, the held items of
+        /// VRPlayerService). The backpack's own sockets are player sockets too (the page shown) - those are in it.
         /// </summary>
         public int GetBackpackAmount(string instanceName)
         {
