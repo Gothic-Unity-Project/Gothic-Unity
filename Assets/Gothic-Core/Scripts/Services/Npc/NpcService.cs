@@ -55,7 +55,6 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly NpcLookService _npcLookService;
         [Inject] private readonly NpcRoutineService _npcRoutineService;
         [Inject] private readonly NpcHelperService _npcHelperService;
-        [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly MobAnimationService _mobAnimationService;
 
         
