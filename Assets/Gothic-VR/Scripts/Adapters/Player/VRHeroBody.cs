@@ -149,6 +149,8 @@ namespace Gothic.VR.Adapters.Player
             _sleeves = new VrHeroSleeves(_meshCutter, _handMeshes).Inject();
             GlobalEventDispatcher.NpcVisualBodyChanged.AddListener(OnNpcVisualBodyChanged);
             GlobalEventDispatcher.BackpackInHandChanged.AddListener(OnBackpackInHandChanged);
+            GlobalEventDispatcher.HeroAnimationRequested.AddListener(OnHeroAnimationRequested);
+            GlobalEventDispatcher.HeroWaitRequested.AddListener(OnHeroWaitRequested);
         }
 
         private void OnEnable()
@@ -156,11 +158,34 @@ namespace Gothic.VR.Adapters.Player
             _downPose?.SetEnabled(true);
         }
 
+        /// <summary>
+        /// The one rule who plays a script's animation on the hero (AI_PlayAni): one that moves the whole body - and
+        /// what follows it - is VrHeroDownPose's, with or without a camera; else VrHeroScenePose's while a cutscene
+        /// camera shows him (its own body in the player's view doesn't gesture).
+        /// </summary>
+        private void OnHeroAnimationRequested(string animation)
+        {
+            if (!_downPose.TryTakeScriptAnimation(animation))
+                _scenePose.Enqueue(animation);
+        }
+
+        /// <summary>
+        /// AI_Wait on the hero: a pause between the scene pose's steps. The down pose plays its animations back to
+        /// back.
+        /// </summary>
+        private void OnHeroWaitRequested(float seconds)
+        {
+            if (!_downPose.IsPlayingScript)
+                _scenePose.EnqueueWait(seconds);
+        }
+
         private void OnDestroy()
         {
             IsBodySounding = false;
             GlobalEventDispatcher.NpcVisualBodyChanged.RemoveListener(OnNpcVisualBodyChanged);
             GlobalEventDispatcher.BackpackInHandChanged.RemoveListener(OnBackpackInHandChanged);
+            GlobalEventDispatcher.HeroAnimationRequested.RemoveListener(OnHeroAnimationRequested);
+            GlobalEventDispatcher.HeroWaitRequested.RemoveListener(OnHeroWaitRequested);
             SetHeroHandsShown(false);
             _downPose.Dispose();
             _scenePose.Dispose();

@@ -449,7 +449,8 @@ namespace Gothic.Core.Services.Npc
                 new AnimationAction(float0: seconds),
                 npcContainer));
 
-            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+            // The VR body decides who plays it (VRHeroBody): not only for cutscene cameras.
+            if (npc.IsHero(_gameStateService.GothicVm))
                 GlobalEventDispatcher.HeroWaitRequested.Invoke(seconds);
         }
 
@@ -503,8 +504,9 @@ namespace Gothic.Core.Services.Npc
         {
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(name), npc.GetUserData()));
 
-            // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it right away.
-            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+            // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it right away. It
+            // plays whole-body animations without a camera too (New Balance's intro), so no EnableCutsceneCameras here.
+            if (npc.IsHero(_gameStateService.GothicVm))
                 GlobalEventDispatcher.HeroAnimationRequested.Invoke(name);
         }
 
