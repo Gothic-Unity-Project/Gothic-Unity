@@ -797,7 +797,8 @@ namespace Gothic.Core.Services.Npc
         /// An NPC lost below the world goes back to its waypoint (NpcRoutineService.GetStartOverPoint) and starts
         /// over, like a culled one shows up again (ReEnableNpc). Placed at once, so it doesn't hang below the world
         /// until the re-enable queue reaches it (which places a routine NPC at the same waypoint again). A body lying
-        /// there keeps its loot reachable. Followers, guides and summons come back next to the hero and keep
+        /// there keeps its loot reachable. A knocked-out NPC is only moved: it stays down until ZS_Unconscious lets it
+        /// get up (a restart stood it up at once). Followers, guides and summons come back next to the hero and keep
         /// following, like at a time skip.
         /// </summary>
         public void ReturnLostNpcToWayPoint(NpcContainer npc, Vector3 lostAt, string reason)
@@ -825,6 +826,12 @@ namespace Gothic.Core.Services.Npc
             }
 
             npc.Go.transform.position = GetFreeAreaAtSpawnPoint(point.Position, npc.Go);
+            if (npc.IsKnockedOut())
+            {
+                Logger.Log($"[NpcLost] {name} {reason} - back at {point.Name}, stays knocked out.", LogCat.Ai);
+                return;
+            }
+
             ReEnableNpc(npc);
             Logger.Log($"[NpcLost] {name} {reason} - back at {point.Name}.", LogCat.Ai);
         }

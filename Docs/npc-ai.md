@@ -86,8 +86,8 @@ Lost NPCs: an NPC falling 100 m without ground, or with no ground within the res
 `NpcCullingDistance` 50 m deactivated it long before 100 m and it hung below the world), goes back with
 `NpcService.ReturnLostNpcToWayPoint` (`NpcRoutineService.GetStartOverPoint` - the one "where does it start over"
 rule `AiHandler.ReEnableNpc` uses too: the routine's waypoint, lost also `self.wp`, `CurrentWayPoint`,
-`CurrentFreePoint`, nearest) and starts over (`ReEnableNpc`); hero companions go next to
-the hero. Logged `[NpcLost]`. Culled NPCs with a routine come back at its
+`CurrentFreePoint`, nearest) and starts over (`ReEnableNpc`); a knocked-out one is only moved and stays down, hero
+companions go next to the hero. Logged `[NpcLost]`. Culled NPCs with a routine come back at its
 waypoint anyway (`NpcMeshCullingDomain`, `AiHandler.ReEnableNpc`). The root motion's wall slide and the probe share
 one wall (`Constants.NpcWallProbeRadius` / `NpcWallMaxNormalY`).
 
