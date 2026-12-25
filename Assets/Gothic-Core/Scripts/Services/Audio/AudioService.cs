@@ -40,8 +40,6 @@ namespace Gothic.Core.Manager
         private MusicDomain.MusicTagsTime _lastMusicTime;
 
         public const string NoSoundName = "nosound.wav";
-        // Meters between the hero and his attacker up to which the threat/fight music plays.
-        private const float _maxFightMusicDistance = 20f;
 
         private readonly MusicDomain _musicDomain = new MusicDomain().Inject();
 
@@ -165,11 +163,6 @@ namespace Gothic.Core.Manager
                 if (npc == hero || npc.Vob == null || npc.Props?.TargetNpc == null || npc.Props.IsDead ||
                     npc.Props.TargetNpc.Index != hero.Instance.Index ||
                     npc.Vob.FightMode == (int)VmGothicEnums.WeaponState.NoWeapon)
-                    continue;
-
-                // Shaken off: he still runs after the hero somewhere back there (a horde of zombies did for minutes).
-                if (npc.Go == null || hero.Go == null || (npc.Go.transform.position - hero.Go.transform.position)
-                    .sqrMagnitude > _maxFightMusicDistance * _maxFightMusicDistance)
                     continue;
 
                 var state = npc.Vob.CurrentStateName;
