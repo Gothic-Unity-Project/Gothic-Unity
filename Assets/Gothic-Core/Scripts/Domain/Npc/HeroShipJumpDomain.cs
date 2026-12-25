@@ -23,7 +23,6 @@ namespace Gothic.Core.Domain.Npc
     /// </summary>
     public class HeroShipJumpDomain
     {
-        [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
         [Inject] private readonly UnityMonoService _unityMonoService;
         [Inject] private readonly GameStateService _gameStateService;
 
@@ -53,9 +52,9 @@ namespace Gothic.Core.Domain.Npc
         {
             var vm = _gameStateService.GothicVm;
             var endTime = Time.time + _maxSeconds;
-            // The script is done with this step first: it starts the camera that would show the jump.
+            // The script is done with this step first: it starts the camera that would show the jump. (With the
+            // cutscene cameras PR that camera is ended here - a follow-up once both are in develop.)
             yield return null;
-            _cutsceneCameraService.EndCurrent();
             GlobalEventDispatcher.PrintScreen.Invoke(new PrintScreenMessage(
                 _gameStateService.Encoding.CodePage == _centralEurope ? _hintPolish : _hintEnglish,
                 PrintScreenMessage.Centered, PrintScreenMessage.Centered, "FONT_OLD_20_WHITE.TGA", _maxSeconds / 2f));
