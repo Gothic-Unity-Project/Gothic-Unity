@@ -19,7 +19,8 @@ namespace Gothic.VR.Adapters.Player
     /// The hero's body while a cutscene camera shows it from outside: it plays what the scripts tell the hero meanwhile
     /// (AI_PlayAni, AI_PlayAniBS, AI_UseItemToState's transitions, AI_Wait in turn, e.g. New Balance:
     /// T_MAGRUN_2_HEASHOOT, 1 s, T_HEASHOOT_2_STAND when Xardas heals him), otherwise it stands at ease. Animations
-    /// that lift or lower the whole body are VrHeroDownPose's.
+    /// that lift or lower the whole body are VrHeroDownPose's - VRHeroBody routes each script step (Enqueue,
+    /// EnqueueWait).
     /// Weapons (AI_DrawWeapon, AI_ReadyMeleeWeapon, AI_ReadyRangedWeapon, AI_ReadySpell, AI_RemoveWeapon) in the same
     /// order, once VrHeroScriptWeaponService gave them to the body (HeroSceneWeaponChanged): Gothic's whole standing
     /// draw (WeaponDrawRules: t_Run_2_1H, t_1H_2_1HRun), the weapon goes from the belt or back into the body's hand at
@@ -65,8 +66,6 @@ namespace Gothic.VR.Adapters.Player
 
         public void Initialize()
         {
-            GlobalEventDispatcher.HeroAnimationRequested.AddListener(OnHeroAnimationRequested);
-            GlobalEventDispatcher.HeroWaitRequested.AddListener(OnHeroWaitRequested);
             GlobalEventDispatcher.HeroSceneWeaponChanged.AddListener(OnHeroSceneWeaponChanged);
             GlobalEventDispatcher.CutsceneCameraEnded.AddListener(OnCutsceneCameraEnded);
             GlobalEventDispatcher.HeroLineEnded.AddListener(OnHeroLineEnded);
@@ -74,8 +73,6 @@ namespace Gothic.VR.Adapters.Player
 
         public void Dispose()
         {
-            GlobalEventDispatcher.HeroAnimationRequested.RemoveListener(OnHeroAnimationRequested);
-            GlobalEventDispatcher.HeroWaitRequested.RemoveListener(OnHeroWaitRequested);
             GlobalEventDispatcher.HeroSceneWeaponChanged.RemoveListener(OnHeroSceneWeaponChanged);
             GlobalEventDispatcher.CutsceneCameraEnded.RemoveListener(OnCutsceneCameraEnded);
             GlobalEventDispatcher.HeroLineEnded.RemoveListener(OnHeroLineEnded);
@@ -103,14 +100,20 @@ namespace Gothic.VR.Adapters.Player
             return animation.StartsWith(DaedalusConst.DialogGesturePrefix, StringComparison.OrdinalIgnoreCase);
         }
 
-        private void OnHeroAnimationRequested(string animation)
+        /// <summary>
+        /// A script's animation on the hero, played in turn while a camera shows him. Nobody watches otherwise:
+        /// gestures of the hero aren't shown to the player in his own body.
+        /// </summary>
+        public void Enqueue(string animation)
         {
-            // Nobody watches: gestures of the hero aren't shown to the player in his own body.
             if (_cutsceneCameraService.IsPlaying)
                 _steps.Enqueue(new VrHeroSceneStep { Animation = animation });
         }
 
-        private void OnHeroWaitRequested(float seconds)
+        /// <summary>
+        /// AI_Wait on the hero between two of those steps.
+        /// </summary>
+        public void EnqueueWait(float seconds)
         {
             if (_cutsceneCameraService.IsPlaying)
                 _steps.Enqueue(new VrHeroSceneStep { Seconds = seconds });

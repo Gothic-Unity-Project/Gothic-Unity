@@ -34,7 +34,8 @@ namespace Gothic.VR.Adapters.Player
     /// dead / asleep body and camera, Accessibility option heroFallMode), VrHeroLocomotion (legs/torso animation, with
     /// VrHeroSwimPose for the water), VrHeroSleeves (rolled-up sleeves, arm meshes), VrHeroBodyMeshCutter (mesh
     /// cuts), VrHeroArmIk (arms), VrHeroKneel (kneeling at a chest), VrHeroCrouchHeight (the crouch button's camera
-    /// height: the eyes of the sneak or kneel pose), VrHeroFace (lips and eyes in a cutscene), VrHeroBodyWeapons (the
+    /// height: the eyes of the sneak or kneel pose), VrHeroFace (lips and eyes in a cutscene), VrHeroScenePose and
+    /// VrHeroOutsidePose (his animations and his place while a cutscene camera shows him), VrHeroBodyWeapons (the
     /// equipped weapons at the belt and on the back while not in a hand).
     /// VRHeroBody places the body and orchestrates them.
     /// </summary>
@@ -121,11 +122,8 @@ namespace Gothic.VR.Adapters.Player
         // The head, seen by the camera only in a cutscene.
         private readonly List<MeshRenderer> _shadowHeadRenderers = new();
         private bool _isSeenFromOutside;
-        private Vector3 _outsidePosition;
-        private Quaternion _outsideRotation;
-        private Vector3 _outsideRootPosition;
-        // Farther in one frame: a script put the hero somewhere else during the cutscene.
-        private const float _teleportDistance = 0.5f;
+        // Where the body stands while a cutscene camera shows him (VrHeroOutsidePose).
+        private readonly VrHeroOutsidePose _outsidePose = new();
 
         private SkinnedMeshRenderer _bodyRenderer;
 
@@ -155,6 +153,8 @@ namespace Gothic.VR.Adapters.Player
             _scenePose.Initialize();
             GlobalEventDispatcher.NpcVisualBodyChanged.AddListener(OnNpcVisualBodyChanged);
             GlobalEventDispatcher.BackpackInHandChanged.AddListener(OnBackpackInHandChanged);
+            GlobalEventDispatcher.HeroAnimationRequested.AddListener(OnHeroAnimationRequested);
+            GlobalEventDispatcher.HeroWaitRequested.AddListener(OnHeroWaitRequested);
         }
 
         private void OnEnable()
@@ -162,11 +162,34 @@ namespace Gothic.VR.Adapters.Player
             _downPose?.SetEnabled(true);
         }
 
+        /// <summary>
+        /// The one rule who plays a script's animation on the hero (AI_PlayAni): one that moves the whole body - and
+        /// what follows it - is VrHeroDownPose's, with or without a camera; else VrHeroScenePose's while a cutscene
+        /// camera shows him (its own body in the player's view doesn't gesture).
+        /// </summary>
+        private void OnHeroAnimationRequested(string animation)
+        {
+            if (!_downPose.TryTakeScriptAnimation(animation))
+                _scenePose.Enqueue(animation);
+        }
+
+        /// <summary>
+        /// AI_Wait on the hero: a pause between the scene pose's steps. The down pose plays its animations back to
+        /// back.
+        /// </summary>
+        private void OnHeroWaitRequested(float seconds)
+        {
+            if (!_downPose.IsPlayingScript)
+                _scenePose.EnqueueWait(seconds);
+        }
+
         private void OnDestroy()
         {
             IsBodySounding = false;
             GlobalEventDispatcher.NpcVisualBodyChanged.RemoveListener(OnNpcVisualBodyChanged);
             GlobalEventDispatcher.BackpackInHandChanged.RemoveListener(OnBackpackInHandChanged);
+            GlobalEventDispatcher.HeroAnimationRequested.RemoveListener(OnHeroAnimationRequested);
+            GlobalEventDispatcher.HeroWaitRequested.RemoveListener(OnHeroWaitRequested);
             SetHeroHandsShown(false);
             _downPose.Dispose();
             _scenePose.Dispose();
@@ -283,8 +306,12 @@ namespace Gothic.VR.Adapters.Player
             if (isSeenFromOutside)
             {
                 // Where he stood: the player's head, hands and turning only move the view meanwhile.
-                FollowScriptTeleport(rig.Root.position, head);
-                _body.transform.SetPositionAndRotation(_outsidePosition, _outsideRotation);
+                if (_outsidePose.IsTeleported(rig.Root.position))
+                {
+                    _hasBodyForward = false;
+                    _outsidePose.MoveTo(head.position, GetBodyForward(head), _torsoBackOffset * _standingScale);
+                }
+                _outsidePose.Apply(_body.transform);
                 _scenePose.Update(_animator);
                 UpdateShadowHead();
                 _kneel.Reset();
@@ -374,8 +401,7 @@ namespace Gothic.VR.Adapters.Player
             _isSeenFromOutside = isSeen;
             if (isSeen)
             {
-                _body.transform.GetPositionAndRotation(out _outsidePosition, out _outsideRotation);
-                _outsideRootPosition = _rig.Root.position;
+                _outsidePose.Begin(_body.transform, _rig.Root.position);
                 _animator?.ClearOverlay();
             }
             foreach (var headRenderer in _shadowHeadRenderers)
@@ -386,26 +412,6 @@ namespace Gothic.VR.Adapters.Player
             _face.SetSeen(isSeen);
             if (_headBone != null)
                 _headBone.localScale = Vector3.one * (isSeen ? 1f : _hiddenBoneScale);
-        }
-
-        /// <summary>
-        /// Scripts move the hero between two shots (Chronicles' end of the ship): the body goes along and faces like him.
-        /// Small steps are the fall onto the floor after it.
-        /// </summary>
-        private void FollowScriptTeleport(Vector3 rootPosition, Transform head)
-        {
-            var step = rootPosition - _outsideRootPosition;
-            _outsideRootPosition = rootPosition;
-            _outsidePosition.y += step.y;
-            step.y = 0f;
-            if (step.magnitude < _teleportDistance)
-                return;
-
-            _hasBodyForward = false;
-            var forward = GetBodyForward(head);
-            _outsideRotation = Quaternion.LookRotation(forward);
-            _outsidePosition = new Vector3(head.position.x, _outsidePosition.y, head.position.z) -
-                               forward * (_torsoBackOffset * _standingScale);
         }
 
         private void UpdateShadowHead()

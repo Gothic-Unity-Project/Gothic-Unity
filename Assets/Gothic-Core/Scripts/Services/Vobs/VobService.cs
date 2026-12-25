@@ -216,8 +216,8 @@ namespace Gothic.Core.Services.Vobs
         {
             while (true)
             {
-                if (_cutsceneCameraService.ViewPosition.HasValue)
-                    _objectsToInitQueue.UpdateOrder(_cutsceneCameraService.ViewPosition.Value);
+                if (_cutsceneCameraService.TryGetViewPosition(out var viewPosition))
+                    _objectsToInitQueue.UpdateOrder(viewPosition);
                 else
                     _objectsToInitQueue.UpdateOrderAroundCamera();
 

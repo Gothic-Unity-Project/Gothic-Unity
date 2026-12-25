@@ -216,8 +216,7 @@ namespace Gothic.Core.Services.Vobs
             fire.IsAlwaysLit || routineState != 0;
 
         private Vector3? GetCameraPosition() =>
-            _cutsceneCameraService.ViewPosition ??
-            (Camera.main != null ? Camera.main.transform.position : (Vector3?)null);
+            _cutsceneCameraService.TryGetViewPosition(out var position) ? position : null;
 
         private void OnLoadingSceneLoaded()
         {
