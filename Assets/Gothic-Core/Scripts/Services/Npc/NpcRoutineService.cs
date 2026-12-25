@@ -13,6 +13,7 @@ using Gothic.Core.Services.World;
 using MyBox;
 using Reflex.Attributes;
 using ZenKit;
+using UnityEngine;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -45,21 +46,32 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
+        /// Where the NPC starts over - the engine's point (OpenGothic Npc::currentTaPoint): the waypoint its routine
+        /// wants it at right now (culled and back, time skip). Lost below the world (lostAt given), it has to go
+        /// somewhere: without a routine waypoint self.wp, then the last waynet point it reached (a monster: its spawn
+        /// point), else the one nearest to lostAt. Null: no routine waypoint (or one the world doesn't have) and not
+        /// lost - a culled NPC then stays where it is.
+        /// </summary>
+        public WayNetPoint GetStartOverPoint(NpcContainer npc, Vector3? lostAt = null)
+        {
+            var name = npc.Props.RoutineCurrent?.Waypoint;
+            var point = name.NotNullOrEmpty() ? _wayNetService.GetWayNetPoint(name) : null;
+            if (point != null || lostAt == null)
+                return point;
+
+            if (npc.Instance.Wp.NotNullOrEmpty())
+                point = _wayNetService.GetWayNetPoint(npc.Instance.Wp);
+            point ??= npc.Props.CurrentWayPoint;
+            point ??= npc.Props.CurrentFreePoint;
+            return point ?? _wayNetService.FindNearestWayPoint(lostAt.Value);
+        }
+
+        /// <summary>
         /// Every NPC's routine for the time right now: at each game minute and right after a time jump
         /// (NpcService.ResetNpcsAfterTimeSkip).
         /// </summary>
         /// <param name="endRoutineStates">False after a time jump: the time-skip reset starts the visible NPCs over
         /// itself, an _End started here would be cut off by it half-way.</param>
-        /// <summary>
-        /// Where the NPC's routine wants it right now - where it starts over (culled and back, time skip, lost below
-        /// the world). Null without a routine or if the routine names a waypoint the world doesn't have.
-        /// </summary>
-        public WayNetPoint GetRoutineWayPoint(NpcContainer npc)
-        {
-            var name = npc.Props.RoutineCurrent?.Waypoint;
-            return name.NotNullOrEmpty() ? _wayNetService.GetWayNetPoint(name) : null;
-        }
-
         public void RecalculateAllNpcRoutines(bool endRoutineStates)
         {
             foreach (var npc in _multiTypeCacheService.NpcCache)

@@ -84,9 +84,10 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`, `Npc::tryJump`), always on
 Lost NPCs: an NPC falling 100 m without ground, or with no ground within the rest of those 100 m below (one ray every
 0.25 s of a fall, `NpcJumpFall.IsBelowTheWorld` - it fell from inside a cliff; before, the culling at
 `NpcCullingDistance` 50 m deactivated it long before 100 m and it hung below the world), goes back with
-`NpcService.ReturnLostNpcToWayPoint` (`NpcRoutineService.GetRoutineWayPoint` - the one routine-waypoint lookup
-`AiHandler.ReEnableNpc` uses too - then `self.wp`, `CurrentWayPoint`, `CurrentFreePoint`, nearest) and starts over
-(`ReEnableNpc`); hero companions go next to the hero. Logged `[NpcLost]`. Culled NPCs with a routine come back at its
+`NpcService.ReturnLostNpcToWayPoint` (`NpcRoutineService.GetStartOverPoint` - the one "where does it start over"
+rule `AiHandler.ReEnableNpc` uses too: the routine's waypoint, lost also `self.wp`, `CurrentWayPoint`,
+`CurrentFreePoint`, nearest) and starts over (`ReEnableNpc`); hero companions go next to
+the hero. Logged `[NpcLost]`. Culled NPCs with a routine come back at its
 waypoint anyway (`NpcMeshCullingDomain`, `AiHandler.ReEnableNpc`). The root motion's wall slide and the probe share
 one wall (`Constants.NpcWallProbeRadius` / `NpcWallMaxNormalY`).
 

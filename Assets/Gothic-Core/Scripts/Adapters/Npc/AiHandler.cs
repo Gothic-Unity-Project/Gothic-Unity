@@ -827,7 +827,7 @@ namespace Gothic.Core.Adapters.Npc
             var currentRoutine = Properties.RoutineCurrent;
             if (currentRoutine != null)
             {
-                var wp = _npcRoutineService.GetRoutineWayPoint(NpcData);
+                var wp = _npcRoutineService.GetStartOverPoint(NpcData);
                 if (wp != null)
                 {
                     gameObject.transform.position = _npcService.GetFreeAreaAtSpawnPoint(wp.Position, gameObject);
