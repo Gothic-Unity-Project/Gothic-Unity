@@ -89,9 +89,6 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 if (PrefabProps.AnimationHeadHandler != null)
                     PrefabProps.AnimationHeadHandler.ChangeDialogLookAt(
                         _npcService.GetHeroContainer().PrefabProps.Head);
-
-                // His body is only seen by a cutscene camera.
-                GlobalEventDispatcher.HeroAnimationRequested.Invoke(GetRandomGesture());
             }
             // NPC
             else
