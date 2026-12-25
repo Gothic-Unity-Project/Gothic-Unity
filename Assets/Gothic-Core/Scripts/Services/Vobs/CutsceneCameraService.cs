@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Gothic.Core.Const;
 using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -22,6 +23,19 @@ namespace Gothic.Core.Services.Vobs
     public class CutsceneCameraService
     {
         /// <summary>
+        /// What the player's skip button does right now (GetSkipTarget).
+        /// </summary>
+        public enum SkipTarget
+        {
+            // Nothing to skip: the button is free (the menu opens, the view goes back to the hero).
+            None,
+            // The line being said in the dialog.
+            Line,
+            // The camera's picture.
+            Camera
+        }
+
+        /// <summary>
         /// Order of the script that moves the view to the camera: after everything that reads the hero's head, before
         /// what follows the view (AfterViewOrder: rain, spectator camera).
         /// </summary>
@@ -40,13 +54,13 @@ namespace Gothic.Core.Services.Vobs
         // Effects start at the hero's feet - at the camera as far below the view.
         private const float _headHeight = 1.7f;
 
-        // Starts a scene that is a chain of events (The Chronicles Of Myrtana).
-        private const string _sceneScript = "CUTSCENE_START";
-
         private readonly Dictionary<string, ICutsceneCamera> _cameras = new();
         private List<IVirtualObject> _worldVobs = new();
         private CutsceneCameraShot _shot;
         private float _time;
+        // The world's scripts start scenes that are a chain of events (DaedalusConst.CutsceneStartFunc): set per
+        // camera in Trigger, not looked up every frame.
+        private bool _hasSceneScript;
         private Vector3? _viewPosition;
         private Transform _effectOrigin;
         // The view's fallback, looked up again when the scene's camera is gone (loading -> world).
@@ -55,13 +69,14 @@ namespace Gothic.Core.Services.Vobs
         public bool IsPlaying => _shot != null;
 
         /// <summary>
-        /// Skipping the camera ends more than the picture only if the scene goes along (CutsceneCameraSkipped) or is over
-        /// with it. The Chronicles Of Myrtana's scenes go on - people walk and talk, the next camera starts: there the
-        /// player skips the line being said, not the camera.
+        /// The camera's picture may be skipped: Skip only ends the picture, the script, its speech and its next cameras
+        /// go on. So not in The Chronicles Of Myrtana's scenes that wait for an untrigger - people walk and talk, the
+        /// next camera starts: there the player skips the line being said (GetSkipTarget).
         /// </summary>
-        public bool CanSkip => _shot != null &&
-                               (_shot.IsEndingItself ||
-                                _gameStateService.GothicVm?.GetSymbolByName(_sceneScript) == null);
+        public bool CanSkip => _shot != null && (_shot.IsEndingItself || !_hasSceneScript);
+
+        // Resolved when used: DialogService -> NpcService -> VobService -> this service is a DI cycle.
+        private static DialogService DialogService => ReflexProjectInstaller.DIContainer.Resolve<DialogService>();
 
         public IEnumerable<string> CameraNames => _cameras.Keys;
 
@@ -176,6 +191,7 @@ namespace Gothic.Core.Services.Vobs
 
             End("the next camera starts");
             _shot = shot;
+            _hasSceneScript = _gameStateService.GothicVm?.GetSymbolByName(DaedalusConst.CutsceneStartFunc) != null;
             _time = 0f;
             Logger.Log($"[CutsceneCamera] '{shot.Name}' starts: {shot.Duration:F1} s, " +
                        $"{shot.PositionKeys.Length} keys, {shot.TargetKeys.Length} targets, " +
@@ -200,7 +216,43 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
-        /// The player doesn't want to see it: ends it and tells scripts that go along with it (CutsceneCameraSkipped).
+        /// The one rule of the skip button while the view is at a camera (every platform asks it): in a dialog the line
+        /// being said - the scene goes on from line to line; outside one the camera, if CanSkip; else nothing.
+        /// </summary>
+        public SkipTarget GetSkipTarget()
+        {
+            if (_shot == null)
+                return SkipTarget.None;
+            if (DialogService.GetTalking() != null)
+                return SkipTarget.Line;
+            return !_gameStateService.Dialogs.IsInDialog && CanSkip ? SkipTarget.Camera : SkipTarget.None;
+        }
+
+        /// <summary>
+        /// The player pressed skip (the platform reads the input): does what GetSkipTarget says. False if nothing was
+        /// skipped.
+        /// </summary>
+        public bool SkipPressed()
+        {
+            switch (GetSkipTarget())
+            {
+                case SkipTarget.Line:
+                    var talker = DialogService.GetTalking();
+                    Logger.Log("[CutsceneCamera] Skip: the line of " +
+                               $"{talker.Instance?.GetName(ZenKit.Daedalus.NpcNameSlot.Slot0)}", LogCat.Vob);
+                    DialogService.SkipCurrentDialogLine(talker.Props);
+                    return true;
+                case SkipTarget.Camera:
+                    Skip();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Ends the camera's picture and says so (CutsceneCameraSkipped) - nothing in this game listens yet: the
+        /// script, its speech and its next cameras go on.
         /// </summary>
         public void Skip()
         {

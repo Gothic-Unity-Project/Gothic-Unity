@@ -85,9 +85,12 @@ namespace Gothic.VR.Adapters.Player
         private Quaternion _savedLocalRotation;
 
         /// <summary>
-        /// Escape skips the shot - it must not open the menu too.
+        /// Escape skips the shot or the line - it must not open the menu too. With nothing to skip it does: the menu
+        /// opens in front of the hero (IsCameraWanted).
         /// </summary>
-        public bool IsBlockingInput => _isAtCamera || Time.frameCount == _skippedFrame;
+        public bool IsBlockingInput =>
+            (_isAtCamera && _cutsceneCameraService.GetSkipTarget() != CutsceneCameraService.SkipTarget.None) ||
+            Time.frameCount == _skippedFrame;
 
         private void Awake()
         {
@@ -150,22 +153,16 @@ namespace Gothic.VR.Adapters.Player
             if (!_cutsceneCameraService.IsPlaying)
                 return;
 
-            // In a dialog only the line is skipped: the scene goes on from line to line.
-            var canSkip = talker != null || (!_gameStateService.Dialogs.IsInDialog && _cutsceneCameraService.CanSkip);
+            // What skip does is Core's rule (CutsceneCameraService.GetSkipTarget): here only the input and the hint.
+            var canSkip = _cutsceneCameraService.GetSkipTarget() != CutsceneCameraService.SkipTarget.None;
             if (_skipHint != null)
             {
                 if (canSkip != _skipHint.gameObject.activeSelf)
                     SetSkipHintShown(canSkip);
                 _skipHint.color = _skipService.GetHintColor(_skipHintStartTime);
             }
-            if (!_skipService.IsSkipPressed(_skipHintStartTime))
-                return;
-
-            _skippedFrame = Time.frameCount;
-            if (talker != null)
-                _dialogService.SkipCurrentDialogLine(talker.Props);
-            else if (canSkip)
-                _cutsceneCameraService.Skip();
+            if (canSkip && _skipService.IsSkipPressed(_skipHintStartTime) && _cutsceneCameraService.SkipPressed())
+                _skippedFrame = Time.frameCount;
         }
 
         /// <summary>

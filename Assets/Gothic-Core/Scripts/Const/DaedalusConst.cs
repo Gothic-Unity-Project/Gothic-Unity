@@ -85,6 +85,10 @@ namespace Gothic.Core.Const
         public const int DialogExitInfoNr = 999;
         public const string DialogExitDescription = "DIALOG_ENDE";
 
+        // The Chronicles Of Myrtana (a Gothic 2 mod): starts a scene that is a chain of events (people walk and talk,
+        // the next cutscene camera starts).
+        public const string CutsceneStartFunc = "CUTSCENE_START";
+
         // Spell_ProcessMana / Spell_ProcessMana_Release return values (spells_params.d SPL_*).
         public const int SplSendCast = 2;
         public const int SplSendStop = 3;
