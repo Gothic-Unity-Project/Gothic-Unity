@@ -275,7 +275,10 @@ namespace Gothic.Core.Services.Vobs
             }
 
             var isPutBack = leaveAnim?.EventTags.Any(e => e.Type == EventType.ItemRemove) ?? false;
-            if (isPutBack)
+            // His own item back, or a new one the animation exchanged it for (the forge's hot steel).
+            if (isPutBack && handItem.EqualsIgnoreCase(mob.Item))
+                _playerService.PutBackItem(handItem);
+            else if (isPutBack)
                 _playerService.AddItem(handItem);
 
             // Raised after the put-back: a mob that gives the same tool back (pickaxe, scoop) took nothing. Otherwise a

@@ -40,6 +40,14 @@ namespace Gothic.Core.Domain.Inventory
                 .ToList();
         }
 
+        /// <summary>
+        /// A chest has no item hooks: like Add.
+        /// </summary>
+        public void PutBack(string itemInstanceName, int amount)
+        {
+            Add(itemInstanceName, amount);
+        }
+
         public void Add(string itemInstanceName, int amount)
         {
             if (_vmCacheService.TryGetItemData(itemInstanceName) == null)

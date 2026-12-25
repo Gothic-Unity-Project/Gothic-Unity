@@ -613,6 +613,8 @@ namespace Gothic.VR.Adapters.Trade
                     Instance = item.Name,
                     Amount = item.Amount
                 });
+                // The hero's offer is his, the trader's is bought at TryCommit: taking either gives him no new item.
+                container.IsNewItemForHero = false;
                 // The trader's unpaid goods stay his when taken off the counter (VRTradeGoods).
                 if (side == Side.Take)
                     container.Go.AddComponent<VRTradeGoods>().Init(_session.Trader);
@@ -647,7 +649,7 @@ namespace Gothic.VR.Adapters.Trade
         private void ReturnToHero(VrInteractable grabbable, VobContainer container, string itemName, int amount)
         {
             ReleaseIgnored(grabbable);
-            _playerService.AddItem(itemName, amount);
+            _playerService.PutBackItem(itemName, amount);
             VRTradeGoods.RemoveFromWorld(container);
         }
 
