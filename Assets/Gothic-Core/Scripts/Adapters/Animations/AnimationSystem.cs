@@ -46,6 +46,11 @@ namespace Gothic.Core.Adapters.Animations
         public string DebugPlayAnimation;
 #endif
 
+        /// <summary>
+        /// Co-op spectator: the host moves this NPC (Docs/coop.md). Its animations play here, its root motion doesn't.
+        /// </summary>
+        [NonSerialized] public bool IsCoopPuppet;
+
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly VobService _vobService;
         [Inject] private readonly NpcService _npcService;
@@ -597,7 +602,21 @@ namespace Gothic.Core.Adapters.Animations
                 Logger.LogWarning($"More than {AnimationPoseJob.MaxTracks} animations playing on {Go.name} - the lowest layers are skipped.", LogCat.Animation);
             }
 
+            GlobalEventDispatcher.NpcAnimationPlayed.Invoke(NpcData, animationName);
             return true;
+        }
+
+        /// <summary>
+        /// Names of the animations playing (not blending out), e.g. for a co-op spectator joining.
+        /// </summary>
+        public void GetPlayingAnimations(List<string> names)
+        {
+            names.Clear();
+            foreach (var instance in _trackInstances)
+            {
+                if (instance.State is AnimationState.BlendIn or AnimationState.Play)
+                    names.Add(instance.AnimationName);
+            }
         }
 
         /// <summary>
@@ -681,6 +700,7 @@ namespace Gothic.Core.Adapters.Animations
 #endif
 
             Logger.LogEditor($"Stopping animation: {animationName}", LogCat.Animation);
+            GlobalEventDispatcher.NpcAnimationStopped.Invoke(NpcData, animationName);
 
             foreach (var instance in _trackInstances)
             {
@@ -797,6 +817,10 @@ namespace Gothic.Core.Adapters.Animations
 
         private void ApplyFinalMovement()
         {
+            // The host's positions move a co-op puppet (CoopPuppetDomain).
+            if (IsCoopPuppet)
+                return;
+
             var finalMovement = Vector3.zero;
             foreach (var instance in _trackInstances)
             {
