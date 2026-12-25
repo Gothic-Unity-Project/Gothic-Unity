@@ -21,9 +21,6 @@ namespace Gothic.Core.Domain.SaveGames
     /// </summary>
     public class SaveGameDaedalusDomain
     {
-        // SAVEDAT.SAV always stores a 42x42 guild table (G1 and G2).
-        private const int _guildTableSize = 42;
-
         private const string _infoClassName = "C_Info";
 
         [Inject] private readonly GameStateService _gameStateService;
@@ -189,8 +186,10 @@ namespace Gothic.Core.Domain.SaveGames
             if (attitudes == null || guildCount == 0)
                 return;
 
-            var table = new byte[_guildTableSize, _guildTableSize];
-            var size = System.Math.Min(guildCount, _guildTableSize);
+            // The table size comes from native ZenKit (G1 42x42, G2 66x66). Cells outside the scripts' guilds keep
+            // the native default.
+            var table = save.State.GuildAttitudes;
+            var size = System.Math.Min(guildCount, table.GetLength(0));
             for (var i = 0; i < size; i++)
             for (var j = 0; j < size; j++)
                 table[i, j] = (byte)attitudes[i * guildCount + j];
@@ -205,6 +204,8 @@ namespace Gothic.Core.Domain.SaveGames
             if (attitudes == null || guildCount == 0)
                 return;
 
+            // Older G2 saves can hold a smaller table (42x42): only its cells are overwritten, the other guilds keep
+            // their script start values.
             var table = save.State.GuildAttitudes;
             var size = System.Math.Min(guildCount, table.GetLength(0));
             for (var i = 0; i < size; i++)
