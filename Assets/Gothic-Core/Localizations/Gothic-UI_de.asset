@@ -595,6 +595,17 @@ MonoBehaviour:
       \"Favoriten-Ring\"."
     m_Metadata:
       m_Items: []
+  - m_Id: 199062989374627840
+    m_Localized: Sicht nach Sturz
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570880
+    m_Localized: "daneben|mit K\xF6rper"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199062989416570881
+    m_Localized: "Nach einem tiefen Sturz liegt der Held und steht auf: die Sicht
+      bleibt daneben (sie sinkt nicht) oder geht mit dem K\xF6rper runter und hoch"
   - m_Id: 196002124818051072
     m_Localized: Errungenschaften
     m_Metadata:

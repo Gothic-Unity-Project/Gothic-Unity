@@ -4,6 +4,7 @@ using Gothic.Core;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Npc;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
@@ -77,6 +78,7 @@ namespace Gothic.VR.Services
             // Gothic's camera shake
             GlobalEventDispatcher.VisualFxEarthquake.AddListener(OnVisualFxEarthquake);
 
+            GlobalEventDispatcher.HeroLanded.AddListener(OnHeroLanded);
             GlobalEventDispatcher.MeleeHitLanded.AddListener(OnMeleeHitLanded);
             GlobalEventDispatcher.HeroGrabbedUnusableWeapon.AddListener(OnHeroGrabbedUnusableWeapon);
         }
@@ -108,6 +110,7 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.LedgeClimbRefused.RemoveListener(OnLedgeClimbRefused);
 
             GlobalEventDispatcher.VisualFxEarthquake.RemoveListener(OnVisualFxEarthquake);
+            GlobalEventDispatcher.HeroLanded.RemoveListener(OnHeroLanded);
             GlobalEventDispatcher.MeleeHitLanded.RemoveListener(OnMeleeHitLanded);
             GlobalEventDispatcher.HeroGrabbedUnusableWeapon.RemoveListener(OnHeroGrabbedUnusableWeapon);
             if (_earthquakeRumble != null)
@@ -167,6 +170,16 @@ namespace Gothic.VR.Services
             Vibrate((VrHandSide)handSide, VrHapticPreset.Contact, _ledgeTouchAmplitude);
 
         private void OnLedgeClimbRefused(int handSide) => Vibrate((VrHandSide)handSide, VrHapticPreset.Error);
+
+        /// <summary>
+        /// A lying landing (a fall flat, deeper than 2 m): a short strong pulse in both hands. Standing landings stay
+        /// quiet.
+        /// </summary>
+        private void OnHeroLanded(HeroLanding landing)
+        {
+            if (landing.IsLying)
+                BothHandsVibration(VrHapticPreset.Hit);
+        }
 
         /// <summary>
         /// A hand reached a body slot it can use: the slots are behind the back or out of sight.
