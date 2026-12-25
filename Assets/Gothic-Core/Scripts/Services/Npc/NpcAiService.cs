@@ -12,6 +12,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Domain.Vm;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
+using Gothic.Core.Manager;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.World;
@@ -36,6 +37,7 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly PhysicsService _physicsService;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly AudioService _audioService;
 
         // ExecuteAssessEnemy log de-duplication: the last logged enemy and result per NPC (one log per change).
         private readonly ConditionalWeakTable<NpcInstance, AssessEnemyLog> _lastLoggedAssessEnemy = new();
