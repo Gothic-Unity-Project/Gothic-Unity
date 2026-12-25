@@ -19,9 +19,14 @@ namespace Gothic.Core.Domain.Npc
         bool TryThrow(Vector3 velocityH, float velocityY);
 
         /// <summary>
-        /// Climbs (or jumps up) an edge in this direction, if one is in reach.
+        /// Climbs (or jumps up) an edge in this direction, if one is in reach. height: the edge above the feet (m).
         /// </summary>
-        bool TryStartClimb(Vector3 direction);
+        bool TryStartClimb(Vector3 direction, out float height);
+
+        /// <summary>
+        /// What the NPC sees in front of it while it walks (obstacles, doors) - the body these moves use.
+        /// </summary>
+        INpcWalkProbe Probe { get; }
 
         /// <summary>
         /// Climbs a ladder from its start to its end.

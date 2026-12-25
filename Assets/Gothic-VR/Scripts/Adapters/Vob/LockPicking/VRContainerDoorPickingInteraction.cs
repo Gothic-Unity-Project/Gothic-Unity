@@ -112,6 +112,10 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
         /// </summary>
         public void OnEmptyHandTouched(VrHandSide side)
         {
+            // An NPC opened the locked door (MobLockService.CanNpcOpen): there is nothing to try while it stands open.
+            if (_lockable.MobState > 0)
+                return;
+
             if (_mobLockService.CanHeroOpenWithKey(_lockable.Vob))
             {
                 PlaySound(_vmService.PickLockSuccessSoundName, _vmService.DoorLockSoundName);
@@ -178,7 +182,7 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
             _combinationPos = 0;
             PlaySound(_vmService.DoorLockSoundName);
             // Like OpenGothic: trying a locked chest/door is using it - its owner may see it.
-            _heroPerceptionService.OnHeroUsesMob(_lockable.Vob as IInteractiveObject);
+            _heroPerceptionService.OnHeroUsesMob(_lockable);
             _hapticsService.Vibrate(_handSide, VrHapticPreset.Info);
 
             // For later event usage.

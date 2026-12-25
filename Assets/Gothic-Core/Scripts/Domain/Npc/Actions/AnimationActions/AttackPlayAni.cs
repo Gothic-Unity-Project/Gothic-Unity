@@ -469,13 +469,16 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return;
             }
 
-            switch (_chase.Steer(myPosition, targetPosition, toTarget))
+            switch (_chase.Steer(myPosition, targetPosition, toTarget, Action.String0))
             {
                 case NpcChaseMovement.Step.JumpFallStarted:
                     IsFinishedFlag = true;
                     return;
                 case NpcChaseMovement.Step.Unreachable:
                     StopRunning();
+                    return;
+                case NpcChaseMovement.Step.Replaced:
+                    // Not the current action any more: its run animation belongs to whatever the scripts queued.
                     return;
             }
 

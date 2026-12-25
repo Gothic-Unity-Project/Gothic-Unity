@@ -1,5 +1,6 @@
 using Gothic.Core.Extensions;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -43,6 +44,10 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         {
             return _destination;
         }
+
+        // Like the engine (GT_Flee): an obstacle is walked around, never climbed. One it can't get past holds it
+        // (the base's OnBlockedByObstacle) until _maxSeconds end the step - ZS_Flee_Loop then looks for a way.
+        protected override NpcGoToHint GoToHint => NpcGoToHint.Flee;
 
         public override void Tick()
         {

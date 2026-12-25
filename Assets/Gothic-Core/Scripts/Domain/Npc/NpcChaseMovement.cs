@@ -1,5 +1,6 @@
 using Gothic.Core.Extensions;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Npc;
 using Reflex.Attributes;
@@ -11,8 +12,10 @@ namespace Gothic.Core.Domain.Npc
     /// <summary>
     /// How a fighting NPC runs after its target (AttackPlayAni's FightAiMove.Run): steering along the NavMesh, climbing
     /// a ledge or ladder, jumping down a survivable drop, stopping in front of an unreachable target - and the give-up
-    /// timer when the hero keeps running away. One per attack action, created with <c>new(...).Inject()</c>.
-    /// The walk actions (AbstractWalkAnimationAction2) have their own ladder handling for waypoint routes.
+    /// timer when the hero keeps running away. Blocked on the way, it gets past like a walk (NpcWalkObstacleDomain,
+    /// GT_Enemy: climbs an obstacle at any height of the target too). One per attack action, created with
+    /// <c>new(...).Inject()</c>. The walk actions (AbstractWalkAnimationAction2) have their own ladder handling for
+    /// waypoint routes.
     /// </summary>
     public class NpcChaseMovement
     {
@@ -23,12 +26,15 @@ namespace Gothic.Core.Domain.Npc
             // NpcJumpFall took over (climb/ladder) - the attack action ends.
             JumpFallStarted,
             // The target can't be reached and the NPC stands at the closest point - stop running.
-            Unreachable
+            Unreachable,
+            // The scripts replaced the attack action (B_MoveMob at a door: Npc_ClearAIQueue) - it touches nothing.
+            Replaced
         }
 
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcNavMeshService _npcNavMeshService;
         [Inject] private readonly INpcJumpFallFactory _npcJumpFallFactory;
+        [Inject] private readonly NpcAiService _npcAiService;
 
         // NavMesh steering while running, recalculated a few times per second.
         private const float _pathUpdateInterval = 0.2f;
@@ -46,6 +52,7 @@ namespace Gothic.Core.Domain.Npc
         private bool _hasSteerPoint;
         private Vector3 _steerPoint;
         private bool _isTargetReachable = true;
+        private INpcJumpFall _jumpFall;
 
         private float _chaseTimer;
         private float _heroStopTimer;
@@ -66,11 +73,28 @@ namespace Gothic.Core.Domain.Npc
         /// <summary>
         /// One frame of the run: turns towards the target - or along the NavMesh path around obstacles. An unreachable
         /// target (on a rock, down a cliff): climb the ledge in front, take the ladder on the path, jump down a
-        /// survivable drop (engine), else stop at the closest point.
+        /// survivable drop (engine), else stop at the closest point. Blocked by an obstacle: climb it, run along it or
+        /// stop (NpcWalkObstacleDomain).
         /// </summary>
         /// <param name="toTarget">Horizontal direction to the target.</param>
-        public Step Steer(Vector3 myPosition, Vector3 targetPosition, Vector3 toTarget)
+        /// <param name="runAnimationName">The run animation - its speed says how far the NPC should have come.</param>
+        public Step Steer(Vector3 myPosition, Vector3 targetPosition, Vector3 toTarget, string runAnimationName)
         {
+            switch (TickObstacle(myPosition, toTarget, runAnimationName))
+            {
+                case NpcWalkObstacleDomain.Step.Climbing:
+                    return Step.JumpFallStarted;
+                case NpcWalkObstacleDomain.Step.Door:
+                    return _npcAiService.PerceiveDoorInTheWay(_npc, _npc.Props.WalkBlock.StopDoor)
+                        ? Step.Replaced
+                        : Step.Unreachable;
+                case NpcWalkObstacleDomain.Step.Stopped:
+                    return Step.Unreachable;
+                case NpcWalkObstacleDomain.Step.Sliding:
+                    TurnTowards(_npc.Props.WalkBlock.SlideDirection);
+                    return Step.Running;
+            }
+
             // Rotate toward actual enemy while running (not toward the offset approach point).
             var runDirection = toTarget;
             var hasSteerDirection = TryGetSteerDirection(myPosition, targetPosition, out var steerDirection);
@@ -129,6 +153,22 @@ namespace Gothic.Core.Domain.Npc
             return _chaseTimer >= _chaseGiveUpDuration;
         }
 
+        private NpcWalkObstacleDomain.Step TickObstacle(Vector3 myPosition, Vector3 toTarget, string runAnimationName)
+        {
+            // One run step is half a second: the handler is looked up once (Get adds and wakes it).
+            var jumpFall = _jumpFall ??= _npcJumpFallFactory.Get(_npc);
+            if (jumpFall == null)
+                return NpcWalkObstacleDomain.Step.Free;
+
+            var block = _npc.Props.WalkBlock;
+            var now = Time.time;
+            var speed = NpcWalkObstacleDomain.IsSampleDue(block, now)
+                ? _npc.PrefabProps.AnimationSystem.GetMovementSpeed(runAnimationName)
+                : 0f;
+            return NpcWalkObstacleDomain.Tick(block, jumpFall.Probe, jumpFall, NpcGoToHint.Enemy, _npc, myPosition,
+                _npc.Go.transform.forward, toTarget, speed, now);
+        }
+
         /// <summary>
         /// The enemy stands higher (and the NavMesh has no way up): climb the ledge in front like the engine does.
         /// The path goes over a ladder (NavMesh link): climb it.
@@ -137,7 +177,7 @@ namespace Gothic.Core.Domain.Npc
             bool hasSteerDirection)
         {
             if ((!hasSteerDirection || !_isTargetReachable) && IsTargetAbove(myPosition, targetPosition) &&
-                _npcJumpFallFactory.Get(_npc)?.TryStartClimb(toTarget) == true)
+                _npcJumpFallFactory.Get(_npc)?.TryStartClimb(toTarget, out _) == true)
                 return true;
 
             return hasSteerDirection &&

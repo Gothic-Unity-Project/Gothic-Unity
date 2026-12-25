@@ -107,12 +107,8 @@ namespace Gothic.VR.Adapters
             if (!args.IsHandOrDistance)
                 return;
 
-            var vobLoader = GetComponentInParent<VobLoader>();
-            if (vobLoader?.Container?.Vob is not ZenKit.Vobs.IInteractiveObject mob)
-                return;
-
             // Using the mob itself (wheels, levers, lidless containers, ...) is VRMobInteraction's.
-            _heroPerceptionService.OnHeroUsesMob(mob);
+            _heroPerceptionService.OnHeroUsesMob(GetComponentInParent<VobLoader>()?.Container);
         }
 
         private void OnHoverEnter(VrGrabArgs _)

@@ -742,7 +742,9 @@ namespace Gothic.Core.Services.Vobs
             switch (type)
             {
                 // case VirtualObjectType.oCMOB: // FIXME - Needed? e.g. IMovableObject
-                // oCMobDoor excluded: doors use VR hinge physics for interaction, not AI_UseMob (beds: above).
+                // Doors too, like the engine: NPCs open them with AI_UseMob(DOOR, 1) (B_MoveMob). The hero opens them
+                // by hand (VR hinge).
+                case VirtualObjectType.oCMobDoor:
                 case VirtualObjectType.oCMobFire:
                 case VirtualObjectType.oCMobInter:
                 case VirtualObjectType.oCMobBed:
@@ -1154,8 +1156,16 @@ namespace Gothic.Core.Services.Vobs
 
             // We need to move into next elements starting from VobLoader root.
             var zm = go.transform.GetChild(0).GetChild(0);
-            return zm.gameObject.GetAllDirectChildren()
+            var slots = zm.gameObject.GetAllDirectChildren()
                 .Where(i => i.name.ContainsIgnoreCase("ZS"))
+                .ToList();
+            if (slots.Count > 0)
+                return slots;
+
+            // A model whose slots hang deeper (a door's ZS_POS0_FRONT/_BACK next to its leaf): any ZS_ node below it.
+            return go.GetComponentsInChildren<Transform>(true)
+                .Where(i => i.name.StartsWithIgnoreCase("ZS_"))
+                .Select(i => i.gameObject)
                 .ToList();
         }
     }

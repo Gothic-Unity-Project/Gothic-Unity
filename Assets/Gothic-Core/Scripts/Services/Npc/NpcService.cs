@@ -793,6 +793,49 @@ namespace Gothic.Core.Services.Npc
             _objectToReEnableQueue.Enqueue(npcData);
         }
 
+        /// <summary>
+        /// An NPC lost below the world goes back to its waypoint (NpcRoutineService.GetStartOverPoint) and starts
+        /// over, like a culled one shows up again (ReEnableNpc). Placed at once, so it doesn't hang below the world
+        /// until the re-enable queue reaches it (which places a routine NPC at the same waypoint again). A body lying
+        /// there keeps its loot reachable. A knocked-out NPC is only moved: it stays down until ZS_Unconscious lets it
+        /// get up (a restart stood it up at once). Followers, guides and summons come back next to the hero and keep
+        /// following, like at a time skip.
+        /// </summary>
+        public void ReturnLostNpcToWayPoint(NpcContainer npc, Vector3 lostAt, string reason)
+        {
+            if (npc.Go == null || npc.Vob.Player)
+                return;
+
+            var name = npc.Instance.GetName(NpcNameSlot.Slot0);
+            if (_npcHelperService.IsHeroCompanion(npc.Instance))
+            {
+                var heroGo = ((NpcInstance)_gameStateService.GothicVm.GlobalHero)?.GetUserData()?.Go;
+                if (heroGo != null)
+                {
+                    npc.Go.transform.position = GetFreeAreaAtSpawnPoint(heroGo.transform.position, npc.Go);
+                    Logger.Log($"[NpcLost] {name} {reason} - back next to the hero.", LogCat.Ai);
+                    return;
+                }
+            }
+
+            var point = _npcRoutineService.GetStartOverPoint(npc, lostAt);
+            if (point == null)
+            {
+                Logger.LogWarning($"[NpcLost] {name} {reason} - no waypoint to return to, stays.", LogCat.Ai);
+                return;
+            }
+
+            npc.Go.transform.position = GetFreeAreaAtSpawnPoint(point.Position, npc.Go);
+            if (npc.IsKnockedOut())
+            {
+                Logger.Log($"[NpcLost] {name} {reason} - back at {point.Name}, stays knocked out.", LogCat.Ai);
+                return;
+            }
+
+            ReEnableNpc(npc);
+            Logger.Log($"[NpcLost] {name} {reason} - back at {point.Name}.", LogCat.Ai);
+        }
+
         public string ExtNpcGetNextWp(NpcInstance npc)
         {
             var pos = npc.GetUserData().Go.transform.position;
@@ -978,8 +1021,9 @@ namespace Gothic.Core.Services.Npc
         /// transition of AI_UseMob(-1), at AI_StandUp(Quick), at death, when knocked out and when the NPC starts over
         /// (culled, re-enabled: AiHandler). A world change or load drops the NPCs and mobs together, so nothing is
         /// released there. The last user who was in one of the mob's states leaves it at -1 (Wld_GetMobState
-        /// reads 0, a save doesn't keep it) - a smith killed at the anvil frees it. An NPC only walking there
-        /// doesn't touch it (a lever the hero switched keeps its state).
+        /// reads 0, a save doesn't keep it) - a smith killed at the anvil frees it. A door keeps the state of its leaf;
+        /// a chest goes back to -1 (an NPC doesn't move its lid). An NPC only walking there doesn't touch it (a lever
+        /// the hero switched keeps its state).
         /// </summary>
         public void ReleaseMob(NpcContainer npc)
         {
@@ -990,7 +1034,9 @@ namespace Gothic.Core.Services.Npc
             var mob = prefabProps.CurrentInteractable;
             _mobAnimationService.Stop(mob, npc);
 
-            if (mob != null && npc.Props.CurrentInteractableStateId >= 0 &&
+            // A door stays where its leaf is (an NPC leaves a door it opened open, like the engine). A chest's lid
+            // doesn't follow an NPC (MobAnimationService), so its state goes back like any other mob's.
+            if (mob != null && npc.Props.CurrentInteractableStateId >= 0 && !mob.Vob.IsDoor() &&
                 !_vobService.GetOtherMobUsers(mob, npc).Any())
                 mob.MobState = -1;
 

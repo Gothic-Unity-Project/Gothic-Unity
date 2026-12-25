@@ -276,6 +276,21 @@ namespace Gothic.Core.Const
         public const float NpcDestinationReachedThreshold = 0.6f;
         public const float NpcRotationSpeed = 500f;
 
+        // An NPC's wall at hip height: a sphere of this radius (at most half the root's height) around its root, hits
+        // flatter than this normal.y are floors. The root motion's wall slide (AnimationSystem) and the blocked walk's
+        // obstacle probe (NpcMoveBody) use the same one - the probe must see what stopped the walk.
+        public const float NpcWallProbeRadius = 0.3f;
+        public const float NpcWallMaxNormalY = 0.5f;
+
+        public static float GetNpcWallProbeRadius(float restRootHeight)
+        {
+            return Mathf.Min(NpcWallProbeRadius, restRootHeight * 0.5f);
+        }
+
+        // A thin ray down slips through the seam between two floor meshes, a sphere of this radius doesn't: the ground
+        // under an NPC (NpcMoveBody.TryGetGround) and the "below the world" check of a fall (NpcJumpFall).
+        public const float NpcGroundSeamProbeRadius = 0.15f;
+
         // Immersion option dialogFreeMovement: meters between hero and NPC for starting and keeping a dialog.
         public const float DialogFreeMovementRadius = 5f;
         // Immersion option dialogFreeMovement: meters between hero and NPC from which walking away slows down

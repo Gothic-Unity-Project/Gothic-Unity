@@ -1,16 +1,19 @@
 using System;
 using System.Linq;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
+using Gothic.Core.Creator;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
+using Gothic.Core.Models.Vob.WayNet;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.World;
 using MyBox;
 using Reflex.Attributes;
 using ZenKit;
+using UnityEngine;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -22,6 +25,7 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
+        [Inject] private readonly WayNetService _wayNetService;
 
 
         private DaedalusVm _vm => _gameStateService.GothicVm;
@@ -39,6 +43,27 @@ namespace Gothic.Core.Services.Npc
         private void OnGameTimeMinuteChanged(DateTime now)
         {
             RecalculateAllNpcRoutines(endRoutineStates: true);
+        }
+
+        /// <summary>
+        /// Where the NPC starts over - the engine's point (OpenGothic Npc::currentTaPoint): the waypoint its routine
+        /// wants it at right now (culled and back, time skip). Lost below the world (lostAt given), it has to go
+        /// somewhere: without a routine waypoint self.wp, then the last waynet point it reached (a monster: its spawn
+        /// point), else the one nearest to lostAt. Null: no routine waypoint (or one the world doesn't have) and not
+        /// lost - a culled NPC then stays where it is.
+        /// </summary>
+        public WayNetPoint GetStartOverPoint(NpcContainer npc, Vector3? lostAt = null)
+        {
+            var name = npc.Props.RoutineCurrent?.Waypoint;
+            var point = name.NotNullOrEmpty() ? _wayNetService.GetWayNetPoint(name) : null;
+            if (point != null || lostAt == null)
+                return point;
+
+            if (npc.Instance.Wp.NotNullOrEmpty())
+                point = _wayNetService.GetWayNetPoint(npc.Instance.Wp);
+            point ??= npc.Props.CurrentWayPoint;
+            point ??= npc.Props.CurrentFreePoint;
+            return point ?? _wayNetService.FindNearestWayPoint(lostAt.Value);
         }
 
         /// <summary>

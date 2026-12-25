@@ -6,6 +6,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.World;
+using JetBrains.Annotations;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Daedalus;
@@ -46,12 +47,7 @@ namespace Gothic.Core.Services.Npc
         private string _pendingRoom;
         private int _pendingRoomChecks;
         private float _lastUseMobTime;
-        private IInteractiveObject _lastUseMob;
-
-        /// <summary>
-        /// Npc_GetDetectedMob / Npc_IsDetectedMobOwnedBy*: the mob the hero uses (or used last).
-        /// </summary>
-        public IInteractiveObject HeroDetectedMob { get; private set; }
+        private VobContainer _lastUseMob;
 
         /// <summary>
         /// Snd_IsSourceNpc / Npc_CanSeeSource: who made the last noise.
@@ -124,22 +120,23 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The hero grabs a mob (chest lid, door, bed, ...) or puts a lock pick in its lock.
+        /// The hero grabs a mob (chest lid, door, bed, ...) or puts a lock pick in its lock: it is his detectedMob
+        /// (NpcProperties.DetectedMob, read by NpcHelperService.GetDetectedMob) until he uses another one.
         /// </summary>
-        public void OnHeroUsesMob(IInteractiveObject mob)
+        public void OnHeroUsesMob([CanBeNull] VobContainer container)
         {
-            if (mob == null)
+            if (container?.Vob is not IInteractiveObject mob)
                 return;
-
-            HeroDetectedMob = mob;
-            if (mob == _lastUseMob && Time.time < _lastUseMobTime + _sameMobRepeatSeconds)
-                return;
-            _lastUseMob = mob;
-            _lastUseMobTime = Time.time;
 
             var hero = _gameStateService.GothicVm.GetHeroContainer();
-            if (hero == null)
+            if (hero?.Props == null)
                 return;
+
+            hero.Props.DetectedMob = container;
+            if (container == _lastUseMob && Time.time < _lastUseMobTime + _sameMobRepeatSeconds)
+                return;
+            _lastUseMob = container;
+            _lastUseMobTime = Time.time;
 
             if (_npcAiService.BroadcastPassivePerception(hero, VmGothicEnums.PerceptionType.AssessUseMob,
                     hero.Instance, hero.Instance))
@@ -177,7 +174,9 @@ namespace Gothic.Core.Services.Npc
         {
             _worldItemIds.Clear();
             _insertedWorldItems.Clear();
-            HeroDetectedMob = null;
+            var hero = _gameStateService.GothicVm?.GetHeroContainer();
+            if (hero?.Props != null)
+                hero.Props.DetectedMob = null;
             _lastUseMob = null;
             if (_saveGameService.CurrentWorldName == null)
                 return;
@@ -243,49 +242,6 @@ namespace Gothic.Core.Services.Npc
             SoundSourceNpc = hero;
             _npcAiService.BroadcastPassivePerception(hero, VmGothicEnums.PerceptionType.AssessQuietSound,
                 hero.Instance, hero.Instance);
-        }
-
-        /// <summary>
-        /// Npc_GetDetectedMob: the scheme name of the mob the hero uses, e.g. "CHESTBIG". Empty for nothing (only the
-        /// hero's mob is known).
-        /// </summary>
-        public string GetHeroDetectedMobScheme()
-        {
-            return HeroDetectedMob.GetVisualScheme();
-        }
-
-        /// <summary>
-        /// Npc_IsDetectedMobOwnedByNpc: the hero's mob belongs to the NPC (oCMob owner = the NPC's instance name).
-        /// </summary>
-        public bool IsHeroDetectedMobOwnedBy(NpcInstance npc)
-        {
-            var owner = (HeroDetectedMob as IMovableObject)?.Owner;
-            if (npc == null || string.IsNullOrEmpty(owner))
-                return false;
-            var npcName = _gameStateService.GothicVm.GetSymbolByIndex(npc.Index)?.Name;
-            return owner.Equals(npcName, StringComparison.OrdinalIgnoreCase);
-        }
-
-        /// <summary>
-        /// Npc_IsDetectedMobOwnedByGuild: the hero's mob belongs to the guild (oCMob ownerGuild, e.g. "GIL_GRD").
-        /// </summary>
-        public bool IsHeroDetectedMobOwnedByGuild(int guild)
-        {
-            var ownerGuild = (HeroDetectedMob as IMovableObject)?.OwnerGuild;
-            if (string.IsNullOrEmpty(ownerGuild))
-                return false;
-            try
-            {
-                var symbol = _gameStateService.GothicVm.GetSymbolByName(ownerGuild);
-                var ownerGuildId = symbol != null ? symbol.GetInt(0) : int.TryParse(ownerGuild, out var id) ? id : -1;
-                return ownerGuildId == guild;
-            }
-            catch (Exception e)
-            {
-                // A mod's owner guild that names no int constant.
-                Logger.LogWarning($"[HeroPerc] Owner guild '{ownerGuild}' isn't a guild: {e.Message}", LogCat.Ai);
-                return false;
-            }
         }
     }
 }

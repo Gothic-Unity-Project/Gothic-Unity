@@ -42,6 +42,9 @@ namespace Gothic.Core.Services.Npc
         // A sight line looks through at most this many see-through polygons of one collider, a step past each.
         private const int _maxSeeThroughSteps = 8;
         private const float _seeThroughStep = 0.01f;
+        // The engine forgets the mob an NPC ran into once it moved away (10 cm); ours also stops its walk over a few
+        // frames before the scripts' AI_UseMob starts.
+        private const float _detectedMobKeepDistance = 0.5f;
 
         // Sight lines (CanSeeNpc): their hits, per collider the materials drawn on its mesh (null: none to look
         // through) and per material whether sight passes it. Both caches hold one world's objects.
@@ -92,15 +95,52 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The mob's state as Wld_GetMobState reads it (set while an NPC uses the mob).
+        /// The engine's detectedMob - the one reader for the Npc_*DetectedMob* externals, AI_UseMob and
+        /// Wld_GetMobState. The state is NpcProperties.DetectedMob for everyone: the hero's is the mob he grabbed or
+        /// tried to pick last (HeroPerceptionService.OnHeroUsesMob), kept until he uses another one. An NPC's is the
+        /// mob it uses, else the one it ran into (a closed door, PERC_MOVEMOB) while it still stands there.
+        /// </summary>
+        [CanBeNull]
+        public VobContainer GetDetectedMob([CanBeNull] NpcContainer npc)
+        {
+            if (npc?.Props == null)
+                return null;
+            if (IsHero(npc))
+                return npc.Props.DetectedMob;
+            if (npc.IsUsingMob())
+                return npc.PrefabProps.CurrentInteractable;
+
+            var mob = npc.Props.DetectedMob;
+            if (mob == null || npc.Go == null)
+                return null;
+
+            var moved = npc.Go.transform.position - npc.Props.DetectedMobPosition;
+            return moved.sqrMagnitude <= _detectedMobKeepDistance * _detectedMobKeepDistance ? mob : null;
+        }
+
+        /// <summary>
+        /// GetDetectedMob if it has this scheme (DOOR), else null.
+        /// </summary>
+        [CanBeNull]
+        public VobContainer GetDetectedMob([CanBeNull] NpcContainer npc, string scheme)
+        {
+            var mob = GetDetectedMob(npc);
+            return mob != null && mob.Vob.GetVisualScheme().EqualsIgnoreCase(scheme) ? mob : null;
+        }
+
+        /// <summary>
+        /// The mob's state as Wld_GetMobState reads it (set while an NPC uses the mob): the NPC's mob, the one it ran
+        /// into (B_MoveMob asks for its door), else the nearest of the scheme (engine availableMob).
         /// </summary>
         public int ExtWldGetMobState(NpcInstance npcInstance, string scheme)
         {
             var npcGo = GetNpc(npcInstance);
 
-            var prefabProps = npcInstance.GetUserData().PrefabProps;
+            var npcContainer = npcInstance.GetUserData();
+            var prefabProps = npcContainer.PrefabProps;
 
             var mob = prefabProps.CurrentInteractable ??
+                      GetDetectedMob(npcContainer, scheme) ??
                       _vobService.GetFreeInteractableWithin10M(npcGo.transform.position, scheme);
 
             if (mob?.Props is not InteractiveProperties)

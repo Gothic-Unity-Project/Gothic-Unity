@@ -45,7 +45,8 @@ unless a module is named. Decisions: `Docs/adr/2026-10-31-npc-ai-port.md`.
 | `Actions/AnimationActions/Attack` | `AI_Attack`: picks the fight move (`FightAiMove`) and queues `AttackPlayAni` |
 | `Actions/AnimationActions/AttackPlayAni` | one fight move: hit frame, engine combo, run attack, strafe, ranged follow-up, swimming |
 | `Domain/Npc/NpcChaseMovement` (one per AttackPlayAni) | running after the target: NavMesh steering, climb, ladder, drop, give-up timer |
-| `Actions/AnimationActions/AbstractWalkAnimationAction2` | walking to WP/FP/NPC/item/mob, incl. ladders on the way |
+| `Actions/AnimationActions/AbstractWalkAnimationAction2` | walking to WP/FP/NPC/item/mob, incl. ladders and obstacles on the way |
+| `Domain/Npc/NpcWalkObstacleDomain` (static, state in `NpcProperties.WalkBlock`) | a walk or run that is blocked: climb, walk along (bounce), stop - see below |
 | `Adapters/Npc/NpcJumpFall` (via `INpcJumpFallFactory`) | falling, climbing, ladders, throws - only the tick; rules in `Domain/Npc/NpcFallDomain` and `Services/Movement/LedgeService` |
 | `Services/Npc/NpcNavMeshService` | NavMesh steer points and ladder links |
 
@@ -55,6 +56,93 @@ Platform and game version ports (in `Services/Context/`, registered in the modul
   `heroBlock` in Gothic.ini [GOTHIC_VR_IMMERSION]), Flat has its own.
 - `IContextRangedCombatService`: ranged damage, hit chance and the bow's reference range (also its weapon range). `Gothic1/.../G1RangedCombatService`, `Gothic2/...`.
 - `IMeleeDamageRule`: G1 critical hit vs G2 hit chance. `G1MeleeDamageRule`, `G2MeleeDamageRule`.
+
+## Obstacles on the way
+
+Like the engine (OpenGothic `MoveAlgo::onMoveFailed`, `Npc::tryJump`), always on. Decisions:
+`Docs/adr/2026-12-22-npc-walk-obstacles.md`.
+
+1. Every walk tick (`AbstractWalkAnimationAction2.HandleObstacle`, the fight's run in `NpcChaseMovement.Steer`) calls
+   `NpcWalkObstacleDomain.Tick` with the NPC's `NpcWalkBlock` (on the NPC, so the fight's 0.5 s run steps share it).
+   Every 0.3 s it compares the way made with the walk animation's speed (`AnimationSystem.GetMovementSpeed`, read
+   only when a sample is due); a gap between ticks (the NPC stood) starts the sampling over.
+2. Less than 30 %: blocked. One probe, `INpcWalkProbe.TryGetObstacleAhead` (`NpcMoveBody`: the root motion's wall
+   sphere at hip height, a ray at hip and knee height, Default layer).
+3. Nothing found (another NPC, deep water - Default layer only): walk on, logged every 8 s at most. Glancing
+   (`|dot(side, normal)| >= 0.4`): turn 5..35 deg to the first free side and hold that heading 1.5 s
+   (`NpcWalkBlock.SlideDirection`, no turn to the goal meanwhile, no samples for the first 0.5 s). Head-on: climb (`INpcJumpFall.TryStartClimb`,
+   JumpUpLow/Mid) if the goto hint allows it, else the same turns. The hints (`NpcGoToHint`, the engine's):
+   `Way` (GoToWp, GoToFp, GoToNpc) and `Enemy` (chase) climb; `Item` (GoToItem) and `Flee` only turn; `NextFp`
+   (GoToNextFp) ends its walk head-on. UseMob's walk ignores obstacles (`IsBlockedByObstacles`): it walks into the
+   mob.
+4. No free side, or the 4th block within 1.5 m and 8 s: stop. The action decides how (`OnBlockedByObstacle`):
+   walks stand while `NpcWalkObstacleDomain.IsHeld` (same hint, same spot, goal within 30 deg, at most 10 s);
+   GoToNextFp ends;
+   Flee stands like a walk until its 3 s step ends (`ZS_Flee_Loop` looks for a way again); the chase returns
+   `Unreachable`. No teleport.
+5. One log line per block: `[NpcWalk] <npc> blocked -> climbs X m / slides +N deg / stops (reason)` (LogCat.Ai).
+
+Lost NPCs: an NPC falling 100 m without ground, or with no ground within the rest of those 100 m below (one ray every
+0.25 s of a fall, `NpcJumpFall.IsBelowTheWorld` - it fell from inside a cliff; before, the culling at
+`NpcCullingDistance` 50 m deactivated it long before 100 m and it hung below the world), goes back with
+`NpcService.ReturnLostNpcToWayPoint` (`NpcRoutineService.GetStartOverPoint` - the one "where does it start over"
+rule `AiHandler.ReEnableNpc` uses too: the routine's waypoint, lost also `self.wp`, `CurrentWayPoint`,
+`CurrentFreePoint`, nearest) and starts over (`ReEnableNpc`); a knocked-out one is only moved and stays down, hero
+companions go next to the hero. Logged `[NpcLost]`. Culled NPCs with a routine come back at its
+waypoint anyway (`NpcMeshCullingDomain`, `AiHandler.ReEnableNpc`). The root motion's wall slide and the probe share
+one wall (`Constants.NpcWallProbeRadius` / `NpcWallMaxNormalY`).
+
+Culled while falling, sliding or climbing, the move ends (`NpcJumpFall.OnDisable`).
+
+Fight moves (strafe, jump back, attacks, the fight's run) have no physics: `AbstractAnimationAction.Start` makes the
+body kinematic, only walks turn physics on - no capsule steps the NPC up or keeps it off walls. Like the engine
+(OpenGothic `MoveAlgo::tick`: `Npc::tryMove`, then the ground under the new position):
+- the root motion's wall slide (`AnimationSystem.SlideAlongWalls`) casts its hip sphere from a radius behind the root (a
+  sphere that already touches the wall doesn't see it) and stops a slide that runs into a second wall (a corner, a
+  rocky cliff's next face);
+- `NpcJumpFall.FollowGround` (in `CheckFall`, the ground ray it casts anyway) keeps a kinematic body on the ground
+  within STEP_HEIGHT, up or down; ground higher than a step under the new position stops the move where it was
+  (`[NpcJumpFall] <npc> stops at higher ground`, every 8 s at most). Before, a bandit's strafe went into a rising cliff
+  until his hips were below it, the ground ray found nothing and he fell through the world.
+
+Per-frame cost per walking NPC: a few vector operations; probes (up to ~45 rays/sphere casts) only once per block.
+Per moving fight NPC: up to two sphere casts (the second only at a wall). Nothing is saved.
+
+### Doors on the way
+
+Like the engine (OpenGothic `MoveAlgo::onMoveFailed`: `setDetectedMob` + `PERC_MOVEMOB`), always on. Decisions:
+`Docs/adr/2026-12-22-npc-open-doors.md`.
+
+1. A door leaf (VobItem layer) doesn't stop the walk's root motion, so `NpcWalkObstacleDomain.Tick` looks for it: every
+   0.25 s one ray (`INpcWalkProbe.TryGetDoorAhead`, `NpcMoveBody`: hip height, `Constants.MobLockableMask`, the first
+   hit a door's `VobLoader`) up to 1.6 m ahead. A closed door (`VobContainer.IsClosedDoor`: not a bed, `MobState`
+   <= 0) within 0.7 m, still in front (45 deg) and closer than the goal: the NPC stops like at a wall (`NpcWalkBlock.StopDoor`, held 10 s,
+   released at once when the door opens) - `Step.Door` the first time per door in 10 s, else `Stopped`.
+2. `Step.Door`: the walk (`AbstractWalkAnimationAction2`) and the fight's run (`NpcChaseMovement`) call
+   `NpcAiService.PerceiveDoorInTheWay`: `NpcProperties.DetectedMob` = the door, then `PERC_MOVEMOB` to itself
+   (other = self). Logged `[NpcDoor] <npc>: closed door '<name>' (<visual>) in the way -> PERC_MOVEMOB` or
+   `-> stands, no PERC_MOVEMOB`. It returns whether the scripts replaced the NPC's current action: that walk or
+   run returns at once (the chase's `Step.Replaced`) and touches nothing; otherwise it stands (`OnBlockedByObstacle`,
+   the chase's `Unreachable`).
+3. The scripts' `B_MoveMob`: `Npc_GetDetectedMob(self)` (`NpcHelperService.GetDetectedMob`, the one reader for hero and
+   NPCs: the mob in use, else the detected one within 0.5 m of where it was met; the hero's is the mob he used last)
+   gives `DOOR`; G2/mods check `Wld_GetMobState(self, "DOOR") == 0`
+   (the detected mob first), `Npc_ClearAIQueue`, `AI_UseMob(DOOR, 1)`, `AI_UseMob(DOOR, -1)`, `AI_ContinueRoutine`.
+   G1: `AIV_MOVINGMOB` 0 -> `AI_UseMob(DOOR, 1)`, else `ZS_WaitForPassage` (`Npc_IsWayBlocked` answers 0, so it ends
+   at once).
+4. `UseMob` takes the detected door, `MobLockService.CanNpcOpen` (OpenGothic: a pick lock only with its key; the
+   lock stays, `VrHinge` holds the leaf again once shut), the
+   nearest slot (`ZS_POS0_FRONT`/`_BACK`, `VobService.GetSlots` finds them below the leaf too), then
+   `T_DOOR_FRONT_STAND_2_S0`, `T_DOOR_FRONT_S0_2_S1`; `MobAnimationService.OnStateChanged` raises
+   `GlobalEventDispatcher.DoorMovedByNpc` and the VR hinge swings (`VRVobDoor` -> `IVrHinge.SwingTo`). Leaving
+   (-1) from S1 uses `T_DOOR_FRONT_S1_2_STAND` directly (OpenGothic `canQuitAtState`), so the door stays open;
+   `ReleaseMob` keeps a hinge mob's state. G1 never sends -1: the next walk leaves the door first
+   (`AbstractWalkAnimationAction2.Start`).
+
+Doors are usable mobs now (`VobService.RegisterUsableMob`, `VobsInteractable["DOOR"]`), like the engine's
+`availableMob`. Per walking NPC: one ray every 0.25 s plus a few vector operations per frame. Saved: the door's state
+(`MobStatesSaveSection`; a locked door saved open stays open, `VrHinge.Lock`). Not saved: the detected mob and the
+stop. Not tested in EditMode: the door rules need a `VobContainer` (a native ZenKit VOB).
 
 ## Feature switches
 
@@ -79,6 +167,8 @@ features of the port on or off - check them before you assume a behaviour comes 
 | change which parade an NPC shows (Gothic 1 and 2 names) | `AnimationService.GetParadeAnimationName` |
 | change how an NPC stumbles when hit (front: a step back) | `FightService.OnHitChangeAnimation` |
 | change how an NPC runs after its target (stuck, ladders, give up) | `NpcChaseMovement` |
+| change what a blocked walk does (climb, walk along, stop) | `NpcWalkObstacleDomain` (with `NpcWalkObstacleDomainTest`), the walk's goto hint in its action |
+| change how NPCs find, stop at and open doors | `NpcWalkObstacleDomain` (door probe, stop), `NpcAiService.PerceiveDoorInTheWay` (`PERC_MOVEMOB`), `UseMob` + `MobLockService.CanNpcOpen` (open, locks) |
 | change melee damage | `MeleeDamageDomain`, G1/G2 formula in the module's `*MeleeDamageRule` |
 | change spell effects or an NPC's spell cast | `SpellHitDomain` |
 | change arrows and bolts | `ProjectileService` (flight), `RangedHitDomain` + `*RangedCombatService` (damage) |
