@@ -21,24 +21,38 @@ namespace Gothic.Core.Domain.Achievements
         /// </summary>
         public static List<AchievementDefinition> Parse(string json, List<string> errors)
         {
-            var definitions = new List<AchievementDefinition>();
+            return ParseFile(json, errors).Definitions;
+        }
+
+        /// <summary>
+        /// The whole file: { "credit": { "en": ... }, "scriptCalls": { "unlock", "getStat", "incrementStat" },
+        /// "achievements": [ ... ] } - credit and scriptCalls are optional (Parse()).
+        /// </summary>
+        public static AchievementDefinitionFile ParseFile(string json, List<string> errors)
+        {
+            var file = new AchievementDefinitionFile();
+            var definitions = file.Definitions;
             var ids = new HashSet<string>();
 
+            JObject root;
             JArray entries;
             try
             {
-                entries = JObject.Parse(json)["achievements"] as JArray;
+                root = JObject.Parse(json);
+                entries = root["achievements"] as JArray;
             }
             catch (Exception e)
             {
                 errors.Add($"The file isn't valid JSON: {e.Message}");
-                return definitions;
+                return file;
             }
+
+            ParseFileFields(root, file, errors);
 
             if (entries == null)
             {
                 errors.Add("The file has no \"achievements\" list.");
-                return definitions;
+                return file;
             }
 
             foreach (var entry in entries)
@@ -58,7 +72,35 @@ namespace Gothic.Core.Domain.Achievements
                 }
             }
 
-            return definitions;
+            return file;
+        }
+
+        /// <summary>
+        /// A broken credit or scriptCalls object is named in errors; the achievements still load.
+        /// </summary>
+        private static void ParseFileFields(JObject root, AchievementDefinitionFile file, List<string> errors)
+        {
+            try
+            {
+                if (root["credit"] != null)
+                    file.Credit = LocalizedTextParser.Parse(root["credit"], "credit");
+
+                if (root["scriptCalls"] is JObject calls)
+                {
+                    file.ScriptCalls = new AchievementScriptCalls
+                    {
+                        Unlock = calls.Value<string>("unlock"),
+                        GetStat = calls.Value<string>("getStat"),
+                        IncrementStat = calls.Value<string>("incrementStat")
+                    };
+                }
+                else if (root["scriptCalls"] != null)
+                    throw new FormatException("\"scriptCalls\" isn't an object");
+            }
+            catch (Exception e)
+            {
+                errors.Add($"The file's fields: {e.Message}");
+            }
         }
 
         private static AchievementDefinition ParseDefinition(JObject entry)
@@ -151,6 +193,11 @@ namespace Gothic.Core.Domain.Achievements
             {
                 condition.Kind = AchievementConditionKind.Distinct;
                 condition.Name = RequireString(json, "distinct");
+            }
+            else if (json["scriptUnlock"] != null)
+            {
+                condition.Kind = AchievementConditionKind.ScriptUnlock;
+                condition.Name = RequireString(json, "scriptUnlock").ToUpperInvariant();
             }
             else
                 throw new FormatException($"unknown condition {json.ToString(Newtonsoft.Json.Formatting.None)}");

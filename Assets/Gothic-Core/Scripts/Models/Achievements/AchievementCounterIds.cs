@@ -11,5 +11,9 @@ namespace Gothic.Core.Models.Achievements
 
         /// <summary>Distinct: a document from an item (book, letter, map) was shown. Key = DocModel.SourceName.</summary>
         public const string DocumentShown = "document.shown";
+
+        /// <summary>Prefix of a mod's own stat (AchievementScriptCalls.IncrementStat), e.g.
+        /// "script.STAT_ACHIEVEMENT_28".</summary>
+        public const string ScriptStatPrefix = "script.";
     }
 }

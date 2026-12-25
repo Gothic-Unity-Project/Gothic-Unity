@@ -52,6 +52,9 @@ namespace Gothic.Core.Domain.Achievements
                     return run.GetCounter(condition.Name) >= condition.Count;
                 case AchievementConditionKind.Distinct:
                     return run.GetDistinctCount(condition.Name) >= condition.Count;
+                case AchievementConditionKind.ScriptUnlock:
+                    // A moment, no state: only the scripts' own unlock call itself.
+                    return fact.Kind == AchievementFactKind.ScriptUnlock && fact.StringKey == condition.Name;
                 default:
                     return false;
             }

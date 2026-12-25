@@ -17,6 +17,12 @@ namespace Gothic.Core.Models.Achievements
         public string IconTexture;
 
         /// <summary>
+        /// A picture file (full path) for the entry's state - the locked one while it isn't earned - or null. Wins
+        /// over IconItem and IconTexture.
+        /// </summary>
+        public string IconImage;
+
+        /// <summary>
         /// An item instance drawn as the icon (ItemIconService), or null. Wins over IconTexture when it renders.
         /// </summary>
         public string IconItem;

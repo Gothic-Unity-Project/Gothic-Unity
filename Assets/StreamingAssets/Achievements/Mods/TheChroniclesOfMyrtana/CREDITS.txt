@@ -1,0 +1,26 @@
+The Chronicles of Myrtana - achievements
+=========================================
+
+Achievements, titles, descriptions and icons: The Chronicles of Myrtana team - total legends.
+Used with permission under the GothicMOD licence. Huge thanks to the team for letting
+Gothic-Unity players chase their achievements in VR!
+
+Which parts are theirs (GothicMOD licence, section 4(b)):
+- every title and description in Achievements.json ("title", "description"), as published by
+  the team on Steam (app 1467450), unchanged, in English, German and Polish
+- every picture in the Icons folder (unlocked and locked icon per achievement), unchanged
+
+Gothic-Unity's own part is only the unlock conditions ("condition") and the file format.
+
+Licence notice, as the team publishes it (GothicMOD-License.txt of the mod):
+
+    Copyright (c) 2021-2026 The Chronicles Of Myrtana Team
+    Dieses Werk kann durch jedermann in nichtkommerzieller Form
+    gemäß den Bestimmungen der GothicMOD Lizenz genutzt werden.
+    Die Lizenzbedingungen können unter http://www.gothic2.de/mod
+    oder unter http://www.piranha-bytes.com/mod abgerufen werden.
+
+(English: this work may be used by anyone in non-commercial form under the terms of the
+GothicMOD licence. The licence terms are available at the addresses above.)
+
+Non-commercial use only. Gothic-Unity is free and non-commercial.
