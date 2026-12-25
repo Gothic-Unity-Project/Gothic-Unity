@@ -45,18 +45,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             return _destination;
         }
 
-        // Like the engine (GT_Flee): an obstacle is walked around, never climbed.
+        // Like the engine (GT_Flee): an obstacle is walked around, never climbed. One it can't get past holds it
+        // (the base's OnBlockedByObstacle) until _maxSeconds end the step - ZS_Flee_Loop then looks for a way.
         protected override NpcGoToHint GoToHint => NpcGoToHint.Flee;
-
-        /// <summary>
-        /// Can't get past a low obstacle (a crate, a rock below the wall ray): it stops, the next step looks for a way
-        /// again. (With the flee PR #592 it waits like a cornered one.)
-        /// </summary>
-        protected override void OnBlockedByObstacle()
-        {
-            StopWalk();
-            _startTime = Time.time;
-        }
 
         public override void Tick()
         {
