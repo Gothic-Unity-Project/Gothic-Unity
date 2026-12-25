@@ -103,13 +103,14 @@ namespace Gothic.Core
 
         /// <summary>
         /// A script wants the hero to play an animation (AI_PlayAni on him). string = its name. The VR hero has no
-        /// AnimationSystem: his VR body plays those that move the whole body (VrHeroDownPose).
+        /// AnimationSystem: VRHeroBody routes it - whole-body ones to VrHeroDownPose, else VrHeroScenePose while a
+        /// cutscene camera shows him.
         /// </summary>
         public static readonly UnityEvent<string> HeroAnimationRequested = new();
         // AI_Wait on the hero (seconds) - between his animations above.
         public static readonly UnityEvent<float> HeroWaitRequested = new();
-        // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM) only
-        // has its seconds.
+        // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM)
+        // only has its seconds.
         public static readonly UnityEvent<float> HeroLineStarted = new();
         public static readonly UnityEvent HeroLineEnded = new();
 

@@ -29,6 +29,7 @@ namespace Gothic.Core.Services.Npc
 {
     public class NpcAiService
     {
+        private const float _cutsceneJumpSwimSeconds = 10f;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly WayNetService _wayNetService;
@@ -448,7 +449,8 @@ namespace Gothic.Core.Services.Npc
                 new AnimationAction(float0: seconds),
                 npcContainer));
 
-            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+            // The VR body decides who plays it (VRHeroBody): not only for cutscene cameras.
+            if (npc.IsHero(_gameStateService.GothicVm))
                 GlobalEventDispatcher.HeroWaitRequested.Invoke(seconds);
         }
 
@@ -502,8 +504,9 @@ namespace Gothic.Core.Services.Npc
         {
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(name), npc.GetUserData()));
 
-            // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it right away.
-            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
+            // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it right away. It
+            // plays whole-body animations without a camera too (New Balance's intro), so no EnableCutsceneCameras here.
+            if (npc.IsHero(_gameStateService.GothicVm))
                 GlobalEventDispatcher.HeroAnimationRequested.Invoke(name);
         }
 
@@ -1150,7 +1153,14 @@ namespace Gothic.Core.Services.Npc
 
         public VmGothicEnums.BodyState ExtGetBodyState(NpcInstance npc)
         {
-            return npc.GetUserData().Props.BodyState;
+            var props = npc.GetUserData().Props;
+            // The script of the ship's last scene goes on once he swims. Where the animation leaves him - above the
+            // water, at the hull - must not stop it.
+            var sinceJump = Time.time - props.CutsceneJumpEndTime;
+            if (sinceJump >= 0f && sinceJump < _cutsceneJumpSwimSeconds && !props.IsDead)
+                return VmGothicEnums.BodyState.BsSwim;
+
+            return props.BodyState;
         }
 
         /// <summary>

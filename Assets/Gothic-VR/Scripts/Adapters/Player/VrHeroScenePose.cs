@@ -14,14 +14,16 @@ namespace Gothic.VR.Adapters.Player
     /// <summary>
     /// The hero's body while a cutscene camera shows it from outside: it plays what the scripts tell the hero meanwhile
     /// (AI_PlayAni, AI_Wait in turn, e.g. New Balance: T_MAGRUN_2_HEASHOOT, 1 s, T_HEASHOOT_2_STAND when Xardas heals
-    /// him), otherwise it stands at ease. Animations that lift or lower the whole body are VrHeroDownPose's.
+    /// him), otherwise it stands at ease. Animations that lift or lower the whole body are VrHeroDownPose's -
+    /// VRHeroBody routes each script step (Enqueue, EnqueueWait).
     /// </summary>
     public class VrHeroScenePose : IDisposable
     {
         [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
 
         private const string _standingAnimation = "S_RUN";
-        // The people around him stand with it (their routines). Without it he stood ready to fight, arms away from the body.
+        // The people around him stand with it (their routines). Without it he stood ready to fight, arms away from the
+        // body.
         private const string _relaxedOverlay = "HUMANS_RELAXED.MDS";
         private static readonly string[] _idleAnimations =
         {
@@ -38,16 +40,12 @@ namespace Gothic.VR.Adapters.Player
 
         public void Initialize()
         {
-            GlobalEventDispatcher.HeroAnimationRequested.AddListener(OnHeroAnimationRequested);
-            GlobalEventDispatcher.HeroWaitRequested.AddListener(OnHeroWaitRequested);
             GlobalEventDispatcher.CutsceneCameraEnded.AddListener(OnCutsceneCameraEnded);
             GlobalEventDispatcher.HeroLineEnded.AddListener(OnHeroLineEnded);
         }
 
         public void Dispose()
         {
-            GlobalEventDispatcher.HeroAnimationRequested.RemoveListener(OnHeroAnimationRequested);
-            GlobalEventDispatcher.HeroWaitRequested.RemoveListener(OnHeroWaitRequested);
             GlobalEventDispatcher.CutsceneCameraEnded.RemoveListener(OnCutsceneCameraEnded);
             GlobalEventDispatcher.HeroLineEnded.RemoveListener(OnHeroLineEnded);
         }
@@ -57,7 +55,8 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private void OnHeroLineEnded()
         {
-            if (_animation != null && _animation.StartsWith(DaedalusConst.DialogGesturePrefix, StringComparison.OrdinalIgnoreCase))
+            if (_animation != null &&
+                _animation.StartsWith(DaedalusConst.DialogGesturePrefix, StringComparison.OrdinalIgnoreCase))
                 _animation = null;
 
             var count = _steps.Count;
@@ -70,14 +69,20 @@ namespace Gothic.VR.Adapters.Player
             }
         }
 
-        private void OnHeroAnimationRequested(string animation)
+        /// <summary>
+        /// A script's animation on the hero, played in turn while a camera shows him. Nobody watches otherwise:
+        /// gestures of the hero aren't shown to the player in his own body.
+        /// </summary>
+        public void Enqueue(string animation)
         {
-            // Nobody watches: gestures of the hero aren't shown to the player in his own body.
             if (_cutsceneCameraService.IsPlaying)
                 _steps.Enqueue((animation, 0f));
         }
 
-        private void OnHeroWaitRequested(float seconds)
+        /// <summary>
+        /// AI_Wait on the hero between two of those steps.
+        /// </summary>
+        public void EnqueueWait(float seconds)
         {
             if (_cutsceneCameraService.IsPlaying)
                 _steps.Enqueue((null, seconds));
@@ -91,8 +96,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// An animation holds its last frame until the next one. After the last one he stands like his overlay tells him
-        /// (New Balance's PRE_START.MDS: holding his belly).
+        /// An animation holds its last frame until the next one. After the last one he stands like his overlay tells
+        /// him (New Balance's PRE_START.MDS: holding his belly).
         /// </summary>
         public void Update(VRHeroBodyAnimator animator)
         {
