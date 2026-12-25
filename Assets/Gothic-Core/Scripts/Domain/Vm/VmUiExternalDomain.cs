@@ -212,7 +212,7 @@ namespace Gothic.Core.Domain.Vm
         /// <summary>
         /// posX/posY are percent of the screen, -1 centers the text.
         /// </summary>
-        private void PrintScreen(string message, int posX, int posY, string font, int seconds)
+        public void PrintScreen(string message, int posX, int posY, string font, int seconds)
         {
             if (string.IsNullOrWhiteSpace(message))
                 return;
