@@ -45,11 +45,11 @@ namespace Gothic.Core.Models.Config
                 return defaultValue;
         }
         
-        private void SetString(string section, string key, string value, bool isCreateAllowed = false)
+        private void SetString(string section, string key, string value)
         {
             _config[key] = value;
 
-            _gothicIniWriter.WriteSetting(section, key, value, isCreateAllowed);
+            _gothicIniWriter.WriteSetting(section, key, value);
             GlobalEventDispatcher.PlayerPrefUpdated.Invoke(key, value);
         }
 
@@ -59,7 +59,10 @@ namespace Gothic.Core.Models.Config
         /// </summary>
         public void SetScriptInt(string section, string key, int value)
         {
-            SetString(section, key, value.ToString(), isCreateAllowed: true);
+            var text = value.ToString();
+            _config[key] = text;
+            _gothicIniWriter.WriteSetting(section, key, text, isCreateAllowed: true);
+            GlobalEventDispatcher.PlayerPrefUpdated.Invoke(key, text);
         }
         
         public int GetInt(string settingName, int defaultValue = 0)
