@@ -164,21 +164,29 @@ namespace Gothic.Core.Domain.Meshes.Builder
             // The cached world mesh is only read here, which is thread-safe.
             var lightMappedCells = new HashSet<long>();
             var floorCells = new Dictionary<long, int>();
+            // The parts of "World loaded" (WorldScene), one line each.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             var materialSectors = _roomService.GetMaterialSectors(_mesh);
+            watch.LogAndRestart("World mesh: room sectors");
             var lightmaps = _stationaryLightsService.PrepareWorldLightmaps(_mesh);
+            watch.LogAndRestart("World mesh: lightmaps prepared");
             var lightmapCells = new Dictionary<long, float4>();
             var buffers = await Task.Run(() =>
                 ExtractChunks(chunks, materials, lightMappedCells, floorCells, materialSectors, lightmaps,
                     lightmapCells));
+            watch.LogAndRestart("World mesh: chunks extracted");
             // Mostly light mapped (the Old Mine: 92%): VOBs far from any lightmap get the world's average light.
             _stationaryLightsService.SetLightmapCells(lightmapCells,
                 _lightmappedPolygonCount > _extractedPolygonCount / 2);
             _stationaryLightsService.SetLightMappedCells(lightMappedCells);
             _roomService.SetFloorCells(floorCells);
+            watch.LogAndRestart("World mesh: light and floor cells set");
             try
             {
                 var meshes = await BuildChunkMeshes(chunks.Count, buffers);
+                watch.LogAndRestart("World mesh: chunk meshes built");
                 await CreateChunkGameObjects(chunks, buffers, meshes, loading);
+                watch.LogAndRestart($"World mesh: {chunks.Count} chunk GameObjects created");
             }
             finally
             {
