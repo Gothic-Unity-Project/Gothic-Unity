@@ -490,9 +490,19 @@ namespace Gothic.Core.Manager
         /// Calls a script function with self = hero and runs what it queued on him - in VR nothing else runs the
         /// hero's queue. E.g. PLAYER_MOB_MISSING_ITEM (B_Say_Overlay "$MISSINGITEM"), G2's dig spot B_SCGetTreasure_S1
         /// (B_Say_Overlay "$FOUNDTREASURE" - "I think I found something"). False if the function is missing or failed.
+        /// What scenes queued on him before and nobody played (a cutscene's turns and waits) is dropped first, like
+        /// PrepareMobDialog does: it ran in front of this function's lines.
         /// </summary>
         public bool CallAsHeroAndRunQueue(string functionName, LogCat cat)
         {
+            var heroQueue = _npcService.GetHeroContainer()?.Props.AnimationQueue;
+            if (!_isHeroQueueRunning && heroQueue is { Count: > 0 })
+            {
+                Logger.Log($"[Dialog] {heroQueue.Count} action(s) nobody played are dropped from the hero's queue " +
+                           $"before {functionName}.", LogCat.Dialog);
+                heroQueue.Clear();
+            }
+
             var isCalled = _vmService.CallAsHero(functionName, cat);
             RunHeroQueue();
             return isCalled;
