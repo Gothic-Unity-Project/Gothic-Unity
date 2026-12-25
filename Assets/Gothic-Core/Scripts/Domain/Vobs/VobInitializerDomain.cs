@@ -39,6 +39,17 @@ namespace Gothic.Core.Domain.Vobs
     /// </summary>
     public class VobInitializerDomain
     {
+        // VobService owns this domain and MobAnimationService injects VobService (who else uses a mob) - injected
+        // here, Reflex would build them forever. Resolved on first use (a mob built in a used state).
+        private MobAnimationService _mobAnimationService;
+        private MobAnimationService MobAnimationService =>
+            _mobAnimationService ??= ReflexProjectInstaller.DIContainer.Resolve<MobAnimationService>();
+
+        /// <summary>
+        /// A child VOB got its own container (VobService makes the mobs among them usable for NPCs).
+        /// </summary>
+        public System.Action<VobContainer> ChildVobCreated;
+
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly VobSoundCullingService _vobSoundCullingService;
         [Inject] private readonly MeshService _meshService;
@@ -312,8 +323,16 @@ namespace Gothic.Core.Domain.Vobs
             // Trees and grass with Gothic's wind mode sway - WindService decides which.
             _windService.Register(vob, go);
 
-            if (!isRootVob)
-                EnsureOwnVobLoader(vob, go, parentVob);
+            var ownContainer = isRootVob ? null : EnsureOwnVobLoader(vob, go, parentVob);
+
+            // A mob saved in a used state (a pillar pushed over, a lever pulled) shows that state's pose. A root VOB's
+            // container is the lazy loader's above it, a child's its own VobLoader.
+            if (vob is IInteractiveObject)
+            {
+                ownContainer ??= go.GetComponentInParent<VobLoader>()?.Container;
+                if (ownContainer?.Vob == vob)
+                    MobAnimationService.ShowStatePose(ownContainer);
+            }
 
             // Static VOBs in caves/houses take the light of the floor below (StationaryLightsService).
             if (vob.Type is not (VirtualObjectType.oCItem or VirtualObjectType.zCVobLight or
@@ -673,8 +692,9 @@ namespace Gothic.Core.Domain.Vobs
         private GameObject CreateMover(IMover vob, GameObject parent)
         {
             // Each mover starts "Closed" in a world entered for the first time. A save game (or a world we left)
-            // keeps its state, e.g. a move in progress (MoverAdapter).
-            if (_saveGameService.IsWorldEnteredFirstTime)
+            // keeps its state, e.g. a move in progress (MoverAdapter), as does a loop triggered before this
+            // lazy creation (VobService.DispatchTrigger).
+            if (_saveGameService.IsWorldEnteredFirstTime && !vob.IsLoopRunning())
                 vob.MoverState = (int)VmGothicEnums.MoverState.Closed;
 
             var go = CreateDefaultMesh(vob, parent);
@@ -1008,48 +1028,40 @@ namespace Gothic.Core.Domain.Vobs
         }
 
         /// <summary>
-        /// In G2 the X is a child of the RAKEPLACE decal, which (WIP EnableDecalVisuals) applies the vob's
-        /// position+rotation a second time below its already placed loader. Snap to the loader, upright.
-        /// </summary>
-        private static void SnapDigSpotToLoader(GameObject go)
-        {
-            var loader = go.GetComponentInParent<VobLoader>();
-            if (loader == null)
-                return;
-
-            go.transform.SetPositionAndRotation(loader.transform.position,
-                Quaternion.Euler(0f, loader.transform.eulerAngles.y, 0f));
-        }
-
-        /// <summary>
         /// Child vobs are created inside their parent's GO without a VobLoader of their own. Their adapters
         /// (VRVobContainer, chest lid physics, door lock picking, VRFocus) call
         /// GetComponentInParent&lt;VobLoader&gt;() and got the PARENT's vob (often an unnamed zCVob) -
         /// InvalidCastExceptions, "No door or container found for ><", doors/chests that don't work (G2 Xardas' tower).
+        /// Returns the VOB's own container (found or made), null for VOBs that need none.
         /// </summary>
-        private void EnsureOwnVobLoader(IVirtualObject vob, GameObject go, [CanBeNull] IVirtualObject parentVob)
+        [CanBeNull]
+        private VobContainer EnsureOwnVobLoader(IVirtualObject vob, GameObject go, [CanBeNull] IVirtualObject parentVob)
         {
             if (vob is not (IInteractiveObject or IItem) && !vob.Type.IsLookedUpByName())
-                return;
+                return null;
 
             var loader = go.GetComponentInParent<VobLoader>();
             if (loader != null && loader.Container?.Vob == vob)
-                return;
+                return loader.Container;
 
-            AddOwnVobLoader(vob, go, parentVob);
+            var ownContainer = AddOwnVobLoader(vob, go, parentVob);
             // Movers, triggers and chests are looked up by name (Wld_SendTrigger, chained targets, Mob_HasItems),
             // child VOBs included.
             if (vob.Type.IsLookedUpByName())
-                _gameStateService.RegisterNamedVob(go.GetComponent<VobLoader>().Container);
+                _gameStateService.RegisterNamedVob(ownContainer);
+            ChildVobCreated?.Invoke(ownContainer);
             Logger.Log($"[ChildVob] '{vob.Name}' ({vob.Type}) under '{loader?.Container?.Vob?.Name}' got its own " +
                        "VobLoader.", LogCat.Vob);
+            return ownContainer;
         }
 
-        private static void AddOwnVobLoader(IVirtualObject vob, GameObject go, [CanBeNull] IVirtualObject parentVob)
+        private static VobContainer AddOwnVobLoader(IVirtualObject vob, GameObject go,
+            [CanBeNull] IVirtualObject parentVob)
         {
             var ownLoader = go.AddComponent<VobLoader>();
             ownLoader.Container = new VobContainer(vob) { Go = go, ParentVob = parentVob };
             ownLoader.IsLoaded = true;
+            return ownLoader.Container;
         }
 
         private GameObject CreateDefaultMesh(IVirtualObject vob, GameObject parent)
@@ -1134,8 +1146,6 @@ namespace Gothic.Core.Domain.Vobs
                 // A few objects are broken and have no meshes. We need to destroy them immediately again.
                 if (ret == null)
                     Object.Destroy(go);
-                else if (isDigSpot)
-                    SnapDigSpotToLoader(ret);
                 else if (isHiddenMob)
                 {
                     HideVisual(ret, keepColliders: false);
@@ -1200,10 +1210,18 @@ namespace Gothic.Core.Domain.Vobs
             return null;
         }
 
+        /// <summary>
+        /// The decal builder places locally. Like the other visuals, the VOB's pose is a world pose: a root decal's
+        /// lazy loader stands at it already - as a local pose it was applied twice, rotated, and G2's RAKEPLACE decals
+        /// with the treasure X below them stood hundreds of meters away (no X to dig). A child is then placed at its
+        /// offset to its parent (InitVob).
+        /// </summary>
         private GameObject CreateDecal(IVirtualObject vob, GameObject parent)
         {
-            return _meshService.CreateVobDecal(vob, (VisualDecal)vob.Visual,
-                vob.Position.ToUnityVector(), vob.Rotation.ToUnityQuaternion(), parent);
+            var go = _meshService.CreateVobDecal(vob, (VisualDecal)vob.Visual, parent: parent);
+            if (go != null)
+                go.transform.SetPositionAndRotation(vob.Position.ToUnityVector(), vob.Rotation.ToUnityQuaternion());
+            return go;
         }
 
         /// <summary>

@@ -99,6 +99,64 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
+        /// Whether the model script has the animation (also as an AniAlias or AniComb) - without baking its track, for
+        /// rule checks like "can the hero step into this mob state" (MobInteractionService).
+        /// </summary>
+        public bool HasAnimation(string animName, string mdsName)
+        {
+            if (mdsName == null)
+                return false;
+
+            if (GetMdsTrackCache(mdsName).TryGetValue(animName, out var track))
+                return track != null;
+
+            var mds = _resourceCacheService.TryGetModelScript(mdsName, printNotFoundWarning: false);
+            return mds != null && FindAnimation(mds, animName, out _, out _) != null;
+        }
+
+        /// <summary>
+        /// The model script's animation behind the name: its own, an AniAlias' (animAlias set) or an AniComb's middle
+        /// variant (animCombine set). Null if the model script has none of them.
+        /// </summary>
+        [CanBeNull]
+        private static IAnimation FindAnimation(IModelScript mds, string animName, out IAnimationAlias animAlias,
+            out IAnimationCombine animCombine)
+        {
+            var anim = mds.Animations.FirstOrDefault(i => i.Name.EqualsIgnoreCase(animName));
+            animAlias = null;
+
+            // AniAlias lookup
+            // Looking up multiple animation types (Animation/AniAlias) for the actual animation name.
+            if (anim == null)
+            {
+                animAlias = mds.AnimationAliases.FirstOrDefault(i => i.Name.EqualsIgnoreCase(animName));
+                if (animAlias != null)
+                {
+                    var aliasTarget = animAlias.Alias;
+                    anim = mds.Animations.FirstOrDefault(i => i.Name.EqualsIgnoreCase(aliasTarget));
+                }
+            }
+
+            // AniComb lookup - the name stands for numbered variants of one
+            // animation (c_Ore_S1_1..3), the engine picks one by the angle to a target. Mobs have no target: the middle
+            // one. The ore vein's S1 (t_Ore_S0_2_S1, s_Ore_S1) only exists like this - miners stood at it frozen.
+            animCombine = null;
+            if (anim == null)
+            {
+                animCombine = mds.AnimationCombines.FirstOrDefault(i => i.Name.EqualsIgnoreCase(animName));
+                if (animCombine != null)
+                {
+                    var variantName = $"{animCombine.Model}{(Math.Max(1, animCombine.LastFrame) + 1) / 2}";
+                    anim = mds.Animations.FirstOrDefault(i => i.Name.EqualsIgnoreCase(variantName));
+                    if (anim == null)
+                        animCombine = null;
+                }
+            }
+
+            return anim;
+        }
+
+        /// <summary>
         /// The animation played back to front (e.g. a walk loop as walking backwards for models without a backwards
         /// walk). Registered next to the real tracks under "{animName}_REVERSED" - share the baked samples, root motion
         /// runs the other way. Returns the name to play, or null if the animation doesn't exist.
@@ -217,35 +275,7 @@ namespace Gothic.Core.Services.Npc
                 return null;
             }
 
-            var anim = mds.Animations.FirstOrDefault(i => i.Name.EqualsIgnoreCase(animName));
-            IAnimationAlias animAlias = null;
-
-            // AniAlias lookup
-            // Looking up multiple animation types (Animation/AniAlias) for the actual animation name.
-            if (anim == null)
-            {
-                animAlias = mds.AnimationAliases.FirstOrDefault(i => i.Name.EqualsIgnoreCase(animName));
-                if (animAlias != null)
-                {
-                    anim = mds.Animations.FirstOrDefault(i => i.Name.EqualsIgnoreCase(animAlias.Alias));
-                }
-            }
-
-            // AniComb lookup - the name stands for numbered variants of one
-            // animation (c_Ore_S1_1..3), the engine picks one by the angle to a target. Mobs have no target: the middle
-            // one. The ore vein's S1 (t_Ore_S0_2_S1, s_Ore_S1) only exists like this - miners stood at it frozen.
-            IAnimationCombine animCombine = null;
-            if (anim == null)
-            {
-                animCombine = mds.AnimationCombines.FirstOrDefault(i => i.Name.EqualsIgnoreCase(animName));
-                if (animCombine != null)
-                {
-                    var variantName = $"{animCombine.Model}{(Math.Max(1, animCombine.LastFrame) + 1) / 2}";
-                    anim = mds.Animations.FirstOrDefault(i => i.Name.EqualsIgnoreCase(variantName));
-                    if (anim == null)
-                        animCombine = null;
-                }
-            }
+            var anim = FindAnimation(mds, animName, out var animAlias, out var animCombine);
 
             // Nothing found
             if (anim == null)

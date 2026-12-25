@@ -1,5 +1,6 @@
 using System.Linq;
 using Gothic.Core.Adapters.Vob;
+using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Models.Vob;
@@ -287,29 +288,14 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// </summary>
         private string GetMobAnimationName(System.Func<string, string> format)
         {
-            var positionTag = GetSlotPositionTag(_slotGo.name);
+            var positionTag = MobStateNames.GetPositionTag(_slotGo.name);
             var animName = format(positionTag);
-            if (positionTag == "_" ||
+            if (positionTag == MobStateNames.NoPositionTag ||
                 PrefabProps.AnimationSystem.HasAnimation(animName))
                 return animName;
 
-            var withoutPosition = format("_");
+            var withoutPosition = format(MobStateNames.NoPositionTag);
             return PrefabProps.AnimationSystem.HasAnimation(withoutPosition) ? withoutPosition : animName;
-        }
-
-        private string GetSlotPositionTag(string name)
-        {
-            if (name.EndsWithIgnoreCase("_FRONT"))
-            {
-                return "_FRONT_";
-            }
-
-            if (name.EndsWithIgnoreCase("_BACK"))
-            {
-                return "_BACK_";
-            }
-
-            return "_";
         }
 
         protected override Vector3 GetWalkDestination()

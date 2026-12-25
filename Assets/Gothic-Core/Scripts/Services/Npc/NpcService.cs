@@ -994,6 +994,8 @@ namespace Gothic.Core.Services.Npc
             if (prefabProps == null)
                 return;
 
+            _mobAnimationService.Stop(prefabProps.CurrentInteractable, npc);
+
             var mob = prefabProps.CurrentInteractable;
             _mobAnimationService.Stop(mob, npc);
 

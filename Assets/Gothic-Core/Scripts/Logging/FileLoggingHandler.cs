@@ -163,7 +163,9 @@ namespace Gothic.Core.Logging
 
                     _logFileWriter.WriteLine(fullMessage);
 
-                    if(_includeCallStacks && logInfo.Callstack.Count>0)
+                    // Errors (exceptions too) always bring their call stack: an NRE alone in a player's log doesn't
+                    // tell where it came from.
+                    if((_includeCallStacks || logInfo.Severity == LogSeverity.Error) && logInfo.Callstack.Count>0)
                     {
                         foreach(var frame in logInfo.Callstack)
                         {
