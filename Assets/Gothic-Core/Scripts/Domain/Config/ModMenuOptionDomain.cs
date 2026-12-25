@@ -35,8 +35,9 @@ namespace Gothic.Core.Domain.Config
             if (gothicVm?.GetSymbolByName(_newBalanceMarker) == null)
                 return;
 
-            ini.SetInt(_newBalanceSection, _newBalanceDifficulty, values.difficulty);
-            ini.SetInt(_newBalanceSection, _newBalanceNightmarePlus, values.nightmarePlus);
+            // The mod's own Gothic.ini (ConfigService.ModScriptGothic), where Menu_ReadInt reads it; created if missing.
+            ini.SetScriptInt(_newBalanceSection, _newBalanceDifficulty, values.difficulty);
+            ini.SetScriptInt(_newBalanceSection, _newBalanceNightmarePlus, values.nightmarePlus);
             Logger.Log($"[ModMenuOption] New Balance: {menuName} opened - {_newBalanceDifficulty}=" +
                        $"{values.difficulty}, {_newBalanceNightmarePlus}={values.nightmarePlus}", LogCat.Ui);
         }

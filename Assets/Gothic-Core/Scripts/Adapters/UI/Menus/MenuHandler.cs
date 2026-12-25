@@ -263,7 +263,7 @@ namespace Gothic.Core.Adapters.UI.Menus
 
             CloseAllMenus();
             _menuList[menuName].SetActive(true);
-            ModMenuOptionDomain.OnMenuOpened(menuName, _gameStateService.GothicVm, _configService.Gothic);
+            ModMenuOptionDomain.OnMenuOpened(menuName, _gameStateService.GothicVm, _configService.ModScriptGothic);
             UpdateSettingsMenuState(menuName);
 
             GlobalEventDispatcher.MenuOpened.Invoke(_menuList[menuName]);
