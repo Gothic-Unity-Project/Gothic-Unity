@@ -21,6 +21,7 @@ namespace Gothic.Tests.PlayMode
             public bool IsHero { get; set; }
             public List<ContentItem> GetInventory(VmGothicEnums.InvCats category) => new();
             public void Add(string itemInstanceName, int amount) { }
+            public void PutBack(string itemInstanceName, int amount) { }
             public void Remove(string itemInstanceName, int amount) { }
             public bool IsEquipped(string itemInstanceName) => false;
             public bool CanTake(string itemInstanceName) => true;

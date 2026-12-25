@@ -98,6 +98,28 @@ head's direction); an NPC's hit then asks `VRContextHeroBlockService` whether it
 `Melee.BlockConeHalfAngle` of where the hero looks, seen from above. With the option `directionalBlock` off a block
 covers every side.
 
+## Weapons on the hero body
+
+The equipped melee weapon and bow/crossbow hang on the VR hero body where NPCs carry them, while they aren't in a hand:
+`VrHeroBodyWeapons` (worker of `VRHeroBody`, one `VrHeroBodyWeaponSlot` each for melee and ranged) builds them with the
+NPCs' `MeshService.CreateNpcWeapon` on the body's own slot bones. The slot is `ItemInstanceExtension.GetHolsterSlotName`,
+the one rule for NPCs too: 1H at the belt (`ZS_SWORD`), 2H on the back (`ZS_LONGSWORD`, any 2H flag), bow (`ZS_BOW`)
+and crossbow (`ZS_CROSSBOW`) on the back; runes and scrolls have none.
+
+- Shown: equipped and its real item in no hand (`VRPlayerService.HeldItems`) and no hip/shoulder holster
+  (`VRCarriedItemsSaveService.Holsters`). In the backpack (its slots too) it's on the body. Drawn from the favorites
+  ring or grabbed, the copy goes; put back into the backpack or the ring, it comes back.
+- Updated on events only: `NpcEquipmentChanged` (raised by every change of the equipped list, which only the
+  `NpcContainerExtension` equip methods write: EquipDomain, the AI's equip/unequip, a dropped weapon, a loaded save),
+  `HeroItemsChanged` (every grab, release and holster change moves the item in or out of the inventory) and
+  `WorldSceneLoaded` (holsters restored from a save place their items without an inventory change). A new body (armor
+  change) builds them again.
+- Per frame only the eyes' distance to the shown meshes (their mesh box, no allocations): within 0.2 m (a 2H hilt or
+  a bow end over the shoulder) a weapon only casts its shadow, like the hero's head. Hidden with the body during a
+  transformation.
+- Visual only: their colliders are removed, nothing to grab there (the hip and shoulder holsters are for that).
+  Nothing saved.
+
 ## Weapon weight
 
 The grip always stays in the hand - only where the blade or head points follows its weight. Three parts:
@@ -136,4 +158,5 @@ Immersion menu, Gothic.ini `[GOTHIC_VR_IMMERSION]`, all 1 (on) by default. Chang
 | change how heavy weapons feel | how strong the hand is: `VRConstants.Melee` (`RefSwingAcceleration`, `SwingMargin`, `SwingBlendStartShare`, `TwoHandsHoldFactor`, `TwoHandedInOneHandShare`, `MinStrengthShare`); how far it hangs and the hand follows: `VrHeldItemWeight`; how it swings: `VrItemWeightSimulation`, `Melee.Weight.WeakHandDamping`; Gothic.ini `weaponWeight` |
 | change damage or finish decisions | `FightService`, `MeleeDamageDomain` (Core, not VR) |
 | change which hit vibrates how | `VrHapticsService` |
+| change which weapon shows where on the hero body, or when | `ItemInstanceExtension.GetHolsterSlotName` (slot, NPCs too), `VrHeroBodyWeapons` (when), `VrHeroBodyWeaponSlot` (eye clearance) |
 | change a weapon's hitboxes | `VobItemFittedColliderCacheCreatorDomain` (then bump the cache version) |

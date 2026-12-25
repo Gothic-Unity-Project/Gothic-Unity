@@ -269,6 +269,14 @@ namespace Gothic.Core
         /// </summary>
         public static readonly UnityEvent<NpcContainer> NpcVisualBodyChanged = new();
 
+        /// <summary>
+        /// What the NPC (or the hero) has equipped changed: an item was equipped or unequipped (EquipDomain), the
+        /// AI equipped its best weapon or took its weapons off (NpcInventoryService), it dropped its weapon
+        /// (FightService) or its equipment was loaded (SaveGameNpcDomain). The VR hero body shows his weapons on it.
+        /// NpcContainer - whose equipment changed
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer> NpcEquipmentChanged = new();
+
 
         // LockPicking events
         // 1. VobContainer -> LockPick
@@ -405,6 +413,13 @@ namespace Gothic.Core
         /// int = item instance symbol index.
         /// </summary>
         public static readonly UnityEvent<int> HeroItemsChanged = new();
+
+        /// <summary>
+        /// Items came into the hero's packed inventory - from scripts, pickups or the VR backpack
+        /// (NpcInventoryService.ExtCreateInvItems), after they are in. Like the engine's oCNpcInventory::Insert.
+        /// int = item instance symbol index, int = amount.
+        /// </summary>
+        public static readonly UnityEvent<int, int> HeroItemsReceived = new();
 
         // Script moments that may change story variables (Kapitel, MIS_*): raised after the script returned.
 

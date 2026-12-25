@@ -57,7 +57,7 @@ namespace Gothic.Core.Domain.Inventory
             foreach (var conflicting in item.GetEquipConflicts(props.EquippedItems).ToList())
                 UnequipItemWithEffects(npc, conflicting, deferItemFunctions, updateArmorVisual: false);
 
-            props.EquippedItems.Add(item);
+            npc.GetUserData().AddEquippedItem(item);
             ApplyItemProtection(npc, item, 1);
             RunItemFunction(npc, item, item.OnEquip, deferItemFunctions);
 
@@ -80,7 +80,7 @@ namespace Gothic.Core.Domain.Inventory
             if (equipped == null)
                 return false;
 
-            props.EquippedItems.Remove(equipped);
+            npc.GetUserData().RemoveEquippedItem(equipped);
             ApplyItemProtection(npc, equipped, -1);
             RunItemFunction(npc, equipped, equipped.OnUnEquip, deferItemFunctions);
 
@@ -148,14 +148,25 @@ namespace Gothic.Core.Domain.Inventory
         /// An equipped weapon taken from an NPC (loot, NPC backpack): off the equipped list and its mesh off the body
         /// (holster slot, or the hand for NPCs that went down mid-draw).
         /// </summary>
-        public void RemoveEquippedWeapon(NpcContainer npc, ItemInstance item)
+        /// <param name="withEffects">
+        /// A script took it (oCNpc::RemoveFromInv): its protection and on_unequip go too, on_unequip next frame
+        /// (EquipItemWithEffects). The Chronicles Of Myrtana's tool knife counts its equips in on_equip/on_unequip -
+        /// without it, the count only grew and RefreshStackedItems equipped the knife again over the hero's sword.
+        /// </param>
+        public void RemoveEquippedWeapon(NpcContainer npc, ItemInstance item, bool withEffects = false)
         {
             var equipped = item == null ? null : npc.Props.EquippedItems.FirstOrDefault(i => i.Index == item.Index);
             if (equipped == null)
                 return;
 
-            npc.Props.EquippedItems.Remove(equipped);
             _armorMeshBuilder.DestroyWeaponMesh(npc, equipped);
+            if (withEffects)
+            {
+                UnequipItemWithEffects(npc.Instance, equipped, deferItemFunctions: true, updateArmorVisual: false);
+                return;
+            }
+
+            npc.RemoveEquippedItem(equipped);
         }
 
         /// <summary>

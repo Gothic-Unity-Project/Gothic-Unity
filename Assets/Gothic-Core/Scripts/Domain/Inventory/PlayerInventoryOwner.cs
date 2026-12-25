@@ -43,6 +43,12 @@ namespace Gothic.Core.Domain.Inventory
             GlobalEventDispatcher.NpcInventoryChanged.Invoke(Npc);
         }
 
+        public void PutBack(string itemInstanceName, int amount)
+        {
+            _playerService.PutBackItem(itemInstanceName, amount);
+            GlobalEventDispatcher.NpcInventoryChanged.Invoke(Npc);
+        }
+
         public void Remove(string itemInstanceName, int amount)
         {
             _playerService.RemoveItem(itemInstanceName, amount);

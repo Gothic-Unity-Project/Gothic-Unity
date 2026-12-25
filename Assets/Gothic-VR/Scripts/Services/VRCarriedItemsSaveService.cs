@@ -218,6 +218,8 @@ namespace Gothic.VR.Services
             }
 
             var vobContainer = _vobService.CreateItem(itemName, Mathf.Max(1, entry.Value<int>("Amount")));
+            // Part of the loaded inventory: a hand taking it out of the holster gives the hero no new item.
+            vobContainer.IsNewItemForHero = false;
             var interactable = vobContainer.Go.GetComponentInChildren<VrInteractable>();
             if (interactable == null)
                 return;
