@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -20,9 +21,6 @@ namespace Gothic.Core.Domain.Vm
     /// </summary>
     public class VmCMusicExternalDomain
     {
-        // Gothic 1's oCZoneMusic::s_herostatus and the zone playing.
-        private const int _heroMusicStatusAddress = 9299208;
-        private const int _musicZoneAddress = 9299212;
         private const string _playFunction = "CMUSIC_PLAY";
 
         private VmExternalGuard _guard;
@@ -76,8 +74,8 @@ namespace Gothic.Core.Domain.Vm
             while (true)
             {
                 var (zone, situation) = _audioService.GetScriptMusicState();
-                _memory.WriteInt(_heroMusicStatusAddress, situation);
-                _memory.WriteInt(_musicZoneAddress, zone);
+                _memory.WriteInt(ZenGineAddresses.Gothic1HeroMusicStatus, situation);
+                _memory.WriteInt(ZenGineAddresses.Gothic1MusicZone, zone);
                 yield return null;
             }
         }
