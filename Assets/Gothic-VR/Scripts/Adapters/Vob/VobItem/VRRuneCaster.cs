@@ -21,6 +21,7 @@ using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Player;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
+using Gothic.VR.Adapters.Vob.LockPicking;
 using Gothic.VR.Services;
 using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Components;
@@ -64,6 +65,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         [Inject] private readonly VobService _vobService;
         [Inject] private readonly FightService _fightService;
         [Inject] private readonly InventoryTransferService _inventoryTransferService;
+        [Inject] private readonly VrLockTouchService _lockTouchService;
         private const string _transformName = "Transform";
         private const string _lightName = "Light";
 
@@ -83,6 +85,10 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private bool _castThisGrab;
         private int _manaInvested;
         private NpcContainer _spellTarget;
+        // A spell with mob targets (FocusLockedMob) - it aims at no NPC.
+        private bool _isMobSpell;
+        // The locked door/chest such a spell aims at during the cast.
+        private VRContainerDoorPickingInteraction _focusLock;
         private bool _isTargeting; // combat spells: trigger 1 pressed, waiting for target + trigger 2
         private VrHandSide _runeHandSide;
         public bool IsTargetingActive => _isTargeting;
@@ -159,6 +165,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 _hasLock = true;
             if (string.Equals(mfxName, VRTelekinesisSpell.SpellName, StringComparison.OrdinalIgnoreCase))
                 _telekinesis = new VRTelekinesisSpell(_fx).Inject();
+            _isMobSpell = IsMobTargetSpell(_vmCacheService.TryGetSpellData(_item.Spell));
 
             // The throwing hand (grip + trigger) can't grab the rune.
             if (IsThrowable && !RingHand.HasValue && TryGetComponent<VrInteractable>(out var interactable) && !interactable.IsOneHandOnly)
@@ -195,6 +202,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _vrPlayerService.DeactivateSpellTargeting();
             _isCasting = false;
             StopChainLightning();
+            EndCastFocus();
 
             _telekinesis?.Dispose();
             _fx?.Dispose();
@@ -288,14 +296,22 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 // Targeting stayed on: NPC grabs were ignored and the rune hand kept its long distance grab.
                 _isTargeting = false;
                 _vrPlayerService.DeactivateSpellTargeting();
+                EndCastFocus();
                 return;
             }
+
+            OpenFocusedLockIfUnlocked();
 
             // Every level the lightning jumps on.
             if (result == DaedalusConst.SplNextLevel)
             {
                 _chainLightning?.AddLink();
                 _fx.NextBodyInvestLevel();
+                // Like the engine, Npc_GetActiveSpellLevel grows (KM's Spell_Logic_Picklock: level 1 checks the lock,
+                // the levels after it pick). The hero's stayed 1 - the scripts' first step ran forever.
+                var hero = _npcService.GetHeroContainer();
+                if (hero != null)
+                    hero.ActiveSpellLevel++;
             }
 
             // Ready at once (instant spell): its effects stay in the hand for the minimum cast time first.
@@ -330,6 +346,10 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
             _fx.SpawnInvestFx(true);
             TryBeginChainLightning();
+            var hero = _npcService.GetHeroContainer();
+            if (hero != null)
+                hero.ActiveSpellLevel = 1;
+            FocusLockedMob();
 
             // Like the engine: NPCs notice the casting (B_AssessCaster -> reacts to offensive spells only).
             _npcAiService.SendHeroCasterPerception();
@@ -473,6 +493,77 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _isCasting = false;
             _isSendcastPending = false;
             _manaInvested = 0;
+            EndCastFocus();
+        }
+
+        /// <summary>
+        /// A spell with mob targets (C_Spell.targetCollectType has the scripts' TARGET_TYPE_MOB: The Chronicles Of
+        /// Myrtana's pick-lock) aims at the locked door/chest the hero looks at or the rune hand points at, within the
+        /// spell's targetCollectRange - VR has no Gothic focus. The scripts read it as his focus_vob
+        /// (PlayerService.SpellFocusMob) and open it themselves. Kept for the whole cast, like the engine for a spell
+        /// without canChangeTargetDuringInvest.
+        /// </summary>
+        private void FocusLockedMob()
+        {
+            var spell = _vmCacheService.TryGetSpellData(_item.Spell);
+            if (!_isMobSpell || spell == null)
+                return;
+
+            var rig = _vrPlayerService.Rig;
+            if (rig?.Head == null)
+                return;
+
+            var head = new Ray(rig.Head.position, rig.Head.forward);
+            var hand = rig.TryGetAimRay(_runeHandSide, out var aim) ? aim : head;
+            var range = spell.TargetCollectRange > 0
+                ? (float)spell.TargetCollectRange / 100f
+                : VRConstants.Magic.SpellMobFocusDefaultRange;
+            var angle = Mathf.Max((float)spell.TargetCollectAzi, VRConstants.Magic.SpellMobFocusMinAngle);
+            _focusLock = _lockTouchService.FindAimedLock(head, hand, range, angle);
+            _playerService.SpellFocusMob = _focusLock != null ? _focusLock.Lockable : null;
+            var mfxName = GetSpellMfxName(_item.Spell);
+            if (_focusLock != null)
+                Logger.Log($"[VRRuneCaster] {mfxName} aims at the locked '{_focusLock.Lockable?.Vob?.Name}'",
+                    LogCat.VR);
+            else
+                Logger.Log($"[VRRuneCaster] {mfxName}: no locked door or chest in reach ({range:0.#} m, " +
+                           $"{angle:0} degrees from the view or the hand)", LogCat.VR);
+        }
+
+        private bool IsMobTargetSpell(SpellInstance spell)
+        {
+            var mobType = _gameStateService.GothicVm.GetSymbolByName(DaedalusConst.TargetTypeMob);
+            return spell != null && mobType is { Type: ZenKit.DaedalusDataType.Int } &&
+                   ((int)spell.TargetCollectType & mobType.GetInt(0)) != 0;
+        }
+
+        /// <summary>
+        /// The spell's script opened the aimed lock (it cleared oCMobLockable's lock bit, VmIkarusLeGoDomain): the
+        /// door/lid swings free like with a key.
+        /// </summary>
+        private void OpenFocusedLockIfUnlocked()
+        {
+            if (_focusLock == null || _focusLock.Lockable?.Vob == null ||
+                !_focusLock.Lockable.Vob.TryGetLock(out var isLocked, out _, out _) || isLocked)
+                return;
+
+            Logger.Log($"[VRRuneCaster] The spell opened '{_focusLock.Lockable.Vob.Name}'", LogCat.VR);
+            var opened = _focusLock;
+            _focusLock = null;
+            opened.OnOpenedBySpell(CastHand);
+        }
+
+        /// <summary>
+        /// The cast is over: no focus mob, the spell level is 1 again.
+        /// </summary>
+        private void EndCastFocus()
+        {
+            _focusLock = null;
+            if (_playerService != null && _playerService.SpellFocusMob != null)
+                _playerService.SpellFocusMob = null;
+            var hero = _npcService?.GetHeroContainer();
+            if (hero != null)
+                hero.ActiveSpellLevel = 1;
         }
 
         /// <summary>
@@ -705,7 +796,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                         // just placeholders; FightService.OnSpellHit re-resolves the real affected NPCs.
                         GlobalEventDispatcher.SpellHit.Invoke(hero, hero, hero.Go.transform.position, spellDmg);
                     }
-                    else if (spellDmg == 0 && mfxName != "Heal" && !SpellConst.SummonEffectNames.Contains(mfxName ?? string.Empty))
+                    else if (spellDmg == 0 && mfxName != "Heal" && _playerService.SpellFocusMob == null &&
+                             !SpellConst.SummonEffectNames.Contains(mfxName ?? string.Empty))
                     {
                         Logger.LogWarning($"[VRRuneCaster] spell effect '{mfxName}' has no target and no known self-effect handling in C#/Daedalus — likely a no-op", LogCat.VR);
                     }
@@ -716,6 +808,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 TryUseUpScroll();
 
             _isCasting = false;
+            EndCastFocus();
             // Allow recasting without re-grabbing: _castThisGrab stays false
         }
 
@@ -991,7 +1084,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
         private void UpdateSpellTarget()
         {
-            if (!_isTargeting) return;
+            // A spell with mob targets has its door/chest (FocusLockedMob), no NPC.
+            if (!_isTargeting || _isMobSpell) return;
 
             var found = _vrPlayerService.GetSpellTarget(_runeHandSide);
 

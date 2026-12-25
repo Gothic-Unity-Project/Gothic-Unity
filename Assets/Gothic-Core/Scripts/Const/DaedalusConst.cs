@@ -46,6 +46,9 @@ namespace Gothic.Core.Const
         // Daedalus symbols the C# side reads (constants, instances, script functions), by their script name.
         public const string SpellFxInstanceNames = "spellFXInstanceNames";
         public const string SpellBad = "SPELL_BAD";
+        // C_Spell.targetCollectType bit of a spell aimed at doors and chests - The Chronicles Of Myrtana's (128: the
+        // pick-lock spell), vanilla Gothic has none.
+        public const string TargetTypeMob = "TARGET_TYPE_MOB";
         public const string AivEnemyOverride = "AIV_ENEMYOVERRIDE";
         public const string AivLastHitByRangedWeapon = "AIV_LASTHITBYRANGEDWEAPON";
         public const string AivPartyMember = "AIV_PARTYMEMBER";
