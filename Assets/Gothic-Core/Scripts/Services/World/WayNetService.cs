@@ -33,13 +33,29 @@ namespace Gothic.Core.Creator
         private readonly Dictionary<DijkstraWaypoint, DijkstraWaypoint> _previousWaypoints = new();
         private readonly HashSet<DijkstraWaypoint> _visitedWaypoints = new();
 
+        // GetWayNetPoint() finds a point by its name in any case. A scan over all points cost up to 0.5 ms per call in
+        // The Chronicles of Myrtana (a Gothic 2 mod: 18000 waypoints, 6000 free points), several thousand calls while
+        // its NPCs were placed. Like the scan, the first point of a name (in any case) wins.
+        private readonly Dictionary<string, WayPoint> _wayPointsIgnoreCase = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, FreePoint> _freePointsIgnoreCase = new(StringComparer.OrdinalIgnoreCase);
+        private int _wayPointsIndexed = -1;
+        private int _freePointsIndexed = -1;
+
         public void Create(DeveloperConfig config, WorldContainer world)
         {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             var waynetObj = new GameObject("WayNet");
 
             SetWayPointCache(world.WayNet);
+            // The points of the new world: the indexes are filled anew at the next lookup (free points: once the
+            // world's VOBs added theirs).
+            _wayPointsIndexed = -1;
+            _freePointsIndexed = -1;
+            watch.LogAndRestart($"WayNet: {_gameStateService.WayPoints.Count} waypoints cached");
             CreateWaypoints(waynetObj, world, config.ShowWayPoints);
+            watch.LogAndRestart("WayNet: waypoint GameObjects created");
             CreateDijkstraWaypoints(world.WayNet);
+            watch.LogAndRestart($"WayNet: {world.WayNet.Edges.Count} edges for the path finding");
             CreateWaypointEdges(waynetObj, world, config.ShowWayEdges);
         }
 
@@ -92,10 +108,12 @@ namespace Gothic.Core.Creator
 
         private void AttachWaypointPositionToDijkstraEntries()
         {
+            // A lookup by key: the scan per waypoint (First) took 9-13 s in The Chronicles of Myrtana's 18000 waypoints.
             foreach (var waypoint in _gameStateService.DijkstraWaypoints)
             {
-                var result = _gameStateService.WayPoints.First(i => i.Key == waypoint.Key).Value.Position;
-                waypoint.Value.Position = result;
+                if (!_gameStateService.WayPoints.TryGetValue(waypoint.Key, out var wayPoint))
+                    throw new InvalidOperationException($"Way edge point {waypoint.Key} isn't a waypoint.");
+                waypoint.Value.Position = wayPoint.Position;
             }
         }
 
@@ -181,18 +199,38 @@ namespace Gothic.Core.Creator
         [CanBeNull]
         public WayNetPoint GetWayNetPoint(string pointName)
         {
-            var wayPoint = _gameStateService.WayPoints
-                .FirstOrDefault(item => item.Key.Equals(pointName, StringComparison.OrdinalIgnoreCase))
-                .Value;
-            if (wayPoint != null)
-            {
+            if (pointName == null)
+                return null;
+
+            UpdatePointIndexes();
+            if (_wayPointsIgnoreCase.TryGetValue(pointName, out var wayPoint))
                 return wayPoint;
+
+            return _freePointsIgnoreCase.TryGetValue(pointName, out var freePoint) ? freePoint : null;
+        }
+
+        /// <summary>
+        /// The points are only added (WayPoints here, FreePoints by the world's VOBs) or all cleared: a changed count
+        /// means changed points. The index keeps the first point of a name, like the scan in the dictionary's
+        /// order (the order they were added in) did.
+        /// </summary>
+        private void UpdatePointIndexes()
+        {
+            if (_wayPointsIndexed != _gameStateService.WayPoints.Count)
+            {
+                _wayPointsIgnoreCase.Clear();
+                foreach (var pair in _gameStateService.WayPoints)
+                    _wayPointsIgnoreCase.TryAdd(pair.Key, pair.Value);
+                _wayPointsIndexed = _gameStateService.WayPoints.Count;
             }
 
-            var freePoint = _gameStateService.FreePoints
-                .FirstOrDefault(pair => pair.Key.Equals(pointName, StringComparison.OrdinalIgnoreCase))
-                .Value;
-            return freePoint;
+            if (_freePointsIndexed != _gameStateService.FreePoints.Count)
+            {
+                _freePointsIgnoreCase.Clear();
+                foreach (var pair in _gameStateService.FreePoints)
+                    _freePointsIgnoreCase.TryAdd(pair.Key, pair.Value);
+                _freePointsIndexed = _gameStateService.FreePoints.Count;
+            }
         }
 
         public List<FreePoint> FindFreePointsWithName(Vector3 lookupPosition, string namePart, float maxDistance)
