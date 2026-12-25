@@ -86,3 +86,4 @@ MonoBehaviour:
   OnlyCreateCacheForWorld: 
   EnableDecalVisuals: 0
   EnableParticleEffects: 0
+  EnableCutsceneCameras: 0
