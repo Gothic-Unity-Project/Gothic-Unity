@@ -123,8 +123,8 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`: `setDetectedMob` + `PERC_M
    `-> stands, no PERC_MOVEMOB`. It returns whether the scripts replaced the NPC's current action: that walk or
    run returns at once (the chase's `Step.Replaced`) and touches nothing; otherwise it stands (`OnBlockedByObstacle`,
    the chase's `Unreachable`).
-3. The scripts' `B_MoveMob`: `Npc_GetDetectedMob(self)` (`NpcHelperService.GetDetectedMob`: the mob in use, else the
-   detected one within 0.5 m of where it was met) gives `DOOR`; G2/mods check `Wld_GetMobState(self, "DOOR") == 0`
+3. The scripts' `B_MoveMob`: `Npc_GetDetectedMob(self)` (`NpcHelperService.GetDetectedMob`, the one reader for hero and
+   NPCs: the mob in use, else the detected one within 0.5 m of where it was met; the hero's is the mob he used last) gives `DOOR`; G2/mods check `Wld_GetMobState(self, "DOOR") == 0`
    (the detected mob first), `Npc_ClearAIQueue`, `AI_UseMob(DOOR, 1)`, `AI_UseMob(DOOR, -1)`, `AI_ContinueRoutine`.
    G1: `AIV_MOVINGMOB` 0 -> `AI_UseMob(DOOR, 1)`, else `ZS_WaitForPassage` (`Npc_IsWayBlocked` answers 0, so it ends
    at once).

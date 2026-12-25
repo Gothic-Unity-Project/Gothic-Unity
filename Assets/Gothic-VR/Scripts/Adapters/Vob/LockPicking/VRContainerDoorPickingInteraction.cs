@@ -183,7 +183,7 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
             _combinationPos = 0;
             PlaySound(_vmService.DoorLockSoundName);
             // Like OpenGothic: trying a locked chest/door is using it - its owner may see it.
-            _heroPerceptionService.OnHeroUsesMob(_lockable.Vob as IInteractiveObject);
+            _heroPerceptionService.OnHeroUsesMob(_lockable);
             _hapticsService.Vibrate(_handSide, VrHapticPreset.Info);
 
             // For later event usage.
