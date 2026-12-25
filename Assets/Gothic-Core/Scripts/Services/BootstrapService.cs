@@ -12,6 +12,7 @@ using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Changelog;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Game;
 using Gothic.Core.Services.Meshes;
@@ -72,6 +73,7 @@ namespace Gothic.Core.Services
         [Inject] private readonly StaticCacheService _staticCacheService;
         [Inject] private readonly AchievementService _achievementService;
         [Inject] private readonly ChangelogService _changelogService;
+        [Inject] private readonly CoopService _coopService;
 
 
         private BootstrapDomain _bootstrapDomain = new BootstrapDomain().Inject();
@@ -111,6 +113,7 @@ namespace Gothic.Core.Services
         {
             GlobalEventDispatcher.RegisterControlsService.Invoke(_configService.Dev.GameControls);
 
+            _coopService.Init();
             _frameSkipperService.Init();
             _vobMeshCullingService.Init();
             _npcMeshCullingService.Init();
@@ -161,6 +164,10 @@ namespace Gothic.Core.Services
 
             GlobalEventDispatcher.LevelChangeTriggered.AddListener((world, spawn) =>
             {
+                // Co-op spectator: no world change of its own (world changes aren't in the proof of concept).
+                if (!_coopService.IsScriptAuthority)
+                    return;
+
                 _playerService.LastLevelChangeTriggerVobName = spawn;
                 LoadWorld(world, SaveGameService.SlotId.WorldChangeOnly, SceneManager.GetActiveScene().name);
             });

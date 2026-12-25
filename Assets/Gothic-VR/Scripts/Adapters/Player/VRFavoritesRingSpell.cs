@@ -44,6 +44,7 @@ namespace Gothic.VR.Adapters.Player
 
         private ItemInstance _item;
         private VrHandSide _hand;
+        private string _effectPfxName;
         private VobContainer _container;
         private VRRuneCaster _caster;
         private GameObject _effect;
@@ -125,12 +126,19 @@ namespace Gothic.VR.Adapters.Player
                 if (handGo != null && _item != null)
                 {
                     _effect = VRSpellEffect.Create(_item, handGo, _gameStateService.GothicVm, _vmCacheService,
-                        _meshService, true);
+                        _meshService, true, out _effectPfxName);
                     _hasNoEffect = _effect == null;
+                    if (_effect != null)
+                        GlobalEventDispatcher.HeroHandSpellChanged.Invoke((int)_hand, _effectPfxName);
                 }
             }
             if (_effect != null && _effect.activeSelf != isShown)
+            {
                 _effect.SetActive(isShown);
+                // Hidden while the caster charges: its own effect (VRSpellFx) is in the hand then.
+                if (isShown)
+                    GlobalEventDispatcher.HeroHandSpellChanged.Invoke((int)_hand, _effectPfxName);
+            }
         }
 
         /// <summary>
@@ -172,7 +180,10 @@ namespace Gothic.VR.Adapters.Player
         {
             _isPutAway = true;
             if (_effect != null)
+            {
                 Destroy(_effect);
+                GlobalEventDispatcher.HeroHandSpellChanged.Invoke((int)_hand, null);
+            }
             _effect = null;
             _hapticsService.Vibrate(_hand, VrHapticPreset.Info);
             Logger.Log($"[FavoritesRing] {_item.GetSpellName()} put away ({reason})", LogCat.VR);
@@ -190,7 +201,10 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.LoadGameStart.RemoveListener(OnLeavingWorld);
             GlobalEventDispatcher.LoadingSceneLoaded.RemoveListener(OnLeavingWorld);
             if (_effect != null)
+            {
                 Destroy(_effect);
+                GlobalEventDispatcher.HeroHandSpellChanged.Invoke((int)_hand, null);
+            }
         }
     }
 }

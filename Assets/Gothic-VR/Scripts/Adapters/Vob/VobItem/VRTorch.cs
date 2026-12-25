@@ -1,3 +1,4 @@
+using Gothic.Core;
 using System.Collections;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
@@ -38,6 +39,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private StationaryLight _light;
 
         private bool IsBurning => _fire != null;
+        // The hand it was lit in (co-op shows the fire in the other player's view).
+        private VrHandSide _litHand;
 
         private void Awake()
         {
@@ -99,6 +102,9 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _light.Init();
             StartCoroutine(DriveLight(visual));
 
+            _litHand = _vrPlayerService.GrabbedItemLeft == gameObject ? VrHandSide.Left : VrHandSide.Right;
+            GlobalEventDispatcher.HeroTorchChanged.Invoke((int)_litHand, true);
+
             var clip = _audioService.GetRandomSoundClip(Constants.SfxTorchLight);
             if (clip != null)
                 _audioService.PlaySfxAtPoint(clip, tip.transform.position);
@@ -113,6 +119,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             Destroy(_fire);
             _fire = null;
             _light = null;
+            GlobalEventDispatcher.HeroTorchChanged.Invoke((int)_litHand, false);
             _stationaryLightsService?.ReleaseHeroLight(this);
             Logger.Log($"[VRTorch] {name} put out", LogCat.VR);
         }

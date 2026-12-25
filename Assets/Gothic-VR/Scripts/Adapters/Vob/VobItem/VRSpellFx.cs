@@ -65,6 +65,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private IVisualFxLight _investLight;
         private int _bodyInvestLevel;
         private GameObject _handVfxGo;
+        private VrHandSide _handVfxSide;
         // Cached on first use: the VR body (shpType MESH effects).
         private VRHeroBody _heroBody;
 
@@ -114,6 +115,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         public GameObject TakeHandVfx()
         {
             var handVfx = _handVfxGo;
+            if (handVfx != null)
+                GlobalEventDispatcher.HeroHandSpellChanged.Invoke((int)_handVfxSide, null);
             _handVfxGo = null;
             return handVfx;
         }
@@ -188,6 +191,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 // All systems loop: the effect stays in the hand as long as the spell is charged (it vanished before).
                 // With Gothic's own motion and emission.
                 Adapters.Player.VRSpellEffect.PrepareHeldEffect(_handVfxGo, isGothicMotion: true);
+                _handVfxSide = handSide;
+                GlobalEventDispatcher.HeroHandSpellChanged.Invoke((int)handSide, pfxName);
                 var parentName = _handVfxGo.transform.parent != null ? _handVfxGo.transform.parent.name : "none";
                 Logger.Log($"[VRSpellFx] spell VFX '{pfxName}' on {parentName}", LogCat.VR);
             }
@@ -443,6 +448,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (_handVfxGo == null) return;
             Object.Destroy(_handVfxGo);
             _handVfxGo = null;
+            GlobalEventDispatcher.HeroHandSpellChanged.Invoke((int)_handVfxSide, null);
         }
 
         public void StartInvestSound()
@@ -507,6 +513,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 _stationaryLightsService.ReleaseHeroLight(hero.ActiveLightGo);
                 Object.Destroy(hero.ActiveLightGo);
                 hero.ActiveLightGo = null;
+                GlobalEventDispatcher.HeroLightSpellChanged.Invoke(false);
                 Logger.Log("[VRSpellFx] Light spell OFF", LogCat.VR);
                 return;
             }
@@ -534,6 +541,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _meshService.CreateVobPfx("MFX_LIGHT_INIT", parent: lightGo, isFollowingEmitter: true);
 
             hero.ActiveLightGo = lightGo;
+            GlobalEventDispatcher.HeroLightSpellChanged.Invoke(true);
             Logger.Log("[VRSpellFx] Light spell ON", LogCat.VR);
             _unityMonoService.StartCoroutine(AutoTurnOffLight(hero, lightGo));
             _unityMonoService.StartCoroutine(DriveHeroLight(lightGo, stationaryLight));
@@ -590,6 +598,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _stationaryLightsService.ReleaseHeroLight(lightGo);
             Object.Destroy(lightGo);
             hero.ActiveLightGo = null;
+            GlobalEventDispatcher.HeroLightSpellChanged.Invoke(false);
             Logger.Log("[VRSpellFx] Light spell expired", LogCat.VR);
         }
     }

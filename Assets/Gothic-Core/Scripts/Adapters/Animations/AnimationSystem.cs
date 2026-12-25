@@ -618,6 +618,19 @@ namespace Gothic.Core.Adapters.Animations
         }
 
         /// <summary>
+        /// Names of the animations playing (not blending out), e.g. for a co-op spectator joining.
+        /// </summary>
+        public void GetPlayingAnimations(List<string> names)
+        {
+            names.Clear();
+            foreach (var instance in _trackInstances)
+            {
+                if (instance.State is AnimationState.BlendIn or AnimationState.Play)
+                    names.Add(instance.AnimationName);
+            }
+        }
+
+        /// <summary>
         /// A missing animation after everything stopped (StopAllAnimations) must not leave the NPC in its rest pose
         /// (T-pose).
         /// </summary>

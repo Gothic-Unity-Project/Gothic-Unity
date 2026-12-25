@@ -14,6 +14,7 @@ using FreePoint = Gothic.Core.Models.Vob.WayNet.FreePoint;
 using WayPoint = Gothic.Core.Models.Vob.WayNet.WayPoint;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Player;
 using Gothic.Core.Services.Vm;
@@ -34,6 +35,7 @@ namespace Gothic.Core.Adapters.Npc
 #endif
 
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly NpcAiService _npcAiService;
@@ -152,6 +154,10 @@ namespace Gothic.Core.Adapters.Npc
         /// </summary>
         private void Update()
         {
+            // Co-op spectator: the host runs this (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return;
+
             // A video blocks the game like in the engine (the cinema pauses the world). The AI waits too: the line after
             // PlayVideo (G2 Xardas, DIA_Addon_Xardas_AddonIntro) started during the video and its subtitle covered the
             // screen the whole video, as the paused world never ended the line.
