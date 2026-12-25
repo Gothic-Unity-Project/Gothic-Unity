@@ -20,6 +20,7 @@ Since walking NPCs get past obstacles ([Walking NPCs get past obstacles](2026-12
 - NPCs in Gothic 1's Old Camp, Gothic 2's Khorinis houses and The Chronicles of Myrtana's Silbach open their doors instead of walking through them. Monsters and fighting NPCs stop at closed doors.
 - Gothic 1 NPCs stay at a door they opened until their routine moves them, and every other door makes them pause first - their scripts' behaviour.
 - An NPC without the key is kept out of (or in) a house whose door needs a pick combination. Whether the original game lets NPCs through such doors is unverified. While an NPC holds a locked door open, the hero walks through it.
+- An NPC using a door that is already open (the hero's, another NPC's at the same door) leaves it open instead of shutting it first.
 - The door swings to its one open side, also when the NPC stands on the side it opens to (the NPC walks through the leaf).
 - Each door event is logged once (who, which door, whether the scripts were asked; a door that stays locked once per NPC).
 - Saved: an open door stays open after loading (its state is saved like the other mobs'), a locked one too until it is shut. Not saved: which door an NPC just ran into - a loaded game starts every walk fresh.

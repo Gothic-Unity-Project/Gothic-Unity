@@ -78,7 +78,8 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`, `Npc::tryJump`), always on
 4. No free side, or the 4th block within 1.5 m and 8 s: stop. The action decides how (`OnBlockedByObstacle`):
    walks stand while `NpcWalkObstacleDomain.IsHeld` (same hint, same spot, goal within 30 deg, at most 10 s);
    GoToNextFp ends;
-   Flee waits like cornered; the chase returns `Unreachable`. No teleport.
+   Flee stands like a walk until its 3 s step ends (`ZS_Flee_Loop` looks for a way again); the chase returns
+   `Unreachable`. No teleport.
 5. One log line per block: `[NpcWalk] <npc> blocked -> climbs X m / slides +N deg / stops (reason)` (LogCat.Ai).
 
 Lost NPCs: an NPC falling 100 m without ground, or with no ground within the rest of those 100 m below (one ray every
@@ -124,7 +125,8 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`: `setDetectedMob` + `PERC_M
    run returns at once (the chase's `Step.Replaced`) and touches nothing; otherwise it stands (`OnBlockedByObstacle`,
    the chase's `Unreachable`).
 3. The scripts' `B_MoveMob`: `Npc_GetDetectedMob(self)` (`NpcHelperService.GetDetectedMob`, the one reader for hero and
-   NPCs: the mob in use, else the detected one within 0.5 m of where it was met; the hero's is the mob he used last) gives `DOOR`; G2/mods check `Wld_GetMobState(self, "DOOR") == 0`
+   NPCs: the mob in use, else the detected one within 0.5 m of where it was met; the hero's is the mob he used last)
+   gives `DOOR`; G2/mods check `Wld_GetMobState(self, "DOOR") == 0`
    (the detected mob first), `Npc_ClearAIQueue`, `AI_UseMob(DOOR, 1)`, `AI_UseMob(DOOR, -1)`, `AI_ContinueRoutine`.
    G1: `AIV_MOVINGMOB` 0 -> `AI_UseMob(DOOR, 1)`, else `ZS_WaitForPassage` (`Npc_IsWayBlocked` answers 0, so it ends
    at once).
