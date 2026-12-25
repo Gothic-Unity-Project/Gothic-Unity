@@ -543,7 +543,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 if (log.Length > 0)
                     log.Append(", ");
                 log.Append(name).Append(" (")
-                    .Append(AnimationService.ResolveMds(name, Props.MdsNameBase, Props.MdsOverlays) ?? "-").Append(')');
+                    .Append(AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsNameOverlay) != null ? "found" : "-")
+                    .Append(')');
             }
 
             Logger.Log($"[Attack] {NpcInstance.GetName(NpcNameSlot.Slot0)} {_move}: " +
@@ -563,13 +564,13 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             // Asked with the weapon mode: no fallback warning for a model without it.
             var fightMode = (VmGothicEnums.WeaponState)Vob.FightMode;
             var name = AnimationService.GetAnimationName(swing, NpcContainer, fightMode);
-            if (AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsOverlays) != null)
+            if (AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsNameOverlay) != null)
                 return name;
             if (fightMode != VmGothicEnums.WeaponState.Fist)
             {
                 // Monsters with a weapon mode but fist animations (gobbos with a mace).
                 name = AnimationService.GetAnimationName(swing, NpcContainer, VmGothicEnums.WeaponState.Fist);
-                if (AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsOverlays) != null)
+                if (AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsNameOverlay) != null)
                     return name;
             }
             return GetAnimName(VmGothicEnums.AnimationType.Attack);

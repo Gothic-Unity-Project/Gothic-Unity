@@ -9,7 +9,6 @@ using Gothic.VR.Interaction.Models;
 using Gothic.VR.Interaction.Ports;
 using Reflex.Attributes;
 using UnityEngine;
-using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Services
@@ -80,8 +79,6 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.MeleeHitLanded.AddListener(OnMeleeHitLanded);
             GlobalEventDispatcher.MeleeHitSpared.AddListener(OnMeleeHitSpared);
             GlobalEventDispatcher.HeroGrabbedUnusableWeapon.AddListener(OnHeroGrabbedUnusableWeapon);
-            GlobalEventDispatcher.HeroMeleeHitResolved.AddListener(OnHeroMeleeHitResolved);
-            GlobalEventDispatcher.HeroGrabbedUnusableWeapon.AddListener(OnHeroGrabbedUnusableWeapon);
         }
 
         public void Dispose()
@@ -112,8 +109,6 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.VisualFxEarthquake.RemoveListener(OnVisualFxEarthquake);
             GlobalEventDispatcher.MeleeHitLanded.RemoveListener(OnMeleeHitLanded);
             GlobalEventDispatcher.MeleeHitSpared.RemoveListener(OnMeleeHitSpared);
-            GlobalEventDispatcher.HeroGrabbedUnusableWeapon.RemoveListener(OnHeroGrabbedUnusableWeapon);
-            GlobalEventDispatcher.HeroMeleeHitResolved.RemoveListener(OnHeroMeleeHitResolved);
             GlobalEventDispatcher.HeroGrabbedUnusableWeapon.RemoveListener(OnHeroGrabbedUnusableWeapon);
             if (_earthquakeRumble != null)
                 _unityMonoService.StopCoroutine(_earthquakeRumble);
