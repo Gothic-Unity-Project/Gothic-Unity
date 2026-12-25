@@ -53,8 +53,6 @@ namespace Gothic.Core.Adapters.Npc
         // While falling, every this often one ray looks for ground within the rest of _outOfWorldFallHeight below: none
         // is below the world. Without it the NPC was culled (NpcCullingDistance 50 m) long before it fell 100 m.
         private const float _lostCheckSeconds = 0.25f;
-        // A thin ray slips through the seam between two floor meshes (NpcMoveBody.TryGetGround): a sphere doesn't.
-        private const float _lostProbeRadius = 0.15f;
         // At most one "[NpcJumpFall] ... stops at higher ground" line per NPC this often.
         private const float _groundBlockLogSeconds = 8f;
         // Unloaded vobs (bridges, platforms) far from the hero have no colliders yet - nobody falls through them there.
@@ -415,8 +413,8 @@ namespace Gothic.Core.Adapters.Npc
 
             _lostCheckTimer = _lostCheckSeconds;
             var depth = RestHeight + _outOfWorldFallHeight - Mathf.Max(fallen, 0f);
-            return !Physics.SphereCast(transform.position, _lostProbeRadius, Vector3.down, out _, depth,
-                1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore);
+            return !Physics.SphereCast(transform.position, Constants.NpcGroundSeamProbeRadius, Vector3.down, out _,
+                depth, 1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore);
         }
 
         private void Land(float height)

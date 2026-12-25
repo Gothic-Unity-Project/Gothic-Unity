@@ -287,6 +287,10 @@ namespace Gothic.Core.Const
             return Mathf.Min(NpcWallProbeRadius, restRootHeight * 0.5f);
         }
 
+        // A thin ray down slips through the seam between two floor meshes, a sphere of this radius doesn't: the ground
+        // under an NPC (NpcMoveBody.TryGetGround) and the "below the world" check of a fall (NpcJumpFall).
+        public const float NpcGroundSeamProbeRadius = 0.15f;
+
         // Immersion option dialogFreeMovement: meters between hero and NPC for starting and keeping a dialog.
         public const float DialogFreeMovementRadius = 5f;
         // Immersion option dialogFreeMovement: meters between hero and NPC from which walking away slows down
