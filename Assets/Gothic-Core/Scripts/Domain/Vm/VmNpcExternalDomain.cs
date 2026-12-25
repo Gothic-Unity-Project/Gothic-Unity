@@ -713,15 +713,9 @@ namespace Gothic.Core.Domain.Vm
             return _roomService.GetRoomAt(go.transform.position).EqualsIgnoreCase(_roomService.HeroRoom) ? 1 : 0;
         }
 
-        /// <summary>
-        /// The engine's detectedMob for the Npc_*DetectedMob* externals: the hero's from HeroPerceptionService, an
-        /// NPC's from NpcHelperService.GetDetectedMob (the mob it uses, the door it ran into).
-        /// </summary>
         private ZenKit.Vobs.IVirtualObject GetDetectedMob(NpcInstance npc)
         {
-            return _support.IsHero(npc)
-                ? _heroPerceptionService.HeroDetectedMob
-                : _npcHelperService.GetDetectedMob(npc?.GetUserData())?.Vob;
+            return _npcHelperService.GetDetectedMob(npc?.GetUserData())?.Vob;
         }
 
         /// <summary>

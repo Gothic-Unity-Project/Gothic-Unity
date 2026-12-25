@@ -20,7 +20,7 @@ namespace Gothic.Tests.EditMode.Movement
         private Vector3 _position;
         private float _now;
 
-        private class FakeBody : INpcJumpFall
+        private class FakeBody : INpcJumpFall, INpcWalkProbe
         {
             // The obstacle's normal while one is in front (null: nothing), and whether directions turned this many
             // degrees or more away from +z are free.
@@ -30,6 +30,8 @@ namespace Gothic.Tests.EditMode.Movement
             public int ClimbCalls;
 
             public bool IsBusy => false;
+
+            public INpcWalkProbe Probe => this;
 
             public bool TryThrow(Vector3 velocityH, float velocityY) => false;
 
@@ -80,7 +82,7 @@ namespace Gothic.Tests.EditMode.Movement
             {
                 _now += _dt;
                 _position += Vector3.forward * (_speed * moves * _dt);
-                var step = NpcWalkObstacleDomain.Tick(_state, _body, hint, null, _position, Vector3.forward,
+                var step = NpcWalkObstacleDomain.Tick(_state, _body, _body, hint, null, _position, Vector3.forward,
                     Vector3.forward, _speed, _now);
                 if (step != NpcWalkObstacleDomain.Step.Free)
                     result = step;

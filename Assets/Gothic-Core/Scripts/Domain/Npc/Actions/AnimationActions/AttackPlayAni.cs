@@ -492,6 +492,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 case NpcChaseMovement.Step.Unreachable:
                     StopRunning();
                     return;
+                case NpcChaseMovement.Step.Replaced:
+                    // Not the current action any more: its run animation belongs to whatever the scripts queued.
+                    return;
             }
 
             if (_chase.HasHeroRunAway())

@@ -21,7 +21,7 @@ namespace Gothic.Core.Adapters.Npc
     /// its rest height, its guild's ledge and slide values, whether it can move, its animations, the ground below.
     /// Created by NpcJumpFall per NPC (new().Inject()) and shared with its workers - one place for what they all ask.
     /// </summary>
-    internal class NpcMoveBody
+    internal class NpcMoveBody : INpcWalkProbe
     {
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly AnimationService _animationService;
@@ -88,8 +88,6 @@ namespace Gothic.Core.Adapters.Npc
         public bool IsDown => Npc.Props.BodyState is VmGothicEnums.BodyState.BsDead
             or VmGothicEnums.BodyState.BsUnconscious;
 
-        private const float _seamRadius = 0.15f;
-
         /// <summary>
         /// Ground within STEP_HEIGHT under the feet of a root at position - a ray straight down, so stair risers and
         /// walls beside the NPC don't count.
@@ -102,7 +100,8 @@ namespace Gothic.Core.Adapters.Npc
                 return true;
 
             // The seam between two floor meshes is no ledge: a thin ray goes through (Fabio on the Chronicles' ship).
-            return Physics.SphereCast(position, _seamRadius, Vector3.down, out hit, probe - _seamRadius,
+            var radius = Constants.NpcGroundSeamProbeRadius;
+            return Physics.SphereCast(position, radius, Vector3.down, out hit, probe - radius,
                        1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) && hit.normal.y > _wallMaxNormalY;
         }
 

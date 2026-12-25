@@ -198,7 +198,7 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The player's oCNpc with its focus_vob, the mob he uses (HeroPerceptionService.HeroDetectedMob). The engine
+        /// The player's oCNpc with its focus_vob, the mob he uses (NpcHelperService.GetDetectedMob). The engine
         /// calls PLAYER_MOB_MISSING_ITEM when the hero lacks a mob's useWithItem: The Chronicles Of Myrtana's version
         /// reads the item from there (oCNpc::player -> focus_vob -> useWithItem) to print "Brak mi odpowiedniego
         /// przedmiotu: Wędka" and say "$MISSINGITEM" ("Czym?"). Read as 0, it said nothing at a fishing spot without a
@@ -234,7 +234,9 @@ namespace Gothic.Core.Domain.Vm
                 return 0;
 
             // Resolved when called - injected, the NPC services closed a DI cycle through VmExternalService.
-            var mob = ReflexProjectInstaller.DIContainer.Resolve<HeroPerceptionService>().HeroDetectedMob;
+            var hero = _gameStateService.GothicVm.GetHeroContainer();
+            var mob = ReflexProjectInstaller.DIContainer.Resolve<NpcHelperService>().GetDetectedMob(hero)?.Vob
+                as ZenKit.Vobs.IInteractiveObject;
             if (mob == null)
                 return 0;
 

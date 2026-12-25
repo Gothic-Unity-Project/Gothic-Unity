@@ -174,7 +174,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             var speed = NpcWalkObstacleDomain.IsSampleDue(block, now)
                 ? PrefabProps.AnimationSystem.GetMovementSpeed(_startedWalkAnimationName)
                 : 0f;
-            switch (NpcWalkObstacleDomain.Tick(block, jumpFall, GoToHint, NpcContainer,
+            switch (NpcWalkObstacleDomain.Tick(block, jumpFall.Probe, jumpFall, GoToHint, NpcContainer,
                         position, NpcTransform.forward, toDestination, speed, now))
             {
                 case NpcWalkObstacleDomain.Step.Climbing:
@@ -185,8 +185,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                     return true;
                 case NpcWalkObstacleDomain.Step.Door:
                     // The scripts may take over (B_MoveMob clears the queue and opens the door): this walk is over.
-                    _npcAiService.PerceiveDoorInTheWay(NpcContainer, block.StopDoor);
-                    if (Props.CurrentAction != this)
+                    if (_npcAiService.PerceiveDoorInTheWay(NpcContainer, block.StopDoor))
                         return true;
                     OnBlockedByObstacle();
                     return true;

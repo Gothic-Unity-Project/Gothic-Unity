@@ -203,7 +203,7 @@ namespace Gothic.Core.Services.Vobs
                 return false;
             }
 
-            if (IsMissingRequiredItem(mob))
+            if (IsMissingRequiredItem(container, mob))
                 return false;
 
             if (!_vobService.GetOtherMobUsers(container, null).Any())
@@ -270,7 +270,7 @@ namespace Gothic.Core.Services.Vobs
                 if (item != null && _npcInventoryService.ExtNpcHasItems(hero.Instance, item.Index) <= 0)
                 {
                     Logger.Log($"[MobDialog] '{loader.name}' needs '{mob.Item}'.", LogCat.Dialog);
-                    PlayMobMissingItemReaction(hero, mob);
+                    PlayMobMissingItemReaction(hero, loader.Container);
                     return true;
                 }
             }
@@ -310,7 +310,7 @@ namespace Gothic.Core.Services.Vobs
         /// and self-animating ones - the crafting mobs (anvil, stove, ...) are handled above. The item isn't taken, as
         /// in OpenGothic.
         /// </summary>
-        private bool IsMissingRequiredItem(IInteractiveObject mob)
+        private bool IsMissingRequiredItem(VobContainer container, IInteractiveObject mob)
         {
             if (string.IsNullOrEmpty(mob.Item))
                 return false;
@@ -323,7 +323,7 @@ namespace Gothic.Core.Services.Vobs
 
             Logger.Log($"[MobInteractionService] HandleMobGrab: '{mob.Name}' needs '{mob.Item}' - the hero has none",
                 LogCat.Vob);
-            PlayMobMissingItemReaction(hero, mob);
+            PlayMobMissingItemReaction(hero, container);
             return true;
         }
 
@@ -351,7 +351,7 @@ namespace Gothic.Core.Services.Vobs
             if (item == null || _npcInventoryService.ExtNpcHasItems(hero.Instance, item.Index) <= 0)
             {
                 Logger.Log($"[MobItem] '{loader.name}' ({scheme}) needs '{mob.Item}'.", LogCat.Vob);
-                PlayMobMissingItemReaction(hero, mob);
+                PlayMobMissingItemReaction(hero, loader.Container);
                 return true;
             }
 
@@ -415,7 +415,7 @@ namespace Gothic.Core.Services.Vobs
         /// text + the hero's "$MISSINGITEM" line). G1 has none - nothing to say then. The mob is the hero's focus
         /// first, as in the engine: The Chronicles Of Myrtana's version reads the item from it (VmIkarusLeGoDomain).
         /// </summary>
-        private void PlayMobMissingItemReaction(NpcContainer hero, IInteractiveObject mob)
+        private void PlayMobMissingItemReaction(NpcContainer hero, VobContainer mob)
         {
             if (_gameStateService.GothicVm.GetSymbolByName("PLAYER_MOB_MISSING_ITEM") == null)
                 return;

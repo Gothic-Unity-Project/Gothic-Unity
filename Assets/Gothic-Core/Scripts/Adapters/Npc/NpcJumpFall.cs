@@ -53,14 +53,15 @@ namespace Gothic.Core.Adapters.Npc
         // While falling, every this often one ray looks for ground within the rest of _outOfWorldFallHeight below: none
         // is below the world. Without it the NPC was culled (NpcCullingDistance 50 m) long before it fell 100 m.
         private const float _lostCheckSeconds = 0.25f;
-        // A thin ray slips through the seam between two floor meshes (NpcMoveBody.TryGetGround): a sphere doesn't.
-        private const float _lostProbeRadius = 0.15f;
         // At most one "[NpcJumpFall] ... stops at higher ground" line per NPC this often.
         private const float _groundBlockLogSeconds = 8f;
         // Unloaded vobs (bridges, platforms) far from the hero have no colliders yet - nobody falls through them there.
         private const float _fallCheckMaxHeroDistance = 40f;
         // Standing (or far from the hero) this long: the component sleeps until Get/Wake.
         private const float _sleepAfterIdleSeconds = 1f;
+        // Moved further than this in one frame: placed (a re-enable, a return to the waypoint), no root motion - the
+        // ground follow doesn't move it back.
+        private const float _placedMinDistance = 1f;
 
         private enum State
         {
@@ -94,6 +95,8 @@ namespace Gothic.Core.Adapters.Npc
 
         public bool IsBusy => _state != State.None;
 
+        public INpcWalkProbe Probe => _body;
+
         public static NpcJumpFall Get(NpcContainer npc)
         {
             if (npc?.Go == null)
@@ -119,8 +122,12 @@ namespace Gothic.Core.Adapters.Npc
         private void WakeUp()
         {
             _idleTime = 0f;
-            if (!enabled)
-                enabled = true;
+            if (enabled)
+                return;
+
+            // Its last position is from before it slept: the NPC may have been placed elsewhere since.
+            _hasPreviousPosition = false;
+            enabled = true;
         }
 
         private void Awake()
@@ -216,7 +223,7 @@ namespace Gothic.Core.Adapters.Npc
 
             if (_body.TryGetGround(transform.position, out var ground))
             {
-                if (_body.IsKinematic && !FollowGround(ground))
+                if (_body.IsKinematic && !FollowGround(ground, moved))
                     return true;
                 if (_slide.TryStart(ground, moved))
                     Enter(State.Sliding);
@@ -235,10 +242,19 @@ namespace Gothic.Core.Adapters.Npc
         /// bandit's strafe went into a rising cliff until his hips were below it: the ground ray found nothing, and he
         /// fell through the world. False when the move was stopped. Mob interactions walk into their mob on purpose.
         /// </summary>
-        private bool FollowGround(RaycastHit ground)
+        private bool FollowGround(RaycastHit ground, Vector3 moved)
         {
             if (_npc.PrefabProps.CurrentInteractable != null)
                 return true;
+
+            // Placed this frame (AiHandler.ReEnableNpc, NpcService.ReturnLostNpcToWayPoint): x/z back to where it was
+            // would undo that.
+            if (moved.magnitude > _placedMinDistance)
+            {
+                Logger.Log($"[NpcJumpFall] {_body.Name} placed {moved.magnitude:F1} m away - no ground follow this " +
+                           "frame.", LogCat.Ai);
+                return true;
+            }
 
             var rise = ground.point.y - _body.Feet.y;
             var stepHeight = _body.Rules.StepHeight;
@@ -397,8 +413,8 @@ namespace Gothic.Core.Adapters.Npc
 
             _lostCheckTimer = _lostCheckSeconds;
             var depth = RestHeight + _outOfWorldFallHeight - Mathf.Max(fallen, 0f);
-            return !Physics.SphereCast(transform.position, _lostProbeRadius, Vector3.down, out _, depth,
-                1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore);
+            return !Physics.SphereCast(transform.position, Constants.NpcGroundSeamProbeRadius, Vector3.down, out _,
+                depth, 1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore);
         }
 
         private void Land(float height)
@@ -440,16 +456,6 @@ namespace Gothic.Core.Adapters.Npc
 
             Enter(State.Climbing);
             return true;
-        }
-
-        public bool TryGetObstacleAhead(Vector3 direction, float distance, out Vector3 normal)
-        {
-            return _body.TryGetObstacleAhead(direction, distance, out normal);
-        }
-
-        public bool TryGetDoorAhead(Vector3 direction, float distance, out VobContainer door, out Vector3 point)
-        {
-            return _body.TryGetDoorAhead(direction, distance, out door, out point);
         }
 
         /// <summary>
