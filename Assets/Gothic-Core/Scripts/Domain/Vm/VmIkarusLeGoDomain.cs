@@ -62,6 +62,8 @@ namespace Gothic.Core.Domain.Vm
         private readonly KmLogPagesDomain _logPages = new();
         private readonly KmSpriteMapDomain _spriteMap = new();
         private readonly VmEngineCallDomain _engineCalls = new();
+        // Dolina Zombie's CMusic.dll (a Gothic 1 mod): its own OGG music, zone and situation in memory.
+        private readonly VmCMusicExternalDomain _cMusic = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits, the ApplySomeSettings ones when the
         // options menu closes.
@@ -142,7 +144,7 @@ namespace Gothic.Core.Domain.Vm
             SetupTrialogeFunctions(isSearchingMovers);
             SetupFrameFunctions();
             SetupKmLibFunctions();
-            SetupCMusicFunctions();
+            _cMusic.Init(_guard, _memory);
             SafeOverride<int, int, int, int>("SETSKYSTATEPRESETLIGHT", (state, red, green, blue) =>
                 ReflexProjectInstaller.DIContainer.Resolve<SkyService>().SetStateLight(state, red, green, blue));
             StartLoopGuard();
@@ -290,6 +292,7 @@ namespace Gothic.Core.Domain.Vm
             _hookEngine.Stop();
             _screen.Stop();
             _items.Stop();
+            _cMusic.Stop();
             _movers.Stop();
             _logPages.Stop();
             _spriteMap.Stop();
@@ -376,40 +379,6 @@ namespace Gothic.Core.Domain.Vm
             // The scripts' wrappers call KmLib's MusicSystem_* by machine code (CALL__cdecl) - they're replaced whole.
             SafeOverride<int>(KmLibEmulationDomain.MusicOverrideFunction, _kmLib.OverrideMusicTrack);
             SafeOverride(KmLibEmulationDomain.MusicDisableOverrideFunction, _kmLib.DisableMusicOverride);
-        }
-
-
-        /// <summary>
-        /// "CMusic" (Dolina Zombie, Gothic 1 mod): scripts pick OGG files by place, time and fight and play them with
-        /// their own CMusic.dll. They read the music zone and the hero's situation from the engine's memory.
-        /// </summary>
-        private void SetupCMusicFunctions()
-        {
-            if (_gameStateService.GothicVm.GetSymbolByName("CMUSIC_PLAY") == null)
-                return;
-
-            // Resolved when called: injected, the service closes a DI cycle through VmExternalService.
-            SafeOverride("CMUSIC_INIT", () => { });
-            SafeOverride("CMUSIC_TIDY", () => { });
-            SafeOverride<string>("CMUSIC_SETFOLDER", _ => { });
-            SafeOverride<string, int, int>("CMUSIC_PLAY", (file, _, isInstant) =>
-                ReflexProjectInstaller.DIContainer.Resolve<AudioService>().PlayScriptMusic(file, isInstant != 0));
-            SafeOverride<int>("CMUSIC_SETVOLUME", volume =>
-                ReflexProjectInstaller.DIContainer.Resolve<AudioService>()
-                    .SetScriptMusicVolume(BitConverter.Int32BitsToSingle(volume)));
-            _coroutines.Add(_unityMonoService.StartCoroutine(PublishMusicState()));
-        }
-
-        private IEnumerator PublishMusicState()
-        {
-            var audioService = ReflexProjectInstaller.DIContainer.Resolve<AudioService>();
-            while (true)
-            {
-                var (zone, situation) = audioService.GetScriptMusicState();
-                _memory.WriteInt(ZenGineAddresses.Gothic1HeroMusicStatus, situation);
-                _memory.WriteInt(ZenGineAddresses.Gothic1MusicZone, zone);
-                yield return null;
-            }
         }
 
 

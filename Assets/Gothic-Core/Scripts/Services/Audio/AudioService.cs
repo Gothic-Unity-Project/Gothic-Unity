@@ -94,6 +94,7 @@ namespace Gothic.Core.Manager
             GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(OnMainMenuLoaded);
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(OnLoadingSceneLoaded);
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldLoaded);
+            GlobalEventDispatcher.LoadGameStart.AddListener(_musicDomain.OnGameStart);
 
             GlobalEventDispatcher.MusicZoneEntered.AddListener(_musicDomain.MusicZoneEntered);
             GlobalEventDispatcher.MusicZoneExited.AddListener(_musicDomain.MusicZoneExited);

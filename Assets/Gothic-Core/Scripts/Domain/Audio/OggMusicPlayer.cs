@@ -8,7 +8,8 @@ namespace Gothic.Core.Domain.Audio
     /// Streams Ogg Vorbis music into Unity's audio callback (stereo, 44.1 kHz): the current track, the previous one
     /// fading out, loops from the track's loop offset. Play()/Stop() come from the main thread, Render() runs on the
     /// audio thread - requests are handed over through one volatile field.
-    /// Used for The Chronicles Of Myrtana, whose KmLib.dll played its OGG soundtrack with BASS (not DirectMusic).
+    /// Used for the mods that play OGG files themselves instead of DirectMusic: The Chronicles Of Myrtana (its
+    /// KmLib.dll played the soundtrack with BASS) and Dolina Zombie (its scripts call CMusic.dll).
     /// </summary>
     public class OggMusicPlayer
     {
@@ -43,6 +44,7 @@ namespace Gothic.Core.Domain.Audio
         private volatile Request _pending;
         private Voice _current;
         private Voice _fadingOut;
+        private volatile float _volume = 1f;
 
         public string CurrentName { get; private set; }
 
@@ -54,8 +56,6 @@ namespace Gothic.Core.Domain.Audio
             get => _volume;
             set => _volume = Math.Clamp(value, 0f, 1f);
         }
-
-        private volatile float _volume = 1f;
 
         public void Play(byte[] ogg, string name, int loopOffsetMs, int fadeInMs, int fadeOutMs)
         {
