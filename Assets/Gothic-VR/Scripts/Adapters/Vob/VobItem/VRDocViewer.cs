@@ -30,12 +30,18 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         /// </summary>
         public Transform Canvas { get; private set; }
 
+        /// <summary>
+        /// The document the canvas shows, null while nothing is shown.
+        /// </summary>
+        public DocModel ShownDoc { get; private set; }
+
         private RectTransform _markerPage;
         private RectTransform _marker;
         private float _mapLeft;
         private float _mapTop;
         private float _mapRight;
         private float _mapBottom;
+        private bool _isMapTurned90;
 
         private void Awake()
         {
@@ -59,6 +65,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private void BuildViewer(DocModel doc)
         {
             Canvas = null;
+            ShownDoc = null;
             foreach (Transform child in transform)
             {
                 if (child.name == CanvasName)
@@ -76,6 +83,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (canvasGo == null)
                 return;
             Canvas = canvasGo.transform;
+            ShownDoc = doc;
             var rootRt = (RectTransform)canvasGo.transform;
             rootRt.sizeDelta = twoPages ? new Vector2(1000, 700) : GetSinglePageSize(doc.Pages[0]);
 
@@ -116,6 +124,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             }
             if (!_docService.TryGetMapBounds(doc, out _mapLeft, out _mapTop, out _mapRight, out _mapBottom))
                 return;
+            _isMapTurned90 = doc.IsTurned90;
 
             var markerGo = new GameObject("_PlayerMarker");
             markerGo.transform.SetParent(page, false);
@@ -135,7 +144,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             // Calibration aid (G1 maps have no coords): where the hero is in Gothic cm when the map opens.
             var heroPosition = GetCamera() != null ? _camera.transform.position * 100f : Vector3.zero;
             Logger.Log($"[VRDocViewer] Map {doc.Level}: hero marker, bounds L{_mapLeft} T{_mapTop} R{_mapRight} " +
-                       $"B{_mapBottom}, hero x={heroPosition.x:F0} z={heroPosition.z:F0}", LogCat.VR);
+                       $"B{_mapBottom}, turned 90: {_isMapTurned90}, hero x={heroPosition.x:F0} " +
+                       $"z={heroPosition.z:F0}", LogCat.VR);
         }
 
         private Camera _camera;
@@ -164,13 +174,21 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             var u = (position.x - _mapLeft) / (_mapRight - _mapLeft);
             var v = (position.z - _mapTop) / (_mapBottom - _mapTop);
             var size = _markerPage.rect.size;
-            _marker.anchoredPosition = new Vector2(Mathf.Clamp01(u) * size.x, (1f - Mathf.Clamp01(v)) * size.y);
+            u = Mathf.Clamp01(u);
+            v = Mathf.Clamp01(v);
+            // A map turned 90 degrees clockwise (DocModel.IsTurned90): the map's top edge runs from left to right.
+            _marker.anchoredPosition = _isMapTurned90
+                ? new Vector2((1f - v) * size.x, (1f - u) * size.y)
+                : new Vector2(u * size.x, (1f - v) * size.y);
 
             var forward = head.forward;
             // Map up is +Z in G2 but -Z in G1 (top < bottom): turn the arrow the way the map's axes run.
-            var rightSign = _mapRight >= _mapLeft ? 1f : -1f;
-            var upSign = _mapTop >= _mapBottom ? 1f : -1f;
-            var yaw = Mathf.Atan2(forward.x * rightSign, forward.z * upSign) * Mathf.Rad2Deg;
+            var east = forward.x * (_mapRight >= _mapLeft ? 1f : -1f);
+            var north = forward.z * (_mapTop >= _mapBottom ? 1f : -1f);
+            // Turned: north points right on the drawing, east down.
+            var yaw = _isMapTurned90
+                ? Mathf.Atan2(north, -east) * Mathf.Rad2Deg
+                : Mathf.Atan2(east, north) * Mathf.Rad2Deg;
             _marker.localRotation = Quaternion.Euler(0f, 0f, -yaw);
         }
 

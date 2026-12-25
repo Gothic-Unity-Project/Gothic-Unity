@@ -246,6 +246,8 @@ namespace Gothic.Core.Creator
             return !Physics.Linecast(liftedFrom, liftedTo, _raycastLayersToUse);
         }
 
+        private const float _maxFreePointDistance = 20f;
+
         /// <summary>
         /// npcOnFp -> If the NPC already stands on an FP, we will use this one as return value. (e.g., after ZS_TALK goes back to ZS_SMALLTALK)
         /// </summary>
@@ -258,9 +260,13 @@ namespace Gothic.Core.Creator
             if (npcOnFp != null && npcOnFp.Name.ContainsIgnoreCase(fpNamePart) && !npcOnFp.IsLocked)
                 return npcOnFp;
 
+            // Like the engine (OpenGothic World::findFreePoint), only within 20 m: the Chronicles' rats walked through
+            // their ship's hull to a free point on the shore, 113 m away.
             return _gameStateService.FreePoints
                 .Where(pair =>
-                    pair.Value.Name.ContainsIgnoreCase(fpNamePart) && (pair.Value == npcOnFp || !pair.Value.IsLocked))
+                    pair.Value.Name.ContainsIgnoreCase(fpNamePart) &&
+                    (pair.Value == npcOnFp || !pair.Value.IsLocked) &&
+                    Vector3.Distance(pair.Value.Position, lookupPosition) <= _maxFreePointDistance)
                 .OrderBy(pair => Vector3.Distance(pair.Value.Position, lookupPosition))
                 .Select(pair => pair.Value)
                 .FirstOrDefault();

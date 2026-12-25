@@ -122,6 +122,7 @@ namespace Gothic.Core.Manager
                 Logger.Log($"[Dialog] {npcContainer.Instance.GetName(NpcNameSlot.Slot0)}: hero farther than " +
                            $"{_heroHoldDomain.GetStartMaxDistance(isFreeMovement)} m - dialog not started",
                     LogCat.Dialog);
+                GlobalEventDispatcher.DialogStartRefused.Invoke();
                 // Not the cleanup of a dialog with someone else that is going on.
                 if (!_gameStateService.Dialogs.IsInDialog || _gameStateService.Dialogs.CurrentDialogNpc == npcContainer)
                     StopDialog(npcContainer);
@@ -137,6 +138,7 @@ namespace Gothic.Core.Manager
             }
 
             _gameStateService.Dialogs.IsInDialog = true;
+            GlobalEventDispatcher.DialogOpened.Invoke();
             _gameStateService.Dialogs.CurrentDialogNpc = npcContainer;
 
             // Mob dialogs have the hero as dialog partner - no head to follow and (free movement) no bubble around

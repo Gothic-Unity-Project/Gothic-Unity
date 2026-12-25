@@ -58,6 +58,18 @@ namespace Gothic.VR.Adapters.UI
             gameObject.SetActive(false);
         }
 
+        /// <summary>
+        /// The shown box's world corners (bottom left, top left, top right, bottom right) - false while it's hidden.
+        /// For panels placed beside it (VRScriptScreen).
+        /// </summary>
+        public bool TryGetBoxCorners(Vector3[] corners)
+        {
+            if (_dialogRoot == null || !_dialogRoot.activeInHierarchy)
+                return false;
+            ((RectTransform)_dialogRoot.transform).GetWorldCorners(corners);
+            return true;
+        }
+
         public void StartDialogInitially()
         {
             gameObject.SetActive(true); // If we enable it earlier, Billboard Comp on this GO is calculating all the time.

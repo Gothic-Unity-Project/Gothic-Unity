@@ -50,10 +50,13 @@ namespace Gothic.Core.Domain.Vm
 
         private VmVirtualMemory _memory;
         private VmLeGoFrameFunctionsDomain _frameFunctions;
+        private KmLibEmulationDomain _kmLib;
         private readonly VmIkarusMoverDomain _movers = new();
         private readonly VmEngineCallDomain _engineCalls = new();
         private readonly VmLeGoScreenDomain _screen = new();
         private readonly VmLeGoItemDomain _items = new();
+        private readonly KmLogPagesDomain _logPages = new();
+        private readonly KmSpriteMapDomain _spriteMap = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits, the ApplySomeSettings ones when the
         // options menu closes.
@@ -95,8 +98,9 @@ namespace Gothic.Core.Domain.Vm
             this.Inject();
         }
 
-        public void Init()
+        public void Init(KmLibEmulationDomain kmLib)
         {
+            _kmLib = kmLib;
             _memory = new VmVirtualMemory(ReportEngineAccess, () => _gameStateService.Encoding);
             _guard = new VmExternalGuard(_gameStateService.GothicVm, () => _gameStateService.Encoding);
 
@@ -118,8 +122,10 @@ namespace Gothic.Core.Domain.Vm
             SetupVisualFunctions();
             _screen.Init(_guard, _memory);
             _items.Init(_guard, _memory);
+            _logPages.Init(_guard, _memory);
             // Before the Trialoge functions: without an Ikarus zCMover their MEM_SearchVobByName stub stays.
             var isSearchingMovers = _movers.Init(_guard, _memory);
+            _spriteMap.Init(_guard);
             _engineCalls.Init(_guard, _hookEngine.IsRegistered);
             SetupTrialogeFunctions(isSearchingMovers);
             SetupFrameFunctions();
@@ -219,8 +225,10 @@ namespace Gothic.Core.Domain.Vm
             _frameFunctions?.Stop();
             _screen.Stop();
             _items.Stop();
+            _logPages.Stop();
             _hookEngine.Stop();
             _movers.Stop();
+            _spriteMap.Stop();
             _engineCalls.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
             Logger.AreStackTracesOff = false;
@@ -291,14 +299,19 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The Chronicles Of Myrtana's own library (KmLib.dll: music, Steam), called by machine code its scripts build. The
-        /// music is MusicDomain's, Steam statistics and achievements are left out.
+        /// The Chronicles Of Myrtana's own library (KmLib.dll: music, Steam), called by machine code its scripts build
+        /// (KmLibEmulationDomain). The music is MusicDomain's, Steam statistics and achievements are left out.
         /// </summary>
         private void SetupKmLibFunctions()
         {
-            Logger.AreStackTracesOff = _gameStateService.GothicVm.GetSymbolByName("KMLIB_INITIALIZEGAMESTART") != null;
-            foreach (var name in new[] { "KMLIB_INITIALIZEMENU", "KMLIB_INITIALIZEGAMESTART", "KMLIB_INITIALIZEALWAYS" })
+            Logger.AreStackTracesOff = _kmLib.IsKmLib;
+            foreach (var name in _kmLib.NativeFunctions)
                 SafeOverride(name, () => { });
+            if (!_kmLib.IsKmLib)
+                return;
+            // The scripts' wrappers call KmLib's MusicSystem_* by machine code (CALL__cdecl) - they're replaced whole.
+            SafeOverride<int>(KmLibEmulationDomain.MusicOverrideFunction, _kmLib.OverrideMusicTrack);
+            SafeOverride(KmLibEmulationDomain.MusicDisableOverrideFunction, _kmLib.DisableMusicOverride);
         }
 
 
@@ -352,6 +365,8 @@ namespace Gothic.Core.Domain.Vm
 
             // Messages to the player ("... received", experience, log entry): PrintS, AI_PrintS, AI_PrintScreenS end here.
             SafeOverride<string, int>("PRINTS_EXT", (text, _) => PrintMessage(text));
+            // The Chronicles Of Myrtana 2.0 (Gothic 2 mod): its own PrintS copy for "Quest started/done/failed".
+            SafeOverride<string, int>("PRINTS_EXT_QUEST", (text, _) => PrintMessage(text));
 
             // Called by Ikarus startup; real init is handled through our overrides
             SafeOverride("MEM_InitAll", () => { });
@@ -563,6 +578,9 @@ namespace Gothic.Core.Domain.Vm
             // MEM_ArrayForeach end here. Its script needs recursive locals (LOCALS) and stack tricks - Anim8 never
             // ran, fades stayed black.
             SafeOverride<int, int, int>("MEM_ArrayForeachCond", ArrayForeachCond);
+            // MEM_ArraySortFunc: Ikarus' quicksort calls the compare function through MEM_ReplaceFunc, with labels
+            // and recursive locals - none of it works here, nothing was sorted.
+            SafeOverride<int, int>("MEM_ArraySortFunc", ArraySortFunc);
 
             // MEM_CallByPtr — call a Daedalus function by its bytecode address
             vm.OverrideFunction<int>("MEM_CallByPtr", address =>
@@ -801,7 +819,7 @@ namespace Gothic.Core.Domain.Vm
             if (_configService.Dev.EnableIkarusTeleportNpcToWp)
             {
                 if (HasParameters("TELEPORTNPCTOWP", 2))
-                    _gameStateService.GothicVm.OverrideFunction<NpcInstance, string>("TELEPORTNPCTOWP", TeleportNpcToWp);
+                    SafeOverride<int, string>("TELEPORTNPCTOWP", TeleportNpcToWp);
             }
             else
             {
@@ -811,8 +829,11 @@ namespace Gothic.Core.Domain.Vm
             }
         }
 
-        private void TeleportNpcToWp(NpcInstance npc, string waypointName)
+        /// <param name="npcIndex">The NPC's symbol: the function is declared with "var int npcInstance" and asks
+        /// Hlp_GetNpc itself. Taken as an NpcInstance it was always null - nobody was ever moved.</param>
+        private void TeleportNpcToWp(int npcIndex, string waypointName)
         {
+            var npc = _gameStateService.GothicVm.GetSymbolByIndex(npcIndex)?.GetInstance() as NpcInstance;
             var container = npc?.GetUserData();
             // Resolved when called - injected, these services closed a DI cycle through VmExternalService.
             var waypoint = ReflexProjectInstaller.DIContainer.Resolve<WayNetService>().GetWayNetPoint(waypointName);
@@ -832,6 +853,11 @@ namespace Gothic.Core.Domain.Vm
             else if (container.Go != null)
             {
                 container.Go.transform.SetPositionAndRotation(waypoint.Position, waypoint.Rotation);
+                // A waypoint isn't as high above the floor as the NPC's root: feet in the floor, he fell through it.
+                container.PrefabProps?.AnimationSystem?.SnapToGround();
+                // His next walk starts here (GoToWp), not at the waypoint he was beamed away from.
+                container.Props.CurrentWayPoint = waypoint as Models.Vob.WayNet.WayPoint;
+                Logger.Log($"[Ikarus] TeleportNpcToWp: {npc.GetName(NpcNameSlot.Slot0)} -> {waypointName}", LogCat.ZenKit);
             }
         }
 
@@ -1008,6 +1034,34 @@ namespace Gothic.Core.Domain.Vm
             }
         }
 
+        /// <summary>
+        /// Sorts the zCArray at stream by fnc(a, b): below 0 a comes first, above 0 b, like Ikarus' quicksort. Stable,
+        /// so equal elements keep their order.
+        /// </summary>
+        private void ArraySortFunc(int stream, int fnc)
+        {
+            var vm = _gameStateService.GothicVm;
+            var function = GetFuncId(fnc) is var f and >= 0 ? vm.GetSymbolByIndex(f) : null;
+            if (stream == 0 || function is not { Type: DaedalusDataType.Function, Size: 2, HasReturn: true })
+            {
+                LogWarningLimited($"[Ikarus] MEM_ArraySortFunc({function?.Name ?? fnc.ToString()}): not callable.",
+                    LogCat.ZenKit);
+                return;
+            }
+
+            var array = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember);
+            var count = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember);
+            var elements = new int[Math.Max(0, count)];
+            for (var i = 0; i < elements.Length; i++)
+                elements[i] = _memory.ReadInt(array + i * 4);
+
+            // The script body: a call by index doesn't run overrides, and fnc is the mod's own function.
+            var order = Comparer<int>.Create((a, b) => Math.Sign(vm.Call<int, int, int>(function.Index, a, b)));
+            var sorted = elements.OrderBy(element => element, order).ToArray();
+            for (var i = 0; i < sorted.Length; i++)
+                _memory.WriteInt(array + i * 4, sorted[i]);
+        }
+
         private void CallFunction(int symbolIndex)
         {
             symbolIndex = ResolveFunction(symbolIndex);
@@ -1044,7 +1098,7 @@ namespace Gothic.Core.Domain.Vm
             if (!_configService.Dev.EnableLeGoFrameFunctions || vm.GetSymbolByName("FF_APPLYEXTDATA") == null)
                 return;
 
-            _frameFunctions = new VmLeGoFrameFunctionsDomain();
+            _frameFunctions = new VmLeGoFrameFunctionsDomain(_kmLib);
             _frameFunctions.Init();
             var ff = _frameFunctions;
 

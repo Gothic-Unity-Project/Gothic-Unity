@@ -290,6 +290,9 @@ namespace Gothic.Core
 
         // DocModel — document to show; GameObject — item GO to attach the viewer to (may be null in flat mode).
         public static readonly UnityEvent<DocModel, GameObject> DocShow = new();
+        // The scripts took this shown document away again (DocService.HideDoc: The Chronicles Of Myrtana's map, its
+        // "Back" choice or the dialog's end). A page shown next to a mob closes; one held in the hand stays.
+        public static readonly UnityEvent<DocModel> DocHide = new();
 
         // Physical hands (VR): a hand or the item it holds hit something. Once per impact (cooldown and sliding are
         // filtered by VrPhysicsHand).
@@ -413,6 +416,19 @@ namespace Gothic.Core
         /// Npc_SetTrueGuild on the hero (NpcAiService.ExtSetTrueGuild, also Marvin's guild cheat): the guild.
         /// </summary>
         public static readonly UnityEvent<int> HeroTrueGuildChanged = new();
+
+        /// <summary>
+        /// The hero's dialog with an NPC is open (DialogService.StartDialog - also each time it goes on after an
+        /// info). KmLibEmulationDomain sets the mod's information manager flag.
+        /// </summary>
+        public static readonly UnityEvent DialogOpened = new();
+
+        /// <summary>
+        /// An NPC started its dialog (AI_ProcessInfos) but the hero was too far to read it (DialogService.StartDialog).
+        /// In the engine the dialog would have opened and closed. KmLibEmulationDomain sets the mod's information
+        /// manager flag, so the NPC's ZS_Talk ends and it asks again once the hero is near.
+        /// </summary>
+        public static readonly UnityEvent DialogStartRefused = new();
 
         /// <summary>
         /// The player points at another line of the open dialog box (DialogService, from the platform's dialog box),

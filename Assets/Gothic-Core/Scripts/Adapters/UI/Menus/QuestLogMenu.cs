@@ -1,11 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Model.UI.Menu;
 using Gothic.Core.Model.UI.MenuItem;
 using Gothic.Core.Models.Caches;
+using Gothic.Core.Models.UI;
 using Gothic.Core.Services.Caches;
+using Gothic.Core.Services.UI;
 using Gothic.Core.Services.World;
 using Gothic.Core.Services;
 using MyBox;
@@ -33,6 +36,10 @@ namespace Gothic.Core.Adapters.UI.Menus
     /// |-----------------|----------|            |----------------------------|
     ///
     ///
+    /// A mod's scripts may fill pages of their own (ScriptLogPageService: The Chronicles Of Myrtana's bestiary and
+    /// wanted posters). Their list works like the missions' lists, an opened entry shows the mod's viewer items with
+    /// the texts and pictures its scripts set. Docs/script-log-pages.md
+    ///
     /// Hint: We need to stick with center for UI elements as setting anchor positions (min=v2(0.5,0.5), max=v2(0.5,0.5))
     ///       Because setting the anchors at runtime (e.g. left-aligned) causes Unity to crash at a certain amount of changes.
     ///       Unfortunately this causes a lot of calculations within this class. But now you know at least. :-)
@@ -53,8 +60,8 @@ namespace Gothic.Core.Adapters.UI.Menus
         private const string _instanceDay = "MENU_ITEM_DAY";
         private const string _instanceTime = "MENU_ITEM_TIME";
 
-        // It's easier to loop through or check .Contains() later.
-        private string[] _listItemInstanceNames =
+        // It's easier to loop through or check .Contains() later. The lists of script pages are added in Setup().
+        private readonly List<string> _listItemInstanceNames = new()
         {
             _instanceNameActiveMissions,
             _instanceNameFailedMissions,
@@ -69,14 +76,34 @@ namespace Gothic.Core.Adapters.UI.Menus
             _instanceNameLog, _instanceContentViewer
         };
 
+        // Script symbol only The Chronicles Of Myrtana 2.0 (Gothic 2 mod) has (its KM lib). TODO: replace by the KM lib
+        // emulation's own check once it exists.
+        private const string _chroniclesMarkerSymbol = "KMLIB_INITIALIZEGAMESTART";
+
+        // The items of the original MENU_LOG. The Chronicles Of Myrtana 2.0 adds more (a bestiary and a bounty log):
+        // they are hidden until their script page uses them (ScriptLogPageService). Other mods' items stay visible.
+        private static readonly string[] _originalMenuItems =
+        {
+            "MENU_ITEM_SEL_MISSIONS_ACT", "MENU_ITEM_SEL_MISSIONS_OLD", "MENU_ITEM_SEL_MISSIONS_FAILED",
+            "MENU_ITEM_SEL_LOG", "MENU_ITEM_DAY_TITLE", "MENU_ITEM_TIME_TITLE", _instanceDay, _instanceTime,
+            _instanceNameActiveMissions, _instanceNameFailedMissions, _instanceNameSuccessMissions, _instanceNameLog,
+            _instanceContentViewer
+        };
+
         private Dictionary<string, ListItemContainer> _listMenuCache = new();
         private ListItemContainer _activeListMenu;
+
+        // The pages a mod's scripts fill, their buttons and opened entries.
+        private QuestLogScriptPagesView _scriptPages;
+        private bool _isHidingModItems;
 
 
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly StoryService _storyService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly SaveGameService _saveGameService;
+        [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly ScriptLogPageService _pageService;
 
 
         private class ListItemContainer
@@ -84,6 +111,9 @@ namespace Gothic.Core.Adapters.UI.Menus
             public string InstanceName;
             public AbstractMenuItemInstance Instance;
             public List<SaveLogTopic> LogTopics;
+            // Set for a script page's list, its entries instead of LogTopics.
+            public ScriptLogPage Page;
+            public bool IsPageList;
             public GameObject RootGo;
             public GameObject[] ItemGOs;
             public int CurrentListScrollValue; // When we use arrows to move up and down, we store where we are.
@@ -124,11 +154,14 @@ namespace Gothic.Core.Adapters.UI.Menus
 
             if (MenuItemCache[_instanceContentViewer].go.activeSelf)
                 OnContentViewerBackClick();
+            if (_scriptPages.IsEntryOpen)
+                _scriptPages.Close();
 
             var activeList = _activeListMenu;
             ResetView();
             FillLists();
-            activeList?.RootGo.SetActive(true);
+            if (activeList != null)
+                ShowList(activeList);
         }
 
         private void UpdateDayAndTime(DateTime time)
@@ -161,8 +194,28 @@ namespace Gothic.Core.Adapters.UI.Menus
             // Open Gothic also hides it in its screen init
             MenuItemCache[_instanceContentViewer].go.SetActive(false);
 
+            _scriptPages = new QuestLogScriptPagesView(MenuItemCache, Background, _pageService, _resourceCacheService,
+                TextureService, UIEventsService, SetItemBackPic, ShowLog);
+            _scriptPages.FindPages();
+            _listItemInstanceNames.AddRange(_scriptPages.ListItems);
+            _isHidingModItems = IsChroniclesMod() || _scriptPages.HasPages;
+            if (_isHidingModItems)
+            {
+                foreach (var menuItem in MenuItemCache.Where(i => !_originalMenuItems.Contains(i.Key)))
+                    menuItem.Value.go.SetActive(false);
+                Logger.Log($"[QuestLog] Mod log items hidden until their script page shows them: " +
+                           $"{string.Join(", ", MenuItemCache.Keys.Where(k => !_originalMenuItems.Contains(k)))}",
+                    LogCat.Ui);
+            }
+
             CreateLists();
             CreateContentViewer();
+            _scriptPages.CreateViewers();
+        }
+
+        private bool IsChroniclesMod()
+        {
+            return _gameStateService.GothicVm?.GetSymbolByName(_chroniclesMarkerSymbol) != null;
         }
 
         private void CreateLists()
@@ -175,7 +228,8 @@ namespace Gothic.Core.Adapters.UI.Menus
                     InstanceName = entryName,
                     Instance = listEntry.item,
                     RootGo = listEntry.go,
-                    ItemGOs = new GameObject[_visibleListItemAmount]
+                    ItemGOs = new GameObject[_visibleListItemAmount],
+                    IsPageList = _scriptPages.IsPageList(entryName)
                 };
 
                 var halfMainWidth = (float)listEntry.item.DimX / PixelRatioX / 2;
@@ -326,18 +380,40 @@ namespace Gothic.Core.Adapters.UI.Menus
             var contentViewer = MenuItemCache[_instanceContentViewer];
             contentViewer.go.SetActive(false);
 
-            _activeListMenu.RootGo.SetActive(true);
+            ShowLog();
+        }
+
+        /// <summary>
+        /// The log again after a topic or page entry was shown, with the list that was open.
+        /// </summary>
+        private void ShowLog()
+        {
             Background.SetActive(true);
 
             foreach (var menuItem in MenuItemCache)
             {
-                if (_initiallyDisabledMenuItems.Contains(menuItem.Key))
+                if (_initiallyDisabledMenuItems.Contains(menuItem.Key) ||
+                    (_isHidingModItems && !_originalMenuItems.Contains(menuItem.Key)))
                 {
                     continue;
                 }
 
                 menuItem.Value.go.SetActive(true);
             }
+
+            _scriptPages.UpdateButtons();
+            if (_activeListMenu != null)
+                ShowList(_activeListMenu);
+        }
+
+        /// <summary>
+        /// A list with what belongs to it (a page's count of completed wanted posters).
+        /// </summary>
+        private void ShowList(ListItemContainer list)
+        {
+            list.RootGo.SetActive(true);
+            if (list.Page != null)
+                _scriptPages.ShowListExtras(list.Page);
         }
 
         private void OnContentViewerArrowUpClick()
@@ -368,6 +444,7 @@ namespace Gothic.Core.Adapters.UI.Menus
                 list.RootGo.SetActive(false);
                 list.ArrowUpGo.SetActive(false);
                 list.ArrowDownGo.SetActive(false);
+                _scriptPages.HideListExtras(list.Page);
             }
         }
 
@@ -378,6 +455,13 @@ namespace Gothic.Core.Adapters.UI.Menus
             _listMenuCache[_instanceNameFailedMissions].LogTopics = _storyService.GetLogTopics(SaveTopicSection.Missions, SaveTopicStatus.Failure);
             _listMenuCache[_instanceNameLog].LogTopics = _storyService.GetLogTopics(SaveTopicSection.Notes, SaveTopicStatus.Free);
 
+            if (_scriptPages.HasPages)
+            {
+                _scriptPages.Refresh();
+                foreach (var list in _listMenuCache.Values.Where(l => l.IsPageList))
+                    list.Page = _scriptPages.GetPage(list.InstanceName);
+            }
+
             foreach (var list in _listMenuCache.Values)
             {
                 FillList(list);
@@ -386,15 +470,23 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         private void FillList(ListItemContainer list)
         {
-            for (var i = 0; i < Math.Min(_visibleListItemAmount, list.LogTopics.Count); i++)
+            var count = GetEntryCount(list);
+            for (var i = 0; i < Math.Min(_visibleListItemAmount, count); i++)
             {
                 var logItemOffset = i + list.CurrentListScrollValue;
                 list.ItemGOs[i].SetActive(true);
-                list.ItemGOs[i].GetComponentInChildren<TMP_Text>().text = list.LogTopics[logItemOffset].Description;
+                list.ItemGOs[i].GetComponentInChildren<TMP_Text>().text = list.IsPageList
+                    ? list.Page.Entries[logItemOffset].Title
+                    : list.LogTopics[logItemOffset].Description;
             }
 
             list.ArrowUpGo.SetActive(list.CurrentListScrollValue > 0);
-            list.ArrowDownGo.SetActive(list.LogTopics.Count - _visibleListItemAmount - list.CurrentListScrollValue > 0);
+            list.ArrowDownGo.SetActive(count - _visibleListItemAmount - list.CurrentListScrollValue > 0);
+        }
+
+        private static int GetEntryCount(ListItemContainer list)
+        {
+            return list.IsPageList ? list.Page?.Entries.Count ?? 0 : list.LogTopics.Count;
         }
 
         private void OnMenuItemClicked(MenuItemSelectAction action, string itemName, string commandName)
@@ -413,7 +505,14 @@ namespace Gothic.Core.Adapters.UI.Menus
         private void OnListItemClicked(int index)
         {
             var realIndex = index + _activeListMenu.CurrentListScrollValue;
-            var text = _activeListMenu.LogTopics[realIndex].Entries.Aggregate((i, j) => i + "\n---\n" + j);
+            if (_activeListMenu.IsPageList)
+            {
+                _scriptPages.Open(_activeListMenu.InstanceName, realIndex);
+                return;
+            }
+
+            var text = _activeListMenu.LogTopics[realIndex].Entries.DefaultIfEmpty(string.Empty)
+                .Aggregate((i, j) => i + "\n---\n" + j);
 
             // Disable everything...
             foreach (var menuItem in MenuItemCache.Values)
@@ -493,10 +592,11 @@ namespace Gothic.Core.Adapters.UI.Menus
             itemCache.go.SetActive(true);
 
             // If the Command==ListMenu, then we set it as currently active.
-            _listMenuCache.TryGetValue(menuItemName, out _activeListMenu);
+            if (_listMenuCache.TryGetValue(menuItemName, out _activeListMenu))
+                ShowList(_activeListMenu);
         }
 
-        private static void SetLocalZ(RectTransform rect, float z)
+        internal static void SetLocalZ(RectTransform rect, float z)
         {
             var pos = rect.localPosition;
             pos.z = z;

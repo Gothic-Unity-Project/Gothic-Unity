@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Gothic.Core.Domain.Vm;
+using Gothic.Core.Extensions;
 using Gothic.Core.Models.Npc;
 
 namespace Gothic.Core.Services.Vm
@@ -9,8 +10,10 @@ namespace Gothic.Core.Services.Vm
     {
         private VmExternalDomain _domain = new();
 
-        // One per Gothic VM, null while its scripts have no Ikarus.
+        // One per Gothic VM, null while its scripts have no Ikarus (KmLib's mod has it).
         private VmIkarusLeGoDomain _ikarusLeGoDomain;
+        private KmLibEmulationDomain _kmLibDomain;
+        private KmCraftingViewDomain _kmCraftingViewDomain;
 
         public void RegisterExternals()
         {
@@ -19,9 +22,19 @@ namespace Gothic.Core.Services.Vm
 
         public void RegisterIkarusLeGo()
         {
+            _kmLibDomain = new KmLibEmulationDomain().Inject();
+            _kmLibDomain.Init();
             _ikarusLeGoDomain = new VmIkarusLeGoDomain();
-            _ikarusLeGoDomain.Init();
+            _ikarusLeGoDomain.Init(_kmLibDomain);
+            // The Chronicles Of Myrtana 2.0's crafting panel, drawn with LeGo's screen functions.
+            _kmCraftingViewDomain = new KmCraftingViewDomain().Inject();
+            _kmCraftingViewDomain.Init();
         }
+
+        /// <summary>
+        /// The menu of the running game KmLib.dll names (The Chronicles Of Myrtana), null for every other game.
+        /// </summary>
+        public string KmLibInGameMenuName => _kmLibDomain?.InGameMenuName;
 
         /// <summary>
         /// A hit, before its damage is taken: a mod's oCNpc::OnDamage hooks (LeGo) may change its damage and whether
@@ -48,8 +61,12 @@ namespace Gothic.Core.Services.Vm
         /// </summary>
         public void StopIkarusLeGo()
         {
+            _kmCraftingViewDomain?.Stop();
+            _kmCraftingViewDomain = null;
             _ikarusLeGoDomain?.Stop();
             _ikarusLeGoDomain = null;
+            _kmLibDomain?.Stop();
+            _kmLibDomain = null;
         }
 
         /// <summary>

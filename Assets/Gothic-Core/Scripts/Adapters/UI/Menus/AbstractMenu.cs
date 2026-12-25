@@ -54,6 +54,10 @@ namespace Gothic.Core.Adapters.UI.Menus
         // they are hidden instead (others may be hidden by their menu for other reasons).
         private readonly Dictionary<GameObject, Color> _disabledItemColors = new();
         private readonly HashSet<GameObject> _hiddenItems = new();
+        // Pictures scripts put on items while the menu runs (SetItemBackPic): one child per item, one material per
+        // texture.
+        private readonly Dictionary<GameObject, GameObject> _scriptBackPics = new();
+        private readonly Dictionary<string, Material> _scriptBackPicMaterials = new();
 
         // Pixel ratio of whole menu (Canvas) is based on background picture pixel and virtual pixels named inside Daedalus.
         protected float PixelRatioX;
@@ -363,6 +367,40 @@ namespace Gothic.Core.Adapters.UI.Menus
 
             // Apply scale and position (move slightly backwards) from normal background to this one.
             backPictRenderer.transform.localScale = new Vector3(itemWidth / PixelRatioX / 10, 1, itemHeight / PixelRatioY / 10);
+        }
+
+        /// <summary>
+        /// A picture a script puts on a menu item while the menu runs (zCMenuItem::InsertBack), in front of its own
+        /// back picture by z (negative is toward the player). Empty texture: none.
+        /// </summary>
+        protected void SetItemBackPic(GameObject itemGo, string texture, float z)
+        {
+            if (!_scriptBackPics.TryGetValue(itemGo, out var backPicGo))
+            {
+                backPicGo = _resourceCacheService.TryGetPrefabObject(PrefabType.UiTexture, name: "ScriptBackPic",
+                    parent: itemGo)!;
+                _scriptBackPics[itemGo] = backPicGo;
+            }
+
+            if (texture.IsNullOrEmpty())
+            {
+                backPicGo.SetActive(false);
+                return;
+            }
+
+            if (!_scriptBackPicMaterials.TryGetValue(texture, out var material))
+                _scriptBackPicMaterials[texture] = material = TextureService.GetMaterial(texture,
+                    MaterialExtension.BlendMode.Fade);
+            if (material.mainTexture == null)
+                Logger.LogWarningOnce($"Menu.ScriptBackPic.{texture}",
+                    $"[Menu] {itemGo.name}: picture {texture} not found (logged once).", LogCat.Ui);
+
+            backPicGo.SetActive(material.mainTexture != null);
+            backPicGo.transform.localPosition = new Vector3(0, 0, z);
+            var backPicRenderer = backPicGo.GetComponentInChildren<MeshRenderer>();
+            backPicRenderer.sharedMaterial = material;
+            var size = itemGo.GetComponent<RectTransform>().sizeDelta;
+            backPicRenderer.transform.localScale = new Vector3(size.x / 10, 1, size.y / 10);
         }
 
         private void SetupTextIfAny(GameObject itemGo, AbstractMenuItemInstance item, float itemWidth, float itemHeight)
