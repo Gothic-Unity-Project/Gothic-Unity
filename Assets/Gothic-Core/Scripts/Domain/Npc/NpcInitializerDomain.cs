@@ -154,7 +154,17 @@ namespace Gothic.Core.Domain.Npc
         /// </summary>
         public GameObject SpawnNpcRuntime(int npcIndex, Vector3 position, Quaternion rotation, NpcInstance summonedBy = null)
         {
+            return SpawnNpcRuntime(npcIndex, position, rotation, out _, summonedBy);
+        }
+
+        /// <summary>
+        /// spawned: the new NPC.
+        /// </summary>
+        public GameObject SpawnNpcRuntime(int npcIndex, Vector3 position, Quaternion rotation, out NpcContainer spawned,
+            NpcInstance summonedBy = null)
+        {
             var container = AllocZkInstance(npcIndex);
+            spawned = container;
             container.SummonedBy = summonedBy;
 
             // Same placement as a world-load NPC (free area around the spot + culling entry). A mid-game

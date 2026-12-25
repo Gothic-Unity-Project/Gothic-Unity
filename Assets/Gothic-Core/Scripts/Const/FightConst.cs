@@ -21,6 +21,10 @@ namespace Gothic.Core.Const
         // block effect.
         public const float NpcCenterHeight = 1f;
 
+        // An NPC's melee hit lands on a target within this angle (degrees) to each side of its forward
+        // (FightService.GetMeleeHitZone).
+        public const float NpcMeleeHitMaxAngle = 60f;
+
         // TODO - G1 only. G2 has different attack actions!
         public static class AttackActions
         {
@@ -83,6 +87,20 @@ namespace Gothic.Core.Const
         public const float FrontHitAngle = 90f;
         // The hero's facing in VR is his head, which turns more than a body - a bit more room than the engine's 30.
         public const float HeroFocusAngle = 45f;
+
+        // Friendly fire of the hero's melee (FriendlyFireDomain,
+        // Docs/adr/2026-12-22-vr-friendly-fire-companions-only.md). In a fight a hit on his companion or summon is a
+        // bump of this much damage (never the last hit point).
+        public const int FriendlyFireBumpDamage = 1;
+        // A bump's hit sound, quieter than a hit.
+        public const float FriendlyFireBumpVolume = 0.4f;
+        // The third hit on the same companion within this time is deliberate: it hits fully from then on.
+        public const int FriendlyFireDeliberateHits = 3;
+        public const float FriendlyFireDeliberateSeconds = 5f;
+        // A fight goes on while the hero's side traded a hit with an NPC not on it this long ago...
+        public const float FriendlyFireFightMemorySeconds = 10f;
+        // ...or an NPC in its attack state this close to the hero fights the hero's side.
+        public const float FriendlyFireFightRadiusMeters = 15f;
 
         // A VR crossbow is shot with one hand by a trained crossbowman only: talent skill "master" (G1/mods) or this
         // crossbow percentage (G2 hitchance). Two hands otherwise.

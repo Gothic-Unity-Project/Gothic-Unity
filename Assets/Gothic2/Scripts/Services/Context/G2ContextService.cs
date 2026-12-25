@@ -1,4 +1,6 @@
-﻿using Gothic.Core.Services.Config;
+﻿using System;
+using System.Collections.Generic;
+using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core;
 using Reflex.Attributes;
@@ -20,5 +22,17 @@ namespace Gothic.G2.Services.Context
         public string InitialWorld => "newworld.zen";
 
         public bool PrefersCompiledModelScript => true;
+
+        // Quiet open spots to test fights (Marvin dev panel): Gothic world name -> waypoint.
+        private static readonly Dictionary<string, string> _devSpots = new(StringComparer.OrdinalIgnoreCase)
+        {
+            // An open crossing by Onar's fields; field raiders and farmers keep 40 m off.
+            { "NEWWORLD", "NW_BIGFARM_CROSS" }
+        };
+
+        public bool TryGetDevSpot(string worldName, out string waypoint)
+        {
+            return _devSpots.TryGetValue(worldName ?? string.Empty, out waypoint);
+        }
     }
 }

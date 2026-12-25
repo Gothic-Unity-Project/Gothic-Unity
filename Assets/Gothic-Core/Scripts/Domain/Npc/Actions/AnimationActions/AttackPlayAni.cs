@@ -820,7 +820,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             var toTarget = targetPos - attackerPos;
             toTarget.y = 0f;
 
-            var reach = GetWeaponReach();
+            _fightService.GetMeleeHitZone(NpcContainer, target, out var reach, out var maxAngle);
             if (toTarget.magnitude > reach)
             {
                 Logger.LogEditor($"[AttackPlayAni] {NpcInstance.GetName(NpcNameSlot.Slot0)} miss — target out of " +
@@ -828,9 +828,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return;
             }
 
-            // 60° forward arc (30° each side) — matches Gothic's weapon swing.
+            // Forward arc, maxAngle to each side - matches Gothic's weapon swing.
             var angle = Vector3.Angle(NpcGo.transform.forward, toTarget.normalized);
-            if (angle > 60f)
+            if (angle > maxAngle)
             {
                 Logger.LogEditor($"[AttackPlayAni] {NpcInstance.GetName(NpcNameSlot.Slot0)} miss — target outside " +
                     $"arc ({angle:F0}°)", LogCat.Fight);

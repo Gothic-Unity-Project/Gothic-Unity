@@ -114,6 +114,10 @@ namespace Gothic.Core.Domain.Npc
         /// </summary>
         private void ReactToDamage(NpcContainer attacker, NpcContainer target)
         {
+            // Marvin's freeze: it takes the damage, but doesn't react (no PERC_ASSESSDAMAGE).
+            if (target.Props.IsDevFrozen)
+                return;
+
             var isHeroTarget = target.Instance.IsHero(_gameStateService.GothicVm);
             // Diagnostics (a berzerk victim didn't fight back): which damage reaction the victim has in its state.
             if (!isHeroTarget)

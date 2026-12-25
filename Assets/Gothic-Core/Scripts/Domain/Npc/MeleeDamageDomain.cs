@@ -166,8 +166,7 @@ namespace Gothic.Core.Domain.Npc
             if (mask == 0)
                 mask = 1 << (int)DamageType.Blunt;
 
-            var isTwoHanded = weapon != null && ((VmGothicEnums.ItemFlags)weapon.Flags &
-                (VmGothicEnums.ItemFlags.Item2HdSwd | VmGothicEnums.ItemFlags.Item2HdAxe)) != 0;
+            var isTwoHanded = weapon.IsTwoHanded();
             var diceRoll = Random.Range(0, 100);
             var isRollSuccess = !isForcedWeak &&
                                 _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);

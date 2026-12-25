@@ -4482,6 +4482,7 @@ GameObject:
   - component: {fileID: 3316551991688186268}
   - component: {fileID: 427930836854133848}
   - component: {fileID: 3778414199488702999}
+  - component: {fileID: 1436204589094482829}
   m_Layer: 8
   m_Name: XR Origin
   m_TagString: Player
@@ -4908,6 +4909,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0fd4fa17533441239175dd642954643, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Gothic.VR::Gothic.VR.Adapters.Player.VRColorVision
+--- !u!114 &1436204589094482829
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8467730262558146822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 817ad2dd3c4c71309a5d90340a330068, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Gothic.VR::Gothic.VR.Debugging.Fighting.VRWeaponHitboxDebugView
 --- !u!1 &8603939626496884405
 GameObject:
   m_ObjectHideFlags: 0
@@ -6388,7 +6401,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 898575911347120524, guid: 8348fe5825a421c42be0dad392e03669, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -0.26460007
+      value: -0.03
       objectReference: {fileID: 0}
     - target: {fileID: 898575911347120524, guid: 8348fe5825a421c42be0dad392e03669, type: 3}
       propertyPath: m_LocalRotation.w
@@ -6408,11 +6421,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 898575911347120524, guid: 8348fe5825a421c42be0dad392e03669, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: -0.028600093
+      value: -0.0286
       objectReference: {fileID: 0}
     - target: {fileID: 898575911347120524, guid: 8348fe5825a421c42be0dad392e03669, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: -0.034799993
+      value: -0.15
       objectReference: {fileID: 0}
     - target: {fileID: 898575911347120524, guid: 8348fe5825a421c42be0dad392e03669, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x

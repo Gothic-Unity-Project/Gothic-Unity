@@ -66,6 +66,10 @@ features of the port on or off - check them before you assume a behaviour comes 
 |---|---|
 | `EnableCombatSystem` | `FightService.Init` (no hit listeners without it) |
 
+Marvin's freeze (`NpcProperties.IsDevFrozen`, [marvin.md](marvin.md)) is honoured in three places: `AiHandler.Update`
+(no perceptions and no states, only the queue plays out), `FightService.OnHit` (takes damage, no stumble) and
+`DamagePerceptionDomain.ReactToDamage` (no reaction to hits).
+
 ## Where does my change go?
 
 | You want to ... | Go to |

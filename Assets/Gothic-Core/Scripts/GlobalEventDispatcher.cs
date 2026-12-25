@@ -1,13 +1,17 @@
 ﻿using System;
+using System.Collections.Generic;
 using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Models.Achievements;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Context;
+using Gothic.Core.Models.Dialog;
 using Gothic.Core.Models.Doc;
+using Gothic.Core.Models.Marvin;
 using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Trade;
 using Gothic.Core.Models.UI;
+using Gothic.Core.Models.Vm;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -50,6 +54,13 @@ namespace Gothic.Core
 
         public static readonly UnityEvent<GameObject> MusicZoneEntered = new();
         public static readonly UnityEvent<GameObject> MusicZoneExited = new();
+
+        /// <summary>
+        /// Another music zone plays (MusicDomain): its VOB name (e.g. "SILBACH_VIL"), the world's default zone's when
+        /// the hero is in none. Raised at a world's start too. The Chronicles Of Myrtana's scripts hook the engine's
+        /// theme change (VmEngineCallDomain).
+        /// </summary>
+        public static readonly UnityEvent<string> MusicZoneChanged = new();
         public static readonly UnityEvent<string, string> LevelChangeTriggered = new();
         
         public static readonly UnityEvent GothicInisInitialized = new();
@@ -67,6 +78,13 @@ namespace Gothic.Core
         
         public static readonly UnityEvent<NpcContainer, NpcLoader, bool, bool> NpcMeshCullingChanged = new();
         public static readonly UnityEvent<GameObject> VobMeshCullingChanged = new();
+
+        /// <summary>
+        /// A plain mob with a focus name (VmCacheService.IsNamedPlainMob: signposts, shop signs, graves) got its mesh,
+        /// once per world load when it's first seen. VobContainer - the mob's own, GameObject - its mesh root.
+        /// Raised by VobInitializerDomain. VR makes it hoverable to show the name.
+        /// </summary>
+        public static readonly UnityEvent<VobContainer, GameObject> NamedMobBuilt = new();
 
         public static readonly UnityEvent<INpc> CreateNpc = new();
 
@@ -92,6 +110,50 @@ namespace Gothic.Core
         /// All queued videos are played (or skipped) and the cinema is closed again.
         /// </summary>
         public static readonly UnityEvent VideoPlaybackFinished = new();
+
+        /// <summary>
+        /// One of the world's cutscene cameras (zCCSCamera) starts / ends (CutsceneCameraService). string = its name.
+        /// </summary>
+        public static readonly UnityEvent<string> CutsceneCameraStarted = new();
+        public static readonly UnityEvent<string> CutsceneCameraEnded = new();
+        // After CutsceneCameraEnded: the player skipped it.
+        public static readonly UnityEvent<string> CutsceneCameraSkipped = new();
+
+        /// <summary>
+        /// A script wants the hero to play an animation (AI_PlayAni on him). string = its name. The VR hero has no
+        /// AnimationSystem: his VR body plays those that move the whole body (VrHeroDownPose).
+        /// </summary>
+        public static readonly UnityEvent<string> HeroAnimationRequested = new();
+        // AI_Wait on the hero (seconds) - between his animations above.
+        public static readonly UnityEvent<float> HeroWaitRequested = new();
+
+        /// <summary>
+        /// A script draws the hero's weapon (AI_DrawWeapon, AI_ReadyMeleeWeapon, AI_ReadyRangedWeapon, AI_ReadySpell),
+        /// raised when it's its turn among the dialog lines (HeroScriptActionDomain). ItemInstance: the equipped weapon
+        /// to draw, null for fists and magic. WeaponState: the fight mode he ends in. VR: into the VR hand, or his
+        /// body draws it while a cutscene camera shows him.
+        /// </summary>
+        public static readonly UnityEvent<ItemInstance, VmGothicEnums.WeaponState> HeroWeaponDrawRequested = new();
+        // AI_RemoveWeapon / AI_UnreadySpell on the hero, at its turn like the draw above.
+        public static readonly UnityEvent HeroWeaponRemoveRequested = new();
+        /// <summary>
+        /// VR: a draw or remove above went to the hero's body, as a cutscene camera shows him (raised by
+        /// VrHeroScriptWeaponService, the one listener deciding hand or body). ItemInstance: the weapon drawn (null:
+        /// fists, magic, sheathed). WeaponStates: the fight mode of the body's draw before and now (NoWeapon: none).
+        /// </summary>
+        public static readonly UnityEvent<ItemInstance, VmGothicEnums.WeaponState, VmGothicEnums.WeaponState>
+            HeroSceneWeaponChanged = new();
+        // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM)
+        // only has its seconds.
+        public static readonly UnityEvent<float> HeroLineStarted = new();
+        public static readonly UnityEvent HeroLineEnded = new();
+
+        /// <summary>
+        /// The subtitles of a speaker (NPC or hero) show a line / show it no more. Raised by the subtitles themselves,
+        /// not while the player turned them off. string = the line.
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, string> SubtitlesShown = new();
+        public static readonly UnityEvent<NpcContainer> SubtitlesHidden = new();
 
         
         // Fight events
@@ -125,7 +187,8 @@ namespace Gothic.Core
         /// <summary>
         /// The same write via NpcService.SetAttribute, with the amount it changed by (not 0) and why - hit numbers.
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcAttribute, int, AttributeChangeCause> NpcAttributeAmountChanged = new();
+        public static readonly UnityEvent<NpcContainer, NpcAttribute, int, AttributeChangeCause>
+            NpcAttributeAmountChanged = new();
 
         /// <summary>
         /// The hero's mana bar fades in (true) or out (false) - VR: while a rune or scroll is readied (VRRuneCaster).
@@ -142,10 +205,10 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, MeleeStrike> FightHit = new();
 
         /// <summary>
-        /// The hero starts a melee swing (VR: the held weapon got faster than its attack threshold) - the engine's
-        /// "prehit" of an attack animation. NPCs fighting him can parry or jump back (FightService).
+        /// The hero starts a melee swing with this weapon (VR: the held weapon got faster than its attack threshold) -
+        /// the engine's "prehit" of an attack animation. NPCs fighting him can parry or jump back (FightService).
         /// </summary>
-        public static readonly UnityEvent HeroMeleeSwing = new();
+        public static readonly UnityEvent<ItemInstance> HeroMeleeSwing = new();
 
         /// <summary>
         /// The blocking hero parried a hit.
@@ -165,6 +228,15 @@ namespace Gothic.Core
         /// MeleeHit     - with what, where, and whether it was a full hit
         /// </summary>
         public static readonly UnityEvent<NpcContainer, NpcContainer, MeleeHit> MeleeHitLanded = new();
+
+        /// <summary>
+        /// The hero's melee hit on his companion or summon in a fight was spared: a bump of 1 damage,
+        /// no stumble, nobody reacts (FightService, FriendlyFireDomain) - VR: a light vibration.
+        /// NpcContainer - the hero
+        /// NpcContainer - who got bumped
+        /// MeleeHit     - with what and where (never a full hit)
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, NpcContainer, MeleeHit> MeleeHitSpared = new();
 
         /// <summary>
         /// NpcContainer - caster
@@ -206,7 +278,9 @@ namespace Gothic.Core
         /// (weapon, damageScale) - the ranged weapon (damage, damage type) + scale (VR bow: partly drawn string),
         ///                         1 = engine damage. A tuple: UnityEvent takes at most 4 arguments.
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, (ZenKit.Daedalus.ItemInstance weapon, float damageScale)> RangedHit = new();
+        public static readonly
+            UnityEvent<NpcContainer, NpcContainer, Vector3, (ZenKit.Daedalus.ItemInstance weapon, float damageScale)>
+            RangedHit = new();
 
         /// <summary>
         /// NpcContainer - who performs the finishing move (attacker)
@@ -219,6 +293,11 @@ namespace Gothic.Core
         /// Npc_ChangeAttribute, drowning, a damage zone). FightService decides how it goes down.
         /// </summary>
         public static readonly UnityEvent<NpcContainer> HitPointsDepleted = new();
+
+        /// <summary>
+        /// A script darkens the screen (LeGo mods' own fades between scenes): 0 = clear, 1 = black. Every change.
+        /// </summary>
+        public static readonly UnityEvent<float> ScriptFadeChanged = new();
 
         /// <summary>
         /// NpcContainer - the hero, who just got knocked out (BodyState is already BsUnconscious). He lies for
@@ -278,6 +357,14 @@ namespace Gothic.Core
         /// </summary>
         public static readonly UnityEvent<NpcContainer> NpcVisualBodyChanged = new();
 
+        /// <summary>
+        /// What the NPC (or the hero) has equipped changed: an item was equipped or unequipped (EquipDomain), the
+        /// AI equipped its best weapon or took its weapons off (NpcInventoryService), it dropped its weapon
+        /// (FightService) or its equipment was loaded (SaveGameNpcDomain). The VR hero body shows his weapons on it.
+        /// NpcContainer - whose equipment changed
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer> NpcEquipmentChanged = new();
+
 
         // LockPicking events
         // 1. VobContainer -> LockPick
@@ -293,6 +380,9 @@ namespace Gothic.Core
 
         // DocModel — document to show; GameObject — item GO to attach the viewer to (may be null in flat mode).
         public static readonly UnityEvent<DocModel, GameObject> DocShow = new();
+        // The scripts took this shown document away again (DocService.HideDoc: The Chronicles Of Myrtana's map, its
+        // "Back" choice or the dialog's end). A page shown next to a mob closes; one held in the hand stays.
+        public static readonly UnityEvent<DocModel> DocHide = new();
 
         // Physical hands (VR): a hand or the item it holds hit something. Once per impact (cooldown and sliding are
         // filtered by VrPhysicsHand).
@@ -323,9 +413,6 @@ namespace Gothic.Core
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
         public static readonly UnityEvent<int> FistSwung = new();
 
-        // Fists (VR): a punch hit an NPC - raised right before its FightHit (VrFistDomain).
-        // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
-        public static readonly UnityEvent<int> FistPunchLanded = new();
 
         // VR: the hero took a weapon into his hand he lacks the requirements for (FightService prints what's missing).
         // 1. HandSide -> int of Gothic.VR.Interaction.Models.VrHandSide (0 = Left, 1 = Right)
@@ -364,9 +451,32 @@ namespace Gothic.Core
         // Marvin's "testmode on").
         public static readonly UnityEvent<PrintScreenMessage> PrintScreen = new();
 
+        /// <summary>
+        /// What Ikarus/LeGo scripts draw on the screen changed (ScriptScreenService: a view, text or item render was
+        /// added, opened, moved to the front or removed). A script builds a panel with many calls in one frame.
+        /// </summary>
+        public static readonly UnityEvent ScriptScreenChanged = new();
+
+        /// <summary>
+        /// The player pushed the stick sideways while the script screen is shown (VR: VRScriptScreen).
+        /// int = -1 left, 1 right. The Chronicles Of Myrtana switch the crafting panel's tab (KmCraftingViewDomain) -
+        /// in the game the strafe keys do it.
+        /// </summary>
+        public static readonly UnityEvent<int> ScriptScreenNavigated = new();
+
+        /// <summary>
+        /// The player clicked a view of the script screen (VR: pointer or poke). int = the view's pointer
+        /// (ScriptScreenElement.Id).
+        /// </summary>
+        public static readonly UnityEvent<int> ScriptScreenElementClicked = new();
+
         // Game menu (MenuHandler): a (sub)menu got opened - also when switching between submenus. GameObject is the
         // opened submenu.
         public static readonly UnityEvent<GameObject> MenuOpened = new();
+
+        // An NPC moves a door into a state (AI_UseMob: 1 open, 0 shut; MobAnimationService.OnStateChanged). It has no
+        // animation of its own here: the platform swings its hinge (VR: VRVobDoor).
+        public static readonly UnityEvent<VobContainer, int> DoorMovedByNpc = new();
 
         // The hero's mob dialog (a MOBSI's choices at the anvil, a shrine, a bookstand) closed, or the mob's
         // [onStateFunc]_S1 opened none (DialogService). The mob he used rests again (MobAnimationService).
@@ -382,6 +492,9 @@ namespace Gothic.Core
         public static readonly UnityEvent<TradeSession> TradeCommitted = new();
         // Game menu (MenuHandler) got closed completely.
         public static readonly UnityEvent MenuClosed = new();
+        // The options menu (a SettingsMenu, not a new game's menu) was left - to another menu or out of the menus
+        // (MenuHandler). The engine's CGameManager::ApplySomeSettings point: LeGo mods read their options again there.
+        public static readonly UnityEvent SettingsMenuClosed = new();
 
         // Facts other areas can react to (achievements first). Raised once, where they happen.
 
@@ -394,6 +507,26 @@ namespace Gothic.Core
         /// Npc_SetTrueGuild on the hero (NpcAiService.ExtSetTrueGuild, also Marvin's guild cheat): the guild.
         /// </summary>
         public static readonly UnityEvent<int> HeroTrueGuildChanged = new();
+
+        /// <summary>
+        /// The hero's dialog with an NPC is open (DialogService.StartDialog - also each time it goes on after an
+        /// info). KmLibEmulationDomain sets the mod's information manager flag.
+        /// </summary>
+        public static readonly UnityEvent DialogOpened = new();
+
+        /// <summary>
+        /// An NPC started its dialog (AI_ProcessInfos) but the hero was too far to read it (DialogService.StartDialog).
+        /// In the engine the dialog would have opened and closed. KmLibEmulationDomain sets the mod's information
+        /// manager flag, so the NPC's ZS_Talk ends and it asks again once the hero is near.
+        /// </summary>
+        public static readonly UnityEvent DialogStartRefused = new();
+
+        /// <summary>
+        /// The player points at another line of the open dialog box (DialogService, from the platform's dialog box),
+        /// like Gothic's highlighted choice. null = no line any more (the box closed or a line was chosen).
+        /// The Chronicles Of Myrtana show the crafting panel for the highlighted recipe (KmCraftingViewDomain).
+        /// </summary>
+        public static readonly UnityEvent<DialogHighlight> DialogOptionHighlighted = new();
 
         /// <summary>
         /// A dialog info was told (DialogService), before its info function runs (DialogInfoFinished comes after).
@@ -414,6 +547,27 @@ namespace Gothic.Core
         /// int = item instance symbol index.
         /// </summary>
         public static readonly UnityEvent<int> HeroItemsChanged = new();
+
+        /// <summary>
+        /// Items came into the hero's packed inventory - from scripts, pickups or the VR backpack
+        /// (NpcInventoryService.ExtCreateInvItems), after they are in. Like the engine's oCNpcInventory::Insert.
+        /// int = item instance symbol index, int = amount.
+        /// </summary>
+        public static readonly UnityEvent<int, int> HeroItemsReceived = new();
+
+        // The world's global scripts (NpcInitializerDomain), synchronous: a listener runs before the next script.
+
+        /// <summary>
+        /// STARTUP_GLOBAL returned (a world's first visit), before STARTUP_{WORLD} inserts the world's NPCs.
+        /// The Chronicles Of Myrtana: our option for its variables (KmLibEmulationDomain).
+        /// </summary>
+        public static readonly UnityEvent StartupGlobalCalled = new();
+
+        /// <summary>
+        /// INIT_GLOBAL runs next (every world load - a loaded game has the saved script variables now).
+        /// The Chronicles Of Myrtana: our option for its variables again (KmLibEmulationDomain).
+        /// </summary>
+        public static readonly UnityEvent InitGlobalCalling = new();
 
         // Script moments that may change story variables (Kapitel, MIS_*): raised after the script returned.
 
@@ -471,10 +625,63 @@ namespace Gothic.Core
         public static readonly UnityEvent MarvinRecentCommandsChanged = new();
         // Marvin mode got activated (true) or deactivated (false).
         public static readonly UnityEvent<bool> MarvinModeChanged = new();
+        // A Marvin debug view (e.g. the hitboxes) got switched on (true) or off (false) - MarvinService.SetView.
+        public static readonly UnityEvent<MarvinView, bool> MarvinViewChanged = new();
         // The Gothic-Unity logo in the menu got clicked. VR uses the event data to vibrate the clicking hand.
         public static readonly UnityEvent<PointerEventData> MarvinLogoPoked = new();
         // The Gothic logo in the menu got clicked (not the click completing the Marvin pokes). GameObject is the
         // logo - the VR help panels switch on their own logo only.
         public static readonly UnityEvent<GameObject> GothicLogoClicked = new();
+
+        // Co-op (Docs/coop.md)
+
+        /// <summary>
+        /// An NPC's animation started (AnimationSystem.PlayAnimation). The co-op host sends it to the spectators.
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, string> NpcAnimationPlayed = new();
+
+        /// <summary>
+        /// An NPC's animation was stopped from outside (AnimationSystem.StopAnimation).
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, string> NpcAnimationStopped = new();
+
+        /// <summary>
+        /// An NPC (or the hero: isHero) starts a dialog line (Output.Start, also for OutputSvm: it calls
+        /// base.Output.Start). string = line name (voice file and subtitle block).
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, string, bool> NpcLineStarted = new();
+
+        /// <summary>
+        /// The player skipped the dialog line that plays (DialogService.SkipCurrentDialogLine).
+        /// </summary>
+        public static readonly UnityEvent NpcLineSkipped = new();
+
+        /// <summary>
+        /// A trigger message from outside the trigger chain (a lever, a trigger zone, Wld_SendTrigger) - VobService,
+        /// not the triggers it passes on. string = target, string = sender, bool = untrigger.
+        /// </summary>
+        public static readonly UnityEvent<string, string, bool> VobTriggerSent = new();
+
+        /// <summary>
+        /// The hero's spell effect in a hand appeared or went away (VR). int = hand (0 left, 1 right), string = the
+        /// effect's name, null: gone.
+        /// </summary>
+        public static readonly UnityEvent<int, string> HeroHandSpellChanged = new();
+
+        /// <summary>
+        /// A torch in the hero's hand was lit (true) or put out (VR). int = hand (0 left, 1 right).
+        /// </summary>
+        public static readonly UnityEvent<int, bool> HeroTorchChanged = new();
+
+        /// <summary>
+        /// The hero's Light spell went on (true) or off.
+        /// </summary>
+        public static readonly UnityEvent<bool> HeroLightSpellChanged = new();
+
+        /// <summary>
+        /// A co-op player connected (int = peer id) or left.
+        /// </summary>
+        public static readonly UnityEvent<int> CoopPeerConnected = new();
+        public static readonly UnityEvent<int> CoopPeerDisconnected = new();
     }
 }

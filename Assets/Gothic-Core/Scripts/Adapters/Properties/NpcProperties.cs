@@ -187,6 +187,10 @@ namespace Gothic.Core.Adapters.Properties
         // Wld_DetectItem's world item - the script's 'item' is only the instance data (AI_GotoItem, Npc_GetDistToItem).
         public Gothic.Core.Models.Container.VobContainer DetectedItem;
 
+        // Marvin's freeze (MarvinDevService): no perceptions, no states, no reactions to hits - it stands where it is.
+        // Runtime only, not saved.
+        public bool IsDevFrozen;
+
         // The current state's _End function is running (AI_StartState from inside it must not run it again).
         public bool IsInStateEnd;
 
