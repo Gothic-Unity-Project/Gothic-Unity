@@ -40,6 +40,8 @@ namespace Gothic.Core.Manager
         private MusicDomain.MusicTagsTime _lastMusicTime;
 
         public const string NoSoundName = "nosound.wav";
+        // Meters between the hero and his attacker up to which the threat/fight music plays.
+        private const float _maxFightMusicDistance = 20f;
 
         private readonly MusicDomain _musicDomain = new MusicDomain().Inject();
 
@@ -163,6 +165,11 @@ namespace Gothic.Core.Manager
                     npc.Props.TargetNpc.Index != hero.Instance.Index || !npc.IsInAttackState())
                     continue;
 
+                // Shaken off: he still runs after the hero somewhere back there (a horde of zombies did for minutes).
+                if (npc.Go == null || hero.Go == null || (npc.Go.transform.position - hero.Go.transform.position)
+                    .sqrMagnitude > _maxFightMusicDistance * _maxFightMusicDistance)
+                    continue;
+
                 return true;
             }
 
@@ -172,6 +179,32 @@ namespace Gothic.Core.Manager
         public void PlayMusic(string musicInstanceName)
         {
             _musicDomain.Play(musicInstanceName);
+        }
+
+        public void PlayScriptMusic(string fileName, bool isInstant)
+        {
+            _musicDomain.PlayScriptTrack(fileName, isInstant);
+        }
+
+        public void SetScriptMusicVolume(float volume)
+        {
+            _musicDomain.SetScriptMusicVolume(volume);
+        }
+
+        /// <param name="trackName">A MUSICTRACK instance of The Chronicles Of Myrtana (KmLib music).</param>
+        public void OverrideKmMusicTrack(string trackName)
+        {
+            _musicDomain.OverrideKmTrack(trackName);
+        }
+
+        public void DisableKmMusicTrackOverride()
+        {
+            _musicDomain.DisableKmTrackOverride();
+        }
+
+        public (int Zone, int Situation) GetScriptMusicState()
+        {
+            return _musicDomain.GetScriptMusicState();
         }
 
         private void OnMainMenuLoaded()
@@ -314,6 +347,21 @@ namespace Gothic.Core.Manager
             var clip = GetRandomSoundClip(soundName);
             if (clip != null)
                 _scriptSoundSource.PlayOneShot(clip);
+        }
+
+        /// <summary>
+        /// A sound at a place in the world with Gothic's volume, e.g. Daedalus Snd_Play3D(npc, "Geldbeutel").
+        /// </summary>
+        public void PlaySound3D(string soundName, Vector3 position)
+        {
+            var clip = GetRandomSoundClip(soundName, out var volume);
+            if (clip == null)
+            {
+                Logger.LogWarningOnce($"Sound3D.{soundName}", $"[Audio] 3D sound '{soundName}' not found - not " +
+                                      "played. Logged once.", LogCat.Audio);
+                return;
+            }
+            PlaySfxAtPoint(clip, position, volume);
         }
 
         /// <summary>

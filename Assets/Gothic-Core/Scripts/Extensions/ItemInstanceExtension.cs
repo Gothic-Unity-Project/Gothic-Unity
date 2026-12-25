@@ -178,20 +178,11 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
-        /// Two-handed melee (ITEM_2HD_SWD or ITEM_2HD_AXE among the flags). Any other flag may be set too (temple
-        /// guards' swords), so this checks the two bits only, not the category.
-        /// </summary>
-        public static bool IsTwoHanded(this ItemInstance item)
-        {
-            return item != null && HasTwoHandedFlags(item.Flags);
-        }
-
-        /// <summary>
         /// IsTwoHanded from C_ITEM.flags, for callers that only have the flags.
         /// </summary>
         public static bool HasTwoHandedFlags(int flags)
         {
-            return ((ItemFlags)flags & (ItemFlags.Item2HdSwd | ItemFlags.Item2HdAxe)) != 0;
+            return IsTwoHanded((ItemFlags)flags);
         }
 
         /// <summary>

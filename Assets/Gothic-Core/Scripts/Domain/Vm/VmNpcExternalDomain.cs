@@ -123,6 +123,10 @@ namespace Gothic.Core.Domain.Vm
             vm.RegisterExternal<int, NpcInstance>("Npc_GetActiveSpellLevel", Npc_GetActiveSpellLevel);
             // G1 uses it too (B_AssessFighter, ZS_AssessMagic, ...).
             vm.RegisterExternal<int, NpcInstance>("Npc_GetActiveSpellCat", Npc_GetActiveSpellCat);
+            VmExternalSupport.RegisterIfDeclared(vm, "Npc_GetLastHitSpellID",
+                () => vm.RegisterExternal<int, NpcInstance>("Npc_GetLastHitSpellID", Npc_GetLastHitSpellID));
+            VmExternalSupport.RegisterIfDeclared(vm, "Npc_GetLastHitSpellCat",
+                () => vm.RegisterExternal<int, NpcInstance>("Npc_GetLastHitSpellCat", Npc_GetLastHitSpellCat));
             vm.RegisterExternal<int, DaedalusInstance, DaedalusInstance>("Npc_OwnedByNpc",
                 (i, n) =>
                     _support.AsItem(i, "Npc_OwnedByNpc") is { } item && _support.AsNpc(n, "Npc_OwnedByNpc") is { } npc
@@ -545,6 +549,26 @@ namespace Gothic.Core.Domain.Vm
             // Unknown spell data -> treat as offensive, as before.
             var ret = _vmCacheService.TryGetSpellData(container.ActiveSpell)?.SpellType ?? 2;
             return _support.LogInstantExternal(nameof(Npc_GetActiveSpellCat), ret, npc);
+        }
+
+        /// <summary>
+        /// The spell that hit the NPC last (SpellHitDomain) - 0 before the first, like OpenGothic.
+        /// </summary>
+        public int Npc_GetLastHitSpellID(NpcInstance npc)
+        {
+            var ret = npc?.GetUserData()?.LastHitSpellId ?? 0;
+            return _support.LogInstantExternal(nameof(Npc_GetLastHitSpellID), ret, npc);
+        }
+
+        /// <summary>
+        /// SPELL_GOOD (0) / SPELL_NEUTRAL (1) / SPELL_BAD (2) of the spell that hit the NPC last, like OpenGothic: its
+        /// C_Spell's spellType, SPELL_GOOD without an NPC.
+        /// </summary>
+        public int Npc_GetLastHitSpellCat(NpcInstance npc)
+        {
+            var container = npc?.GetUserData();
+            var ret = container != null ? _vmCacheService.TryGetSpellData(container.LastHitSpellId)?.SpellType ?? 0 : 0;
+            return _support.LogInstantExternal(nameof(Npc_GetLastHitSpellCat), ret, npc);
         }
 
         public int Npc_GetActiveSpellLevel(NpcInstance npc)

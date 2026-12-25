@@ -3,14 +3,15 @@ using System.Collections.Generic;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using UnityEngine;
+using ZenKit.Vobs;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Vobs
 {
     /// <summary>
     /// Scripts show, hide and switch the collision of objects by name (The Chronicles Of Myrtana: ChangeVobCollision - the
-    /// intro's ship goes away, walls close a path). Written to the VOB, so it's saved with the world and an object that is
-    /// built later comes out the same way.
+    /// intro's ship goes away, walls close a path) and change the name mobs show in the focus. Written to the VOB, so
+    /// it's saved with the world and an object that is built later comes out the same way.
     /// </summary>
     public class VobVisibilityDomain
     {
@@ -51,6 +52,31 @@ namespace Gothic.Core.Domain.Vobs
             }
             Logger.Log($"[VobVisibility] '{name}' ({vobs.Count}): visible {isVisible}, collision {isColliding}",
                 LogCat.Vob);
+        }
+
+        /// <summary>
+        /// The name these mobs show in the focus: the symbol of a string constant, like the world file stores it (The
+        /// Chronicles Of Myrtana's Mob_ChangeFocusName: MOBNAME_NOTHING after a place was searched, a mined-out vein).
+        /// </summary>
+        public void SetFocusName(string name, string nameSymbol)
+        {
+            var vobs = Find(name);
+            if (vobs == null)
+            {
+                Logger.LogWarningOnce($"VobFocusName.{name}", $"[VobVisibility] No object named '{name}' for the " +
+                                                              "focus name (logged once)", LogCat.Vob);
+                return;
+            }
+
+            var count = 0;
+            foreach (var container in vobs)
+            {
+                if (container.Vob is not IMovableObject mob)
+                    continue;
+                mob.FocusName = nameSymbol;
+                count++;
+            }
+            Logger.Log($"[VobVisibility] '{name}' ({count}): focus name {nameSymbol}", LogCat.Vob);
         }
 
         private static void Apply(GameObject go, bool isColliding, bool isVisible)

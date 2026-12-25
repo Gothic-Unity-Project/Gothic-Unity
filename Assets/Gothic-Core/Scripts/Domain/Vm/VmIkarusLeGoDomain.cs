@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Gothic.Core.Const;
 using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -13,6 +14,7 @@ using Gothic.Core.Creator;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.UI;
 using Gothic.Core.Models.Vm;
 using Reflex.Attributes;
@@ -32,7 +34,8 @@ namespace Gothic.Core.Domain.Vm
     /// common Ikarus patterns (alloc → ptr-to-inst → field access, math, string ops,
     /// config reads, dynamic calls) work without modification.
     ///
-    /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>.
+    /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>,
+    /// MEM_SearchVobByName for movers <see cref="VmIkarusMoverDomain"/>.
     ///
     /// Known limitations:
     ///   - MEM_Goto (labels as numbers): not implemented
@@ -47,9 +50,11 @@ namespace Gothic.Core.Domain.Vm
 
         private VmVirtualMemory _memory;
         private VmLeGoFrameFunctionsDomain _frameFunctions;
+        private readonly VmIkarusMoverDomain _movers = new();
+        private readonly VmEngineCallDomain _engineCalls = new();
 
-        // HookEngine*: engine address -> the Daedalus functions scripts hooked there (registered, not run yet).
-        private readonly Dictionary<int, List<string>> _engineHooks = new();
+        // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
+        private readonly VmLeGoHookEngineDomain _hookEngine = new();
         private VmExternalGuard _guard;
 
         // Maps symbol index → fake address; used for MEM_InstToPtr round-trips.
@@ -108,7 +113,10 @@ namespace Gothic.Core.Domain.Vm
             SetupDiagnosticFunctions();
             SetupHookEngineFunctions();
             SetupVisualFunctions();
-            SetupTrialogeFunctions();
+            // Before the Trialoge functions: without an Ikarus zCMover their MEM_SearchVobByName stub stays.
+            var isSearchingMovers = _movers.Init(_guard, _memory);
+            _engineCalls.Init(_guard, _hookEngine.IsRegistered);
+            SetupTrialogeFunctions(isSearchingMovers);
             SetupFrameFunctions();
             SetupKmLibFunctions();
             StartLoopGuard();
@@ -177,6 +185,23 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
+        /// A hit, before its damage is taken: the scripts' oCNpc::OnDamage hooks may change it
+        /// (VmLeGoHookEngineDomain).
+        /// </summary>
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageHooks(DamageDescriptor descriptor)
+        {
+            return _hookEngine.RunDamageHooks(descriptor);
+        }
+
+        /// <summary>
+        /// The hit's damage is taken: the scripts' hooks behind it run, the hit ends.
+        /// </summary>
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageAppliedHooks(DamageDescriptor descriptor)
+        {
+            return _hookEngine.RunDamageAppliedHooks(descriptor);
+        }
+
+        /// <summary>
         /// The scripts are replaced (another game start, a save, a mod): nothing of them may go on, or leave its mark on
         /// the next ones - a save loaded in a black scene would stay black.
         /// </summary>
@@ -187,6 +212,9 @@ namespace Gothic.Core.Domain.Vm
             _coroutines.Clear();
 
             _frameFunctions?.Stop();
+            _hookEngine.Stop();
+            _movers.Stop();
+            _engineCalls.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
             Logger.AreStackTracesOff = false;
         }
@@ -744,13 +772,14 @@ namespace Gothic.Core.Domain.Vm
         {
             // HookEngineI — patches a native code address; not applicable in Gothic Unity
             SafeOverride<int, int, int>("HookEngineI", (address, _, funcSymId) =>
-                RegisterEngineHook("HookEngineI", address, GetFunctionName(funcSymId)));
+                _hookEngine.Register("HookEngineI", address, GetFunctionName(funcSymId)));
 
-            // DeveloperConfig.EnableHookEngineRegistry: the other hook functions are registered instead of run. LeGo's
-            // HookEngineF went through MEM_GetFuncID, which fails here - the error ended the whole INIT_GLOBAL of
-            // The Chronicles Of Myrtana (INIT_ALWAYS and its quest event manager never ran).
+            // DeveloperConfig.EnableHookEngineRegistry: the other hook functions are registered, those of
+            // oCNpc::OnDamage run on hits (VmLeGoHookEngineDomain). LeGo's HookEngineF went through MEM_GetFuncID,
+            // which fails here - the error ended the whole INIT_GLOBAL of The Chronicles Of Myrtana (INIT_ALWAYS and
+            // its quest event manager never ran).
             if (_configService.Dev.EnableHookEngineRegistry)
-                SetupHookEngineRegistry();
+                _hookEngine.Init(_memory, HasParameters, GetFunctionName);
 
             SafeOverride<string>("LOG_MOVETOTOP", topic =>
                 LogWarningLimited($"[LeGo] LOG_MOVETOTOP({topic}) — not implemented.", LogCat.ZenKit));
@@ -811,76 +840,6 @@ namespace Gothic.Core.Domain.Vm
                 _messageBottom - _messageLine * _messageLineHeight, _messageFont, _messageSeconds));
             _messageLine = (_messageLine + 1) % _maxMessageLines;
             Logger.Log($"[LeGo] Message: {text}", LogCat.Dialog);
-        }
-
-        private void SetupHookEngineRegistry()
-        {
-            var vm = _gameStateService.GothicVm;
-            if (HasParameters("HOOKENGINEF", 3))
-                vm.OverrideFunction<int, int, int>("HOOKENGINEF", (address, _, function) =>
-                    RegisterEngineHook("HookEngineF", address, GetFunctionName(function)));
-            if (HasParameters("HOOKENGINE", 3))
-                vm.OverrideFunction<int, int, string>("HOOKENGINE", (address, _, function) =>
-                    RegisterEngineHook("HookEngine", address, function));
-            if (HasParameters("HOOKENGINES", 3))
-                vm.OverrideFunction<int, int, string>("HOOKENGINES", (address, _, function) =>
-                    RegisterEngineHook("HookEngineS", address, function));
-            if (HasParameters("REPLACEENGINEFUNC", 3))
-                vm.OverrideFunction<int, int, string>("REPLACEENGINEFUNC", (address, _, function) =>
-                    RegisterEngineHook("ReplaceEngineFunc", address, function));
-            if (HasParameters("REPLACEENGINEFUNCF", 3))
-                vm.OverrideFunction<int, int, int>("REPLACEENGINEFUNCF", (address, _, function) =>
-                    RegisterEngineHook("ReplaceEngineFuncF", address, GetFunctionName(function)));
-            if (HasParameters("REPLACEENGINEFUNCI", 3))
-                vm.OverrideFunction<int, int, int>("REPLACEENGINEFUNCI", (address, _, function) =>
-                    RegisterEngineHook("ReplaceEngineFuncI", address, GetFunctionName(function)));
-            if (HasParameters("DISABLEENGINEFUNC", 2))
-                vm.OverrideFunction<int, int>("DISABLEENGINEFUNC", (address, _) =>
-                    RegisterEngineHook("DisableEngineFunc", address, string.Empty));
-
-            if (HasParameters("ISHOOKED", 1))
-                vm.OverrideFunction<int, int>("ISHOOKED", address => _engineHooks.ContainsKey(address) ? 1 : 0);
-            if (HasParameters("ISHOOK", 2))
-                vm.OverrideFunction<int, int, string>("ISHOOK", (address, function) => IsHooked(address, function));
-            if (HasParameters("ISHOOKF", 2))
-                vm.OverrideFunction<int, int, int>("ISHOOKF", (address, function) =>
-                    IsHooked(address, GetFunctionName(function)));
-            if (HasParameters("ISHOOKI", 2))
-                vm.OverrideFunction<int, int, int>("ISHOOKI", (address, function) =>
-                    IsHooked(address, GetFunctionName(function)));
-
-            if (HasParameters("REMOVEHOOK", 3))
-                vm.OverrideFunction<int, int, string>("REMOVEHOOK", (address, _, function) =>
-                    RemoveEngineHook(address, function));
-            if (HasParameters("REMOVEHOOKF", 3))
-                vm.OverrideFunction<int, int, int>("REMOVEHOOKF", (address, _, function) =>
-                    RemoveEngineHook(address, GetFunctionName(function)));
-            if (HasParameters("REMOVEHOOKI", 3))
-                vm.OverrideFunction<int, int, int>("REMOVEHOOKI", (address, _, function) =>
-                    RemoveEngineHook(address, GetFunctionName(function)));
-        }
-
-        private void RegisterEngineHook(string api, int address, string function)
-        {
-            if (!_engineHooks.TryGetValue(address, out var functions))
-                _engineHooks[address] = functions = new List<string>();
-            if (functions.Contains(function, StringComparer.OrdinalIgnoreCase))
-                return;
-            functions.Add(function);
-            Logger.Log($"[LeGo] {api}(0x{address:X}) -> {function} registered (engine hooks don't run in Gothic Unity)",
-                LogCat.ZenKit);
-        }
-
-        private int IsHooked(int address, string function)
-        {
-            return _engineHooks.TryGetValue(address, out var functions) &&
-                   functions.Contains(function, StringComparer.OrdinalIgnoreCase) ? 1 : 0;
-        }
-
-        private void RemoveEngineHook(int address, string function)
-        {
-            if (_engineHooks.TryGetValue(address, out var functions))
-                functions.RemoveAll(f => f.EqualsIgnoreCase(function));
         }
 
 
@@ -1217,7 +1176,7 @@ namespace Gothic.Core.Domain.Vm
         // Trialoge (LeGo multi-NPC dialogue system)
         // ─────────────────────────────────────────────────────────────
 
-        private void SetupTrialogeFunctions()
+        private void SetupTrialogeFunctions(bool isSearchingMovers)
         {
             // Resolved when called, see below.
             SafeOverride<NpcInstance, int>("EquipWeapon", (npc, item) =>
@@ -1227,12 +1186,13 @@ namespace Gothic.Core.Domain.Vm
                     (name, _, collStatic, collDynamic, isVisible) =>
                         ReflexProjectInstaller.DIContainer.Resolve<VobService>().Visibility
                             .SetState(name, collStatic != 0 || collDynamic != 0, isVisible != 0));
-            // Pointers to engine objects: none. Scripts that read one get zeros.
-            SafeOverride<int, string>("MEM_SearchVobByName", name =>
-            {
-                WarnOnce($"SearchVob {name}", $"MEM_SearchVobByName({name}): no engine objects - null.");
-                return 0;
-            });
+            // Pointers to engine objects: none (movers: VmIkarusMoverDomain). Scripts that read one get zeros.
+            if (!isSearchingMovers)
+                SafeOverride<int, string>("MEM_SearchVobByName", name =>
+                {
+                    WarnOnce($"SearchVob {name}", $"MEM_SearchVobByName({name}): no engine objects - null.");
+                    return 0;
+                });
 
             // Resolved when called - injected, the dialogs closed a DI cycle through VmExternalService.
             static TrialogueDomain Trialogue() =>

@@ -74,6 +74,13 @@ namespace Gothic.Core.Domain.Vm
                 () => vm.RegisterExternal<NpcInstance>("AI_UnequipWeapons", AI_UnequipWeapons));
             VmExternalSupport.RegisterIfDeclared(vm, "AI_Snd_Play",
                 () => vm.RegisterExternal<NpcInstance, string>("AI_Snd_Play", AI_Snd_Play));
+            VmExternalSupport.RegisterIfDeclared(vm, "AI_Snd_Play3D",
+                () => vm.RegisterExternal<NpcInstance, NpcInstance, string>("AI_Snd_Play3D", AI_Snd_Play3D));
+            // The state is a function: its symbol index, like AI_StartState.
+            VmExternalSupport.RegisterIfDeclared(vm, "AI_SetNpcsToState",
+                () => vm.RegisterExternal<NpcInstance, int, int>("AI_SetNpcsToState", AI_SetNpcsToState));
+            VmExternalSupport.RegisterIfDeclared(vm, "AI_ShootAt",
+                () => vm.RegisterExternal<NpcInstance, NpcInstance>("AI_ShootAt", AI_ShootAt));
             vm.RegisterExternal<NpcInstance, float>("AI_Wait", AI_Wait);
             vm.RegisterExternal<NpcInstance, int>("AI_WaitMs", AI_WaitMs);
             vm.RegisterExternal<int, NpcInstance, string, int>("AI_UseMob", AI_UseMob);
@@ -158,6 +165,21 @@ namespace Gothic.Core.Domain.Vm
         public void AI_Snd_Play(NpcInstance npc, string soundName)
         {
             _npcAiService.ExtAiSndPlay(npc, soundName);
+        }
+
+        public void AI_Snd_Play3D(NpcInstance npc, NpcInstance origin, string soundName)
+        {
+            _npcAiService.ExtAiSndPlay3D(npc, origin, soundName);
+        }
+
+        public void AI_SetNpcsToState(NpcInstance npc, int state, int radius)
+        {
+            _npcAiService.ExtAiSetNpcsToState(npc, state, radius);
+        }
+
+        public void AI_ShootAt(NpcInstance npc, NpcInstance target)
+        {
+            _npcAiService.ExtAiShootAt(npc, target);
         }
 
         public void AI_StandUp(NpcInstance npc)

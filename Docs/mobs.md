@@ -1,9 +1,10 @@
 # Mobs
 
 How mobs (Gothic's `oCMobInter` family: anvils, forges, grindstones, cauldrons, benches, levers, wheels, beds,
-doors, chests, G1's falling pillar) keep their state and play their own animations. Why the animations are built
-this way: Docs/adr/2026-11-25-mob-animations.md; how the hero uses mobs that animate themselves:
-Docs/adr/2026-11-30-self-animating-mobs.md. The NPC AI in general is mapped in `Docs/npc-ai.md`.
+doors, chests, G1's falling pillar) keep their state and play their own animations, and how plain mobs (signposts)
+show their name. Why the animations are built this way: Docs/adr/2026-11-25-mob-animations.md; how the hero uses
+mobs that animate themselves: Docs/adr/2026-11-30-self-animating-mobs.md. The NPC AI in general is mapped in
+`Docs/npc-ai.md`.
 
 ## The mob state
 
@@ -14,9 +15,9 @@ format keeps). Scripts read it with `Wld_GetMobState` (never below 0).
 | Who | Writes `MobState` when |
 |---|---|
 | `UseMob` (`AI_UseMob`) | each finished transition of its user moves the state one step towards the target (`UpdateState`), a linked mover is opened/closed |
-| `AiHandler` (`LeaveMobToStartOver`) | an NPC starts over at its routine waypoint (culled out, re-enabled): -1 |
+| `NpcService.ReleaseMob` | the last NPC still in one of the mob's states leaves it without `AI_UseMob(-1)` (`AI_StandUp`, death, starting over when culled or re-enabled): -1. Not doors and chests: their leaf stays where it is |
 | `MobInteractionService` | the hero uses a lever/wheel with a target: 0 -> 1 triggers, 1 -> 0 untriggers (the trigger branch); the hero uses a self-animating mob (`MobHeroUseDomain`, see below) |
-| `VRMobHinge` (VR) | the hand opens (1) or closes (0) a door or chest lid |
+| `VRMobHinge` (VR) | the hand opens (1) or closes (0) a door or chest lid - also when an NPC's `UseMob` swings it (`DoorMovedByNpc` -> `IVrHinge.SwingTo`) |
 | `MobStatesSaveSection` | a loaded game restores the states > 0 (section `core.mobStates`, per world, by type and position) |
 
 Saving: only the state is saved, not a running animation. A mob built in a state > 0 (a loaded game, a revisited
@@ -31,9 +32,12 @@ An NPC uses a mob while `NpcPrefabProperties.CurrentInteractable` is the mob and
 before walking there, so two NPCs don't pick the same one (`VobService.GetOtherMobUsers`, a mob with several slots
 takes several).
 
-The usage ends in one place: `NpcService.ReleaseMob` clears mob, slot, state and body state and stops the mob's
-animation. It runs after `AI_UseMob(-1)`'s last back transition, at `AI_StandUp(Quick)` (`StandUp`), at death
-(`NpcDeathDomain.Die`: a killed smith frees his anvil) and when the NPC starts over (`AiHandler`).
+The usage ends in one place: `NpcService.ReleaseMob` clears mob, slot, state and body state, stops the mob's
+animation and, for the last user, sets the mob's state to -1. It runs after `AI_UseMob(-1)`'s last back transition,
+at `AI_StandUp(Quick)` (`StandUp`), at death (`NpcDeathDomain.Die`: a killed smith frees his anvil), when knocked out
+(`NpcKnockoutDomain.KnockOutNpc`, like the engine's `onNoHealth`) and when the NPC starts over (`AiHandler`). A world
+change or load drops NPCs and mobs together - nothing is released there. `UseMob` dropping its walk reservation (no
+free slot) isn't a usage yet.
 
 The hero doesn't set `CurrentInteractable`. He uses a mob through `MobInteractionService` (the VR grab,
 `VRMobUseService`): its condition function, then either the item swap of crafting mobs, the mob's dialog
@@ -63,8 +67,8 @@ take the same step (trigger going up, untrigger going back) between S0 and S1 on
 untrigger - and without the final state: a gate or code may need the way back. They take a use under the same
 conditions (not moving, the useWithItem in the inventory, no NPC at the mob), and a lever whose model has no transition
 jumps into the new state's pose. The hero's transitions are checked by name only (`AnimationService.HasAnimation`, the
-same lookup as `GetTrack`, nothing baked); all mob animation names come from `MobAnimationNames` (`UseMob`,
-`MobAnimationService`, `MobInteractionService`).
+same lookup as `GetTrack`, nothing baked); all mob animation names and slot position tags come from `MobStateNames`
+(`UseMob`, `MobAnimationService`, `MobInteractionService`).
 
 No use while the mob's own transition plays (engine `waitAnim`: a second grab doesn't lift a falling pillar or swing
 a lever back halfway) - this holds for the trigger branch too - and none while an NPC uses the mob. Two hands on one
@@ -75,118 +79,6 @@ Collision: the colliders are static (no Rigidbody) and move with their node tran
 next step (`Physics.autoSyncTransforms` is off). A kinematic Rigidbody wasn't added: it would turn the mob's colliders
 into one compound body, which changes how XRI, the physics hands and trigger zones see the mob, for one object moving
 a few seconds.
-
-## A mob's own animations
-
-Like the engine (OpenGothic `Interactive::setState`), a mob with an `.MDS` visual plays animations of its own model
-script while its state changes: `T_S0_2_S1`, then the loop `S_S1`, and `T_S1_2_S0` back. They carry their own
-events: G2's smithy has `BSANVIL_OC.MDS` `S_S1` with `FORGE_ANVIL` and `ANVIL_SPARKS`, `BSFIRE_OC.MDS` `T_S0_2_S1`
-with `FIRE_HOT`, `BSSHARP_OC.MDS` turning its wheel with `SHARPSTONE_SPARKS`, `BSCOOL_OC.MDS` with `WATERVAPOUR`.
-State -1 is called `STAND` in the names (`T_STAND_2_S0` - most mobs don't have it).
-
-| Class | Owns |
-|---|---|
-| `MobAnimationService` (Services/Vobs) | which mobs animate (`IsAnimated`: an `.MDS` visual, no door, chest, bed or fireplace), the track names, users, the hero's dialog use, the hero's use of a self-animating mob (`PlayHeroUse`), a state's pose after a load (`ShowStatePose`), the safety net rule (`IsStillUsing`), baking the world's mob tracks at load |
-| `IMobAnimator` / `IMobAnimatorFactory` (Services/Vobs) | the port; `MobAnimatorFactory` (Adapters/Vob) adds a `MobAnimator` on first use, bound in `ReflexProjectInstaller` |
-| `MobAnimator` (Adapters/Vob) | plays: maps the model's nodes once, samples them on the CPU, transition -> loop -> way back, the users, the per-loop safety net |
-| `AnimationEffectPlayer` (Adapters/Animations) | the sound and particle events of a track instance - shared with `AnimationSystem` (NPCs) |
-| `AnimationSampling` (Models/Animations) | the frame interpolation of a baked track - shared with `AnimationPoseJob` (NPCs, Burst) |
-
-### Data flow
-
-1. World load: `MobAnimationService` bakes `T_S0_2_S1`, `S_S1`, `T_S1_2_S0` of every animated mob model in
-   `GameStateService.VobsInteractable` and decodes their sounds (P3). The Editor log lists the tracks found per model.
-2. An NPC's `UseMob` plays its own transition and calls `OnStateChanged(mob, npc, from, to)`. The mob's transition
-   starts with it, then its loop runs while the NPC stays.
-3. A second NPC on the same mob (another slot) joins: the mob doesn't restart; a user leaving while others stay
-   doesn't stop it.
-4. The last user leaves (`to == -1`, or `ReleaseMob` -> `Stop`): a running transition ends, the transition back plays
-   (a lever swings back), the particles fade out, `MobAnimator` turns itself off.
-5. Safety net: once per loop round (never per frame) `MobAnimator` asks `IsStillUsing` for each user. A user that is
-   gone, culled, dead, knocked out or at another mob is stopped - a path that ends a usage without `ReleaseMob`
-   can't leave an anvil sparking forever.
-
-The hero: a lever or wheel plays only its transition into the new state and rests there (no user). A mob with a
-dialog (anvil, grindstone, rune table) works like for a smith while its dialog is open: `StartHeroUse` before
-`[onStateFunc]_S1`, `StopHeroUse` on `GlobalEventDispatcher.MobDialogEnded` (DialogService raises it where it drops
-the mob dialog anchor - also when `_S1` opened no dialog: the mob works once, there and back). The forge's item swap
-without a dialog works once too. A self-animating mob plays its transition (and back, see above) with
-`PlayHeroUse`.
-
-### The light player (MobAnimator)
-
-`AnimationSystem` is built for skinned NPCs: a PlayableGraph, an Animator and a Burst job per NPC, layers, blending,
-root motion. A mob moves a few rigid nodes (a grindstone's wheel, a lever's arm), so `MobAnimator` samples them on
-the main thread with `AnimationSampling` and writes the node transforms, no blending. It reuses Gothic's clock and
-event timeline (`AnimationTrackInstance`) and the baked tracks of `AnimationService` (`GetTrack(name, mds, null)`,
-`GetSkeleton(mds)`, which also reads a hierarchy from an `.MDL`).
-
-- Node mapping: the skeleton's paths (MDH order, `AnimationTrack.BoneToNode`) below the root node's parent; the root
-  node is found once by its Gothic name (architecture.md rule C exception).
-- Root node: tracks pin the root's X/Z to zero and store Y relative to the rest height. That matches mobs: the mesh
-  builder rests their root node at zero.
-- Sounds: one 3D `AudioSource` on the mob, linear fall-off to the event's range (`FORGE_ANVIL` R:2500 = 25 m), like an
-  NPC's sound.
-- Particles: built once per effect on its first event and replayed (an anvil hit twice per loop doesn't rebuild its
-  sparks), destroyed after fading when the mob rests. Effects not attached to a node are parented to the mob, so they
-  are culled with it.
-- Per frame: `Update` only while a transition or loop plays, nothing allocates. A mob culled with its VOB pauses and
-  goes on when visible again.
-
-Not done (follow-ups): a lever's or wheel's pose after a load or a stop in the middle of a transition (it shows its
-rest pose until used again), idle loops of unused mobs (`S_S0`), a light from the forge (the original has none),
-doors, chests and beds (the VR hand moves them), `oCMobFire` (FireService).
-
-## Where does my change go?
-
-| You want to ... | Go to |
-|---|---|
-| change which mobs play their own animations | `MobAnimationService.IsAnimated` |
-| change which tracks a state change plays, or how users join and leave | `MobAnimationService.OnStateChanged` / `Stop` |
-| change playback, node mapping or the safety net round | `MobAnimator` |
-| change mob sounds or particles (also for NPCs) | `AnimationEffectPlayer` |
-| end an NPC's mob usage on a new path | call `NpcService.ReleaseMob` - never clear `CurrentInteractable` by hand |
-| change what the hero's grab of a mob does | `MobInteractionService.HandleMobGrab` |
-| save more mob state | `MobStatesSaveSection` (`Docs/save-game.md`) |
-# Mobs
-
-How mobs (Gothic's `oCMobInter` family: anvils, forges, grindstones, cauldrons, benches, levers, wheels, beds,
-doors, chests) keep their state and play their own animations. Why the animations are built this way:
-Docs/adr/2026-11-25-mob-animations.md. The NPC AI in general is mapped in `Docs/npc-ai.md`.
-
-## The mob state
-
-A mob has a current state: 0 at rest, 1 (or higher) while used or switched, -1 while an NPC leaves it. It lives in
-`VobContainer.MobState`, not in the VOB's `State` (that is Gothic's `stateNum`, the number of states, which the save
-format keeps). Scripts read it with `Wld_GetMobState` (never below 0).
-
-| Who | Writes `MobState` when |
-|---|---|
-| `UseMob` (`AI_UseMob`) | each finished transition of its user moves the state one step towards the target (`UpdateState`), a linked mover is opened/closed |
-| `NpcService.ReleaseMob` | the last NPC still in one of the mob's states leaves it without `AI_UseMob(-1)` (`AI_StandUp`, death, starting over when culled or re-enabled): -1. Not doors and chests: their leaf stays where it is |
-| `MobInteractionService` | the hero uses a lever/wheel with a target: 0 -> 1 triggers, 1 -> 0 untriggers (the trigger branch) |
-| `VRMobHinge` (VR) | the hand opens (1) or closes (0) a door or chest lid - also when an NPC's `UseMob` swings it (`DoorMovedByNpc` -> `IVrHinge.SwingTo`) |
-| `MobStatesSaveSection` | a loaded game restores the states > 0 (section `core.mobStates`, per world, by type and position) |
-
-Saving: only the state is saved. Nothing about a mob's animation is: it starts again with the next use after a load.
-
-## Who uses a mob
-
-An NPC uses a mob while `NpcPrefabProperties.CurrentInteractable` is the mob and
-`NpcProperties.CurrentInteractableStateId` is >= 0 (`NpcContainerExtension.IsUsingMob`). `UseMob` reserves the mob
-before walking there, so two NPCs don't pick the same one (`VobService.GetOtherMobUsers`, a mob with several slots
-takes several).
-
-The usage ends in one place: `NpcService.ReleaseMob` clears mob, slot, state and body state, stops the mob's
-animation and, for the last user, sets the mob's state to -1. It runs after `AI_UseMob(-1)`'s last back transition,
-at `AI_StandUp(Quick)` (`StandUp`), at death (`NpcDeathDomain.Die`: a killed smith frees his anvil), when knocked out
-(`NpcKnockoutDomain.KnockOutNpc`, like the engine's `onNoHealth`) and when the NPC starts over (`AiHandler`). A world
-change or load drops NPCs and mobs together - nothing is released there. `UseMob` dropping its walk reservation (no
-free slot) isn't a usage yet.
-
-The hero doesn't set `CurrentInteractable`. He uses a mob through `MobInteractionService` (the VR grab,
-`VRMobUseService`): its condition function, then either the item swap of crafting mobs, the mob's dialog
-(`[onStateFunc]_S1`) or the trigger branch.
 
 The item swap (`MobInteractionService.TryUseMobWithItemEvents`, ADR 2026-12-21-mob-item-swap-and-held-stacks) reads
 `Humans.mds` `T_[scheme]_S0_2_S1` and `_S1_2_S0`: the last `ItemExchange` of both is the item in the hand, an
@@ -206,7 +98,7 @@ State -1 is called `STAND` in the names (`T_STAND_2_S0` - most mobs don't have i
 
 | Class | Owns |
 |---|---|
-| `MobAnimationService` (Services/Vobs) | which mobs animate (`IsAnimated`: an `.MDS` visual, no door, chest, bed or fireplace), the track names, whether someone else still uses the mob (`HasOtherUser`: the NPCs' `IsUsingMob`, the hero's dialog use), baking the world's mob tracks at load |
+| `MobAnimationService` (Services/Vobs) | which mobs animate (`IsAnimated`: an `.MDS` visual, no door, chest, bed or fireplace), the track names, whether someone else still uses the mob (`HasOtherUser`: the NPCs' `IsUsingMob`, the hero's dialog use), the hero's use of a self-animating mob (`PlayHeroUse`), a state's pose after a load (`ShowStatePose`), baking the world's mob tracks at load |
 | `IMobAnimator` / `IMobAnimatorFactory` (Services/Vobs) | the port; `MobAnimatorFactory` (Adapters/Vob) adds a `MobAnimator` on first use, bound in `ReflexProjectInstaller` |
 | `MobAnimator` (Adapters/Vob) | plays: maps the model's nodes once, samples them on the CPU, transition -> loop -> way back. It doesn't know who uses the mob |
 | `AnimationEffectPlayer` (Adapters/Animations) | the sound and particle events of a track instance - shared with `AnimationSystem` (NPCs) |
@@ -235,7 +127,8 @@ The hero: a lever or wheel plays only its transition into the new state and rest
 dialog (anvil, grindstone, rune table) works like for a smith while its dialog is open: `StartHeroUse` before
 `[onStateFunc]_S1`, `StopHeroUse` on `GlobalEventDispatcher.MobDialogEnded` (DialogService raises it where it drops
 the mob dialog anchor - also when `_S1` opened no dialog: the mob works once, there and back). The forge's item swap
-without a dialog works once too.
+without a dialog works once too. A self-animating mob plays its transition (and back, see above) with
+`PlayHeroUse`.
 
 VR water pipe (`VRWaterPipe`, ADR 2026-11-26-vr-water-pipe): the hose `BIP01 FLEX0..4` bends towards the hand holding
 the mouthpiece `BIP01 FLEXEND` (its own handle); at the mouth (`VRMouth`) `StartHeroUse`, away from it or let go
@@ -264,8 +157,13 @@ event timeline (`AnimationTrackInstance`) and the baked tracks of `AnimationServ
   pose (and through a way back after it), without sounds - a pillar culled while falling lies as a bridge.
 - `ShowPose`: the last frame of a track at once (a state's pose after a load), the sound and particles stopped.
 
-Not done (follow-ups): idle loops of unused mobs (`S_S0`), a light from the forge (the original has none), doors,
-chests and beds (the VR hand moves them), `oCMobFire` (FireService), the `rewind` flag (OpenGothic: a mob without
+Doors and chest lids have no animator: an NPC's state change of a door raises `GlobalEventDispatcher.DoorMovedByNpc`
+(`OnStateChanged`) and the platform swings the hinge (VR: `VRVobDoor`, 90 deg/s, with the door's sounds; always to
+its one open side). NPCs open doors on their way (`PERC_MOVEMOB`, `Docs/npc-ai.md` > Doors on the way); a chest lid
+doesn't follow an NPC yet.
+
+Not done (follow-ups): idle loops of unused mobs (`S_S0`), a light from the forge (the original has none), the chest
+lid an NPC opens (no listener), beds, `oCMobFire` (FireService), the `rewind` flag (OpenGothic: a mob without
 user steps back; ZenKit's docs: the trigger fires every time) - not read yet, child mobs with their own loader
 (their state isn't saved).
 
@@ -300,6 +198,34 @@ component on the prefab). A dedicated physics layer replaces `HoverOnlyLayer`'s 
 
 Docs/adr/2026-12-22-vr-signpost-names.md
 
+## Movers the scripts look at (Ikarus)
+
+Ikarus' `MEM_SearchVobByName(name)` gives scripts a pointer to an engine VOB. `VmIkarusMoverDomain` answers it for
+movers only: a block of the Ikarus memory (`VmVirtualMemory.AllocMapped`) shaped like the scripts' `zCMover` class
+(size and offsets from their symbols), with `objectName` and the vtable filled in. `VmMoverMemoryBlock` maps three
+of its fields to the mover's VOB on every access: `moverState` (read), `moveSpeed` and `stayOpenTimeSec`
+(read/write, float bits). The other fields are plain bytes (0). One block per name for the game; it looks the mover
+up again once the VOB's GO is gone (another world). Other names give 0 as before, logged once per name
+(`[Ikarus] MEM_SearchVobByName(..): no mover of that name`).
+
+`MoverAdapter` keeps the VOB's `MoverState` true: Opening/Closing while it moves (by destination key), Open/Closed
+when it stands; loop movers keep theirs (Opening = the loop runs). It reads `Speed` every frame of a move and
+recomputes its segment times when it changed (progress kept). OpenTime movers close after `StayOpenTime`
+(OpenGothic `OpenTimed`); triggered while open the wait starts over. A move stopped by culling is stored in the VOB
+and continued when the GO is active again (it stood still forever before, and the scripts would see it moving).
+
+Use in The Chronicles Of Myrtana (a Gothic 2 mod), 437 functions: 421 trigger a mover in a frame function and wait
+until `moverState` is neither Opening nor Closing, then give the VOB its collision back; 9 change `moveSpeed`
+(MG102 shrines, MG104 gate and pipe, Part 8, Q514 chess buttons). Not emulated (still null): music zones
+(`EnableMusicZone`, 5 callers), the dice master's mobs (`Npc_GetMobByVobName`, 51), `TeleportHeroToVob` (1),
+the snow particle VOB (`SNOW_*`), morph mesh animations (engine calls).
+
+Saved: `Speed` (a regular zCMover field, in the world's VOB tree) and `MoverState` (`StoreMoveState`). Not saved:
+how long an OpenTime mover has stayed open - after a load it waits its whole time again. The Ikarus memory isn't
+saved: a pointer a script kept from before the save has to be searched again.
+
+Docs/adr/2026-12-22-ikarus-search-vob-movers.md
+
 ## Where does my change go?
 
 | You want to ... | Go to |
@@ -315,3 +241,4 @@ Docs/adr/2026-12-22-vr-signpost-names.md
 | save more mob state | `MobStatesSaveSection` (`Docs/save-game.md`) |
 | change which plain mobs show a name on hover, or how it's looked up | `VmCacheService.IsNamedPlainMob` / `GetMobFocusName` |
 | change how a named plain mob is hovered in VR | `VRMobNameService`, `VrInteractable.AddHoverOnly`, `VRFocus.AddNameOnly` |
+| let scripts read or write more mover fields, or find other VOB types by name | `VmMoverMemoryBlock` / `VmIkarusMoverDomain` |
