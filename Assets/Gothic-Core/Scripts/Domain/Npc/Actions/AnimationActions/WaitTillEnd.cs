@@ -1,6 +1,9 @@
 using System.Linq;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
@@ -16,14 +19,21 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
     /// 2.0's Q108 meeting of Kurt and Jorn stood after the first line). Taken at the call, a wait only points at
     /// something queued before it, so waits can't go round in a circle, and lines with waits between them are said one
     /// after the other, as the script lists them.
+    ///
+    /// The VR hero's queue is only played while DialogService runs it (a mob's dialog): outside of that, what a scene
+    /// queues on him (turns, waits, his lines to himself) is never done, and a wait for him or for one who waits for him
+    /// stood 30 s. Then there is nothing of him to wait for - the player moves him.
     /// </summary>
     public class WaitTillEnd : AbstractAnimationAction
     {
         // Other's AI can stand still (out of reach, culled) - the waiting NPC must not hang in it forever.
         private const float _maxWaitSeconds = 30f;
 
+        [Inject] private readonly DialogService _dialogService;
+
         private readonly NpcContainer _other;
         private readonly AbstractAnimationAction _lastOfOther;
+        private readonly bool _isOtherHero;
         private float _waitedSeconds;
 
         /// <summary>
@@ -35,6 +45,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             _other = other;
             var otherProps = other.Props;
             _lastOfOther = otherProps?.AnimationQueue.LastOrDefault() ?? otherProps?.CurrentAction;
+            _isOtherHero = other.Instance.IsHero(GameStateService.GothicVm);
         }
 
         public override void Start()
@@ -43,10 +54,11 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         public override bool IsFinished()
         {
-            // Nothing runs on other (the VR hero - the player moves him, his queue isn't played; an NPC whose AI
-            // hasn't started): nothing to wait for. DoM's Diego waited for the hero forever.
+            // Nothing runs on other (the VR hero outside a run of his queue; an NPC whose AI hasn't started): nothing
+            // to wait for. DoM's Diego waited for the hero forever.
             var otherProps = _other.Props;
-            if (otherProps?.CurrentAction == null || _lastOfOther == null)
+            var isHeroQueueIdle = _isOtherHero && !_dialogService.IsHeroQueueRunning;
+            if (isHeroQueueIdle || otherProps?.CurrentAction == null || _lastOfOther == null)
             {
                 IsFinishedFlag = true;
                 return true;
