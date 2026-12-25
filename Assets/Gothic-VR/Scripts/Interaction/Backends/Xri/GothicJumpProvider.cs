@@ -1,6 +1,8 @@
+using Gothic.Core.Logging;
 using Gothic.VR.Interaction.Ports;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Jump;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Interaction.Backends.Xri
 {
@@ -13,6 +15,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
     ///   curve for a wanted rise.
     /// - CancelJump(): a hand grabbing a ledge or ladder mid-air ends the jump. Disabled by XriRig while climbing,
     ///   XRI would otherwise keep the jump running and replay its rest after climbing.
+    /// - IsTakeOffBlocked: no take-off from ground too steep for Gothic (SLIDE_ANGLE) - the press is used up until
+    ///   released. Jumping again and again climbed any slope.
     /// </summary>
     public class GothicJumpProvider : JumpProvider
     {
@@ -43,6 +47,11 @@ namespace Gothic.VR.Interaction.Backends.Xri
             set => _gravity = value;
         }
 
+        /// <summary>
+        /// The ground under the feet is too steep to jump from. Set by XriRig every frame.
+        /// </summary>
+        public bool IsTakeOffBlocked { get; set; }
+
         protected override void Awake()
         {
             base.Awake();
@@ -56,6 +65,12 @@ namespace Gothic.VR.Interaction.Backends.Xri
             {
                 _isPressHandled = false;
                 _isPressConsumed = false;
+            }
+            else if (!_isPressHandled && !isJumping && IsTakeOffBlocked)
+            {
+                _isPressHandled = true;
+                _isPressConsumed = true;
+                Logger.Log("[XRI] No jump - the ground is too steep (SLIDE_ANGLE).", LogCat.VR);
             }
             else if (!_isPressHandled && !isJumping && CanJump())
             {
