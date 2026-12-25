@@ -52,6 +52,8 @@ namespace Gothic.VR.Services
 
         public ItemInstance GetMunition(ItemInstance weapon) => _projectileService.GetMunition(weapon);
 
+        public int GetBurstShots(ItemInstance weapon) => _projectileService.GetBurstShots(weapon);
+
         public bool HasAmmo(NpcContainer shooter, ItemInstance munition) =>
             _projectileService.HasAmmo(shooter, munition);
 

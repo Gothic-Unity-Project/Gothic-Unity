@@ -332,6 +332,10 @@ namespace Gothic.VR
 
             // Crossbow: seconds it reloads by itself with the Immersion option "Crossbow" (crossbowReload) off.
             public const float CrossbowReloadSeconds = 1.5f;
+
+            // Crossbow burst (a crossbow script with range > 1, ProjectileService.GetBurstShots): seconds between the
+            // bolts of one trigger press.
+            public const float CrossbowBurstIntervalSeconds = 0.15f;
         }
 
         /// <summary>

@@ -4,6 +4,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Npc;
@@ -27,6 +28,10 @@ namespace Gothic.VR.Adapters.Vob.VobItem
     /// and it locks at the end (BowReload, like the NPCs' t_CBowReload). Let go earlier, it snaps back. A cocked
     /// crossbow shows a bolt on the stock if the hero has one - that bolt flies.
     /// Off (or a mesh without the shapes): it reloads by itself after VRConstants.Ranged.CrossbowReloadSeconds.
+    /// A burst crossbow (ProjectileService.GetBurstShots, e.g. The Chronicles of Myrtana's southerner's crossbow) fires
+    /// all its bolts on one trigger press, VRConstants.Ranged.CrossbowBurstIntervalSeconds apart, then reloads once.
+    /// If its shapes move a lever (VRCrossbowString.HasLever), the free hand may cock it with the lever instead: take
+    /// the lever's tip (trigger) and pull it down.
     /// The component stays on the crossbow; VRVobItem switches it with SetHeld (disabled = not held). The first grab's
     /// setup runs in the next Update, not inside the backend's grab event.
     /// </summary>
@@ -58,11 +63,17 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private bool _isLoaded = true;
         private float _reloadTimer;
         private bool _hasLoggedNoAmmo;
+        // Bolts of the current burst still to fire, the time to the next one and the hand that pulled the trigger.
+        private int _burstShotsLeft;
+        private float _burstTimer;
+        private VrHandSide _burstHand;
 
         private VRCrossbowString _string;
         private bool _isManualReload;
         private bool _isPulling;
         private VrHandSide _pullHand;
+        // The pull moves the lever (a burst crossbow with one), not the string.
+        private bool _isPullingLever;
         private float _lastHapticProgress;
         private GameObject _bolt;
         private bool _hasAmmo;
@@ -155,6 +166,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (_isPulling)
                 _string.SetProgress(0f);
             _isPulling = false;
+            _burstShotsLeft = 0;
             DestroyBolt();
             _vrWeaponService.UpdateHeroWeaponState();
         }
@@ -200,6 +212,12 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
             if (!_isHeld)
                 return;
+
+            if (_burstShotsLeft > 0)
+            {
+                UpdateBurst();
+                return;
+            }
 
             if (!_isLoaded)
             {
@@ -287,6 +305,27 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             }
             _hasLoggedNoAmmo = false;
 
+            FireBolt(hero, handSide);
+
+            _isLoaded = false;
+            _reloadTimer = VRConstants.Ranged.CrossbowReloadSeconds;
+            if (_string != null)
+                _string.SetProgress(0f);
+
+            var burstShots = _vrRangedService.GetBurstShots(_item);
+            if (burstShots <= 1)
+                return;
+            _burstShotsLeft = burstShots - 1;
+            _burstTimer = VRConstants.Ranged.CrossbowBurstIntervalSeconds;
+            _burstHand = handSide;
+            Logger.Log($"[VRCrossbow] {_item.Name}: burst of {burstShots} bolts", LogCat.VR);
+        }
+
+        /// <summary>
+        /// One bolt: from the inventory, flying from the stock (the shown bolt) or the muzzle.
+        /// </summary>
+        private void FireBolt(NpcContainer hero, VrHandSide handSide)
+        {
             _vrRangedService.ConsumeAmmo(hero, _munition);
 
             var forward = transform.TransformDirection(_localForward).normalized;
@@ -296,36 +335,64 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _bolt = null;
             _vrRangedService.Shoot(hero, _item, _munition, origin, forward, ProjectileService.ProjectileSpeed, 1f, bolt);
 
-            _isLoaded = false;
-            _reloadTimer = VRConstants.Ranged.CrossbowReloadSeconds;
-            if (_string != null)
-                _string.SetProgress(0f);
             PlaySfx(Constants.SfxCrossbowShoot);
             _hapticsService.Vibrate(handSide, VrHapticPreset.Success);
         }
 
         /// <summary>
+        /// The rest of a burst: one bolt per interval while there are bolts in the inventory. No reload in between.
+        /// </summary>
+        private void UpdateBurst()
+        {
+            _burstTimer -= Time.deltaTime;
+            if (_burstTimer > 0f)
+                return;
+
+            var hero = _npcService.GetHeroContainer();
+            if (hero == null || hero.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious ||
+                !_vrRangedService.HasAmmo(hero, _munition))
+            {
+                _burstShotsLeft = 0;
+                return;
+            }
+
+            FireBolt(hero, _burstHand);
+            _burstShotsLeft--;
+            _burstTimer = VRConstants.Ranged.CrossbowBurstIntervalSeconds;
+        }
+
+        /// <summary>
         /// The free hand grabs the string at the prod and pulls it back along the stock; at the end it locks.
+        /// A burst crossbow with a lever: the hand may take the lever's tip instead and pull it down.
         /// </summary>
         private void UpdateManualReload()
         {
-            var nockWorld = transform.TransformPoint(_string.CurrentNockLocal);
             if (!_isPulling)
             {
                 if (!TryGetFreeHand(out var side) ||
                     !_vrInput.GetButton(side, VrButton.Trigger).IsJustActivated)
                     return;
                 var hand = _vrPlayerService.GetHandModelGo(side);
-                if (hand == null || Vector3.Distance(hand.transform.position, nockWorld) > _grabStringDistance)
+                if (hand == null)
+                    return;
+                var handPosition = hand.transform.position;
+                var isAtString = Vector3.Distance(handPosition, transform.TransformPoint(_string.CurrentNockLocal)) <=
+                                 _grabStringDistance;
+                var isAtLever = !isAtString && _string.HasLever && _vrRangedService.GetBurstShots(_item) > 1 &&
+                                Vector3.Distance(handPosition, transform.TransformPoint(_string.CurrentLeverLocal)) <=
+                                _grabStringDistance;
+                if (!isAtString && !isAtLever)
                     return;
                 if (_npcService.GetHeroContainer()?.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious)
                     return;
 
                 _isPulling = true;
+                _isPullingLever = isAtLever;
                 _pullHand = side;
                 _lastHapticProgress = _string.Progress;
                 _hapticsService.Vibrate(side, VrHapticPreset.Info);
-                Logger.Log($"[VRCrossbow] {_item.Name}: string grabbed ({side})", LogCat.VR);
+                Logger.Log($"[VRCrossbow] {_item.Name}: {(isAtLever ? "lever" : "string")} grabbed ({side})",
+                    LogCat.VR);
                 return;
             }
 
@@ -339,8 +406,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 return;
             }
 
-            var fired = transform.TransformPoint(_string.FiredNockLocal);
-            var cocked = transform.TransformPoint(_string.CockedNockLocal);
+            var fired = transform.TransformPoint(_isPullingLever ? _string.FiredLeverLocal : _string.FiredNockLocal);
+            var cocked = transform.TransformPoint(_isPullingLever ? _string.CockedLeverLocal : _string.CockedNockLocal);
             var way = cocked - fired;
             var progress = Mathf.Clamp01(Vector3.Dot(pullingHand.transform.position - fired, way) / way.sqrMagnitude);
             _string.SetProgress(progress >= _lockProgress ? 1f : progress);
