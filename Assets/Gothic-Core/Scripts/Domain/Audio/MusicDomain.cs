@@ -33,6 +33,20 @@ namespace Gothic.Core.Domain.Audio
             Fight
         }
 
+        /// <summary>
+        /// Who decides what plays.
+        /// </summary>
+        private enum MusicSource
+        {
+            // The zones' DirectMusic themes (Gothic's own).
+            DirectMusic,
+            // The Chronicles Of Myrtana's KmLib.dll: its OGG tracks per zone, for the whole session (PlayKmMusic).
+            KmLib,
+            // A mod's scripts pick OGG files themselves (CMusic.dll, Dolina Zombie: PlayScriptTrack) - until the next
+            // game starts or a menu/loading theme plays.
+            Script
+        }
+
         public MusicTagsTime TimeTag = MusicTagsTime.Day;
         public MusicTagsMode ModeTag = MusicTagsMode.Standard;
 
@@ -74,8 +88,8 @@ namespace Gothic.Core.Domain.Audio
         // DeveloperConfig.EnableKmLibMusic: The Chronicles Of Myrtana's own music system (see PlayKmMusic).
         private KmMusicScriptReader.Data _kmMusic;
         private OggMusicPlayer _oggPlayer;
-        // A mod's scripts pick the music themselves (PlayScriptTrack): the zones' themes are not played.
-        private bool _isScriptMusic;
+        // Set in SetSource only. Read on the audio thread too (PCMReaderCallback).
+        private volatile MusicSource _source = MusicSource.DirectMusic;
         private int _worldCount;
         private Transform _player;
 
@@ -124,6 +138,7 @@ namespace Gothic.Core.Domain.Audio
             }
 
             _oggPlayer = new OggMusicPlayer();
+            SetSource(MusicSource.KmLib);
             GlobalEventDispatcher.GameTimeHourChangeCallback.AddListener(_ => Play());
             Logger.Log($"[KmMusic] {_kmMusic.Tracks.Count} tracks, {_kmMusic.Zones.Count} zones - KmLib music " +
                        "instead of DirectMusic", LogCat.Audio);
@@ -196,10 +211,10 @@ namespace Gothic.Core.Domain.Audio
         /// </summary>
         private void PlayInternal()
         {
-            if (_isScriptMusic)
+            if (_source == MusicSource.Script)
                 return;
 
-            if (_kmMusic != null)
+            if (_source == MusicSource.KmLib)
             {
                 var kmZone = _currentZone ?? _defaultZone;
                 if (kmZone != null)
@@ -239,10 +254,18 @@ namespace Gothic.Core.Domain.Audio
         private void PlayInternal(string musicInstanceName)
         {
             // Menu and loading screen: KmLib plays nothing there (its menu music is an intro video).
-            if (_kmMusic != null || _isScriptMusic)
+            if (_source == MusicSource.KmLib)
             {
                 _oggPlayer.Stop(1000);
                 return;
+            }
+
+            // The scripts' own music is over: Gothic's menu and loading themes play again (DirectMusic), the next
+            // game's scripts pick their music anew.
+            if (_source == MusicSource.Script)
+            {
+                _oggPlayer.Stop(0);
+                SetSource(MusicSource.DirectMusic);
             }
 
             if (!_themes.TryGetValue(musicInstanceName, out var music))
@@ -337,16 +360,20 @@ namespace Gothic.Core.Domain.Audio
         }
 
         /// <summary>
-        /// A mod that plays its own OGG files with a DLL called by its scripts (CMusic.dll, Dolina Zombie): from the first
-        /// one on, the scripts decide what plays.
+        /// A mod that plays its own OGG files with a DLL called by its scripts (CMusic.dll, Dolina Zombie): from the
+        /// first one found on, the scripts decide what plays (MusicSource.Script) - until a menu or loading theme or the
+        /// next game.
         /// </summary>
         public void PlayScriptTrack(string fileName, bool isInstant)
         {
-            _oggPlayer ??= new OggMusicPlayer();
-            _isScriptMusic = true;
-            if (fileName.EqualsIgnoreCase(_oggPlayer.CurrentName))
+            if (_source == MusicSource.KmLib)
                 return;
 
+            _oggPlayer ??= new OggMusicPlayer();
+            if (_source == MusicSource.Script && fileName.EqualsIgnoreCase(_oggPlayer.CurrentName))
+                return;
+
+            // A missing file leaves the music to the zones' themes - no silence.
             var bytes = _resourceCacheService.Vfs.Find(fileName)?.Buffer.Bytes;
             if (bytes == null)
             {
@@ -355,6 +382,7 @@ namespace Gothic.Core.Domain.Audio
                 return;
             }
 
+            SetSource(MusicSource.Script);
             Logger.Log($"[Music] The scripts play {fileName}", LogCat.Audio);
             _oggPlayer.Play(bytes, fileName, 0, isInstant ? 0 : _scriptMusicFadeMs,
                 isInstant ? _scriptMusicInstantFadeMs : _scriptMusicFadeMs);
@@ -377,8 +405,42 @@ namespace Gothic.Core.Domain.Audio
             if (_currentZone == null && _defaultZone == null)
                 return (0, 0);
 
-            var zone = _zones.FindIndex(z => z.Zone == _currentZone) + 2;
-            return (_worldCount * 1000 + zone, (int)ModeTag);
+            // Asked every frame: a loop, no closure.
+            var index = -1;
+            for (var i = 0; i < _zones.Count; i++)
+            {
+                if (_zones[i].Zone == _currentZone)
+                {
+                    index = i;
+                    break;
+                }
+            }
+            return (_worldCount * 1000 + index + 2, (int)ModeTag);
+        }
+
+        /// <summary>
+        /// A new game or a loaded one starts: the scripts' own music of the last one is over, the zones' themes play
+        /// until the scripts pick again (their next CMUSIC_PLAY).
+        /// </summary>
+        public void OnGameStart()
+        {
+            if (_source != MusicSource.Script)
+                return;
+
+            _oggPlayer?.Stop(0);
+            SetSource(MusicSource.DirectMusic);
+        }
+
+        /// <summary>
+        /// The one place the music source changes. Logged.
+        /// </summary>
+        private void SetSource(MusicSource source)
+        {
+            if (_source == source)
+                return;
+
+            Logger.Log($"[Music] Source {_source} -> {source}", LogCat.Audio);
+            _source = source;
         }
 
         /// <summary>
@@ -498,7 +560,7 @@ namespace Gothic.Core.Domain.Audio
         /// </summary>
         private void ResetPerformance()
         {
-            if (_oggPlayer != null)
+            if (_source != MusicSource.DirectMusic)
                 return;
 
             if (_dxPerformance == null)
@@ -531,7 +593,8 @@ namespace Gothic.Core.Domain.Audio
                 return;
             }
 
-            if (_oggPlayer != null)
+            var source = _source;
+            if (source != MusicSource.DirectMusic)
             {
                 try
                 {
@@ -541,7 +604,8 @@ namespace Gothic.Core.Domain.Audio
                 {
                     _isMusicRenderingDisabled = true;
                     Array.Clear(data, 0, data.Length);
-                    Logger.LogError($"[KmMusic] Rendering failed ({e.Message}) - music off for this session.",
+                    var tag = source == MusicSource.KmLib ? "[KmMusic]" : "[Music]";
+                    Logger.LogError($"{tag} OGG rendering failed ({e.Message}) - music off for this session.",
                         LogCat.Audio);
                 }
                 return;
