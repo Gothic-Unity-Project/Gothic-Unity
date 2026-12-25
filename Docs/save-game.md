@@ -39,6 +39,7 @@ Everything Gothic's format can hold is stored in it (loading original saves stay
 | Items in the world (taken, dropped, moved) | world VOB tree (`WorldContainer.Vobs`), position from the item's body |
 | Chest content | `oCMobContainer.Contents` (VR: `VrChestSlots` follows its slots) |
 | Movers (reached key, a move in progress) | `zCMover.ActKeyframe`, `NextKeyframe`, `ActKeyframeF`, `AdvanceDir`, `MoverState` (`MoverAdapter`) |
+| Mover speed a script changed (Ikarus `zCMover.moveSpeed`) | `zCMover.Speed` (`VmMoverMemoryBlock`) |
 | Remaining trigger activations (zCTrigger, oCTriggerScript, zCTriggerList) | `CountCanBeActivated` (`ZenKitExtension.TryConsumeActivation()`) |
 | Trigger list in progress (next target, seconds until it's sent) | `zCTriggerList.ActTarget`, `zCVob.NextOnTimer` (`TriggerListHandler`) |
 | Script globals, infos, log topics, time, guild attitudes | `SAVEDAT.SAV` (`SaveGameDaedalusDomain`) |
@@ -141,5 +142,7 @@ Tests:
   (OpenGothic saves them). Saves of older builds marked almost every state as a routine state: their NPCs start the
   routine.
 - NPC references inside script variables: monsters share their instance, any NPC of it is taken.
+- The spell that hit an NPC last (`Npc_GetLastHitSpellID`, `NpcContainer.LastHitSpellId`) isn't saved (OpenGothic
+  saves it): 0 after loading.
 - Gothic's oCNpc has no body state: every NPC with HP <= 0 is dead after loading. An NPC which scripts prepared with
   HP 0 without killing it lies on the ground then.

@@ -47,6 +47,9 @@ namespace Gothic.Core.Services.Vobs
         // Supporter class where the whole Init() logic is outsourced for better readability.
         private readonly VobInitializerDomain _initializerDomain = new VobInitializerDomain().Inject();
 
+        // Per item instance (symbol index) the item Wld_InsertItem put into the world last (GetLastInsertedItem).
+        private readonly Dictionary<int, VobContainer> _lastInsertedItems = new();
+
 
         public Dictionary<string, List<(int hour, int minute, int status)>> ObjectRoutines = new();
         
@@ -125,6 +128,7 @@ namespace Gothic.Core.Services.Vobs
         {
             _gameStateService.VobsInteractable.Clear();
             _gameStateService.ClearNamedVobs();
+            _lastInsertedItems.Clear();
             Visibility.Clear();
             Logger.ResetWarningsOnce(); // "warn once" means once per world
         }
@@ -617,7 +621,75 @@ namespace Gothic.Core.Services.Vobs
             var container = CreateContainerWithLoader(vob);
             _vobMeshCullingService.AddCullingEntry(container);
             _saveGameService.AddVobToWorld(container.Vob);
+            _lastInsertedItems[item.Index] = container;
             GlobalEventDispatcher.WorldItemInserted.Invoke(container.Vob);
+        }
+
+        /// <summary>
+        /// Like the engine, after Wld_InsertItem the item's instance in the scripts is the item just inserted: G2's dig
+        /// spot plays Wld_PlayEffect("spellFX_ItemAusbuddeln", ItSe_GoldPocket25, ...) on the gold it dug up. Null if
+        /// none was inserted in this world since it was entered or loaded, or it's gone (picked up).
+        /// </summary>
+        [CanBeNull]
+        public GameObject GetLastInsertedItem(int itemInstanceIndex)
+        {
+            if (!_lastInsertedItems.TryGetValue(itemInstanceIndex, out var container))
+                return null;
+
+            return container.Go != null ? container.Go : null;
+        }
+
+        /// <summary>
+        /// Wld_RemoveItem: takes the world item of that instance out of the world and the save. Like the engine it's
+        /// the one the scripts' instance stands for: the one Wld_InsertItem put there last, else the only one - of
+        /// several the one nearest to nearPosition (the hero). Items in a hand or an inventory aren't in the world.
+        /// False if there is none (The Chronicles Of Myrtana: Arwid's sword, Gotfried's papers once read).
+        /// </summary>
+        public bool ExtWldRemoveItem(int itemInstanceIndex, Vector3 nearPosition)
+        {
+            var instanceName = _gameStateService.GothicVm.GetSymbolByIndex(itemInstanceIndex)?.Name;
+            if (instanceName == null)
+                return false;
+
+            var candidates = 0;
+            if (!_lastInsertedItems.TryGetValue(itemInstanceIndex, out var found) || !IsRemovableWorldItem(found) ||
+                !_multiTypeCacheService.VobCache.Contains(found))
+            {
+                found = null;
+                var minDistance = float.MaxValue;
+                foreach (var container in _multiTypeCacheService.VobCache)
+                {
+                    if (container.Vob is not IItem item || !IsRemovableWorldItem(container))
+                        continue;
+                    var itemName = !string.IsNullOrEmpty(item.Instance) ? item.Instance : item.Name;
+                    if (!itemName.EqualsIgnoreCase(instanceName))
+                        continue;
+
+                    candidates++;
+                    var distance = (container.Go.transform.position - nearPosition).sqrMagnitude;
+                    if (distance >= minDistance)
+                        continue;
+                    minDistance = distance;
+                    found = container;
+                }
+            }
+
+            if (found == null)
+            {
+                Logger.Log($"Wld_RemoveItem: no {instanceName} in the world - nothing removed.", LogCat.Vob);
+                return false;
+            }
+
+            Logger.Log($"Wld_RemoveItem: {instanceName} removed" +
+                       (candidates > 1 ? $" (the nearest to the hero of {candidates})." : "."), LogCat.Vob);
+            _lastInsertedItems.Remove(itemInstanceIndex);
+            RemoveWorldItem(found);
+            return true;
+        }
+
+        private static bool IsRemovableWorldItem(VobContainer container)
+        {
+            return container?.Go != null && !container.IsHeldByPlayer;
         }
 
         /// <summary>

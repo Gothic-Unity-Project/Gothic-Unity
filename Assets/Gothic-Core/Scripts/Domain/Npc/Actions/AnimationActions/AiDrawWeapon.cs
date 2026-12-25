@@ -170,11 +170,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             if (_isRangedRequested)
                 return weapon.GetRangedWeaponState();
 
-            var flags = (VmGothicEnums.ItemFlags)weapon.Flags;
-
-            return flags.HasFlag(VmGothicEnums.ItemFlags.Item2HdAxe) || flags.HasFlag(VmGothicEnums.ItemFlags.Item2HdSwd)
-                ? VmGothicEnums.WeaponState.W2H
-                : VmGothicEnums.WeaponState.W1H;
+            return weapon.IsTwoHanded() ? VmGothicEnums.WeaponState.W2H : VmGothicEnums.WeaponState.W1H;
         }
 
         private void PlayWeaponDrawSound(VmGothicEnums.WeaponState weaponState)

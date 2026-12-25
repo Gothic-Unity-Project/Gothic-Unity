@@ -4,6 +4,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
@@ -45,10 +46,10 @@ namespace Gothic.Core.Domain.Npc
         // For spells with no dedicated cast sound.
         private const string _fallbackCastSoundName = "MFX_Thunderbolt_Cast";
 
-        private readonly Action<NpcContainer, NpcContainer, Vector3, int, int> _applyHit;
+        private readonly Action<NpcContainer, NpcContainer, Vector3, int, int, DamageWeaponMode> _applyHit;
 
 
-        public SpellHitDomain(Action<NpcContainer, NpcContainer, Vector3, int, int> applyHit)
+        public SpellHitDomain(Action<NpcContainer, NpcContainer, Vector3, int, int, DamageWeaponMode> applyHit)
         {
             _applyHit = applyHit;
         }
@@ -215,6 +216,10 @@ namespace Gothic.Core.Domain.Npc
             Logger.Log($"[SpellHitDomain] {caster.Instance.GetName(NpcNameSlot.Slot0)} → " +
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)} dmg={damage}", LogCat.Fight);
 
+            // Like the engine (OpenGothic takeDamage), before the perceptions: G2's B_AssessMagic and The Chronicles'
+            // burn/freeze buffs (B_RestartBurn) ask Npc_GetLastHitSpellID.
+            target.LastHitSpellId = caster.ActiveSpell;
+
             // PERC_ASSESSMAGIC drives victim-side spell reactions (B_AssessMagic -> ZS_MagicFreeze,
             // ZS_MagicSleep, ZS_Zapped, Fear/Charm/Berzerk, guild immunity checks, ally fight-sound).
             // That's pure Daedalus content dispatched by spell ID, so it covers every "bad" spell
@@ -246,7 +251,7 @@ namespace Gothic.Core.Domain.Npc
             if (damage > 0)
                 _applyHit(caster, target, pos, damage, spellDamageType != 0
                     ? MeleeDamageDomain.GetProtectionIndex(spellDamageType)
-                    : (int)DamageType.Fire);
+                    : (int)DamageType.Fire, DamageWeaponMode.Magic);
 
             // Fire spells set the victim on fire (VOB_BURN + the s_Fire_Victim dance).
             // Not the hero - in VR there's no own body to burn.

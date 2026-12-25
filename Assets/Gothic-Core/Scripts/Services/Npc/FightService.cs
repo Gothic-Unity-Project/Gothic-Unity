@@ -113,15 +113,29 @@ namespace Gothic.Core.Services.Npc
         /// The hero's swing is his "prehit" for a moment. NPCs fighting him
         /// stop a wait or strafe (the safe moves to cut short), so their next AI_Attack can parry or jump back - they
         /// pick a move only once per AI_Attack, and a VR swing is over before a waiting NPC would look again.
+        /// Meanwhile the weapon's attack animation plays for the scripts (AniIsActive: The Chronicles' weapon combo).
         /// </summary>
-        private void OnHeroMeleeSwing()
+        private void OnHeroMeleeSwing(ItemInstance weapon)
         {
             var hero = _npcService.GetHeroContainer();
             if (hero?.Go == null)
                 return;
 
             hero.Props.MeleePrehitUntil = Time.time + FightConst.HeroPrehitSeconds;
+            SetHeroAttackAnimation(hero, weapon, hero.Props.MeleePrehitUntil);
             _heroInterruptDomain.OnHeroSwing(hero);
+        }
+
+        /// <summary>
+        /// The attack animation the VR hero's swing or hit stands for, like the one Gothic's hero plays: fists (a fist
+        /// punch has no swing, only its hit), 1H or 2H by the weapon.
+        /// </summary>
+        private static void SetHeroAttackAnimation(NpcContainer hero, ItemInstance weapon, float until)
+        {
+            hero.Props.HeroAttackAnimation = !weapon.IsMeleeWeapon() ? "S_FISTATTACK"
+                : weapon.IsTwoHanded() ? "S_2HATTACK"
+                : "S_1HATTACK";
+            hero.Props.HeroAttackAnimationUntil = Mathf.Max(hero.Props.HeroAttackAnimationUntil, until);
         }
 
         /// <summary>
@@ -198,6 +212,33 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
+        /// The scripts knock him out themselves (the engine's oCNpc::DropUnconscious, called by The Chronicles Of
+        /// Myrtana's Npc_DropUnconscious): like a hit's knockout - the NPC drops his weapon and runs ZS_Unconscious,
+        /// the hero lies down. Not on somebody already down (dead or unconscious).
+        /// </summary>
+        public void KnockOutByScript(NpcContainer victim, NpcContainer attacker)
+        {
+            if (victim?.Props == null || victim.IsDown())
+            {
+                Logger.Log($"[FightService] Script knockout of {victim?.Instance?.GetName(NpcNameSlot.Slot0)} " +
+                           "skipped - not there or already down", LogCat.Fight);
+                return;
+            }
+
+            attacker ??= victim;
+            Logger.Log($"[FightService] {victim.Instance.GetName(NpcNameSlot.Slot0)} knocked out by the scripts " +
+                       $"(attacker {attacker.Instance.GetName(NpcNameSlot.Slot0)})", LogCat.Fight);
+            if (victim.Instance.IsHero(_gameStateService.GothicVm))
+            {
+                _knockoutDomain.KnockOutHero(victim, attacker);
+                return;
+            }
+
+            DropReadiedWeapon(victim);
+            _knockoutDomain.KnockOutNpc(victim, attacker);
+        }
+
+        /// <summary>
         /// Chain lightning: a zapped victim (ZS_Zapped: B_MagicHurtNpc every second) out of hit
         /// points dies like the engine's (OpenGothic: script damage kills, only melee knocks out).
         /// </summary>
@@ -238,16 +279,17 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// A spell or projectile hit (SpellHitDomain, RangedHitDomain): its damage and protection index.
+        /// A spell or projectile hit (SpellHitDomain, RangedHitDomain): its damage, protection index and what it is.
         /// </summary>
         private void ApplyHit(NpcContainer attacker, NpcContainer target, Vector3 position, int damage,
-            int protectionIndex)
+            int protectionIndex, DamageWeaponMode mode)
         {
-            OnHit(attacker, target, position, damage, protectionIndex);
+            OnHit(attacker, target, position, damage, protectionIndex, overrideMode: mode);
         }
 
         private void OnHit(NpcContainer attacker, NpcContainer target, Vector3 position, int? damageOverride,
-            int overrideProtectionIndex = (int)DamageType.Fire, MeleeStrike strike = default)
+            int overrideProtectionIndex = (int)DamageType.Fire, MeleeStrike strike = default,
+            DamageWeaponMode overrideMode = DamageWeaponMode.Magic)
         {
             if (target.Props.IsDead)
                 return;
@@ -273,18 +315,28 @@ namespace Gothic.Core.Services.Npc
             if (IsHitBlocked(attacker, target, isHero, isHeroAttacker, damageOverride, heroWeapon))
                 return;
 
+            // The hit's own attack animation plays at least while its OnDamage hooks run (fists have no swing).
+            if (isHeroAttacker && damageOverride == null && attacker.Props != null)
+                SetHeroAttackAnimation(attacker, heroWeapon, Time.time);
+
             Logger.Log($"[FightService.OnHit] *** {attacker.Instance.GetName(NpcNameSlot.Slot0)} HIT " +
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
             var hit = _meleeDamageDomain.ApplyHit(attacker, target, damageOverride, overrideProtectionIndex,
-                heroWeapon, strike.IsForcedWeak);
+                heroWeapon, strike.IsForcedWeak, overrideMode);
 
             // Only now - not for a parried or blocked hit. After the damage, which tells a full hit from Gothic's weak
             // one.
             if (damageOverride == null)
                 RaiseMeleeHitLanded(attacker, target, position, strike, hit.IsFullHit);
 
-            if (hit.IsDown)
-                GoDown(attacker, target, isHero, damageOverride);
+            // The hit's own OnDamage hooks knocked him out already (The Chronicles Of Myrtana's minimal damage:
+            // Npc_DropUnconscious, KnockOutByScript) - no second knockout, no stumble. Down before the hit he
+            // wouldn't be here (OnHitOnKnockedOut, IsHitIgnored).
+            if (target.IsKnockedOut())
+                Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} was knocked out by " +
+                           "the hit's hooks", LogCat.Fight);
+            else if (hit.IsDown)
+                GoDown(attacker, target, isHero, damageOverride, hit.IsDamageDontKill);
             else
                 ReactToHurt(attacker, target, isHeroAttacker);
 
@@ -394,18 +446,21 @@ namespace Gothic.Core.Services.Npc
         /// The hit took the last hit points. The hero goes down by the same rule as everybody (OpenGothic
         /// checkHealth): monsters and humans hostile to him kill him, the others knock him out. A berzerk is always
         /// only stopped. Like the engine (OpenGothic takeDamage: dontKill only without a bullet or spell) arrows, bolts
-        /// and spells (they pass their damage) always kill - the hero too, only melee knocks out. A knockout by
-        /// the hero's summon counts as the hero's (GetCreditedAttacker); a kill is the summon's own - ZS_Dead pays the
-        /// hero through its AIV_MM_PARTYMEMBER like the engine (OpenGothic: other = lastHit).
+        /// and spells (they pass their damage) always kill - the hero too, only melee knocks out. A mod's OnDamage
+        /// hook can say the hit doesn't kill (bDamageDontKill: The Chronicles Of Myrtana's quest NPCs hit by magic): a
+        /// human or the hero is knocked out then. A knockout by the hero's summon counts as the hero's
+        /// (GetCreditedAttacker); a kill is the summon's own - ZS_Dead pays the hero through its AIV_MM_PARTYMEMBER
+        /// like the engine (OpenGothic: other = lastHit).
         /// </summary>
-        private void GoDown(NpcContainer attacker, NpcContainer target, bool isHero, int? damageOverride)
+        private void GoDown(NpcContainer attacker, NpcContainer target, bool isHero, int? damageOverride,
+            bool isDamageDontKill)
         {
             var isMelee = !damageOverride.HasValue;
-            var isKnockedOut = isMelee && (isHero
+            var isKnockedOut = (isDamageDontKill && (isHero || target.IsHuman())) || (isMelee && (isHero
                 ? _knockoutDomain.IsKnockout(attacker, target)
                 : target.IsHuman() &&
                   (DamagePerceptionDomain.IsBerzerk(target) ||
-                   _knockoutDomain.IsKnockout(_damagePerceptionDomain.GetCreditedAttacker(attacker), target)));
+                   _knockoutDomain.IsKnockout(_damagePerceptionDomain.GetCreditedAttacker(attacker), target))));
             if (isHero && isKnockedOut)
             {
                 Logger.LogWarning("[FightService] Hero knocked out!", LogCat.Fight);

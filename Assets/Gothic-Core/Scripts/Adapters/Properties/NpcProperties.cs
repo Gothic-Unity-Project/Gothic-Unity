@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
+using Gothic.Core.Extensions;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Models.Vob.WayNet;
@@ -72,6 +73,16 @@ namespace Gothic.Core.Adapters.Properties
         // Until when (Time.time) this NPC - the hero - counts as starting a
         // melee hit (the engine's isPrehit(): an attack animation before its hit frame).
         public float MeleePrehitUntil = float.MinValue;
+        // The VR hero has no animated body: the attack animation his swing or hit stands for (S_FISTATTACK,
+        // S_1HATTACK, S_2HATTACK) and until when (Time.time) it plays - scripts ask for it (AniIsActive).
+        public string HeroAttackAnimation;
+        public float HeroAttackAnimationUntil = float.MinValue;
+
+        public bool IsHeroAttackAnimationPlaying(string animationName)
+        {
+            return HeroAttackAnimation != null && UnityEngine.Time.time <= HeroAttackAnimationUntil &&
+                   HeroAttackAnimation.EqualsIgnoreCase(animationName);
+        }
         // Until when (Time.time) the hero's hit keeps this NPC stumbling (the engine's stumble) - no new fight move
         // starts before (AttackPlayAni).
         public float HitStumbleUntil = float.MinValue;

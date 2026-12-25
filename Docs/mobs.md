@@ -116,6 +116,34 @@ Not done (follow-ups): a lever's or wheel's pose after a load or a stop in the m
 rest pose until used again), idle loops of unused mobs (`S_S0`), a light from the forge (the original has none),
 doors, chests and beds (the VR hand moves them), `oCMobFire` (FireService).
 
+## Movers the scripts look at (Ikarus)
+
+Ikarus' `MEM_SearchVobByName(name)` gives scripts a pointer to an engine VOB. `VmIkarusMoverDomain` answers it for
+movers only: a block of the Ikarus memory (`VmVirtualMemory.AllocMapped`) shaped like the scripts' `zCMover` class
+(size and offsets from their symbols), with `objectName` and the vtable filled in. `VmMoverMemoryBlock` maps three
+of its fields to the mover's VOB on every access: `moverState` (read), `moveSpeed` and `stayOpenTimeSec`
+(read/write, float bits). The other fields are plain bytes (0). One block per name for the game; it looks the mover
+up again once the VOB's GO is gone (another world). Other names give 0 as before, logged once per name
+(`[Ikarus] MEM_SearchVobByName(..): no mover of that name`).
+
+`MoverAdapter` keeps the VOB's `MoverState` true: Opening/Closing while it moves (by destination key), Open/Closed
+when it stands; loop movers keep theirs (Opening = the loop runs). It reads `Speed` every frame of a move and
+recomputes its segment times when it changed (progress kept). OpenTime movers close after `StayOpenTime`
+(OpenGothic `OpenTimed`); triggered while open the wait starts over. A move stopped by culling is stored in the VOB
+and continued when the GO is active again (it stood still forever before, and the scripts would see it moving).
+
+Use in The Chronicles Of Myrtana (a Gothic 2 mod), 437 functions: 421 trigger a mover in a frame function and wait
+until `moverState` is neither Opening nor Closing, then give the VOB its collision back; 9 change `moveSpeed`
+(MG102 shrines, MG104 gate and pipe, Part 8, Q514 chess buttons). Not emulated (still null): music zones
+(`EnableMusicZone`, 5 callers), the dice master's mobs (`Npc_GetMobByVobName`, 51), `TeleportHeroToVob` (1),
+the snow particle VOB (`SNOW_*`), morph mesh animations (engine calls).
+
+Saved: `Speed` (a regular zCMover field, in the world's VOB tree) and `MoverState` (`StoreMoveState`). Not saved:
+how long an OpenTime mover has stayed open - after a load it waits its whole time again. The Ikarus memory isn't
+saved: a pointer a script kept from before the save has to be searched again.
+
+Docs/adr/2026-12-22-ikarus-search-vob-movers.md
+
 ## Where does my change go?
 
 | You want to ... | Go to |
@@ -127,3 +155,4 @@ doors, chests and beds (the VR hand moves them), `oCMobFire` (FireService).
 | end an NPC's mob usage on a new path | call `NpcService.ReleaseMob` - never clear `CurrentInteractable` by hand |
 | change what the hero's grab of a mob does | `MobInteractionService.HandleMobGrab` |
 | save more mob state | `MobStatesSaveSection` (`Docs/save-game.md`) |
+| let scripts read or write more mover fields, or find other VOB types by name | `VmMoverMemoryBlock` / `VmIkarusMoverDomain` |

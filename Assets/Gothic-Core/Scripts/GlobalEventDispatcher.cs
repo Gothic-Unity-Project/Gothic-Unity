@@ -141,10 +141,10 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, MeleeStrike> FightHit = new();
 
         /// <summary>
-        /// The hero starts a melee swing (VR: the held weapon got faster than its attack threshold) - the engine's
-        /// "prehit" of an attack animation. NPCs fighting him can parry or jump back (FightService).
+        /// The hero starts a melee swing with this weapon (VR: the held weapon got faster than its attack threshold) -
+        /// the engine's "prehit" of an attack animation. NPCs fighting him can parry or jump back (FightService).
         /// </summary>
-        public static readonly UnityEvent HeroMeleeSwing = new();
+        public static readonly UnityEvent<ItemInstance> HeroMeleeSwing = new();
 
         /// <summary>
         /// The blocking hero parried a hit.
@@ -410,6 +410,13 @@ namespace Gothic.Core
         /// int = item instance symbol index.
         /// </summary>
         public static readonly UnityEvent<int> HeroItemsChanged = new();
+
+        /// <summary>
+        /// Items came into the hero's packed inventory - from scripts, pickups or the VR backpack
+        /// (NpcInventoryService.ExtCreateInvItems), after they are in. Like the engine's oCNpcInventory::Insert.
+        /// int = item instance symbol index, int = amount.
+        /// </summary>
+        public static readonly UnityEvent<int, int> HeroItemsReceived = new();
 
         // Script moments that may change story variables (Kapitel, MIS_*): raised after the script returned.
 

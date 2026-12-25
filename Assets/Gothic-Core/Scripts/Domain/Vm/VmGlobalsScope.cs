@@ -36,6 +36,25 @@ namespace Gothic.Core.Domain.Vm
                 vm.GlobalItem = item;
         }
 
+        private VmGlobalsScope(DaedalusVm vm)
+        {
+            _vm = vm;
+            _oldSelf = vm.GlobalSelf;
+            _oldOther = vm.GlobalOther;
+            _oldVictim = vm.GlobalVictim;
+            _oldItem = vm.GlobalItem;
+            _isItemSet = true;
+        }
+
+        /// <summary>
+        /// A script call from inside another one (an engine hook, an external calling a script function): self, other,
+        /// victim and item stay as they are and are the caller's again afterwards, whatever the called scripts set.
+        /// </summary>
+        public static VmGlobalsScope Keep(DaedalusVm vm)
+        {
+            return new VmGlobalsScope(vm);
+        }
+
         public void Dispose()
         {
             _vm.GlobalSelf = _oldSelf;

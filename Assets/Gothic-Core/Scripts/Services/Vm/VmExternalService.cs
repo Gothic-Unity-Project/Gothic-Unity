@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using Gothic.Core.Domain.Vm;
+using Gothic.Core.Models.Npc;
 
 namespace Gothic.Core.Services.Vm
 {
@@ -18,6 +21,26 @@ namespace Gothic.Core.Services.Vm
         {
             _ikarusLeGoDomain = new VmIkarusLeGoDomain();
             _ikarusLeGoDomain.Init();
+        }
+
+        /// <summary>
+        /// A hit, before its damage is taken: a mod's oCNpc::OnDamage hooks (LeGo) may change its damage and whether
+        /// it kills. Nothing without Ikarus.
+        /// </summary>
+        /// <returns>The stats of the NPCs before the hooks: what the hooks wrote into the NPCs' instances is the
+        /// caller's to take over (NpcService.TakeOverScriptWrites). Empty if no hook ran.</returns>
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageHooks(DamageDescriptor descriptor)
+        {
+            return _ikarusLeGoDomain?.RunDamageHooks(descriptor) ?? Array.Empty<NpcStatsSnapshot>();
+        }
+
+        /// <summary>
+        /// The hit's damage is taken: the mod's hooks behind it run (life steal, ...). Ends the hit.
+        /// </summary>
+        /// <returns>Like <see cref="RunDamageHooks"/>.</returns>
+        public IReadOnlyList<NpcStatsSnapshot> RunDamageAppliedHooks(DamageDescriptor descriptor)
+        {
+            return _ikarusLeGoDomain?.RunDamageAppliedHooks(descriptor) ?? Array.Empty<NpcStatsSnapshot>();
         }
 
         /// <summary>
