@@ -1,7 +1,9 @@
 using System.Collections;
+using System.Collections.Generic;
 using Gothic.Core;
 using Gothic.Core.Adapters.UI.Menus;
 using Gothic.Core.Const;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services;
@@ -24,6 +26,7 @@ namespace Gothic.VR.Adapters.Player
     {
         [Inject] private readonly IVrInput _vrInput;
         [Inject] private readonly GameStateService _gameStateService;
+        private readonly List<Renderer> _renderersBuffer = new();
 
         [Tooltip("In-game menu (skills, notepad, ...). Toggled with the menu button in game scenes.")]
         public MenuHandler MenuHandler;
@@ -78,13 +81,31 @@ namespace Gothic.VR.Adapters.Player
         {
             // Enabled later via button press or other events
             MenuHandler?.gameObject.SetActive(false);
+            ExcludeFromBakedOcclusion(gameObject);
             GlobalEventDispatcher.HeroDied.AddListener(OnHeroDied);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
+            GlobalEventDispatcher.MenuOpened.AddListener(ExcludeFromBakedOcclusion);
+        }
+
+        /// <summary>
+        /// The player's own renderers (hands, hero body, menu panels and their texts) once when the rig starts, a menu's
+        /// when it opens - clones of these (dialog lines, messages) keep it. Runtime meshes do it where they are made.
+        /// </summary>
+        private void ExcludeFromBakedOcclusion(GameObject root)
+        {
+            if (root == null)
+                return;
+
+            root.GetComponentsInChildren(true, _renderersBuffer);
+            foreach (var childRenderer in _renderersBuffer)
+                childRenderer.ExcludeFromBakedOcclusion();
+            _renderersBuffer.Clear();
         }
 
         private void OnDestroy()
         {
             GlobalEventDispatcher.HeroDied.RemoveListener(OnHeroDied);
+            GlobalEventDispatcher.MenuOpened.RemoveListener(ExcludeFromBakedOcclusion);
             GlobalEventDispatcher.LoadGameStart.RemoveListener(OnLoadGameStart);
         }
 

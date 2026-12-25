@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.Core.Extensions;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -52,6 +53,7 @@ namespace Gothic.VR.Interaction.Components
                 copy.AddComponent<MeshFilter>().sharedMesh = sourceFilter.sharedMesh;
 
                 var copyRenderer = copy.AddComponent<MeshRenderer>();
+                copyRenderer.ExcludeFromBakedOcclusion();
                 copyRenderer.sharedMaterial = material;
                 copyRenderer.shadowCastingMode = ShadowCastingMode.Off;
                 copyRenderer.receiveShadows = false;

@@ -380,6 +380,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
             // Renderer module
             {
                 var rendererModule = pfxGo.GetComponent<ParticleSystemRenderer>();
+                rendererModule.ExcludeFromBakedOcclusion();
                 // FIXME - Move to a cached constant value
                 var standardShader = Constants.ShaderUnlitParticles;
                 var material = new Material(standardShader);
