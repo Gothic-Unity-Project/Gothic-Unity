@@ -367,6 +367,16 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             return current + (TargetState > current ? +1 : -1);
         }
 
+        /// <summary>
+        /// The first step (-1 -> 0) of opening a door is the NPC's reach for the handle: it neither swings the leaf
+        /// nor writes the state. A door already open (by the hero, another NPC at the same door) stays open instead of
+        /// swinging shut and open again; a shut one reads 0 either way. AI_UseMob(DOOR, 0) still shuts an open door.
+        /// </summary>
+        private bool IsReachingToOpenDoor(int from, int to)
+        {
+            return from < 0 && to == 0 && TargetState > 0 && _mobContainer != null && _mobContainer.Vob.IsDoor();
+        }
+
         private void UpdateState()
         {
             var previous = Props.CurrentInteractableStateId;
@@ -374,8 +384,15 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             var step = Props.CurrentInteractableStateId > previous ? +1 : -1;
 
             // Like Gothic, the mob keeps the state its user left it in (e.g. a wheel turned by a guard), for
-            // Wld_GetMobState() and save games. -1 means the NPC isn't using it anymore.
-            if (Props.CurrentInteractableStateId >= 0 && _mobContainer != null)
+            // Wld_GetMobState() and save games. -1 means the NPC isn't using it anymore. A door's reach for the
+            // handle doesn't shut it (IsReachingToOpenDoor).
+            if (IsReachingToOpenDoor(previous, Props.CurrentInteractableStateId))
+            {
+                if (_mobContainer.MobState > 0)
+                    Logger.Log($"[NpcDoor] {NpcContainer.Instance?.GetName(ZenKit.Daedalus.NpcNameSlot.Slot0)} " +
+                               $"uses door '{_mobContainer.Vob.Name}', already open - it stays open.", LogCat.Ai);
+            }
+            else if (Props.CurrentInteractableStateId >= 0 && _mobContainer != null)
                 _mobContainer.MobState = Props.CurrentInteractableStateId;
 
             if (_mobContainer == null)
@@ -413,7 +430,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             PrefabProps.AnimationSystem.PlayAnimation(animName);
 
             // Like the engine, the mob plays its own transition with the user's (the anvil's sparks, a turning wheel).
-            _mobAnimationService.OnStateChanged(_mobContainer, NpcContainer, current, next);
+            if (!IsReachingToOpenDoor(current, next))
+                _mobAnimationService.OnStateChanged(_mobContainer, NpcContainer, current, next);
         }
     }
 }
