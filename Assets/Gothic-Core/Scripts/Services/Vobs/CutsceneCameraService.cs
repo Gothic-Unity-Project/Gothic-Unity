@@ -49,6 +49,8 @@ namespace Gothic.Core.Services.Vobs
         private float _time;
         private Vector3? _viewPosition;
         private Transform _effectOrigin;
+        // The view's fallback, looked up again when the scene's camera is gone (loading -> world).
+        private Camera _mainCamera;
 
         public bool IsPlaying => _shot != null;
 
@@ -64,8 +66,8 @@ namespace Gothic.Core.Services.Vobs
         public IEnumerable<string> CameraNames => _cameras.Keys;
 
         /// <summary>
-        /// Where the player's view is while it's away from the hero (set by the platform), null = at his head. Lights,
-        /// fires and the VOBs to build next are picked around it.
+        /// Where the player's view is while it's away from the hero (set by the platform), null = at his head. Readers
+        /// ask TryGetViewPosition.
         /// </summary>
         public Vector3? ViewPosition
         {
@@ -76,6 +78,32 @@ namespace Gothic.Core.Services.Vobs
                 if (value.HasValue && _effectOrigin != null)
                     _effectOrigin.position = value.Value + Vector3.down * _headHeight;
             }
+        }
+
+        /// <summary>
+        /// Where the player's view is - the one answer for everything picked around it (faces, fires, lights, the VOBs
+        /// to build next): the cutscene camera while it shows the picture (ViewPosition; the main camera moves there
+        /// only right before rendering), else the scene's main camera at the hero's head. False without a camera
+        /// (loading).
+        /// </summary>
+        public bool TryGetViewPosition(out Vector3 position)
+        {
+            if (_viewPosition.HasValue)
+            {
+                position = _viewPosition.Value;
+                return true;
+            }
+
+            if (_mainCamera == null || !_mainCamera.isActiveAndEnabled)
+                _mainCamera = Camera.main;
+            if (_mainCamera == null)
+            {
+                position = default;
+                return false;
+            }
+
+            position = _mainCamera.transform.position;
+            return true;
         }
 
         /// <summary>
