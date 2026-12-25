@@ -618,7 +618,7 @@ namespace Gothic.Core.Manager
             if (!_gameStateService.Dialogs.IsInDialog)
                 return null;
             var partner = _gameStateService.Dialogs.CurrentDialogNpc;
-            return Trialogue.GetTalking() ?? (partner?.Props.CurrentAction is Output ? partner : null);
+            return partner?.Props.CurrentAction is Output ? partner : null;
         }
 
         /// <summary>

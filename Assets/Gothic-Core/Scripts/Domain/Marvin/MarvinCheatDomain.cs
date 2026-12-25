@@ -58,7 +58,7 @@ namespace Gothic.Core.Domain.Marvin
         public bool PlayHeroWakeUp()
         {
             var mds = _npcService.GetHeroContainer()?.Props?.MdsNameBase;
-            var animations = _animationService.HasAnimation(_wakeUpAnimations[0], mds)
+            var animations = mds != null && _animationService.GetTrack(_wakeUpAnimations[0], mds, null) != null
                 ? _wakeUpAnimations
                 : _fallAnimations;
             foreach (var animation in animations)
