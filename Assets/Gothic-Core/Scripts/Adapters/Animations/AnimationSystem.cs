@@ -858,7 +858,7 @@ namespace Gothic.Core.Adapters.Animations
             if (distance < 0.0001f)
                 return worldMove;
 
-            var radius = Mathf.Min(_wallProbeRadius, _restRootHeight * 0.5f);
+            var radius = Constants.GetNpcWallProbeRadius(_restRootHeight);
             // A wall the move doesn't go into (beside it, behind it) doesn't change it.
             if (!TryGetWall(horizontal / distance, distance, radius, out var wallNormal) ||
                 Vector3.Dot(horizontal, wallNormal) >= 0f)

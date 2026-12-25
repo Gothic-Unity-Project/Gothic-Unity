@@ -49,13 +49,12 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         protected override NpcGoToHint GoToHint => NpcGoToHint.Flee;
 
         /// <summary>
-        /// Can't get past a low obstacle (a crate, a rock below the wall ray): it waits like a cornered one, the next
-        /// step looks for a way again.
+        /// Can't get past a low obstacle (a crate, a rock below the wall ray): it stops, the next step looks for a way
+        /// again. (With the flee PR #592 it waits like a cornered one.)
         /// </summary>
         protected override void OnBlockedByObstacle()
         {
             StopWalk();
-            _isCornered = true;
             _startTime = Time.time;
         }
 
