@@ -939,22 +939,6 @@ namespace Gothic.Core.Adapters.Npc
             if (Properties.CurrentInteractableStateId < 0)
                 return;
 
-            if (PrefabProps.CurrentInteractable != null)
-                PrefabProps.CurrentInteractable.MobState = -1;
-
-            _npcService.ReleaseMob(NpcData);
-        }
-
-        /// <summary>
-        /// Mob usage (sitting on a bench, ...) ends when the NPC starts over at its routine waypoint (culled out, then
-        /// re-enabled) - the routine walks there and sits down again. Before, the NPC kept its sitting state and sat in
-        /// the air at the respawn point. The mob's own animation (an anvil's sparks) stops with it.
-        /// </summary>
-        private void LeaveMobToStartOver()
-        {
-            if (Properties.CurrentInteractableStateId < 0)
-                return;
-
             _npcService.ReleaseMob(NpcData);
         }
 

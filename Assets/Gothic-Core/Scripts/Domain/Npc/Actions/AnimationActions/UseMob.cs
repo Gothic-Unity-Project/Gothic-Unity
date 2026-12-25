@@ -288,13 +288,13 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// </summary>
         private string GetMobAnimationName(System.Func<string, string> format)
         {
-            var positionTag = MobAnimationNames.GetPosition(_slotGo.name);
+            var positionTag = MobStateNames.GetPositionTag(_slotGo.name);
             var animName = format(positionTag);
-            if (positionTag == MobAnimationNames.NoPosition ||
+            if (positionTag == MobStateNames.NoPositionTag ||
                 PrefabProps.AnimationSystem.HasAnimation(animName))
                 return animName;
 
-            var withoutPosition = format(MobAnimationNames.NoPosition);
+            var withoutPosition = format(MobStateNames.NoPositionTag);
             return PrefabProps.AnimationSystem.HasAnimation(withoutPosition) ? withoutPosition : animName;
         }
 
