@@ -8,8 +8,8 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.Core.Domain.Files
 {
     /// <summary>
-    /// Reads a text file of StreamingAssets on every platform. Android keeps StreamingAssets inside the APK - only
-    /// UnityWebRequest reads them there (blocking; call it while loading).
+    /// Reads a text or binary file of StreamingAssets on every platform. Android keeps StreamingAssets inside the
+    /// APK - only UnityWebRequest reads them there (blocking; call it while loading or for a few small files).
     /// </summary>
     public static class StreamingAssetReader
     {
@@ -21,7 +21,27 @@ namespace Gothic.Core.Domain.Files
             if (Application.platform != RuntimePlatform.Android)
                 return File.Exists(path) ? File.ReadAllText(path) : null;
 
-            using var request = UnityWebRequest.Get(path);
+            using var request = Request(path);
+            return request != null ? request.downloadHandler.text : null;
+        }
+
+        /// <returns>The file's bytes, or null if it's missing or can't be read (incl. timeout). A plain file (also a
+        /// mod folder on Android) is read directly.</returns>
+        public static byte[] ReadBytes(string path)
+        {
+            if (File.Exists(path))
+                return File.ReadAllBytes(path);
+            if (Application.platform != RuntimePlatform.Android)
+                return null;
+
+            using var request = Request(path);
+            return request?.downloadHandler.data;
+        }
+
+        /// <returns>The finished request, null if it failed or timed out.</returns>
+        private static UnityWebRequest Request(string path)
+        {
+            var request = UnityWebRequest.Get(path);
             request.SendWebRequest();
             var stopwatch = Stopwatch.StartNew();
             while (!request.isDone)
@@ -31,10 +51,15 @@ namespace Gothic.Core.Domain.Files
 
                 Logger.LogWarning($"[StreamingAssetReader] Reading {path} took longer than "
                                   + $"{_timeoutMilliseconds / 1000} s. Giving up.", LogCat.Misc);
+                request.Dispose();
                 return null;
             }
 
-            return request.result == UnityWebRequest.Result.Success ? request.downloadHandler.text : null;
+            if (request.result == UnityWebRequest.Result.Success)
+                return request;
+
+            request.Dispose();
+            return null;
         }
     }
 }

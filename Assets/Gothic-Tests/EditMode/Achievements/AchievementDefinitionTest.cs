@@ -20,6 +20,10 @@ namespace Gothic.Tests.EditMode.Achievements
         private const string _g1 = Constants.Achievements.G1FileName;
         private const string _g2 = Constants.Achievements.G2FileName;
 
+        // The list shipped for The Chronicles of Myrtana (a Gothic 2 mod), texts and icons by its team.
+        private static readonly string _km = Path.Combine(Constants.Achievements.BundledModsFolderName,
+            "TheChroniclesOfMyrtana", Constants.Achievements.ModFileName);
+
         private static string ReadDefinitionFile(string fileName)
         {
             return File.ReadAllText(Path.Combine(Application.streamingAssetsPath, Constants.Achievements.FolderName,
@@ -74,6 +78,56 @@ namespace Gothic.Tests.EditMode.Achievements
             AchievementDefinitionParser.Parse(ReadDefinitionFile(_g2), errors);
 
             Assert.IsEmpty(errors, string.Join("\n", errors));
+        }
+
+        [Test]
+        public void ChroniclesOfMyrtanaFileParsesWithCreditScriptCallsAndIcons()
+        {
+            var json = ReadDefinitionFile(_km);
+            var errors = new List<string>();
+
+            var file = AchievementDefinitionParser.ParseFile(json, errors);
+
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            Assert.AreEqual(((JArray)JObject.Parse(json)["achievements"]).Count, file.Definitions.Count);
+            Assert.IsTrue(file.Definitions.All(i => i.Id.StartsWith("km.")), "Every KM id starts with km.");
+            StringAssert.Contains("Chronicles of Myrtana team", file.Credit.Get("en"));
+            Assert.AreEqual("GameServices_UnlockAchievement", file.ScriptCalls.Unlock);
+            Assert.AreEqual("GameServices_GetStat", file.ScriptCalls.GetStat);
+            Assert.AreEqual("GameServices_IncrementStat", file.ScriptCalls.IncrementStat);
+
+            var folder = Path.GetDirectoryName(Path.Combine(Application.streamingAssetsPath,
+                Constants.Achievements.FolderName, _km));
+            foreach (var definition in file.Definitions)
+            {
+                foreach (var language in new[] { "en", "de", "pl" })
+                    Assert.IsTrue(definition.Title.Translations.ContainsKey(language), $"{definition.Id} {language}");
+                Assert.IsTrue(File.Exists(Path.Combine(folder, definition.Icon.Image)), definition.Icon.Image);
+                Assert.IsTrue(File.Exists(Path.Combine(folder, definition.Icon.LockedImage)),
+                    definition.Icon.LockedImage);
+            }
+        }
+
+        [Test]
+        public void ScriptUnlockIsIndexedByItsUpperCaseName()
+        {
+            const string json = @"{ ""achievements"": [
+                { ""id"": ""a"", ""title"": { ""en"": ""A"" }, ""description"": { ""en"": ""A"" },
+                  ""icon"": { ""image"": ""Icons/A.jpg"", ""lockedImage"": ""Icons/A_locked.jpg"" },
+                  ""condition"": { ""scriptUnlock"": ""Achievement_30"" } } ] }";
+            var errors = new List<string>();
+
+            var definitions = AchievementDefinitionParser.Parse(json, errors);
+            var index = AchievementDefinitionDomain.BuildIndex(definitions);
+
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            Assert.AreEqual(AchievementConditionKind.ScriptUnlock, definitions[0].Condition.Kind);
+            Assert.AreEqual("Icons/A.jpg", definitions[0].Icon.Image);
+            Assert.AreEqual("Icons/A_locked.jpg", definitions[0].Icon.LockedImage);
+            var fact = new AchievementFact(AchievementFactKind.ScriptUnlock, stringKey: "ACHIEVEMENT_30");
+            CollectionAssert.AreEqual(new[] { "a" }, index.Get(fact).Select(i => i.Id).ToList());
+            Assert.IsTrue(new AchievementConditionDomain().IsMet(definitions[0].Condition, fact, null,
+                new AchievementRunState()));
         }
 
         [Test]

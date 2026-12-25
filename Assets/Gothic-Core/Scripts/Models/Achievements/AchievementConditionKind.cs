@@ -14,6 +14,7 @@ namespace Gothic.Core.Models.Achievements
         NpcAivar,
         Counter,
         Distinct,
+        ScriptUnlock,
         All,
         Any
     }

@@ -95,6 +95,10 @@ namespace Gothic.Core.Const
             // A mod's own list: in its folder, or next to its ini as <ini name> + ModIniFileSuffix.
             public const string ModFileName = "Achievements.json";
             public const string ModIniFileSuffix = ".achievements.json";
+
+            // A list shipped with Gothic-Unity for a mod: StreamingAssets/<FolderName>/<BundledModsFolderName>/
+            // <mod ini name without extension>/<ModFileName>, its icons next to it.
+            public const string BundledModsFolderName = "Mods";
         }
 
         /// <summary>

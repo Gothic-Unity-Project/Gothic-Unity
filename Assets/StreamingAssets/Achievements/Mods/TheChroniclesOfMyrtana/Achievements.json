@@ -1,0 +1,993 @@
+{
+  "version": 1,
+  "credit": {
+    "en": "Achievements of The Chronicles of Myrtana - titles, descriptions and icons: The Chronicles of Myrtana team, total legends! Used with their permission under the GothicMOD licence. (c) 2021-2026 The Chronicles Of Myrtana Team",
+    "de": "Erfolge von Die Chroniken von Myrtana - Titel, Beschreibungen und Icons: das Team von The Chronicles of Myrtana, echte Legenden! Mit ihrer Erlaubnis unter der GothicMOD-Lizenz verwendet. (c) 2021-2026 The Chronicles Of Myrtana Team",
+    "pl": "Osiągnięcia Kronik Myrtany - tytuły, opisy i ikony: zespół Kronik Myrtany, totalne kozaki! Użyte za ich zgodą na licencji GothicMOD. (c) 2021-2026 The Chronicles Of Myrtana Team"
+  },
+  "scriptCalls": {
+    "unlock": "GameServices_UnlockAchievement",
+    "getStat": "GameServices_GetStat",
+    "incrementStat": "GameServices_IncrementStat"
+  },
+  "achievements": [
+    {
+      "id": "km.achievement_2",
+      "title": {
+        "en": "On His Majesty’s Service",
+        "de": "Im Dienste Seiner Majestät",
+        "pl": "W służbie jego królewskiej mości"
+      },
+      "description": {
+        "en": "Complete all missions of Royal Emissary.",
+        "de": "Schließe alle Missionen des königlichen Gesandten ab.",
+        "pl": "Ukończ wszystkie zadania wysłannika królewskiego."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_2.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_2_locked.jpg"
+      },
+      "condition": {
+        "variable": "MIS_KQ401",
+        "op": "==",
+        "value": "LOG_SUCCESS"
+      }
+    },
+    {
+      "id": "km.achievement_3",
+      "title": {
+        "en": "It's just the beginning",
+        "de": "Und das ist erst der Anfang",
+        "pl": "A to dopiero początek"
+      },
+      "description": {
+        "en": "Complete all side activities on intro sequence ship.",
+        "de": "Schließe alle Nebenaufgaben auf dem Schiff der Einführungssequenz ab.",
+        "pl": "Wykonaj wszystkie poboczne czynności na statku."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_3.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_3_locked.jpg"
+      },
+      "condition": {
+        "all": [
+          {
+            "variable": "ACH_3_COUNTER",
+            "op": "==",
+            "value": 3
+          },
+          {
+            "variable": "SHIPTALK",
+            "op": "==",
+            "value": 9
+          }
+        ]
+      }
+    },
+    {
+      "id": "km.achievement_4",
+      "title": {
+        "en": "I've changed my mind",
+        "de": "Ich habe meine Meinung geändert",
+        "pl": "Zmieniłem zdanie"
+      },
+      "description": {
+        "en": "Prepare to join a guild and join another.",
+        "de": "Schließe alle Aufnahmequests einer Gilde ab und tritt dann einer anderen bei.",
+        "pl": "Przygotuj się do dołączenia do jednej gildii a dołącz do drugiej."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_4.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_4_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_4"
+      }
+    },
+    {
+      "id": "km.achievement_5",
+      "title": {
+        "en": "Workaholic",
+        "de": "Workaholic",
+        "pl": "Pracoholik"
+      },
+      "description": {
+        "en": "Pursue two trades.",
+        "de": "Beginne eine zweite Lehre.",
+        "pl": "Posiadaj dwa zawody"
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_5.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_5_locked.jpg"
+      },
+      "condition": {
+        "variable": "PEON_SECONDTIME",
+        "op": "==",
+        "value": 2
+      }
+    },
+    {
+      "id": "km.achievement_6",
+      "title": {
+        "en": "Old friends",
+        "de": "Alte Bekannte",
+        "pl": "Starzy znajomi"
+      },
+      "description": {
+        "en": "Meet friends from your past adventures.",
+        "de": "Treffe bekannte Gesichter aus vergangenen Abenteuern.",
+        "pl": "Spotkaj znajome twarze z twoich poprzednich przygód."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_6.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_6_locked.jpg"
+      },
+      "condition": {
+        "all": [
+          {
+            "variable": "ACH_6_NEK",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_6_BLOODWYN",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_6_HOMER",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_6_KYLE",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_6_RIORDIAN",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_6_STONE",
+            "op": "!=",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "km.achievement_7",
+      "title": {
+        "en": "Wanderer",
+        "de": "Reisender",
+        "pl": "Podróżnik"
+      },
+      "description": {
+        "en": "Use all forms of fast travel.",
+        "de": "Nutze sämtliche Arten der Schnellreise.",
+        "pl": "Użyj wszystkich form szybkiej podróży."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_7.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_7_locked.jpg"
+      },
+      "condition": {
+        "all": [
+          {
+            "variable": "ACH_7_RUNE_FASTTRAVEL",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_7_BAU_FASTTRAVEL",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_7_SLD_FASTTRAVEL",
+            "op": "!=",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "km.achievement_8",
+      "title": {
+        "en": "Traitors to the Crown",
+        "de": "Verräter an der Krone",
+        "pl": "Zdrajcy korony"
+      },
+      "description": {
+        "en": "Solve the problem of the City Guard.",
+        "de": "Löse das Problem der Stadtwache.",
+        "pl": "Rozwiąż problem straży miejskiej."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_8.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_8_locked.jpg"
+      },
+      "condition": {
+        "variable": "MIS_QM401",
+        "op": "==",
+        "value": "LOG_SUCCESS"
+      }
+    },
+    {
+      "id": "km.achievement_9",
+      "title": {
+        "en": "Wares under counter",
+        "de": "Unter der Theke",
+        "pl": "Towar spod lady"
+      },
+      "description": {
+        "en": "Get rid of the Merchant Guild’s competition.",
+        "de": "Werde die Konkurrenz der Händlergilde los.",
+        "pl": "Pozbądź się konkurencji Gildii Kupieckiej."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_9.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_9_locked.jpg"
+      },
+      "condition": {
+        "variable": "MIS_QA401",
+        "op": "==",
+        "value": "LOG_SUCCESS"
+      }
+    },
+    {
+      "id": "km.achievement_10",
+      "title": {
+        "en": "Arena master",
+        "de": "Champion der Arena",
+        "pl": "Mistrz areny"
+      },
+      "description": {
+        "en": "Prove that there is no greater warrior from you, even when everyone’s watching.",
+        "de": "Beweise, dass du unübertroffen bist - selbst wenn du vor Publikum kämpfst.",
+        "pl": "Udowodnij, że nie masz sobie równych - nawet walcząc przy publiczności."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_10.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_10_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_10"
+      }
+    },
+    {
+      "id": "km.achievement_11",
+      "title": {
+        "en": "Snatch the time",
+        "de": "Fristlose Kündigung",
+        "pl": "Proszę się odsunąć, wychodzimy!"
+      },
+      "description": {
+        "en": "End the cooperation which did not bring you expected benefits.",
+        "de": "Beende die Zusammenarbeit, die nicht den erwarteten Nutzen gebracht hat.",
+        "pl": "Zakończ współpracę, która nie przynosiła oczekiwanych korzyści."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_11.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_11_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_11"
+      }
+    },
+    {
+      "id": "km.achievement_12",
+      "title": {
+        "en": "How will it be in Khorinis?",
+        "de": "Wie wird es wohl in Khorinis sein?",
+        "pl": "Jak będzie w Khorinis?"
+      },
+      "description": {
+        "en": "Create something that was meant to be a little joke.",
+        "de": "Erschaffe etwas, das als kleiner Scherz gedacht war.",
+        "pl": "Stwórz coś, co miało być jedynie żartem."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_12.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_12_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_12"
+      }
+    },
+    {
+      "id": "km.achievement_13",
+      "title": {
+        "en": "Trojan horse",
+        "de": "Trojanisches Pferd",
+        "pl": "Koń trojański"
+      },
+      "description": {
+        "en": "Find a truly unconventional way to get into the town.",
+        "de": "Finde einen wirklich unkonventionellen Weg, um in die Stadt zu gelangen.",
+        "pl": "Znajdź naprawdę niekonwencjonalny sposób na dostanie się do miasta."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_13.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_13_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_13"
+      }
+    },
+    {
+      "id": "km.achievement_14",
+      "title": {
+        "en": "Forsaken Gods",
+        "de": "Götterdämmerung",
+        "pl": "Zmierzch Bogów"
+      },
+      "description": {
+        "en": "Interact with the shrine of every god.",
+        "de": "Interagiere mit dem Schrein eines jeden Gottes.",
+        "pl": "Wejdź w interakcję z posągiem każdego boga."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_14.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_14_locked.jpg"
+      },
+      "condition": {
+        "all": [
+          {
+            "variable": "ACH_14_INNOS",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_14_ADANOS",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_14_BELIAR",
+            "op": "!=",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "km.achievement_15",
+      "title": {
+        "en": "Trial of the Grasses",
+        "de": "Die Kräuterprobe",
+        "pl": "Próba traw"
+      },
+      "description": {
+        "en": "Be under the effect of three time potions at the same time.",
+        "de": "Stehe gleichzeitig unter dem Einfluss von drei temporären Tränken.",
+        "pl": "Bądź pod wpływem trzech mikstur czasowych na raz."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_15.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_15_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_15"
+      }
+    },
+    {
+      "id": "km.achievement_16",
+      "title": {
+        "en": "Valley Of Mines",
+        "de": "Minental",
+        "pl": "Górnicza Dolina"
+      },
+      "description": {
+        "en": "Mine iron, gold, silver and magic ore.",
+        "de": "Baue Eisen, Gold, Silber und magisches Erz ab.",
+        "pl": "Wydobądź żelazo, złoto, srebro i magiczną rudę."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_16.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_16_locked.jpg"
+      },
+      "condition": {
+        "all": [
+          {
+            "variable": "ACH_16_GOLD",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_16_SILVER",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_16_ORE",
+            "op": "!=",
+            "value": 0
+          },
+          {
+            "variable": "ACH_16_IRON",
+            "op": "!=",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "km.achievement_17",
+      "title": {
+        "en": "Death looks good on you",
+        "de": "Der Tod steht dir gut",
+        "pl": "Ze śmiercią ci do twarzy"
+      },
+      "description": {
+        "en": "Help someone leave this world without getting your hands dirty.",
+        "de": "Hilf jemandem diese Welt zu verlassen ohne dir die Hände schmutzig zu machen.",
+        "pl": "Pozbaw resztek życia kogoś kto bardzo chciał odejść, nie brudząc sobie przy tym rąk."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_17.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_17_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_17"
+      }
+    },
+    {
+      "id": "km.achievement_18",
+      "title": {
+        "en": "Magician's path",
+        "de": "Der Pfad des Magiers",
+        "pl": "Ścieżka maga"
+      },
+      "description": {
+        "en": "Write your first 5 magic scrolls.",
+        "de": "Schreibe deine ersten 5 magischen Spruchrollen.",
+        "pl": "Napisz swoje pierwsze 5 zwojów."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_18.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_18_locked.jpg"
+      },
+      "condition": {
+        "counter": "script.STAT_ACHIEVEMENT_18",
+        "count": 5
+      }
+    },
+    {
+      "id": "km.achievement_19",
+      "title": {
+        "en": "Dethronement",
+        "de": "Vom Thron geholt",
+        "pl": "Detronizacja"
+      },
+      "description": {
+        "en": "Some should really know when to leave the stage… undefeated.",
+        "de": "Einige sollten wirklich wissen, wann sie die Bühne verlassen sollten ... unbesiegt.",
+        "pl": "Niektórzy naprawdę powinni wiedzieć kiedy ze sceny zejść... niepokonanym."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_19.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_19_locked.jpg"
+      },
+      "condition": {
+        "variable": "MIS_SQ503",
+        "op": "==",
+        "value": "LOG_SUCCESS"
+      }
+    },
+    {
+      "id": "km.achievement_20",
+      "title": {
+        "en": "Self-sufficient",
+        "de": "Selbstversorger",
+        "pl": "Samowystarczalny"
+      },
+      "description": {
+        "en": "Convert heavy branches to 50 arrows or bolts.",
+        "de": "Schnitze 50 Pfeile oder Bolzen aus schweren Ästen.",
+        "pl": "Przerób lagi na 50 strzał lub bełtów."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_20.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_20_locked.jpg"
+      },
+      "condition": {
+        "counter": "script.STAT_ACHIEVEMENT_20",
+        "count": 50
+      }
+    },
+    {
+      "id": "km.achievement_21",
+      "title": {
+        "en": "Work, work and after work...",
+        "de": "Erst die Arbeit, dann das Vergnügen",
+        "pl": "Praca, praca i po pracy..."
+      },
+      "description": {
+        "en": "Finish your apprenticeship with one of the masters.",
+        "de": "Beende die Lehre bei einem der Meister.",
+        "pl": "Skończ terminowanie u jednego z mistrzów."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_21.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_21_locked.jpg"
+      },
+      "condition": {
+        "variable": "PEON_SECONDTIME",
+        "op": "==",
+        "value": 1
+      }
+    },
+    {
+      "id": "km.achievement_22",
+      "title": {
+        "en": "Suicide squad",
+        "de": "Selbstmordkommando",
+        "pl": "Misja samobójcza"
+      },
+      "description": {
+        "en": "We won’t save everyone, but it’s worth a try!",
+        "de": "Wir können nicht alle retten, aber einen Versuch ist es wert!",
+        "pl": "Nie uratujemy wszystkich, ale próbować warto!"
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_22.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_22_locked.jpg"
+      },
+      "condition": {
+        "all": [
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_01",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_02",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_03",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_04",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_05",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_06",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_07",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_08",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_09",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_10",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_11",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_12",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_13",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_14",
+            "op": "==",
+            "value": 0
+          },
+          {
+            "variable": "MIS_Q514",
+            "op": "==",
+            "value": "LOG_SUCCESS"
+          }
+        ]
+      }
+    },
+    {
+      "id": "km.achievement_23",
+      "title": {
+        "en": "Just right for pay off a debt",
+        "de": "Gerade genug, um eine Schuld zu begleichen",
+        "pl": "W sam raz na spłatę długu"
+      },
+      "description": {
+        "en": "Own at least 10,000 gold pieces.",
+        "de": "Besitze mindestens 10.000 Goldstücke.",
+        "pl": "Posiadaj przynajmniej 10 000 sztuk złota."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_23.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_23_locked.jpg"
+      },
+      "condition": {
+        "item": "ItMi_Gold",
+        "count": 10000
+      }
+    },
+    {
+      "id": "km.achievement_24",
+      "title": {
+        "en": "Disarmed",
+        "de": "Entwaffnet",
+        "pl": "Rozbrojony"
+      },
+      "description": {
+        "en": "Without the magic potion, it’s not so easy to pick it up, right?",
+        "de": "Ohne den Trank bist du wohl nicht mehr so stark, was?",
+        "pl": "Bez magicznego napoju nie tak łatwo to udźwignąć, co?"
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_24.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_24_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_24"
+      }
+    },
+    {
+      "id": "km.achievement_25",
+      "title": {
+        "en": "Dances with Wolves",
+        "de": "Der mit dem Wolf tanzt",
+        "pl": "Bardziej wilczy niż Syn"
+      },
+      "description": {
+        "en": "Gain trust of the most distrustful residents of the island.",
+        "de": "Gewinne das Vertrauen der argwöhnischsten Bewohner der Insel.",
+        "pl": "Zdobądź zaufanie najbardziej nieufnych mieszkańców wyspy."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_25.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_25_locked.jpg"
+      },
+      "condition": {
+        "all": [
+          {
+            "variable": "MIS_SQ403",
+            "op": "==",
+            "value": "LOG_SUCCESS"
+          },
+          {
+            "variable": "MIS_SQ417",
+            "op": "==",
+            "value": "LOG_SUCCESS"
+          }
+        ]
+      }
+    },
+    {
+      "id": "km.achievement_26",
+      "title": {
+        "en": "Fair fight",
+        "de": "Ausgeglichene Partie",
+        "pl": "Wyrównane starcie"
+      },
+      "description": {
+        "en": "What goes around, comes around.",
+        "de": "Wie man in den Wald hineinruft, so schallt es heraus.",
+        "pl": "Jak Otis Marvinowi, tak Marvin Otisowi..."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_26.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_26_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_26"
+      }
+    },
+    {
+      "id": "km.achievement_27",
+      "title": {
+        "en": "Our house, in the middle of our street",
+        "de": "Trautes Heim, Glück allein",
+        "pl": "Mój dom to te szare ulice"
+      },
+      "description": {
+        "en": "Own a house.",
+        "de": "Werde Hausbesitzer.",
+        "pl": "Zdobądź własny dom."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_27.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_27_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_27"
+      }
+    },
+    {
+      "id": "km.achievement_28",
+      "title": {
+        "en": "Bounty hunter",
+        "de": "Kopfgeldjäger",
+        "pl": "Łowca nagród"
+      },
+      "description": {
+        "en": "Complete 6 bounties from wanted posters.",
+        "de": "Hole dir die Kopfgelder für 6 Steckbriefe.",
+        "pl": "Wykonaj 6 zleceń z listów gończych."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_28.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_28_locked.jpg"
+      },
+      "condition": {
+        "counter": "script.STAT_ACHIEVEMENT_28",
+        "count": 6
+      }
+    },
+    {
+      "id": "km.achievement_29",
+      "title": {
+        "en": "Friendly fire",
+        "de": "Friendly Fire",
+        "pl": "Bratobójcza walka"
+      },
+      "description": {
+        "en": "If fire is best fought with fire, then a wolf is best fought with… a wolf?",
+        "de": "Wenn man Feuer am besten mit Feuer bekämpft, dann bekämpft man einen Wolf am besten mit … einem Wolf?",
+        "pl": "Skoro ogień najlepiej zwalczać ogniem, to wilka... zwalczać wilkiem?"
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_29.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_29_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_29"
+      }
+    },
+    {
+      "id": "km.achievement_30",
+      "title": {
+        "en": "Best friend",
+        "de": "Des Menschen bester Freund",
+        "pl": "Najlepszy przyjaciel"
+      },
+      "description": {
+        "en": "Pet a dog.",
+        "de": "Streichle einen Hund.",
+        "pl": "Przytul psa."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_30.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_30_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_30"
+      }
+    },
+    {
+      "id": "km.achievement_31",
+      "title": {
+        "en": "Old school",
+        "de": "Wie in alten Zeiten",
+        "pl": "Stara szkoła"
+      },
+      "description": {
+        "en": "Beat a huge enemy by bringing it first to your weight class.",
+        "de": "Besiege einen riesigen Gegner, indem du ihn zuerst in deine Gewichtsklasse bringst.",
+        "pl": "Sprowadź naprawdę dużego przeciwnika do własnej kategorii wagowej."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_31.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_31_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_31"
+      }
+    },
+    {
+      "id": "km.achievement_32",
+      "title": {
+        "en": "The Beast",
+        "de": "Die Bestie",
+        "pl": "Bestia z Archolos"
+      },
+      "description": {
+        "en": "Defeat the Beast.",
+        "de": "Besiege die Bestie.",
+        "pl": "Pokonaj bestię z Archolos..."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_32.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_32_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_32"
+      }
+    },
+    {
+      "id": "km.achievement_33",
+      "title": {
+        "en": "Hidden truth",
+        "de": "Verborgene Wahrheit",
+        "pl": "Ukryta prawda"
+      },
+      "description": {
+        "en": "Delve into the most disturbing recesses of human nature.",
+        "de": "Tauche in die verstörendsten Abgründe der menschlichen Natur ein.",
+        "pl": "Poznaj najokropniejsze zakamarki ludzkiej natury."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_33.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_33_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_33"
+      }
+    },
+    {
+      "id": "km.achievement_34",
+      "title": {
+        "en": "Part-time thief",
+        "de": "Teilzeitdieb",
+        "pl": "Złodziej na raty"
+      },
+      "description": {
+        "en": "Every chest can be opened with a finite number of lockpicks… or spell scrolls. Make sure to waste more than you needed!",
+        "de": "Jede Truhe kann mit einer bestimmten Anzahl von Dietrichen geöffnet werden … oder Spruchrollen. Achte darauf, mehr zu verschwenden, als nötig!",
+        "pl": "Każdy kufer może zostać otworzony skończoną liczbą wytrychów... lub zwojów magicznych. Upewnij się, że zmarnujesz więcej niż potrzebowałeś!"
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_34.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_34_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_34"
+      }
+    },
+    {
+      "id": "km.achievement_35",
+      "title": {
+        "en": "Fight club",
+        "de": "Fight Club",
+        "pl": "Wściekłe pięści"
+      },
+      "description": {
+        "en": "Who needs a sword if fists are the deadliest weapons of all?",
+        "de": "Wer braucht schon ein Schwert, wenn Fäuste die tödlichsten Waffen überhaupt sind?",
+        "pl": "Na co komu miecz, gdy pięści są najbardziej zabójczą bronią?"
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_35.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_35_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_35"
+      }
+    },
+    {
+      "id": "km.achievement_36",
+      "title": {
+        "en": "Cast away",
+        "de": "Verschollen",
+        "pl": "Poza światem"
+      },
+      "description": {
+        "en": "Reach the farthest corner of the world.",
+        "de": "Erreiche den entlegensten Winkel der Welt.",
+        "pl": "Dotrzyj na najdalszy fragment lądu."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_36.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_36_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_36"
+      }
+    },
+    {
+      "id": "km.achievement_37",
+      "title": {
+        "en": "Tomb raider",
+        "de": "Tomb Raider",
+        "pl": "Archeolog"
+      },
+      "description": {
+        "en": "Find a place which was never meant to be found.",
+        "de": "Finde einen Ort, der nie gefunden werden sollte.",
+        "pl": "Odnajdź miejsce, które powinno pozostać nieodkryte."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_37.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_37_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_37"
+      }
+    },
+    {
+      "id": "km.achievement_38",
+      "title": {
+        "en": "Gear up!",
+        "de": "Feines Geschmeide",
+        "pl": "Specjalizacja"
+      },
+      "description": {
+        "en": "Get a complete set of equipment.",
+        "de": "Trage ein komplettes Ausrüstungsset.",
+        "pl": "Zdobądź pełen zestaw wyposażenia."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_38.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_38_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_38"
+      }
+    },
+    {
+      "id": "km.achievement_39",
+      "title": {
+        "en": "Father's will",
+        "de": "Vaters Wille",
+        "pl": "Wola ojca"
+      },
+      "description": {
+        "en": "Reconcile the disrupted Valerio brothers.",
+        "de": "Bringe die zerstrittenen Valerio-Brüder wieder zusammen.",
+        "pl": "Pogódź skłóconych braci Valerio."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_39.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_39_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_39"
+      }
+    },
+    {
+      "id": "km.achievement_40",
+      "title": {
+        "en": "Rainy day stash",
+        "de": "Für schlechte Tage",
+        "pl": "Zapasy na czarną godzinę"
+      },
+      "description": {
+        "en": "Hearty provisions and good equipment are the essentials of every expedition.",
+        "de": "Herzhafter Proviant und gute Ausrüstung sind das A und O einer jeden Expedition.",
+        "pl": "Prowiant i dobre wyposażenie to podstawa podczas ryzykownej wyprawy."
+      },
+      "icon": {
+        "image": "Icons/ACHIEVEMENT_40.jpg",
+        "lockedImage": "Icons/ACHIEVEMENT_40_locked.jpg"
+      },
+      "condition": {
+        "scriptUnlock": "ACHIEVEMENT_40"
+      }
+    }
+  ]
+}

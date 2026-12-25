@@ -5,6 +5,7 @@ using Gothic.Core.Domain.Files;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Achievements;
+using Gothic.Core.Models.Localization;
 using Gothic.Core.Services.Config;
 using Reflex.Attributes;
 using UnityEngine;
@@ -16,9 +17,10 @@ namespace Gothic.Core.Domain.Achievements
 {
     /// <summary>
     /// Loads the definitions: StreamingAssets/Achievements/g1.json|g2.json, or with a mod (base lists off) the mod's
-    /// own &lt;modFolder&gt;/Achievements.json or system/&lt;ini&gt;.achievements.json (parsed by
-    /// AchievementDefinitionParser). Resolves their script symbols (a missing one makes the definition unavailable,
-    /// one warning) and builds the trigger index.
+    /// own &lt;modFolder&gt;/Achievements.json or system/&lt;ini&gt;.achievements.json, else the list Gothic-Unity
+    /// ships for it, StreamingAssets/Achievements/Mods/&lt;ini name&gt;/Achievements.json (parsed by
+    /// AchievementDefinitionParser). Icon images are resolved against the file's folder. Resolves the script symbols
+    /// (a missing one makes the definition unavailable, one warning) and builds the trigger index.
     /// </summary>
     public class AchievementDefinitionDomain
     {
@@ -28,6 +30,16 @@ namespace Gothic.Core.Domain.Achievements
         /// The definitions of the running game or mod (Load()), empty if it has none.
         /// </summary>
         public List<AchievementDefinition> Definitions { get; private set; } = new();
+
+        /// <summary>
+        /// The file's credit (who made its titles, texts, icons), null if it has none.
+        /// </summary>
+        public LocalizedText Credit { get; private set; }
+
+        /// <summary>
+        /// The scripts' own achievement functions the file names, null if none.
+        /// </summary>
+        public AchievementScriptCalls ScriptCalls { get; private set; }
 
         /// <summary>
         /// Which facts can complete which definition. Empty until EnsureResolved() found a VM.
@@ -43,7 +55,10 @@ namespace Gothic.Core.Domain.Achievements
         /// </summary>
         public void Load(GameVersion version)
         {
-            Definitions = ReadDefinitions(version);
+            var file = ReadDefinitions(version);
+            Definitions = file.Definitions;
+            Credit = file.Credit;
+            ScriptCalls = file.ScriptCalls;
             Index = new AchievementTriggerIndex();
             _isResolved = false;
         }
@@ -65,31 +80,45 @@ namespace Gothic.Core.Domain.Achievements
         /// <summary>
         /// One that doesn't parse is skipped with a warning.
         /// </summary>
-        private List<AchievementDefinition> ReadDefinitions(GameVersion version)
+        private AchievementDefinitionFile ReadDefinitions(GameVersion version)
         {
-            var text = ReadDefinitionFile(version);
+            var text = ReadDefinitionFile(version, out var folder);
             if (text == null)
-                return new List<AchievementDefinition>();
+                return new AchievementDefinitionFile();
 
             var errors = new List<string>();
-            var definitions = AchievementDefinitionParser.Parse(text, errors);
+            var file = AchievementDefinitionParser.ParseFile(text, errors);
             foreach (var error in errors)
                 Logger.LogWarning($"[Achievements] Definition skipped: {error}", LogCat.Achievements);
-            return definitions;
+
+            foreach (var definition in file.Definitions)
+            {
+                definition.Icon.Image = ResolveImage(folder, definition.Icon.Image);
+                definition.Icon.LockedImage = ResolveImage(folder, definition.Icon.LockedImage);
+            }
+
+            return file;
+        }
+
+        private static string ResolveImage(string folder, string image)
+        {
+            return string.IsNullOrEmpty(image) ? null : Path.Combine(folder, image);
         }
 
         /// <summary>
-        /// The file's text, or null if there is none (a mod without its own list: logged, a missing vanilla list is a
-        /// warning). Throws on IO errors.
+        /// The file's text and folder, or null if there is none (a mod without a list: logged, a missing vanilla list
+        /// is a warning). Throws on IO errors.
         /// </summary>
-        private string ReadDefinitionFile(GameVersion version)
+        private string ReadDefinitionFile(GameVersion version, out string folder)
         {
+            var listsFolder = Path.Combine(Application.streamingAssetsPath, Constants.Achievements.FolderName);
+            folder = listsFolder;
             if (!_configService.IsModActive)
             {
                 var fileName = version == GameVersion.Gothic1
                     ? Constants.Achievements.G1FileName
                     : Constants.Achievements.G2FileName;
-                var path = Path.Combine(Application.streamingAssetsPath, Constants.Achievements.FolderName, fileName);
+                var path = Path.Combine(listsFolder, fileName);
                 var text = StreamingAssetReader.ReadText(path);
                 if (text == null)
                     Logger.LogWarning($"[Achievements] {path} is missing or can't be read: no achievements.",
@@ -102,7 +131,10 @@ namespace Gothic.Core.Domain.Achievements
                 ? null
                 : PathExtension.FindIgnoringCase(modPath, Constants.Achievements.ModFileName);
             if (modFile != null)
+            {
+                folder = Path.GetDirectoryName(modFile);
                 return File.ReadAllText(modFile);
+            }
 
             var iniPath = _configService.GothicMod?.IniFilePath;
             var iniFile = string.IsNullOrEmpty(iniPath)
@@ -110,10 +142,27 @@ namespace Gothic.Core.Domain.Achievements
                 : PathExtension.FindIgnoringCase(Path.GetDirectoryName(iniPath),
                     Path.GetFileNameWithoutExtension(iniPath) + Constants.Achievements.ModIniFileSuffix);
             if (iniFile != null)
+            {
+                folder = Path.GetDirectoryName(iniFile);
                 return File.ReadAllText(iniFile);
+            }
+
+            // StreamingAssets can't be listed on Android (inside the APK): the folder name is the mod's ini name as
+            // it is, e.g. Mods/TheChroniclesOfMyrtana.
+            var iniName = Path.GetFileNameWithoutExtension(_configService.EffectiveModIniFileName);
+            var bundledFolder = Path.Combine(listsFolder, Constants.Achievements.BundledModsFolderName, iniName);
+            var bundled = StreamingAssetReader.ReadText(Path.Combine(bundledFolder,
+                Constants.Achievements.ModFileName));
+            if (bundled != null)
+            {
+                folder = bundledFolder;
+                Logger.Log($"[Achievements] Using the list shipped for the mod ({iniName}).", LogCat.Achievements);
+                return bundled;
+            }
 
             Logger.Log($"[Achievements] The mod has no own list ({Constants.Achievements.ModFileName} or " +
-                       $"<ini>{Constants.Achievements.ModIniFileSuffix}): no achievements.", LogCat.Achievements);
+                       $"<ini>{Constants.Achievements.ModIniFileSuffix}) and none is shipped for {iniName}: no " +
+                       "achievements.", LogCat.Achievements);
             return null;
         }
 
@@ -293,6 +342,9 @@ namespace Gothic.Core.Domain.Achievements
                 case AchievementConditionKind.Counter:
                 case AchievementConditionKind.Distinct:
                     index.Add(AchievementFactKind.Counter, condition.Name, definition);
+                    break;
+                case AchievementConditionKind.ScriptUnlock:
+                    index.Add(AchievementFactKind.ScriptUnlock, condition.Name, definition);
                     break;
             }
         }

@@ -71,12 +71,13 @@ namespace Gothic.Core.Adapters.UI.Achievements
             _layoutElement.minHeight = height;
         }
 
+        /// <param name="imageFile">A picture file (full path) that wins over item and texture, or null.</param>
         /// <returns>False: the named texture isn't in the installation.</returns>
-        public bool ShowIcon(string item, string texture, ItemIconService itemIconService,
-            TextureCacheService textureCacheService)
+        public bool ShowIcon(string item, string texture, string imageFile, ItemIconService itemIconService,
+            TextureCacheService textureCacheService, ImageFileCacheService imageFileCacheService)
         {
             return GameIconView.Show(_icon, _iconPlaceholder, item, texture, itemIconService,
-                textureCacheService);
+                textureCacheService, imageFile, imageFileCacheService);
         }
 
         /// <param name="target">0: no progress bar.</param>

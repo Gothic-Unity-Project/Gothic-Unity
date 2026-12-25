@@ -22,14 +22,16 @@ namespace Gothic.Core.Domain.Achievements
             foreach (var definition in definitions)
             {
                 var unlock = profile.FindUnlock(definition.Id);
+                var icon = definition.Icon;
                 var entry = new AchievementEntry
                 {
                     Definition = definition,
                     Id = definition.Id,
                     Title = definition.Title.Get(language),
                     Description = definition.Description.Get(language),
-                    IconTexture = string.IsNullOrEmpty(definition.Icon.Texture) ? null : definition.Icon.Texture,
+                    IconTexture = string.IsNullOrEmpty(icon.Texture) ? null : icon.Texture,
                     IconItem = definition.IconItem,
+                    IconImage = unlock == null && icon.LockedImage != null ? icon.LockedImage : icon.Image,
                     IsUnavailable = definition.IsUnavailable,
                     IsUnlocked = unlock != null,
                     Tier = unlock?.Tier ?? AchievementTier.Beliar,
