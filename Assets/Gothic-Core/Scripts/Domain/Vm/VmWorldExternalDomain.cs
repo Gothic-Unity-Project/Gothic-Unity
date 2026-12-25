@@ -123,7 +123,27 @@ namespace Gothic.Core.Domain.Vm
                        $"projectile {isProjectile})", LogCat.Vob);
             if (originGo == null)
                 return;
-            _particleService.PlayVisualFx(effect, originGo.transform.position, originGo.transform);
+            var created = _particleService.PlayVisualFx(effect, originGo.transform.position, originGo.transform);
+            if (created.Count == 0)
+                return;
+
+            if (!_effects.TryGetValue(effect, out var running))
+                _effects[effect] = running = new List<UnityEngine.GameObject>();
+            running.RemoveAll(i => i == null);
+            running.AddRange(created);
+        }
+
+        /// <summary>
+        /// Ends the effects of that name Wld_PlayEffect started. Nothing to do if they're over already.
+        /// </summary>
+        public void Wld_StopEffect(string effect)
+        {
+            if (string.IsNullOrEmpty(effect) || !_effects.Remove(effect, out var running))
+                return;
+
+            foreach (var go in running.Where(i => i != null))
+                UnityEngine.Object.Destroy(go);
+            Logger.Log($"[Wld_StopEffect] {effect}", LogCat.Vob);
         }
 
         /// <summary>
