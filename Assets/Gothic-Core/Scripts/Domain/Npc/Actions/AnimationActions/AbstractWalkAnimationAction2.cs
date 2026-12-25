@@ -164,7 +164,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             var speed = NpcWalkObstacleDomain.IsSampleDue(block, now)
                 ? PrefabProps.AnimationSystem.GetMovementSpeed(_startedWalkAnimationName)
                 : 0f;
-            switch (NpcWalkObstacleDomain.Tick(block, jumpFall, GoToHint, NpcContainer,
+            switch (NpcWalkObstacleDomain.Tick(block, jumpFall.Probe, jumpFall, GoToHint, NpcContainer,
                         position, NpcTransform.forward, toDestination, speed, now))
             {
                 case NpcWalkObstacleDomain.Step.Climbing:

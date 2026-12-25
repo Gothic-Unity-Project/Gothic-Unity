@@ -97,6 +97,8 @@ namespace Gothic.Core.Adapters.Npc
 
         public bool IsBusy => _state != State.None;
 
+        public INpcWalkProbe Probe => _body;
+
         public static NpcJumpFall Get(NpcContainer npc)
         {
             if (npc?.Go == null)
@@ -456,16 +458,6 @@ namespace Gothic.Core.Adapters.Npc
 
             Enter(State.Climbing);
             return true;
-        }
-
-        public bool TryGetObstacleAhead(Vector3 direction, float distance, out Vector3 normal)
-        {
-            return _body.TryGetObstacleAhead(direction, distance, out normal);
-        }
-
-        public bool TryGetDoorAhead(Vector3 direction, float distance, out VobContainer door, out Vector3 point)
-        {
-            return _body.TryGetDoorAhead(direction, distance, out door, out point);
         }
 
         /// <summary>

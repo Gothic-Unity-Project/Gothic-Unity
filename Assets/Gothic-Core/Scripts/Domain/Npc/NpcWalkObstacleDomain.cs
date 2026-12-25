@@ -10,7 +10,7 @@ namespace Gothic.Core.Domain.Npc
     /// <summary>
     /// A walking or running NPC gets past what blocks it, like the engine (OpenGothic MoveAlgo::onMoveFailed and
     /// Npc::tryJump): every few tenths of a second its progress is compared with its walk animation's speed. Blocked,
-    /// it probes once (INpcJumpFall.TryGetObstacleAhead) and then
+    /// it probes once (INpcWalkProbe.TryGetObstacleAhead) and then
     /// - glancing off it (the obstacle's normal at least 0.4 sideways): walks along it, turned 5..35 degrees to a free
     ///   side, without turning to its goal for 1.5 s (the engine's bounce); no samples while it turns into the slide;
     /// - head-on: climbs it with JumpUpLow/JumpUpMid if its goto hint allows it (Way, Enemy) and the ledge is in
@@ -94,11 +94,12 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
-        /// One frame of a walk or run. position: the NPC's root, forward: its heading, toGoal: horizontal direction to
-        /// where it walks, speed: the walk animation's horizontal speed (m/s, only read when IsSampleDue).
+        /// One frame of a walk or run. probe: what the NPC sees ahead, jumpFall: its climbs. position: the NPC's root,
+        /// forward: its heading, toGoal: horizontal direction to where it walks, speed: the walk animation's horizontal
+        /// speed (m/s, only read when IsSampleDue).
         /// </summary>
-        public static Step Tick(NpcWalkBlock state, INpcJumpFall body, NpcGoToHint hint, NpcContainer npc,
-            Vector3 position, Vector3 forward, Vector3 toGoal, float speed, float now)
+        public static Step Tick(NpcWalkBlock state, INpcWalkProbe probe, INpcJumpFall jumpFall, NpcGoToHint hint,
+            NpcContainer npc, Vector3 position, Vector3 forward, Vector3 toGoal, float speed, float now)
         {
             if (now - state.LastTickTime > _gapSeconds)
                 StartSampling(state, position, now);
@@ -107,7 +108,7 @@ namespace Gothic.Core.Domain.Npc
             if (IsHeld(state, hint, position, toGoal, now))
                 return Step.Stopped;
 
-            if (TryReachClosedDoor(state, body, position, forward, toGoal, now))
+            if (TryReachClosedDoor(state, probe, position, forward, toGoal, now))
                 return StopAtDoor(state, hint, npc, position, toGoal, now);
 
             var current = state.IsSliding(now) ? Step.Sliding : Step.Free;
@@ -122,7 +123,7 @@ namespace Gothic.Core.Domain.Npc
             if (speed < _minSpeed || moved >= speed * elapsed * MinProgress)
                 return current;
 
-            return OnBlocked(state, body, hint, npc, position, Flat(forward), toGoal, now);
+            return OnBlocked(state, probe, jumpFall, hint, npc, position, Flat(forward), toGoal, now);
         }
 
         /// <summary>
@@ -146,13 +147,13 @@ namespace Gothic.Core.Domain.Npc
         /// A closed door is right ahead, closer than the goal. The engine's walk collides with the door leaf; ours
         /// passes through it, so it looks for doors a few times a second (one ray) and stops in front of a closed one.
         /// </summary>
-        private static bool TryReachClosedDoor(NpcWalkBlock state, INpcJumpFall body, Vector3 position,
+        private static bool TryReachClosedDoor(NpcWalkBlock state, INpcWalkProbe probe, Vector3 position,
             Vector3 forward, Vector3 toGoal, float now)
         {
             if (now >= state.NextDoorProbeTime)
             {
                 state.NextDoorProbeTime = now + _doorProbeSeconds;
-                state.DoorAhead = body.TryGetDoorAhead(Flat(forward), _doorProbeDistance, out var door, out var point)
+                state.DoorAhead = probe.TryGetDoorAhead(Flat(forward), _doorProbeDistance, out var door, out var point)
                     ? door
                     : null;
                 state.DoorAheadPoint = point;
@@ -205,15 +206,15 @@ namespace Gothic.Core.Domain.Npc
             return Vector3.Dot(side, Flat(normal));
         }
 
-        private static Step OnBlocked(NpcWalkBlock state, INpcJumpFall body, NpcGoToHint hint, NpcContainer npc,
-            Vector3 position, Vector3 forward, Vector3 toGoal, float now)
+        private static Step OnBlocked(NpcWalkBlock state, INpcWalkProbe probe, INpcJumpFall jumpFall,
+            NpcGoToHint hint, NpcContainer npc, Vector3 position, Vector3 forward, Vector3 toGoal, float now)
         {
             if (forward.sqrMagnitude < 0.0001f)
                 return Step.Free;
             forward.Normalize();
 
             // Nothing we could get past: walk on like before (the engine turns away from an NPC - we don't see it).
-            var hasObstacle = body.TryGetObstacleAhead(forward, _probeDistance, out var normal);
+            var hasObstacle = probe.TryGetObstacleAhead(forward, _probeDistance, out var normal);
             if (!hasObstacle)
             {
                 if (now >= state.NextUnknownBlockLogTime)
@@ -238,7 +239,7 @@ namespace Gothic.Core.Domain.Npc
             var sideways = GetSideways(forward, normal);
             var isHeadOn = Mathf.Abs(sideways) < GlancingThreshold;
 
-            if (isHeadOn && CanClimb(hint) && body.TryStartClimb(forward, out var height))
+            if (isHeadOn && CanClimb(hint) && jumpFall.TryStartClimb(forward, out var height))
             {
                 state.SlideUntil = float.MinValue;
                 Logger.Log($"[NpcWalk] {GetName(npc)} blocked -> climbs {height:F2} m", LogCat.Ai);
@@ -248,7 +249,7 @@ namespace Gothic.Core.Domain.Npc
             if (isHeadOn && hint == NpcGoToHint.NextFp)
                 return Stop(state, hint, npc, position, toGoal, now, "the way to the next free point is blocked");
 
-            if (TryFindFreeSide(body, forward, sideways, out var slideDirection, out var angle))
+            if (TryFindFreeSide(probe, forward, sideways, out var slideDirection, out var angle))
             {
                 state.SlideDirection = slideDirection;
                 state.SlideUntil = now + _slideSeconds;
@@ -268,8 +269,8 @@ namespace Gothic.Core.Domain.Npc
         /// The engine's bounce: 5..35 degrees to either side, first towards the side the obstacle's normal points to,
         /// the first direction free for a short way wins.
         /// </summary>
-        private static bool TryFindFreeSide(INpcJumpFall body, Vector3 forward, float sideways, out Vector3 direction,
-            out int angle)
+        private static bool TryFindFreeSide(INpcWalkProbe probe, Vector3 forward, float sideways,
+            out Vector3 direction, out int angle)
         {
             var firstSign = sideways < 0f ? -1 : 1;
             for (var i = _slideMinAngle; i <= _slideMaxAngle; i += _slideAngleStep)
@@ -278,7 +279,7 @@ namespace Gothic.Core.Domain.Npc
                 {
                     angle = side == 0 ? i * firstSign : -i * firstSign;
                     direction = Quaternion.AngleAxis(angle, Vector3.up) * forward;
-                    if (!body.TryGetObstacleAhead(direction, _freeSideDistance, out _))
+                    if (!probe.TryGetObstacleAhead(direction, _freeSideDistance, out _))
                         return true;
                 }
             }

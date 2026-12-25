@@ -66,7 +66,7 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`, `Npc::tryJump`), always on
    `NpcWalkObstacleDomain.Tick` with the NPC's `NpcWalkBlock` (on the NPC, so the fight's 0.5 s run steps share it).
    Every 0.3 s it compares the way made with the walk animation's speed (`AnimationSystem.GetMovementSpeed`, read
    only when a sample is due); a gap between ticks (the NPC stood) starts the sampling over.
-2. Less than 30 %: blocked. One probe, `INpcJumpFall.TryGetObstacleAhead` (`NpcMoveBody`: the root motion's wall
+2. Less than 30 %: blocked. One probe, `INpcWalkProbe.TryGetObstacleAhead` (`NpcMoveBody`: the root motion's wall
    sphere at hip height, a ray at hip and knee height, Default layer).
 3. Nothing found (another NPC, deep water - Default layer only): walk on, logged every 8 s at most. Glancing
    (`|dot(side, normal)| >= 0.4`): turn 5..35 deg to the first free side and hold that heading 1.5 s
@@ -113,7 +113,7 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`: `setDetectedMob` + `PERC_M
 `Docs/adr/2026-12-22-npc-open-doors.md`.
 
 1. A door leaf (VobItem layer) doesn't stop the walk's root motion, so `NpcWalkObstacleDomain.Tick` looks for it: every
-   0.25 s one ray (`INpcJumpFall.TryGetDoorAhead`, `NpcMoveBody`: hip height, `Constants.MobLockableMask`, the first
+   0.25 s one ray (`INpcWalkProbe.TryGetDoorAhead`, `NpcMoveBody`: hip height, `Constants.MobLockableMask`, the first
    hit a door's `VobLoader`) up to 1.6 m ahead. A closed door (`VobContainer.IsClosedDoor`: not a bed, `MobState`
    <= 0) within 0.7 m, still in front (45 deg) and closer than the goal: the NPC stops like at a wall (`NpcWalkBlock.StopDoor`, held 10 s,
    released at once when the door opens) - `Step.Door` the first time per door in 10 s, else `Stopped`.

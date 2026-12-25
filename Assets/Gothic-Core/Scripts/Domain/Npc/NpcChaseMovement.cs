@@ -165,7 +165,7 @@ namespace Gothic.Core.Domain.Npc
             var speed = NpcWalkObstacleDomain.IsSampleDue(block, now)
                 ? _npc.PrefabProps.AnimationSystem.GetMovementSpeed(runAnimationName)
                 : 0f;
-            return NpcWalkObstacleDomain.Tick(block, jumpFall, NpcGoToHint.Enemy, _npc, myPosition,
+            return NpcWalkObstacleDomain.Tick(block, jumpFall.Probe, jumpFall, NpcGoToHint.Enemy, _npc, myPosition,
                 _npc.Go.transform.forward, toTarget, speed, now);
         }
 
