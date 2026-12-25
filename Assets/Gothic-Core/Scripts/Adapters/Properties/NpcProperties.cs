@@ -152,7 +152,8 @@ namespace Gothic.Core.Adapters.Properties
         public VmGothicEnums.BodyState BodyState = VmGothicEnums.BodyState.BsStand;
 
         /// <summary>
-        /// Time.time when his jump from the ship is over (PlayAni.CutsceneJump), see NpcAiService.ExtGetBodyState.
+        /// Time.time when his jump from the ship is over (DaedalusConst.AniCutsceneJumpStart), see
+        /// NpcAiService.ExtGetBodyState.
         /// </summary>
         public float CutsceneJumpEndTime = float.MinValue;
 

@@ -76,6 +76,9 @@ namespace Gothic.Core.Const
         // Font of the on-screen message.
         public const string FontMessage = "FONT_OLD_10_WHITE.TGA";
 
+        // The Chronicles Of Myrtana (a Gothic 2 mod): people jump off the burning ship with it.
+        public const string AniCutsceneJumpStart = "T_CUTSCENEJUMP_START";
+
         // Vanilla G1/G2 END entries of a dialog: nr = 999, description = DIALOG_ENDE.
         public const int DialogExitInfoNr = 999;
         public const string DialogExitDescription = "DIALOG_ENDE";
