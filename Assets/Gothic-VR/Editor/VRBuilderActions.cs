@@ -20,16 +20,19 @@ namespace Gothic.VR.Editor
         [MenuItem("Gothic/Build/PCVR", priority = 20)]
         private static void PerformWindows64Build()
         {
-            var targetPath = _targetDir + "/Windows64/" + _appName + ".exe";
+            if (!EnsurePlatform(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64))
+                return;
 
-            SetWindows64Settings();
-            
+            var targetPath = _targetDir + "/Windows64/" + _appName + ".exe";
             GenericBuild(_scenes, targetPath, BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64, BuildOptions.None);
         }
 
         [MenuItem("Gothic/Build/Pico", priority = 21)]
         private static void PerformPicoBuild()
         {
+            if (!EnsurePlatform(BuildTargetGroup.Android, BuildTarget.Android))
+                return;
+
             var targetPath = _targetDir + "/Pico/" + _appName + ".apk";
             SetPicoSettings();
             GenericBuild(_scenes, targetPath, BuildTargetGroup.Android, BuildTarget.Android, BuildOptions.None);
@@ -38,25 +41,38 @@ namespace Gothic.VR.Editor
         [MenuItem("Gothic/Build/Quest", priority = 22)]
         private static void PerformQuestBuild()
         {
+            if (!EnsurePlatform(BuildTargetGroup.Android, BuildTarget.Android))
+                return;
+
             var targetPath = _targetDir + "/Quest/" + _appName + ".apk";
             SetQuestSettings();
             GenericBuild(_scenes, targetPath, BuildTargetGroup.Android, BuildTarget.Android, BuildOptions.None);
         }
 
+        /// <summary>
+        /// Returns false if the platform had to be switched first. The build needs to be started again then.
+        /// </summary>
+        private static bool EnsurePlatform(BuildTargetGroup buildTargetGroup, BuildTarget buildTarget)
+        {
+            // The platform selected in the Editor can differ from the active one. Unity checks the scripting backend of
+            // the selected one: with Android (IL2CPP) selected, a Windows build on Linux fails with
+            // "Unable to build with the current configuration".
+            EditorUserBuildSettings.selectedBuildTargetGroup = buildTargetGroup;
+
+            if (EditorUserBuildSettings.activeBuildTarget == buildTarget)
+                return true;
+
+            // Switching the platform recompiles the scripts, which must finish before a build can start.
+            // CI starts with -buildTarget, so the platform already matches there.
+            EditorUserBuildSettings.SwitchActiveBuildTarget(buildTargetGroup, buildTarget);
+            Debug.LogWarning($"Switched the platform to {buildTarget}. Wait for the compilation to finish " +
+                             "and start the build again.");
+            return false;
+        }
+
         private static void GenericBuild(string[] scenes, string targetPath, BuildTargetGroup buildTargetGroup,
             BuildTarget buildTarget, BuildOptions buildOptions)
         {
-            // Switching the platform recompiles the scripts. Building in the same call failed in Unity 6 with
-            // "Unable to build with the current configuration" (Addressables/SBP sees the build profile as not ready).
-            // CI starts with -buildTarget, so the platform already matches there.
-            if (EditorUserBuildSettings.activeBuildTarget != buildTarget)
-            {
-                EditorUserBuildSettings.SwitchActiveBuildTarget(buildTargetGroup, buildTarget);
-                Debug.LogWarning($"Switched the platform to {buildTarget}. Wait for the compilation to finish " +
-                                 "and start the build again.");
-                return;
-            }
-
             // Set BuildPlayerOptions
             var options = new BuildPlayerOptions
             {
@@ -124,15 +140,8 @@ namespace Gothic.VR.Editor
             return editorScenes.ToArray();
         }
 
-        private static void SetWindows64Settings()
-        {
-            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
-        }
-        
         private static void SetPicoSettings()
         {
-            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
-
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
 
             //Enable Pico
@@ -148,8 +157,6 @@ namespace Gothic.VR.Editor
 
         private static void SetQuestSettings()
         {
-            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
-            
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             
             //Enable Meta

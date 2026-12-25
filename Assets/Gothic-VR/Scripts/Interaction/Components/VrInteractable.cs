@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Gothic.Core.Logging;
 using Gothic.VR.Interaction.Backends.Xri;
 using Gothic.VR.Interaction.Models;
+using Gothic.VR.Interaction.Simulation;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -156,6 +157,24 @@ namespace Gothic.VR.Interaction.Components
         {
             Backend?.ForceRelease();
         }
+
+        /// <summary>
+        /// Releases the interactable from all grabbers without a throw: it falls from where it is (ForceRelease throws
+        /// it with the hand's last movement, like letting go does).
+        /// </summary>
+        public void Drop()
+        {
+            Backend?.Drop();
+        }
+
+        /// <summary>
+        /// The item's weight in the hand: the grip stays in it, gravity and the item's momentum turn the item around it as
+        /// far as the hand isn't strong enough. Also its hit-stop (HoldStill).
+        /// </summary>
+        public VrHeldItemWeight Weight => _weight ??= new VrHeldItemWeight();
+
+        // Created on first use: of all the items in the world at most two are held.
+        private VrHeldItemWeight _weight;
 
         /// <summary>
         /// Re-collects the colliders (call after meshes/colliders were added at runtime).

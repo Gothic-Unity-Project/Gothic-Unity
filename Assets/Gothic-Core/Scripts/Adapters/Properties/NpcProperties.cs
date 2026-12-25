@@ -72,6 +72,10 @@ namespace Gothic.Core.Adapters.Properties
         // Until when (Time.time) this NPC - the hero - counts as starting a
         // melee hit (the engine's isPrehit(): an attack animation before its hit frame).
         public float MeleePrehitUntil = float.MinValue;
+        // Until when (Time.time) the hero's hit keeps this NPC stumbling (the engine's stumble) - no new fight move
+        // starts before (AttackPlayAni).
+        public float HitStumbleUntil = float.MinValue;
+        public bool IsStumbling => HitStumbleUntil > UnityEngine.Time.time;
         // The hero parries (VR: both hands on a melee weapon, both triggers held) -
         // the held weapon's material and the direction he faces (head) while he does.
         public bool IsBlocking;

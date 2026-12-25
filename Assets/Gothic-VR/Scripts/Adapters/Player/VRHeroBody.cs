@@ -269,7 +269,7 @@ namespace Gothic.VR.Adapters.Player
 
         private void SolveArms()
         {
-            GetSecondHandGripPoses(out var leftGrip, out var rightGrip);
+            GetShownGripPoses(out var leftGrip, out var rightGrip);
             _leftArm.Solve(_vrPlayerService.GetHandModelGo(VrHandSide.Left), _body.transform, _rig?.LeftHand,
                 leftGrip);
             _rightArm.Solve(_vrPlayerService.GetHandModelGo(VrHandSide.Right), _body.transform, _rig?.RightHand,
@@ -280,9 +280,9 @@ namespace Gothic.VR.Adapters.Player
         /// <summary>
         /// The second hand on an item held with both hands is shown on its grip right before rendering (XRI physical
         /// hands) - after this body is skinned. The fist goes there now, not where the controller is. Both sides in
-        /// one pass (the first hand of a side with a grip pose).
+        /// one pass (the first hand of a side with a grip pose). The same for a hand a heavy weapon turns.
         /// </summary>
-        private void GetSecondHandGripPoses(out Pose? left, out Pose? right)
+        private void GetShownGripPoses(out Pose? left, out Pose? right)
         {
             left = null;
             right = null;
@@ -297,7 +297,7 @@ namespace Gothic.VR.Adapters.Player
                     continue;
                 var isLeft = hand.Side == VrHandSide.Left;
                 if ((isLeft ? left : right).HasValue ||
-                    !hand.TryGetSecondHandGripPose(out var position, out var rotation))
+                    !hand.TryGetShownGripPose(out var position, out var rotation))
                     continue;
                 if (isLeft)
                     left = new Pose(position, rotation);
