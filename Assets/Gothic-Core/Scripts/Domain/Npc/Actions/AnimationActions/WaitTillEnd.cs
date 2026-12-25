@@ -1,6 +1,9 @@
 using System.Linq;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
@@ -16,14 +19,20 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
     /// 2.0's Q108 meeting of Kurt and Jorn stood after the first line). Taken at the call, a wait only points at
     /// something queued before it, so waits can't go round in a circle, and lines with waits between them are said one
     /// after the other, as the script lists them.
+    ///
+    /// A line the hero says to himself is in no queue (HeroMonologueDomain): who waits for the hero waits for that line
+    /// too, when it was said before the call (the Q108 meeting starts with the hero's line, Jorn answers it).
     /// </summary>
     public class WaitTillEnd : AbstractAnimationAction
     {
         // Other's AI can stand still (out of reach, culled) - the waiting NPC must not hang in it forever.
         private const float _maxWaitSeconds = 30f;
 
+        [Inject] private readonly DialogService _dialogService;
+
         private readonly NpcContainer _other;
         private readonly AbstractAnimationAction _lastOfOther;
+        private readonly bool _isAfterHeroLine;
         private float _waitedSeconds;
 
         /// <summary>
@@ -35,6 +44,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             _other = other;
             var otherProps = other.Props;
             _lastOfOther = otherProps?.AnimationQueue.LastOrDefault() ?? otherProps?.CurrentAction;
+            _isAfterHeroLine = other.Instance.IsHero(GameStateService.GothicVm) && _dialogService.IsHeroInMonologue;
         }
 
         public override void Start()
@@ -46,7 +56,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             // Nothing runs on other (the VR hero - the player moves him, his queue isn't played; an NPC whose AI
             // hasn't started): nothing to wait for. DoM's Diego waited for the hero forever.
             var otherProps = _other.Props;
-            if (otherProps?.CurrentAction == null || _lastOfOther == null)
+            var isHeroTalking = _isAfterHeroLine && _dialogService.IsHeroInMonologue;
+            if (!isHeroTalking && (otherProps?.CurrentAction == null || _lastOfOther == null))
             {
                 IsFinishedFlag = true;
                 return true;
@@ -62,7 +73,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return true;
             }
 
-            if (otherProps.AnimationQueue.Contains(_lastOfOther))
+            if (isHeroTalking || otherProps.AnimationQueue.Contains(_lastOfOther))
                 return false;
 
             // Kept, so an NPC waiting for this one (trialogues chain them) sees the end too.
