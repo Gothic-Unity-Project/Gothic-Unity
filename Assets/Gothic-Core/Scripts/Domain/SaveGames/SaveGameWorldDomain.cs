@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -26,11 +28,14 @@ namespace Gothic.Core.Domain.SaveGames
     {
         // HUMANS.MDH root translation (G1 and G2), in case the hero's model isn't known.
         private const float _defaultHeroRootHeight = 1f;
+        private const string _saveHeaderFileName = "SAVEHDR.SAV";
+        private const string _worldsFolder = "/_work/data/worlds";
 
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcMeshCullingService _npcMeshCullingService;
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly AnimationService _animationService;
+        [Inject] private readonly ResourceCacheService _resourceCacheService;
 
         private readonly SaveGameNpcDomain _npcDomain = new SaveGameNpcDomain().Inject();
         private readonly SaveGameVobDomain _vobDomain = new SaveGameVobDomain().Inject();
@@ -60,7 +65,8 @@ namespace Gothic.Core.Domain.SaveGames
         /// <summary>
         /// Writes the world (from its WorldContainer) into the save game folder.
         /// </summary>
-        /// <param name="hero">Set for the current world only. It's part of its VOB tree like in a G1 save game.</param>
+        /// <param name="hero">Set for the current world only. It's part of its VOB tree like in a G1 save game. It has
+        /// to be saved last: SAVEHDR.SAV names the world of the last Save() call.</param>
         /// <param name="saveScope">Converts the VOBs into Gothic's save layout, undone after the whole save.</param>
         public bool SaveWorld(SaveGame saveGame, string path, string worldName, WorldContainer container,
             [CanBeNull] NpcContainer hero, GothicSaveLayoutScope saveScope)
@@ -88,6 +94,7 @@ namespace Gothic.Core.Domain.SaveGames
 
             world.RootObjects = rootVobs;
             world.Npcs = npcs;
+            DropStalePlayLists(world);
 
             var saveWorldName = worldName.ToGothicWorldName();
             if (!saveGame.Save(path, world, saveWorldName))
@@ -96,9 +103,76 @@ namespace Gothic.Core.Domain.SaveGames
                 return false;
             }
 
+            if (hero != null)
+                WriteHeaderWorldPath(path, worldName);
+
             Logger.Log($"[SaveGame] World {saveWorldName}: {rootVobs.Count} root VOBs, " +
                        $"{rootVobs.Count(i => i is INpc)} near NPCs, {npcs.Count} far NPCs.", LogCat.Loading);
             return true;
+        }
+
+        /// <summary>
+        /// ZenKit writes the world's name into SAVEHDR.SAV (NEWWORLD.ZEN). Gothic writes its path below
+        /// _work/data/worlds (G2: NEWWORLD\NEWWORLD.ZEN) and loads it from there: without the folder, Gothic2.exe
+        /// renders the world black. G1's worlds have no folder: ZenKit's file is Gothic's already.
+        /// </summary>
+        private void WriteHeaderWorldPath(string path, string worldName)
+        {
+            var worldsFolder = _resourceCacheService.Vfs.Resolve(_worldsFolder);
+            var relativePath = worldsFolder == null ? null : FindRelativePath(worldsFolder, worldName);
+            if (relativePath == null)
+            {
+                Logger.LogWarning($"[SaveGame] World {worldName} isn't below {_worldsFolder}. {_saveHeaderFileName} " +
+                                  "names it without its folder.", LogCat.Loading);
+                return;
+            }
+
+            var worldPath = relativePath.ToGothicWorldPath();
+            if (!worldPath.Contains('\\'))
+                return;
+
+            File.WriteAllBytes(Path.Combine(path, _saveHeaderFileName), Encoding.ASCII.GetBytes(worldPath + "\n"));
+        }
+
+        /// <summary>
+        /// Path of the file below the folder (NewWorld/NewWorld.zen). A file directly in it wins over subfolders.
+        /// </summary>
+        [CanBeNull]
+        private static string FindRelativePath(VfsNode folder, string fileName)
+        {
+            if (folder.GetChild(fileName)?.IsFile() == true)
+                return fileName;
+
+            foreach (var child in folder.Children.Where(i => i.IsDir()))
+            {
+                var relativePath = FindRelativePath(child, fileName);
+                if (relativePath != null)
+                    return $"{child.Name}/{relativePath}";
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// A world from an original Gothic save can have play lists in its cutscene player. ZenKit keeps them as
+        /// weak references: after loading nothing owns their contexts, so ZenKit writes empty objects instead, and
+        /// Gothic.exe crashes on them (zCCSPlayer::Unarchive). We don't run Gothic's cutscene player: a fresh one
+        /// without play lists (like Gothic's own saves without a running cutscene) keeps the last process day and hour.
+        /// </summary>
+        private void DropStalePlayLists(ZenKit.World world)
+        {
+            var player = world.Player;
+            if (player == null || player.PlayListCount <= 0)
+                return;
+
+            var playListCount = player.PlayListCount;
+            world.Player = new CutscenePlayer
+            {
+                LastProcessDay = player.LastProcessDay,
+                LastProcessHour = player.LastProcessHour
+            };
+
+            Logger.Log($"[SaveGame] Dropped {playListCount} stale cutscene play lists of the world.", LogCat.Loading);
         }
 
         /// <summary>

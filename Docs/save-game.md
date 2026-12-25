@@ -14,7 +14,7 @@ only, read only): a slot number without our save shows and loads Gothic's (`Save
 |------|---------|------------|
 | `SAVEINFO.SAV` | Title, world, date, game time, play time (load menu) | ZenKit |
 | `THUMB.SAV` | Thumbnail. Never empty: an empty file makes `SaveGame.Load()` fail | ZenKit |
-| `SAVEHDR.SAV` | Name of the current world | ZenKit |
+| `SAVEHDR.SAV` | Path of the current world below `_work/data/worlds` like Gothic (`NEWWORLD\NEWWORLD.ZEN`; G1 `WORLD.ZEN`). Without the folder Gothic2.exe renders the world black. Not read when loading (`SAVEINFO.SAV` names the world) | ZenKit, folder added by `SaveGameWorldDomain` |
 | `SAVEDAT.SAV` | Daedalus globals (int), told infos, log topics, game time, guild attitudes | ZenKit |
 | `<WORLD>.SAV` | One per visited world: VOB tree (incl. NPCs near the hero, hero itself), far NPC list, waynet | ZenKit |
 | `UNITYSAVE.json` | Header + sections for state Gothic doesn't store | `UnitySaveDomain` |
@@ -155,6 +155,7 @@ saveGameService.RegisterSection(new MyFeatureSaveSection());
 | On IL2CPP (Quest, Pico) every C# string handed to ZenKit is sent as UTF-8 instead of the installation's code page, because IL2CPP ignores ZenKit's custom string marshaller: non-ASCII characters come back as two wrong ones. Mono (editor, Windows build) is fine | `ConcatStrings` exchanges its strings with the VM as bytes (`ZenKitVmExtension.PushNativeString()`, `VmExternalGuard.RegisterStringExternal()`). Still open: the Ikarus/LeGo overrides that return text (`STR_SubStr`, `STR_Upper`, `MEM_ReadString`, `SB_TOSTRING`), script string variables restored from a save (`ScriptVarsSaveSection`) and ZenKit's other string setters |
 | `zCTriggerList.SendOnTrigger` is the message direction (always true), not "a target is pending" | `ZenKitExtension.IsTimerPending()` marks a pending target |
 | `world.SkyController`: the wrapper's finalizer frees the native object and crashes | `ZenKitExtension.TryGetRainWindow()` suppresses the finalizer (the only place reading it) |
+| Cutscene play lists of a loaded save are weak references: ZenKit writes them as empty objects and Gothic.exe crashes (`zCCSPlayer::Unarchive`) | `SaveGameWorldDomain` writes a fresh cutscene player (last process day and hour kept) |
 
 Tests:
 - `Assets/Gothic-Tests/PlayMode/SaveGameZenKitTest.cs`: the ZenKit pitfalls (world round trips need a configured
