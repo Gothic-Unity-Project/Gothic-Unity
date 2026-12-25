@@ -10,6 +10,7 @@ using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Vm;
 using Gothic.Core.Services.World;
 using MyBox;
 using Reflex.Attributes;
@@ -30,6 +31,7 @@ namespace Gothic.Core.Adapters.UI.Menus
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly MarvinService _marvinService;
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly VmExternalService _vmExternalService;
 
         private const string _mainMenuName = "MENU_MAIN";
         private const string _newGameCommand = "NEW_GAME";
@@ -115,7 +117,16 @@ namespace Gothic.Core.Adapters.UI.Menus
             if (gameObject.scene.name == Constants.SceneMainMenu)
                 return _mainMenuName;
 
-            var inGameMenu = _gameStateService.GothicVm?.GetSymbolByName("INGAME_MENU_INSTANCE")?.GetString(0);
+            var vm = _gameStateService.GothicVm;
+            var inGameMenu = vm?.GetSymbolByName("INGAME_MENU_INSTANCE")?.GetString(0);
+            // 2.0 dropped the constant, its KmLib.dll names the menu itself.
+            if (inGameMenu.IsNullOrEmpty())
+            {
+                inGameMenu = _vmExternalService.KmLibInGameMenuName;
+                if (!inGameMenu.IsNullOrEmpty() && _gameStateService.MenuVm.GetSymbolByName(inGameMenu) == null)
+                    Logger.LogWarning($"[MenuHandler] KmLib names {inGameMenu} as the menu of the running game, but " +
+                                      $"the menu scripts have none - {_mainMenuName} instead.", LogCat.Ui);
+            }
             if (inGameMenu.IsNullOrEmpty() || _gameStateService.MenuVm.GetSymbolByName(inGameMenu) == null)
                 return _mainMenuName;
 
