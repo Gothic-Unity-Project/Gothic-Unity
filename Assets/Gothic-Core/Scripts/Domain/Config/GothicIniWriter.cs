@@ -18,8 +18,10 @@ namespace Gothic.Core.Domain.Config
         
         /// <summary>
         /// A failed write is logged, never thrown: the menus keep working and the value stays active for this session.
+        /// isCreateAllowed: a missing section or key is created (a mod's scripts' own settings), otherwise only our VR
+        /// sections may create theirs.
         /// </summary>
-        public void WriteSetting(string section, string key, string value)
+        public void WriteSetting(string section, string key, string value, bool isCreateAllowed = false)
         {
             try
             {
@@ -34,7 +36,7 @@ namespace Gothic.Core.Domain.Config
                 }
 
                 TryCreateIniBackup(iniFilePath);
-                WriteSetting(iniFilePath, section, key, value, IsGothicUnitySetting(section));
+                WriteSetting(iniFilePath, section, key, value, isCreateAllowed || IsGothicUnitySetting(section));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

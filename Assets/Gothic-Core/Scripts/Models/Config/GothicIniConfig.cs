@@ -45,12 +45,21 @@ namespace Gothic.Core.Models.Config
                 return defaultValue;
         }
         
-        private void SetString(string section, string key, string value)
+        private void SetString(string section, string key, string value, bool isCreateAllowed = false)
         {
             _config[key] = value;
 
-            _gothicIniWriter.WriteSetting(section, key, value);
+            _gothicIniWriter.WriteSetting(section, key, value, isCreateAllowed);
             GlobalEventDispatcher.PlayerPrefUpdated.Invoke(key, value);
+        }
+
+        /// <summary>
+        /// A setting a mod's scripts keep in Gothic.ini (New Balance's Menu_WriteInt: [AST] bMainDiff): written like
+        /// the engine, a missing section or key is created.
+        /// </summary>
+        public void SetScriptInt(string section, string key, int value)
+        {
+            SetString(section, key, value.ToString(), isCreateAllowed: true);
         }
         
         public int GetInt(string settingName, int defaultValue = 0)

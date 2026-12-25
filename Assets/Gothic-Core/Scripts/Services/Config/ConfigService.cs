@@ -26,6 +26,13 @@ namespace Gothic.Core.Services.Config
         public GothicModIniConfig GothicMod { get; private set; }
 
         /// <summary>
+        /// The Gothic.ini a mod's scripts read and write their own settings in (New Balance's Menu_ReadInt/WriteInt:
+        /// the difficulty): the mod folder's (EffectiveModPath, where the mod keeps them, e.g. [AST] bMainDiff), else
+        /// the game's (Gothic). Our own options stay in Gothic.
+        /// </summary>
+        public GothicIniConfig ModScriptGothic { get; private set; }
+
+        /// <summary>
         /// A Gothic.ini switch (1 = on). Null-safe: before Gothic.ini is loaded (a scene can run before the game
         /// started) the default counts.
         /// </summary>
@@ -266,11 +273,28 @@ namespace Gothic.Core.Services.Config
 
             Gothic = new GothicIniConfig(IniLoader.LoadFile(gothicIniPath), gothicIniPath);
             GothicMod = new GothicModIniConfig(IniLoader.LoadFile(gothicModIniPath), gothicModIniPath);
+            ModScriptGothic = LoadModFolderGothicIni() ?? Gothic;
             
             if (!GothicMod.IsLoaded)
                 throw new ArgumentException($"GothicMod Ini file not found: {gothicModIniPath}");
             
             GlobalEventDispatcher.GothicInisInitialized.Invoke();
+        }
+
+        /// <summary>
+        /// The mod folder's own system/Gothic.ini, null without a mod folder or without one there.
+        /// </summary>
+        private GothicIniConfig LoadModFolderGothicIni()
+        {
+            if (EffectiveModPath.IsNullOrEmpty())
+                return null;
+
+            var path = PathExtension.FindIgnoringCase(EffectiveModPath, "system/Gothic.ini");
+            if (path == null)
+                return null;
+
+            Logger.Log($"[Config] The mod's scripts keep their settings in {path}", LogCat.Misc);
+            return new GothicIniConfig(IniLoader.LoadFile(path), path);
         }
 
         public bool CheckIfGothicInstallationExists(GameVersion version)

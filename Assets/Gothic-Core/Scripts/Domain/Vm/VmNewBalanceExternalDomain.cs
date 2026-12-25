@@ -11,7 +11,8 @@ namespace Gothic.Core.Domain.Vm
     /// Proof of concept for New Balance (Gothic 2 mod): the script functions its Union plugin adds (UNION_ABI.DLL), as far
     /// as we have them. Registered only when the running scripts declare them - no other game or mod does. So far its
     /// messages on the screen: experience, log entries, bonuses, refusals, place names, and its Gothic.ini access
-    /// (Menu_ReadInt/WriteInt: the difficulty chosen in the new game menus).
+    /// (Menu_ReadInt/WriteInt, e.g. the difficulty [AST] bMainDiff) in the mod folder's Gothic.ini
+    /// (ConfigService.ModScriptGothic). Created by VmExternalDomain (new().Inject()).
     /// The plugin's colors, icons and times aren't taken over.
     /// </summary>
     public class VmNewBalanceExternalDomain
@@ -36,7 +37,6 @@ namespace Gothic.Core.Domain.Vm
 
         public VmNewBalanceExternalDomain(VmUiExternalDomain ui)
         {
-            this.Inject();
             _ui = ui;
         }
 
@@ -71,24 +71,32 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// A Gothic.ini value (e.g. [AST] bMainDiff, the difficulty), 0 if missing. Our ini has no sections when read,
-        /// like MEM_GetGothOpt.
+        /// A value of the mod's Gothic.ini (e.g. [AST] bMainDiff, the difficulty), 0 if missing. Our ini has no
+        /// sections when read, like MEM_GetGothOpt: two keys of one name in two sections are one.
         /// </summary>
         private int Menu_ReadInt(string section, string key)
         {
-            var text = _configService.Gothic.GetString(key, null);
+            var ini = _configService.ModScriptGothic;
+            var text = ini.GetString(key, null);
             if (int.TryParse(text, out var value))
                 return value;
 
-            if (text != null)
+            if (text == null)
+                Logger.LogWarningOnce($"NewBalance.Menu_ReadInt.{key}", $"[NewBalance] Menu_ReadInt([{section}] " +
+                                      $"{key}): not in {ini.IniFilePath} - 0", LogCat.Ui);
+            else
                 Logger.LogWarning($"[NewBalance] Menu_ReadInt([{section}] {key}): >{text}< is no number - 0",
                     LogCat.Ui);
             return 0;
         }
 
+        /// <summary>
+        /// Into the same Gothic.ini Menu_ReadInt reads, a missing section or key is created.
+        /// </summary>
         private void Menu_WriteInt(string section, string key, int value)
         {
-            _configService.Gothic.SetInt(section, key, value);
+            Logger.Log($"[NewBalance] Menu_WriteInt([{section}] {key}) = {value}", LogCat.Ui);
+            _configService.ModScriptGothic.SetScriptInt(section, key, value);
         }
 
         private void RegisterMessage(VmExternalGuard vm, string name, int row)
