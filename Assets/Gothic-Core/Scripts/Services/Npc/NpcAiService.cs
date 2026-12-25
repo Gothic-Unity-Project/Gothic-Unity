@@ -15,6 +15,7 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.World;
 using Gothic.Core.Domain.Npc;
 using Gothic.Core.Services.Culling;
@@ -31,6 +32,10 @@ namespace Gothic.Core.Services.Npc
     public class NpcAiService
     {
         private const float _talkHearingDistance = 4f;
+        private const float _cutsceneJumpSwimSeconds = 10f;
+
+        private readonly HeroShipJumpDomain _heroShipJumpDomain = new HeroShipJumpDomain().Inject();
+        private readonly HeroScriptActionDomain _heroScriptActions = new HeroScriptActionDomain().Inject();
 
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcHelperService _npcHelperService;
@@ -40,6 +45,7 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly PhysicsService _physicsService;
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly AudioService _audioService;
+        [Inject] private readonly CoopService _coopService;
 
         // ExecuteAssessEnemy log de-duplication: the last logged enemy and result per NPC (one log per change).
         private readonly ConditionalWeakTable<NpcInstance, AssessEnemyLog> _lastLoggedAssessEnemy = new();
@@ -55,9 +61,11 @@ namespace Gothic.Core.Services.Npc
 
         // Passive perceptions of this frame, delivered to the NPCs around the sender in their next AI update.
         private readonly List<(VmGothicEnums.PerceptionType Type, Vector3 Position, NpcContainer Sender,
-            NpcInstance Victim, NpcInstance Other, ItemInstance Item, NpcContainer Exclude)> _sentPassivePerceptions = new();
+            NpcInstance Victim, NpcInstance Other, ItemInstance Item, NpcContainer Exclude)>
+            _sentPassivePerceptions = new();
         private readonly List<(VmGothicEnums.PerceptionType Type, Vector3 Position, NpcContainer Sender,
-            NpcInstance Victim, NpcInstance Other, ItemInstance Item, NpcContainer Exclude)> _deliveredPassivePerceptions = new();
+            NpcInstance Victim, NpcInstance Other, ItemInstance Item, NpcContainer Exclude)>
+            _deliveredPassivePerceptions = new();
         private int _deliveryFrame = -1;
 
 
@@ -92,12 +100,12 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// PERC_ASSESSENEMY on the nearest enemy (UpdateEnemyNpc). An enemy the script rejects (G2 B_AssessEnemy returns
-        /// FALSE: AIV_EnemyOverride, a party member's 15 m, height) is forgotten, so the next tick looks again. Kept,
-        /// UpdateEnemyNpc held on to it (it keeps a valid enemy, closer ones don't replace it) and it blocked the others:
-        /// G2 Cavalorn, the hero's party member, fought the cave bandits only when hit, with the sword (B_SelectWeapon
-        /// takes the bow only beyond 10 m with a reason to kill). Now he rejects a bandit at 19 m, accepts one at 12 m
-        /// and shoots (play-tested). Ours, not
+        /// PERC_ASSESSENEMY on the nearest enemy (UpdateEnemyNpc). An enemy the script rejects (G2 B_AssessEnemy
+        /// returns FALSE: AIV_EnemyOverride, a party member's 15 m, height) is forgotten, so the next tick looks again.
+        /// Kept, UpdateEnemyNpc held on to it (it keeps a valid enemy, closer ones don't replace it) and it blocked the
+        /// others: G2 Cavalorn, the hero's party member, fought the cave bandits only when hit, with the sword
+        /// (B_SelectWeapon takes the bow only beyond 10 m with a reason to kill). Now he rejects a bandit at 19 m,
+        /// accepts one at 12 m and shoots (play-tested). Ours, not
         /// OpenGothic's - its updateNearestEnemy lets a closer enemy replace the kept one. Not while the NPC fights
         /// (weapon drawn): the fight keeps its target.
         /// </summary>
@@ -153,6 +161,11 @@ namespace Gothic.Core.Services.Npc
         public bool? ExecutePerception(VmGothicEnums.PerceptionType type, NpcProperties properties, NpcInstance self,
             NpcInstance victim, NpcInstance other, ItemInstance item = null)
         {
+            // Co-op spectator: the host's NPCs perceive (Docs/coop.md). Every perception that runs a script function
+            // passes here or ExecuteSinglePerception.
+            if (!_coopService.IsScriptAuthority)
+                return null;
+
             // Perception isn't set
             if (!properties.Perceptions.TryGetValue(type, out var perceptionFunction))
             {
@@ -202,9 +215,10 @@ namespace Gothic.Core.Services.Npc
                         _isIntPerception[perceptionFunction] = isInt;
                     }
                     if (isInt)
-                        return _gameStateService.GothicVm.Call<int>(perceptionFunction) != 0;
+                        return _gameStateService.GothicVm
+                            .CallByIndexWithOverridesReturning<int>(perceptionFunction) != 0;
 
-                    _gameStateService.GothicVm.Call(perceptionFunction);
+                    _gameStateService.GothicVm.CallByIndexWithOverrides(perceptionFunction);
                     return true;
                 }
                 catch (Exception e)
@@ -220,7 +234,8 @@ namespace Gothic.Core.Services.Npc
             }
         }
 
-        public void CallVmFunctionWithNpcGlobals(string funcName, NpcInstance self, NpcInstance victim, NpcInstance other)
+        public void CallVmFunctionWithNpcGlobals(string funcName, NpcInstance self, NpcInstance victim,
+            NpcInstance other)
         {
             var symbol = _gameStateService.GothicVm.GetSymbolByName(funcName);
             if (symbol == null) return;
@@ -233,7 +248,7 @@ namespace Gothic.Core.Services.Npc
             if (other != null) _gameStateService.GothicVm.GlobalOther = other;
             if (victim != null) _gameStateService.GothicVm.GlobalVictim = victim;
 
-            try { _gameStateService.GothicVm.Call(symbol.Index); }
+            try { _gameStateService.GothicVm.CallByIndexWithOverrides(symbol.Index); }
             finally
             {
                 _gameStateService.GothicVm.GlobalSelf = oldSelf;
@@ -290,7 +305,8 @@ namespace Gothic.Core.Services.Npc
             if (otherContainer.IsKnockedOut())
                 return false;
 
-            // B_AssessTalk makes a leaning NPC stand up if he doesn't see the hero. He hears who talks to him from here.
+            // B_AssessTalk makes a leaning NPC stand up if he doesn't see the hero. He hears who talks to him from
+            // here.
             var selfContainer = self?.GetUserData();
             if (_gameStateService.Dialogs.WasPlayerInitiated && !_gameStateService.Dialogs.IsInDialog &&
                 selfContainer?.Go != null && otherContainer?.Go != null &&
@@ -362,7 +378,8 @@ namespace Gothic.Core.Services.Npc
                 if (outputs.Count > 0 || isTalking)
                 {
                     Logger.Log($"[Dialog] Npc_ClearAIQueue on '{npc.GetName(NpcNameSlot.Slot0)}' during the dialog - " +
-                               $"{outputs.Count} queued line(s) kept{(isTalking ? ", current line goes on" : "")}", LogCat.Dialog);
+                               $"{outputs.Count} queued line(s) kept{(isTalking ? ", current line goes on" : "")}",
+                        LogCat.Dialog);
                     container.Props.AnimationQueue.Clear();
                     foreach (var output in outputs)
                         container.Props.AnimationQueue.Enqueue(output);
@@ -383,7 +400,8 @@ namespace Gothic.Core.Services.Npc
             // active AttackPlayAni must NOT be stopped — the combo window needs it alive so it can
             // cut the animation early once the next attack is queued by AI_Attack.
             // In all other contexts (B_FullStop, state transitions, etc.) stop immediately.
-            if (container.PrefabProps != null && container.PrefabProps.AiHandler != null && container.PrefabProps.AiHandler.IsInComboPreload)
+            if (container.PrefabProps != null && container.PrefabProps.AiHandler != null &&
+                container.PrefabProps.AiHandler.IsInComboPreload)
                 return;
 
             // ZS_Attack_Loop periodically calls Npc_ClearAIQueue(self) + B_SelectWeapon(self, other)
@@ -414,7 +432,8 @@ namespace Gothic.Core.Services.Npc
 
             // Like the engine, a running walk or wait stops: G1's B_FullStop has to stop an escort that runs ahead
             // (Baal Parvez waits for the hero).
-            var isWalkOrWait = container.Props.CurrentAction is AbstractWalkAnimationAction2 or GoToFp or GoToNpc or Wait;
+            var isWalkOrWait =
+                container.Props.CurrentAction is AbstractWalkAnimationAction2 or GoToFp or GoToNpc or Wait;
             if (isWalkOrWait && container.Go != null)
                 container.Props.CurrentAction.StopImmediately();
 
@@ -428,7 +447,8 @@ namespace Gothic.Core.Services.Npc
             // The engine only clears the queue, the animation keeps
             // running. Summoned monsters call B_FullStop every 0.5 s (B_SummonedByPC_AssessSC) - restarting the idle
             // played the demon's wing flap (frame 8 of s_FistRun) twice a second and snapped the pose to rest.
-            if (container.PrefabProps?.AnimationSystem != null && container.PrefabProps.AnimationSystem.IsPlayingOnlyIdle())
+            if (container.PrefabProps?.AnimationSystem != null &&
+                container.PrefabProps.AnimationSystem.IsPlayingOnlyIdle())
                 return;
 
             // A swimmer keeps swimming. ZS_Attack_Loop clears the queue every ~2 s - the
@@ -462,8 +482,8 @@ namespace Gothic.Core.Services.Npc
                 new AnimationAction(float0: seconds),
                 npcContainer));
 
-            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
-                GlobalEventDispatcher.HeroWaitRequested.Invoke(seconds);
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
+                _heroScriptActions.Wait(npcContainer, seconds);
         }
 
         /// <summary>
@@ -514,11 +534,50 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtAiPlayAni(NpcInstance npc, string name)
         {
+            if (LeGoScriptCall.IsCall(name))
+            {
+                QueueScriptCall(npc, name);
+                return;
+            }
+
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(name), npc.GetUserData()));
 
-            // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it right away.
-            if (_configService.Dev.EnableCutsceneCameras && npc.IsHero(_gameStateService.GothicVm))
-                GlobalEventDispatcher.HeroAnimationRequested.Invoke(name);
+            // The player jumps himself.
+            if (_heroShipJumpDomain.IsWaiting && name.EqualsIgnoreCase(PlayAni.CutsceneJump))
+                return;
+
+            // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it in the
+            // script's order (HeroScriptActionDomain).
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
+                _heroScriptActions.PlayAnimation(npc.GetUserData(), name);
+        }
+
+        /// <summary>
+        /// LeGo's AI_Function (see LeGoScriptCall). Nobody runs the VR hero's queue - his calls run right away.
+        /// </summary>
+        private void QueueScriptCall(NpcInstance npc, string call)
+        {
+            var container = npc.GetUserData();
+            var action = new RunCallback(container, () =>
+            {
+                var vm = _gameStateService.GothicVm;
+                // The Chronicles Of Myrtana queue moods of a face like that.
+                if (LeGoScriptCall.TryGetFaceAnimation(vm, call, out var face, out var name, out var intensity,
+                        out var holdTime))
+                {
+                    ReflexProjectInstaller.DIContainer.Resolve<NpcLookService>()
+                        .ExtMdlStartFaceAni(face, name, intensity, holdTime);
+                    return;
+                }
+                using (new VmGlobalsScope(vm, npc, vm.GlobalHero, null))
+                    LeGoScriptCall.Run(vm, call);
+            });
+            var isHeroJump = npc.IsHero(_gameStateService.GothicVm) &&
+                             HeroShipJumpDomain.IsJump(_gameStateService.GothicVm, call);
+            if (isHeroJump)
+                _heroShipJumpDomain.WaitForJump(container, action.Start);
+            else
+                RunOrQueue(npc, action);
         }
 
         /// <summary>
@@ -527,6 +586,89 @@ namespace Gothic.Core.Services.Npc
         public void ExtAiSndPlay(NpcInstance npc, string soundName)
         {
             RunOrQueue(npc, new RunCallback(npc.GetUserData(), () => _audioService.PlaySound2D(soundName)));
+        }
+
+        /// <summary>
+        /// AI_Snd_Play3D: the sound at the origin NPC once it's its turn in the NPC's queue (The Chronicles Of Myrtana:
+        /// fake chests, cutscenes).
+        /// </summary>
+        public void ExtAiSndPlay3D(NpcInstance npc, NpcInstance origin, string soundName)
+        {
+            var container = npc?.GetUserData();
+            if (container == null)
+            {
+                Logger.LogWarning($"[AI_Snd_Play3D] {soundName}: the NPC isn't in the world - not played.", LogCat.Ai);
+                return;
+            }
+
+            RunOrQueue(npc, new RunCallback(container, () =>
+            {
+                var go = (origin ?? npc).GetUserData()?.Go;
+                if (go != null)
+                    _audioService.PlaySound3D(soundName, go.transform.position);
+            }));
+        }
+
+        /// <summary>
+        /// AI_SetNpcsToState: once it's its turn in the NPC's queue, every living NPC within radiusCm around it starts
+        /// the state - like OpenGothic (AI_StartState(state, 1) of each), the NPC as their other. G2's fear spell
+        /// (ZS_MagicFlee), The Chronicles Of Myrtana's exploding swamp drone. Not the hero: he runs no states.
+        /// </summary>
+        public void ExtAiSetNpcsToState(NpcInstance npc, int state, int radiusCm)
+        {
+            var container = npc?.GetUserData();
+            if (container == null || state <= 0)
+            {
+                // The state's name only for a real symbol index: GetSymbolByIndex(0 or less) isn't one.
+                var stateName = state > 0 ? _gameStateService.GothicVm.GetSymbolByIndex(state)?.Name : null;
+                Logger.LogWarning($"[AI_SetNpcsToState] {npc?.GetName(NpcNameSlot.Slot0) ?? "no NPC"}, state " +
+                                  $"{stateName ?? state.ToString()}: no NPC or no state - nobody changes.", LogCat.Ai);
+                return;
+            }
+
+            RunOrQueue(npc, new RunCallback(container, () => SetNpcsToState(container, state, radiusCm / 100f)));
+        }
+
+        private void SetNpcsToState(NpcContainer sender, int state, float radius)
+        {
+            if (sender.Go == null)
+                return;
+
+            var vm = _gameStateService.GothicVm;
+            var center = sender.Go.transform.position;
+            var count = 0;
+            // A copy: the started states may wake or cull NPCs.
+            foreach (var other in _npcMeshCullingService.AwakeNpcs.ToList())
+            {
+                if (other == sender || other?.Go == null || other.Vob.Player || other.Props.IsDead)
+                    continue;
+                if (Vector3.Distance(center, other.Go.transform.position) > radius)
+                    continue;
+
+                using (new VmGlobalsScope(vm, other.Instance, sender.Instance, vm.GlobalVictim))
+                    ExtAiStartState(other.Instance, state, true, string.Empty);
+                count++;
+            }
+
+            Logger.Log($"[AI_SetNpcsToState] {sender.Instance.GetName(NpcNameSlot.Slot0)}: " +
+                       $"{vm.GetSymbolByIndex(state)?.Name} for {count} NPC(s) within {radius:F1} m", LogCat.Ai);
+        }
+
+        /// <summary>
+        /// AI_ShootAt: one arrow/bolt of the drawn ranged weapon at the target (ShootAt). The VR hero shoots himself.
+        /// </summary>
+        public void ExtAiShootAt(NpcInstance npc, NpcInstance target)
+        {
+            var container = npc?.GetUserData();
+            if (container == null || target == null || npc.IsHero(_gameStateService.GothicVm))
+            {
+                Logger.LogWarning($"[AI_ShootAt] {npc?.GetName(NpcNameSlot.Slot0)} -> " +
+                                  $"{target?.GetName(NpcNameSlot.Slot0)}: no NPC, no target or the hero - no shot.",
+                    LogCat.Fight);
+                return;
+            }
+
+            container.Props.AnimationQueue.Enqueue(new ShootAt(new AnimationAction(instance0: target), container));
         }
 
         // Nobody runs the VR hero's queue - his callbacks run right away.
@@ -577,8 +719,8 @@ namespace Gothic.Core.Services.Npc
                 if (HeroSpellStateDomain.IsSpellState(stateName))
                 {
                     // The hero's own spell without a target - the
-                    // script's other was the hero himself (OpenGothic: no other, nothing happens), Sleep cast past Ignaz
-                    // put the hero to sleep.
+                    // script's other was the hero himself (OpenGothic: no other, nothing happens), Sleep cast past
+                    // Ignaz put the hero to sleep.
                     var self = _gameStateService.GothicVm.GlobalSelf as NpcInstance;
                     if (self != null &&
                         self.Index == npc.Index)
@@ -594,8 +736,8 @@ namespace Gothic.Core.Services.Npc
 
             // AI_StartState(..., 1, ...) ends the current state with its _End
             // function like the engine - zeroing it here meant it never ran: a dialog that ends in a fight
-            // (AI_StartState(self, ZS_Attack, 1, "")) skipped ZS_Talk_End, the hero kept the dialog's AIV_INVINCIBLE and
-            // nobody talked to or fought him anymore. StartState calls it when the queue reaches it.
+            // (AI_StartState(self, ZS_Attack, 1, "")) skipped ZS_Talk_End, the hero kept the dialog's AIV_INVINCIBLE
+            // and nobody talked to or fought him anymore. StartState calls it when the queue reaches it.
             var endFunction = 0;
             if (stopCurrentState && isScriptCall)
             {
@@ -615,6 +757,14 @@ namespace Gothic.Core.Services.Npc
                     Logger.Log($"[ExtAiStartState] {npc.GetName(NpcNameSlot.Slot0)}: queued after the dialog's lines",
                         LogCat.Ai);
                 }
+                // A scene's script sends him somewhere to talk there (AI_GotoWP, seconds later AI_StartState(ZS_Talk)):
+                // the Chronicles' captain stopped halfway and nobody was close enough to talk to. Who is spoken to by
+                // the hero has no walk left, B_AssessTalk clears the queue first.
+                else if (IsWalkingToWaypoint(container) && IsTalkState(action))
+                {
+                    Logger.Log($"[ExtAiStartState] {npc.GetName(NpcNameSlot.Slot0)}: talks once he is " +
+                               "there", LogCat.Ai);
+                }
                 else if (!container.Props.HasQueued<UndrawWeapon>() && !container.Props.HasQueued<StandUp>())
                 {
                     container.PrefabProps?.AiHandler?.ClearState(false);
@@ -629,7 +779,8 @@ namespace Gothic.Core.Services.Npc
                 {
                     // UndrawWeapon is already queued (B_RemoveWeapon in ZS_Attack_End).
                     // Let it play the sheath animation; StartState enqueued below will follow it.
-                    Logger.LogWarning($"[ExtAiStartState] pending UndrawWeapon — deferring state clear so sheath plays", LogCat.Fight);
+                    Logger.LogWarning($"[ExtAiStartState] pending UndrawWeapon — deferring state clear so sheath " +
+                                      "plays", LogCat.Fight);
                 }
                 else if (container.Props.HasQueued<StandUp>())
                 {
@@ -655,6 +806,17 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// Lines of a dialog (or its start/stop) still waiting in the NPC's queue.
         /// </summary>
+        private static bool IsWalkingToWaypoint(NpcContainer container)
+        {
+            return container.Props.HasQueued<GoToWp>() ||
+                   container.Props.CurrentAction is GoToWp { HasEnded: false };
+        }
+
+        private bool IsTalkState(int action)
+        {
+            return _gameStateService.GothicVm.GetSymbolByIndex(action)?.Name.EqualsIgnoreCase("ZS_TALK") == true;
+        }
+
         private static bool IsTalking(NpcContainer container)
         {
             return container.Props.HasQueued(i => i is Output or OutputSvm or StartProcessInfos or StopProcessInfos);
@@ -662,7 +824,8 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtAiLookAt(NpcInstance npc, string wayPointName)
         {
-            npc.GetUserData().Props.AnimationQueue.Enqueue(new LookAt(new AnimationAction(wayPointName), npc.GetUserData()));
+            npc.GetUserData().Props.AnimationQueue.Enqueue(new LookAt(new AnimationAction(wayPointName),
+                npc.GetUserData()));
         }
 
         public void ExtAiAlignToFp(NpcInstance npc)
@@ -862,7 +1025,8 @@ namespace Gothic.Core.Services.Npc
         {
             if (npc == null || npc.GetUserData() == null)
                 return;
-            npc.GetUserData().Props.AnimationQueue.Enqueue(new ContinueRoutine(new AnimationAction(), npc.GetUserData()));
+            npc.GetUserData().Props.AnimationQueue.Enqueue(new ContinueRoutine(new AnimationAction(),
+                npc.GetUserData()));
         }
 
         public void ExtAiUseMob(NpcInstance npc, string target, int state)
@@ -878,11 +1042,12 @@ namespace Gothic.Core.Services.Npc
             // * Ist der Nsc in einem Animationsstate, wird die passende Rücktransition abgespielt (e.g. item states).
             var container = npc.GetUserData();
             var wasUnconscious = container.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious;
-            // Reset immediately (not via queue) so Daedalus C_BodyStateContains checks in the same ZS_*_Loop tick see BsStand.
-            // A seated NPC still sits during the back transition below.
+            // Reset immediately (not via queue) so Daedalus C_BodyStateContains checks in the same ZS_*_Loop tick see
+            // BsStand. A seated NPC still sits during the back transition below.
             container.Props.BodyState = VmGothicEnums.BodyState.BsStand;
             if (wasUnconscious)
-                container.Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(string0: DaedalusConst.AniWoundedToStand), container));
+                container.Props.AnimationQueue.Enqueue(new PlayAni(
+                    new AnimationAction(string0: DaedalusConst.AniWoundedToStand), container));
 
             // G1 docs: AI_StandUp plays the back transitions of a mob (S1 -> S0 -> Stand) - unless one is already
             // running or queued (e.g. ZS_SitAround_End: AI_UseMob(BENCH, -1)).
@@ -998,7 +1163,12 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtAiPlayAniBs(NpcInstance npc, string name, int bodyState)
         {
-            npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAniBs(new AnimationAction(name, bodyState), npc.GetUserData()));
+            npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAniBs(new AnimationAction(name, bodyState),
+                npc.GetUserData()));
+
+            // Like AI_PlayAni: the VR hero's body plays it in a cutscene.
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
+                _heroScriptActions.PlayAnimation(npc.GetUserData(), name);
         }
 
         public void ExtAiUnequipArmor(NpcInstance npc)
@@ -1038,7 +1208,8 @@ namespace Gothic.Core.Services.Npc
         /// </summary>
         public int ExtNpcGetStateTime(NpcInstance npc)
         {
-            // If there is no active running state, we immediately assume the current routine is running since the start of all beings.
+            // If there is no active running state, we immediately assume the current routine is running since the start
+            // of all beings.
             if (!npc.GetUserData().Props.IsStateTimeActive)
             {
                 return int.MaxValue;
@@ -1109,7 +1280,8 @@ namespace Gothic.Core.Services.Npc
                    Vector3.Distance(npcGo.transform.position, heroGo.transform.position) < _caughtHeroDistance;
         }
 
-        private static readonly string[] _attackLoopNames = { "ZS_ATTACK_LOOP", "ZS_ORC_ATTACK_LOOP", "ZS_MM_ATTACK_LOOP" };
+        private static readonly string[] _attackLoopNames =
+            { "ZS_ATTACK_LOOP", "ZS_ORC_ATTACK_LOOP", "ZS_MM_ATTACK_LOOP" };
 
         private bool IsHeroSneakingBehindGuard(NpcInstance npc, NpcInstance other)
         {
@@ -1175,6 +1347,10 @@ namespace Gothic.Core.Services.Npc
             npc.GetUserData().Props.AnimationQueue.Enqueue(new UseItemToState(
                 new AnimationAction(int0: itemId, int1: animationState),
                 npc.GetUserData()));
+
+            // The VR hero's body plays the item's transitions in a cutscene.
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
+                _heroScriptActions.ChangeItemState(npc.GetUserData(), itemId, animationState);
         }
 
         public bool ExtNpcWasInState(NpcInstance npc, uint action)
@@ -1184,7 +1360,14 @@ namespace Gothic.Core.Services.Npc
 
         public VmGothicEnums.BodyState ExtGetBodyState(NpcInstance npc)
         {
-            return npc.GetUserData().Props.BodyState;
+            var props = npc.GetUserData().Props;
+            // The script of the ship's last scene goes on once he swims. Where the animation leaves him - above the
+            // water, at the hull - must not stop it.
+            var sinceJump = Time.time - props.CutsceneJumpEndTime;
+            if (sinceJump >= 0f && sinceJump < _cutsceneJumpSwimSeconds && !props.IsDead)
+                return VmGothicEnums.BodyState.BsSwim;
+
+            return props.BodyState;
         }
 
         /// <summary>
@@ -1255,18 +1438,46 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtAiDrawWeapon(NpcInstance npc)
         {
+            // Nobody runs the VR hero's queue: the VR draws it into his hand or on his body (HeroScriptActionDomain).
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
+            {
+                _heroScriptActions.Draw(npc.GetUserData(), WeaponDrawRequest.Any);
+                return;
+            }
+
             var container = npc.GetUserData();
             var fightMode = (VmGothicEnums.WeaponState)container.Vob.FightMode;
             var stateLoop = container.Props.StateLoop;
             var stateName = stateLoop != 0
                 ? (_gameStateService.GothicVm.GetSymbolByIndex(stateLoop)?.Name ?? "?")
                 : "NoState";
-            Logger.LogWarning($"[AI_DrawWeapon] {npc.GetName(NpcNameSlot.Slot0)} fightMode={fightMode} stateLoop={stateName} — enqueueing DrawWeapon", LogCat.Fight);
+            Logger.LogWarning($"[AI_DrawWeapon] {npc.GetName(NpcNameSlot.Slot0)} fightMode={fightMode} " +
+                              $"stateLoop={stateName} — enqueueing DrawWeapon", LogCat.Fight);
             container.Props.AnimationQueue.Enqueue(new DrawWeapon(new AnimationAction(), container));
+        }
+
+        /// <summary>
+        /// AI_ReadyMeleeWeapon: an NPC draws like AI_DrawWeapon, the hero his melee weapon (none: fists).
+        /// </summary>
+        public void ExtAiReadyMeleeWeapon(NpcInstance npc)
+        {
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
+            {
+                _heroScriptActions.Draw(npc.GetUserData(), WeaponDrawRequest.Melee);
+                return;
+            }
+
+            ExtAiDrawWeapon(npc);
         }
 
         public void ExtAiReadyRangedWeapon(NpcInstance npc)
         {
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
+            {
+                _heroScriptActions.Draw(npc.GetUserData(), WeaponDrawRequest.Ranged);
+                return;
+            }
+
             var container = npc.GetUserData();
             // int0 == 1 --> DrawWeapon picks the equipped ranged weapon instead of the melee one.
             container.Props.AnimationQueue.Enqueue(new DrawWeapon(new AnimationAction(int0: 1), container));
@@ -1274,9 +1485,16 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtAiUndrawWeapon(NpcInstance npc)
         {
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
+            {
+                _heroScriptActions.Remove(npc.GetUserData());
+                return;
+            }
+
             var container = npc.GetUserData();
             var fightMode = (VmGothicEnums.WeaponState)container.Vob.FightMode;
-            Logger.LogWarning($"[AI_RemoveWeapon] {npc.GetName(NpcNameSlot.Slot0)} fightMode={fightMode} — enqueueing UndrawWeapon", LogCat.Fight);
+            Logger.LogWarning($"[AI_RemoveWeapon] {npc.GetName(NpcNameSlot.Slot0)} fightMode={fightMode} — " +
+                              "enqueueing UndrawWeapon", LogCat.Fight);
             container.Props.AnimationQueue.Enqueue(new UndrawWeapon(new AnimationAction(), container));
         }
 
@@ -1296,7 +1514,8 @@ namespace Gothic.Core.Services.Npc
                 // Hero doesn't run the Daedalus state machine — map BsUnconscious to ZS_Unconscious/ZS_MagicSleep.
                 var stateName = _gameStateService.GothicVm.GetSymbolByIndex(state)?.Name;
                 var result = stateName is DaedalusConst.ZsUnconscious or DaedalusConst.ZsMagicSleep;
-                Logger.LogEditor($"[NpcAiService.IsInState] Hero unconscious — queried state={stateName} → {result}", LogCat.Npc);
+                Logger.LogEditor($"[NpcAiService.IsInState] Hero unconscious — queried state={stateName} → " +
+                                 $"{result}", LogCat.Npc);
                 return result;
             }
             return container.Vob.CurrentStateIndex == state;
@@ -1338,8 +1557,10 @@ namespace Gothic.Core.Services.Npc
             {
                 VmGothicEnums.FightMode.None  => ws == VmGothicEnums.WeaponState.NoWeapon,
                 VmGothicEnums.FightMode.Fists => ws == VmGothicEnums.WeaponState.Fist,
-                VmGothicEnums.FightMode.Melee => ws == VmGothicEnums.WeaponState.W1H || ws == VmGothicEnums.WeaponState.W2H,
-                VmGothicEnums.FightMode.Far   => ws == VmGothicEnums.WeaponState.Bow || ws == VmGothicEnums.WeaponState.CBow,
+                VmGothicEnums.FightMode.Melee =>
+                    ws == VmGothicEnums.WeaponState.W1H || ws == VmGothicEnums.WeaponState.W2H,
+                VmGothicEnums.FightMode.Far =>
+                    ws == VmGothicEnums.WeaponState.Bow || ws == VmGothicEnums.WeaponState.CBow,
                 VmGothicEnums.FightMode.Magic => ws == VmGothicEnums.WeaponState.Mage,
                 _ => false
             };
@@ -1363,11 +1584,19 @@ namespace Gothic.Core.Services.Npc
 
             if (alreadyReadied)
             {
-                Logger.Log($"[AI_ReadySpell] {npc.GetName(NpcNameSlot.Slot0)} spell={spellId} mana={investMana} — already readied, skipping re-draw", LogCat.Fight);
+                Logger.Log($"[AI_ReadySpell] {npc.GetName(NpcNameSlot.Slot0)} spell={spellId} mana={investMana} — " +
+                           "already readied, skipping re-draw", LogCat.Fight);
                 return;
             }
 
-            Logger.Log($"[AI_ReadySpell] {npc.GetName(NpcNameSlot.Slot0)} spell={spellId} mana={investMana} — enqueueing DrawWeapon(magic)", LogCat.Fight);
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
+            {
+                _heroScriptActions.Draw(container, WeaponDrawRequest.Magic);
+                return;
+            }
+
+            Logger.Log($"[AI_ReadySpell] {npc.GetName(NpcNameSlot.Slot0)} spell={spellId} mana={investMana} — " +
+                       "enqueueing DrawWeapon(magic)", LogCat.Fight);
             container.Props.AnimationQueue.Enqueue(new DrawWeapon(new AnimationAction(int0: 2), container));
         }
 
@@ -1468,7 +1697,8 @@ namespace Gothic.Core.Services.Npc
         /// Like the engine (OpenGothic WorldObjects::sendPassivePerc): the perception goes to every NPC around the
         /// sender - not to the sender itself (a guard's ASSESSWARN calls the other guards, it doesn't warn itself).
         /// </summary>
-        public void Npc_SendPassivePerc(NpcInstance npc,VmGothicEnums.PerceptionType perc, NpcInstance victim, NpcInstance other)
+        public void Npc_SendPassivePerc(NpcInstance npc, VmGothicEnums.PerceptionType perc, NpcInstance victim,
+            NpcInstance other)
         {
             var sender = npc?.GetUserData();
             if (sender == null)
@@ -1485,13 +1715,16 @@ namespace Gothic.Core.Services.Npc
         /// in the receivers' next AI update (DeliverPassivePerceptions): run at once, a receiver that sends again
         /// bounced between two NPCs until the VM stack overflowed (Khorinis after a few minutes).
         /// </summary>
-        /// <param name="item">PERC_ASSESSTHEFT's item: like the engine, the receivers find it in the global 'item'.</param>
-        /// <param name="exclude">An NPC that doesn't get it either (the killer of a murder he witnesses himself).</param>
+        /// <param name="item">PERC_ASSESSTHEFT's item: like the engine, the receivers find it in the global
+        /// 'item'.</param>
+        /// <param name="exclude">An NPC that doesn't get it either (the killer of a murder he witnesses
+        /// himself).</param>
         /// <returns>false if it was dropped: the sender isn't in the world, or there is no other.</returns>
         public bool BroadcastPassivePerception(NpcContainer sender, VmGothicEnums.PerceptionType perception,
             NpcInstance victim, NpcInstance other, ItemInstance item = null, NpcContainer exclude = null)
         {
-            if (sender?.Go == null)
+            // Co-op spectator: nobody delivers them here (no AI update), they'd pile up until the next world load.
+            if (sender?.Go == null || !_coopService.IsScriptAuthority)
                 return false;
 
             // Like the engine: dropped without other - the perception scripts (B_AssessWarn, ...) read it.
@@ -1618,6 +1851,10 @@ namespace Gothic.Core.Services.Npc
         public bool ExecuteSinglePerception(VmGothicEnums.PerceptionType perception, NpcContainer receiver,
             NpcInstance victim, NpcInstance other)
         {
+            // Co-op spectator: the host's NPCs perceive (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return false;
+
             if (receiver?.Props == null || !receiver.Props.Perceptions.TryGetValue(perception, out var function) ||
                 function < 0)
                 return false;
@@ -1722,8 +1959,8 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// The hero readies/removes a weapon (VR: a melee weapon enters/leaves the player's hands).
         /// Gothic's engine does this in oCNpc::SetWeaponMode: store the fight mode (read by Npc_IsInFightMode and
-        /// Npc_HasReadied*Weapon) and send the passive perception PERC_DRAWWEAPON / PERC_ASSESSREMOVEWEAPON to nearby NPCs.
-        /// While armed, PERC_ASSESSFIGHTER is fired by AiHandler's active perception tick.
+        /// Npc_HasReadied*Weapon) and send the passive perception PERC_DRAWWEAPON / PERC_ASSESSREMOVEWEAPON to nearby
+        /// NPCs. While armed, PERC_ASSESSFIGHTER is fired by AiHandler's active perception tick.
         /// </summary>
         public void ExtSetHeroWeaponState(VmGothicEnums.WeaponState newState)
         {
@@ -1760,8 +1997,10 @@ namespace Gothic.Core.Services.Npc
             if (hero?.Go == null)
                 return;
 
-            var notified = BroadcastHeroPassivePerception(hero, VmGothicEnums.PerceptionType.AssessCaster, out var notifiedNpcs);
-            Logger.Log($"[HeroCast] AssessCaster sent to {notified} NPC(s) {string.Join(", ", notifiedNpcs)}", LogCat.Fight);
+            var notified = BroadcastHeroPassivePerception(hero, VmGothicEnums.PerceptionType.AssessCaster,
+                out var notifiedNpcs);
+            Logger.Log($"[HeroCast] AssessCaster sent to {notified} NPC(s) " +
+                       $"{string.Join(", ", notifiedNpcs)}", LogCat.Fight);
         }
 
         /// <summary>
@@ -1782,10 +2021,14 @@ namespace Gothic.Core.Services.Npc
                 if (candidate.IsDown()) continue;
                 // Culled NPCs don't perceive anything.
                 if (candidate.Go == null || !candidate.Go.activeInHierarchy) continue;
-                if (!candidate.Props.Perceptions.TryGetValue(perception, out var perceptionFunction) || perceptionFunction < 0) continue;
+                if (!candidate.Props.Perceptions.TryGetValue(perception, out var perceptionFunction) ||
+                    perceptionFunction < 0)
+                    continue;
 
-                // Passive perception range from Perc_SetRange(). Capped by senses_range in case the scripts never set it.
-                var range = Mathf.Min(_npcHelperService.GetPerceptionRange(perception), candidate.Instance.SensesRange / 100f);
+                // Passive perception range from Perc_SetRange(). Capped by senses_range in case the scripts never
+                // set it.
+                var range = Mathf.Min(_npcHelperService.GetPerceptionRange(perception),
+                    candidate.Instance.SensesRange / 100f);
                 if (Vector3.Distance(candidate.Go.transform.position, heroPos) > range) continue;
 
                 // Diagnostics: which NPC in which state got it (e.g. an NPC stuck in ZS_AssessFighter answering every

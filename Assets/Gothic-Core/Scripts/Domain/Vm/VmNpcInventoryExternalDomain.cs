@@ -223,7 +223,7 @@ namespace Gothic.Core.Domain.Vm
                 VmGothicEnums.WeaponState.W1H or VmGothicEnums.WeaponState.W2H when isHero
                     => _npcHelperService.HeroReadiedMeleeWeapon,
                 VmGothicEnums.WeaponState.W1H or VmGothicEnums.WeaponState.W2H
-                    => _npcHelperService.ExtNpcGetEquippedMeleeWeapon(npc),
+                    => _npcHelperService.GetFightEquippedMeleeWeapon(npc),
                 VmGothicEnums.WeaponState.Bow or VmGothicEnums.WeaponState.CBow
                     => _npcHelperService.GetScriptEquippedRangedWeapon(npc),
                 _ => null
@@ -253,7 +253,7 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         private void KeepChasingOutOfAmmo(NpcInstance npc)
         {
-            if (_npcHelperService.ExtNpcGetEquippedRangedWeapon(npc) == null)
+            if (_npcHelperService.GetFightEquippedRangedWeapon(npc) == null)
                 return;
 
             var aivar = _gameStateService.GothicVm.GetSymbolByName(DaedalusConst.AivLastHitByRangedWeapon)

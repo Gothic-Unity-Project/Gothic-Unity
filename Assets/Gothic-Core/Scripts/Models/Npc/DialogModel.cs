@@ -13,6 +13,14 @@ namespace Gothic.Core.Models.Npc
         public NpcContainer CurrentDialogNpc;
 
         /// <summary>
+        /// The NPC whose queue carries the hero's lines right now (the one he spoke to last in this dialog - in a
+        /// trialog not always CurrentDialogNpc). Nobody runs the VR hero's own queue: his other script actions
+        /// (AI_DrawWeapon, AI_PlayAni, ...) go into this queue too, to run in the script's order. Null before his
+        /// first line.
+        /// </summary>
+        public NpcContainer HeroLineQueueNpc;
+
+        /// <summary>
         /// Set from C# when the hero physically initiates dialog (collision/grab).
         /// False when the NPC initiates (e.g. important dialog walks to player).
         /// Used to suppress hero's reactive "hey" SVM lines for NPC-initiated conversations.
@@ -53,6 +61,7 @@ namespace Gothic.Core.Models.Npc
             CurrentOptions.Clear();
             GestureCount = 0;
             CurrentDialogNpc = null;
+            HeroLineQueueNpc = null;
             IsChoosing = false;
             ExitInfo = null;
         }

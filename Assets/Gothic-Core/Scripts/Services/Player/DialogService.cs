@@ -127,6 +127,8 @@ namespace Gothic.Core.Manager
             }
 
             _gameStateService.Dialogs.IsInDialog = true;
+            if (initialDialogStarting)
+                _gameStateService.Dialogs.HeroLineQueueNpc = null;
             _gameStateService.Dialogs.CurrentDialogNpc = npcContainer;
 
             // Mob dialogs have the hero as dialog partner - no head to follow and (free movement) no bubble around
@@ -290,6 +292,8 @@ namespace Gothic.Core.Manager
             npcTalkingTo.GetUserData().Props.AnimationQueue.Enqueue(new Output(
                 new AnimationAction(int0: speakerId, string0: outputName),
                 npcTalkingTo.GetUserData()));
+            if (isHero)
+                _gameStateService.Dialogs.HeroLineQueueNpc = npcTalkingTo.GetUserData();
         }
 
         /// <summary>
@@ -362,6 +366,7 @@ namespace Gothic.Core.Manager
                 target.GetUserData().Props.AnimationQueue.Enqueue(new OutputSvm(
                     new AnimationAction(int0: 0, string0: svmName),
                     heroContainer));
+                _gameStateService.Dialogs.HeroLineQueueNpc = target.GetUserData();
                 return;
             }
 
@@ -656,6 +661,7 @@ namespace Gothic.Core.Manager
             _gameStateService.Dialogs.IsInDialog = false;
             _gameStateService.Dialogs.WasPlayerInitiated = false;
             _gameStateService.Dialogs.CurrentDialogNpc = null;
+            _gameStateService.Dialogs.HeroLineQueueNpc = null;
             _gameStateService.Dialogs.IsChoosing = false;
             _gameStateService.Dialogs.ExitInfo = null;
             _heroHoldDomain.Release();

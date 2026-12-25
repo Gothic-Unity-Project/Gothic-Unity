@@ -240,18 +240,7 @@ namespace Gothic.Core.Models.Animations
         /// </summary>
         private float ClampFrame(int expectedFrame)
         {
-            // (2). calculate ratio between FpsSource and the animation's Fps.
-            var animationRatio = Track.Fps / Track.FpsSource;
-
-            // (1). Norm to start frame of 0. (2). Norm to fpsSource (==25 in G1).
-            var frame = (float)Math.Round((expectedFrame - Track.FirstFrame) * animationRatio);
-
-            // Reversed tracks play their samples back to front - the event timeline mirrors with them.
-            if (Track.Direction == AnimationDirection.Backward)
-                frame = Track.FrameCount - 1 - frame;
-
-            // (3). check for misaligned animation frame boundaries (if any).
-            return Mathf.Clamp(frame, 0, Track.FrameCount - 1);
+            return Track.GetEventFrame(expectedFrame);
         }
 
         [CanBeNull]

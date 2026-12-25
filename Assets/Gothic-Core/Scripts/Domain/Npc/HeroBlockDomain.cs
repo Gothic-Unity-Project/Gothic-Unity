@@ -201,7 +201,7 @@ namespace Gothic.Core.Domain.Npc
         /// </summary>
         private int GetNpcWeaponMaterial(NpcContainer attacker)
         {
-            return _npcHelperService.ExtNpcGetEquippedMeleeWeapon(attacker.Instance)?.Material ?? -1;
+            return _npcHelperService.GetFightEquippedMeleeWeapon(attacker.Instance)?.Material ?? -1;
         }
 
         /// <summary>
@@ -212,7 +212,7 @@ namespace Gothic.Core.Domain.Npc
             if (target.PrefabProps != null && target.PrefabProps.IsHero())
                 return _contextHeroBlockService.GetBlockWeaponMaterial(target);
 
-            return (_npcHelperService.ExtNpcGetEquippedMeleeWeapon(target.Instance) ??
+            return (_npcHelperService.GetFightEquippedMeleeWeapon(target.Instance) ??
                     (target.Props.CurrentItem >= 0 ? _vmCacheService.TryGetItemData(target.Props.CurrentItem) : null))
                 ?.Material ?? -1;
         }

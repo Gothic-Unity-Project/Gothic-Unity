@@ -1,5 +1,6 @@
 using Gothic.Core;
 using Gothic.Core.Adapters.Vob;
+using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -24,6 +25,7 @@ namespace Gothic.VR.Adapters.Player
     /// Updated on events only (NpcEquipmentChanged, HeroItemsChanged - every grab, release and holster change moves an
     /// item in or out of the inventory - and WorldSceneLoaded for holsters restored from a save). Per frame only the
     /// eyes' distance to the shown weapons is checked.
+    /// A cutscene's draw (VrHeroScenePose) moves the copy into the body's hand (MoveToHand) and back (MoveToHolsters).
     /// Save/load: nothing saved - the loaded equipment (NpcEquipmentChanged) and holsters (WorldSceneLoaded) rebuild
     /// it.
     /// </summary>
@@ -82,6 +84,44 @@ namespace Gothic.VR.Adapters.Player
             _ranged.Update(isBodyVisible, eyes, _eyeClearance);
         }
 
+        /// <summary>
+        /// A drawn weapon of this fight mode from its body slot into the body's hand (bows and crossbows the left one,
+        /// WeaponDrawRules). False if there is none on the body (not equipped, or the real one is in a hand/holster).
+        /// </summary>
+        public bool MoveToHand(WeaponState weaponState)
+        {
+            if (_body == null || !WeaponDrawRules.IsWeapon(weaponState))
+                return false;
+            if (_isDirty)
+                Refresh();
+
+            var slot = WeaponDrawRules.IsRanged(weaponState) ? _ranged : _melee;
+            var handName = WeaponDrawRules.GetHandSlotName(weaponState);
+            var hand = _body.FindChildRecursively(handName);
+            if (hand == null || !slot.IsShown || !slot.MoveTo(hand.transform))
+            {
+                Logger.Log($"[VRHeroBodyWeapons] No {weaponState} weapon on the body to draw into {handName}.",
+                    LogCat.VR);
+                return false;
+            }
+
+            Logger.Log($"[VRHeroBodyWeapons] {weaponState} weapon drawn into {handName}.", LogCat.VR);
+            return true;
+        }
+
+        /// <summary>
+        /// Drawn weapons back to their body slots (sheathed, or the cutscene is over). False if none was in the hand.
+        /// </summary>
+        public bool MoveToHolsters()
+        {
+            var wasInHand = _melee.IsInHand || _ranged.IsInHand;
+            if (wasInHand)
+                Logger.Log("[VRHeroBodyWeapons] Drawn weapon back to the body slot.", LogCat.VR);
+            _melee.MoveTo(null);
+            _ranged.MoveTo(null);
+            return wasInHand;
+        }
+
         private void OnNpcEquipmentChanged(NpcContainer npc)
         {
             if (npc != null && npc == _npcService.GetHeroContainer())
@@ -101,27 +141,23 @@ namespace Gothic.VR.Adapters.Player
         private void Refresh()
         {
             _isDirty = false;
-            ItemInstance melee = null;
-            ItemInstance ranged = null;
-            var hero = _npcService.GetHeroContainer();
-            var equipped = hero?.Props?.EquippedItems;
-            if (equipped != null)
-            {
-                for (var i = 0; i < equipped.Count; i++)
-                {
-                    var item = equipped[i];
-                    if (item.GetHolsterSlotName() == null)
-                        continue;
-                    // A ranged flag wins over a melee one (ItemInstanceExtension.GetColliderKind).
-                    if (item.IsRangedWeapon())
-                        ranged ??= item;
-                    else
-                        melee ??= item;
-                }
-            }
+            // The same weapons the scripts and NPCs' fights see as equipped (ItemInstanceExtension).
+            var equipped = _npcService.GetHeroContainer()?.Props?.EquippedItems;
+            RefreshSlot(_melee, WithHolsterSlot(equipped.GetEquippedMeleeWeapon()));
+            RefreshSlot(_ranged, WithHolsterSlot(equipped.GetEquippedRangedWeapon()));
+        }
 
-            RefreshSlot(_melee, melee);
-            RefreshSlot(_ranged, ranged);
+        /// <summary>
+        /// The weapon, or null if it has no body slot to hang at (a weapon flag on top of another main flag).
+        /// </summary>
+        private static ItemInstance WithHolsterSlot(ItemInstance item)
+        {
+            if (item == null || item.GetHolsterSlotName() != null)
+                return item;
+
+            Logger.Log($"[VRHeroBodyWeapons] {item.Name} has no body slot (mainflag {item.MainFlag}) - not shown.",
+                LogCat.VR);
+            return null;
         }
 
         private void RefreshSlot(VrHeroBodyWeaponSlot slot, ItemInstance item)

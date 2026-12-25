@@ -312,7 +312,7 @@ namespace Gothic.Core.Domain.Vm
 
         public void AI_ReadyMeleeWeapon(NpcInstance npc)
         {
-            _npcAiService.ExtAiDrawWeapon(npc);
+            _npcAiService.ExtAiReadyMeleeWeapon(npc);
         }
 
         public void AI_ReadyRangedWeapon(NpcInstance npc)
