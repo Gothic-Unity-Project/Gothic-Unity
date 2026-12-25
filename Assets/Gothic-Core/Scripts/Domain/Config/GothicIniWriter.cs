@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Gothic.Core.Logging;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -9,18 +10,33 @@ namespace Gothic.Core.Domain.Config
 {
     public class GothicIniWriter
     {
+        // Latin-1 maps every byte to one char and back: bytes we don't understand (ANSI umlauts, UTF-8) stay as they were.
+        private const int _byteTransparentCodePage = 28591;
+        // A UTF-8 byte order mark as Latin-1 reads it.
+        private const string _utf8BomAsLatin1 = "\u00EF\u00BB\u00BF";
+
         private string _iniFilePath;
-        
+
         public GothicIniWriter(string iniFilePath)
         {
             _iniFilePath = iniFilePath;
         }
-        
+
         /// <summary>
         /// A failed write is logged, never thrown: the menus keep working and the value stays active for this session.
         /// </summary>
         public void WriteSetting(string section, string key, string value)
         {
+            // Mods (MEM_SetGothOpt) hand us any string: a line break or a bracket would break the file's structure.
+            if (string.IsNullOrWhiteSpace(section) || string.IsNullOrWhiteSpace(key) ||
+                section.IndexOfAny(new[] { '[', ']', '\r', '\n' }) >= 0 ||
+                key.IndexOfAny(new[] { '=', '[', ']', ';', '\r', '\n' }) >= 0)
+            {
+                Logger.LogWarning($"Couldn't write setting [{section}]{key}: invalid section or key.", LogCat.Misc);
+                return;
+            }
+            value = (value ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
+
             try
             {
                 // Linux and Android are case-sensitive (e.g. Wine/Proton writes GOTHIC.INI). Like IniLoader,
@@ -54,84 +70,47 @@ namespace Gothic.Core.Domain.Config
                 File.Copy(iniFilePath, backupPath);
         }
 
-        private bool IsGothicUnitySetting(string section)
+        private static bool IsGothicUnitySetting(string section)
         {
             return section.Contains("VR");
         }
-        
+
         /// <summary>
-        /// Setting is only written if:
-        /// a. Section + Key is found -> Update
-        /// b. !Section + !Key is found -> Create section and key, but only if isCreateSettingAllowed=true
-        /// c. Section + !Key is found -> Create key, but only if isCreateSettingAllowed=true
+        /// Like the original engine (zCOption), a key that doesn't exist yet is created: mods write their own options
+        /// (e.g. [AST] bMainDiff of New Balance) and read them back after a restart. The file keeps its line endings,
+        /// its bytes and all other lines.
         /// </summary>
-        private void WriteSetting(string iniFilePath, string section, string key, string value,
-            bool isCreateSettingAllowed)
+        private static void WriteSetting(string iniFilePath, string section, string key, string value,
+            bool isGothicUnitySetting)
         {
-            var lines = File.ReadAllLines(iniFilePath).ToList();
-            if (isCreateSettingAllowed)
-            {
-                WriteSettingInSection(lines, section, key, value);
-                File.WriteAllLines(iniFilePath, lines);
-                return;
-            }
+            var encoding = Encoding.GetEncoding(_byteTransparentCodePage);
+            var text = File.ReadAllText(iniFilePath, encoding);
+            var newLine = text.Contains("\r\n") ? "\r\n" : "\n";
+            var isEndingWithNewLine = text.EndsWith("\n");
 
-            var sectionFound = false;
-            var keyFound = false;
-            
-            for (var i = 0; i < lines.Count; i++)
-            {
-                var line = lines[i].Trim();
-                
-                if (line.StartsWith("[") && line.EndsWith("]"))
-                {
-                    // We passed the section already, where our key is located.
-                    if (sectionFound)
-                        break;
+            var lines = text.Length == 0
+                ? new List<string>()
+                : text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None).ToList();
+            if (isEndingWithNewLine)
+                lines.RemoveAt(lines.Count - 1);
 
-                    sectionFound = line.Equals($"[{section}]", StringComparison.OrdinalIgnoreCase);
-                    continue;
-                }
-        
-                if (!sectionFound) 
-                    continue;
-                
-                if (!line.Contains("=")) 
-                    continue;
-                
-                var parts = line.Split('=');
-                if (parts[0].Trim() == key)
-                {
-                    lines[i] = $"{key}={value}";
-                    keyFound = true;
-                    break;
-                }
-            }
+            if (WriteSettingInSection(lines, section, key, value, isGothicUnitySetting))
+                Logger.Log($"Gothic.ini: created [{section}] {key}={value}", LogCat.Misc);
 
-            if (!keyFound && !isCreateSettingAllowed)
-            {
-                Logger.LogError($"Couldn't write setting [{section}]{key}.", LogCat.Misc);
-                return;
-            }
-
-            if (!sectionFound)
-                lines.Add($"[{section}]");
-            
-            if (!keyFound)
-                lines.Add($"{key}={value}");
-        
-            
-            // Write full file now
-            File.WriteAllLines(iniFilePath, lines);
+            File.WriteAllText(iniFilePath, string.Join(newLine, lines) + (isEndingWithNewLine ? newLine : ""),
+                encoding);
         }
 
         /// <summary>
-        /// A key that may be created goes to the end of its own section. Appending it to the end of the file put it
-        /// into the last section, where it wasn't found the next time: every change added another line (marvinPanel
-        /// 20 times), and the loader takes the last value of a key in the whole file. Duplicates in the own section
-        /// and stray copies in other VR sections (from that bug) are removed.
+        /// A key goes to the end of its own section, a missing section to the end of the file. Appending a key to the
+        /// end of the file put it into the last section, where it wasn't found the next time: every change added
+        /// another line (marvinPanel 20 times), and the loader takes the last value of a key in the whole file.
+        /// Duplicates in the own section are removed, and for our VR settings also stray copies in other VR sections
+        /// (from that bug). Comment lines (;) are never touched.
         /// </summary>
-        private static void WriteSettingInSection(List<string> lines, string section, string key, string value)
+        /// <returns>True if the key didn't exist and was created.</returns>
+        private static bool WriteSettingInSection(List<string> lines, string section, string key, string value,
+            bool isGothicUnitySetting)
         {
             var currentSection = string.Empty;
             var insertAt = -1;
@@ -139,15 +118,23 @@ namespace Gothic.Core.Domain.Config
             for (var i = 0; i < lines.Count; i++)
             {
                 var line = lines[i].Trim();
+                if (i == 0 && line.StartsWith(_utf8BomAsLatin1, StringComparison.Ordinal))
+                    line = line.Substring(_utf8BomAsLatin1.Length).Trim();
                 if (line.StartsWith("[") && line.EndsWith("]"))
                 {
                     currentSection = line.Substring(1, line.Length - 2);
+                    // An empty own section gets the key right below its header.
+                    if (currentSection.Equals(section, StringComparison.OrdinalIgnoreCase))
+                        insertAt = i + 1;
                     continue;
                 }
 
                 var isOwnSection = currentSection.Equals(section, StringComparison.OrdinalIgnoreCase);
                 if (isOwnSection && line.Length > 0)
                     insertAt = i + 1;
+
+                if (line.StartsWith(";"))
+                    continue;
 
                 var separator = line.IndexOf('=');
                 if (separator <= 0 ||
@@ -156,10 +143,11 @@ namespace Gothic.Core.Domain.Config
 
                 if (isOwnSection && !isKeyWritten)
                 {
-                    lines[i] = $"{key}={value}";
+                    // Keep the key as the file spells it, and any indentation.
+                    lines[i] = lines[i].Substring(0, lines[i].IndexOf('=') + 1) + value;
                     isKeyWritten = true;
                 }
-                else if (isOwnSection || currentSection.Contains("VR"))
+                else if (isOwnSection || (isGothicUnitySetting && currentSection.Contains("VR")))
                 {
                     lines.RemoveAt(i);
                     if (insertAt > i)
@@ -169,15 +157,16 @@ namespace Gothic.Core.Domain.Config
             }
 
             if (isKeyWritten)
-                return;
+                return false;
 
             if (insertAt < 0)
             {
                 lines.Add($"[{section}]");
                 lines.Add($"{key}={value}");
-                return;
+                return true;
             }
             lines.Insert(insertAt, $"{key}={value}");
+            return true;
         }
     }
 }

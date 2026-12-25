@@ -119,6 +119,42 @@ namespace Gothic.Core.Services.UI
             return spriteAsset;
         }
 
+        /// <summary>
+        /// Width in pixels of the text in Gothic's font (zCFont::GetFontX): the sum of its letters' widths from the
+        /// .fnt. 0 if the font doesn't exist.
+        /// </summary>
+        public int GetTextWidth(string fontName, string text)
+        {
+            if (string.IsNullOrEmpty(text) || !TryGetFontData(fontName, out var font))
+                return 0;
+
+            var width = 0;
+            foreach (var letter in _gameStateService.Encoding.GetBytes(text))
+            {
+                if (letter < font.Glyphs.Count)
+                    width += font.Glyphs[letter].width;
+            }
+            return width;
+        }
+
+        /// <summary>
+        /// Height in pixels of a line in Gothic's font (zCFont::GetFontY). 0 if the font doesn't exist.
+        /// </summary>
+        public int GetFontHeight(string fontName)
+        {
+            return TryGetFontData(fontName, out var font) ? (int)font.Height : 0;
+        }
+
+        private bool TryGetFontData(string fontName, out ZenKit.IFont font)
+        {
+            font = string.IsNullOrEmpty(fontName) ? null : _resourceCacheService.TryGetFont(fontName);
+            if (font == null)
+                Logger.LogWarningOnce($"FontService.Metrics.{fontName}",
+                    $"[{nameof(FontService)}] No font {fontName} to measure text with - 0 px (logged once).",
+                    LogCat.Ui);
+            return font != null;
+        }
+
         private Material GetDefaultSpriteMaterial(Texture2D spriteSheet = null)
         {
             ShaderUtilities.GetShaderPropertyIDs();

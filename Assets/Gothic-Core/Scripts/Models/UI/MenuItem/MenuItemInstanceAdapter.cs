@@ -15,8 +15,23 @@ namespace Gothic.Core.Model.UI.MenuItem
 
             if (_menuItemInstance.GetOnSelAction(0) == MenuItemSelectAction.StartMenu)
             {
-                MenuInstance = new MenuInstanceAdapter(_menuItemInstance.GetOnSelActionS(0), parentAbstractMenu);
+                var subMenuName = _menuItemInstance.GetOnSelActionS(0);
+                // A mod's menu that opens one of the menus it came from (a page's "back" as a new menu) would build
+                // the tree forever. That menu already exists further up, opening it by name still works.
+                if (!IsAncestor(subMenuName, parentAbstractMenu))
+                    MenuInstance = new MenuInstanceAdapter(subMenuName, parentAbstractMenu);
             }
+        }
+
+        private static bool IsAncestor(string menuName, AbstractMenuInstance menu)
+        {
+            for (var current = menu; current != null; current = current.Parent)
+            {
+                if (current.Name == menuName)
+                    return true;
+            }
+
+            return false;
         }
 
 

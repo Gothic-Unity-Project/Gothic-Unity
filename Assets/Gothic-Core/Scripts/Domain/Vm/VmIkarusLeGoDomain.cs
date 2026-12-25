@@ -52,8 +52,11 @@ namespace Gothic.Core.Domain.Vm
         private VmLeGoFrameFunctionsDomain _frameFunctions;
         private readonly VmIkarusMoverDomain _movers = new();
         private readonly VmEngineCallDomain _engineCalls = new();
+        private readonly VmLeGoScreenDomain _screen = new();
+        private readonly VmLeGoItemDomain _items = new();
 
-        // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits.
+        // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits, the ApplySomeSettings ones when the
+        // options menu closes.
         private readonly VmLeGoHookEngineDomain _hookEngine = new();
         private VmExternalGuard _guard;
 
@@ -113,6 +116,8 @@ namespace Gothic.Core.Domain.Vm
             SetupDiagnosticFunctions();
             SetupHookEngineFunctions();
             SetupVisualFunctions();
+            _screen.Init(_guard, _memory);
+            _items.Init(_guard, _memory);
             // Before the Trialoge functions: without an Ikarus zCMover their MEM_SearchVobByName stub stays.
             var isSearchingMovers = _movers.Init(_guard, _memory);
             _engineCalls.Init(_guard, _hookEngine.IsRegistered);
@@ -212,6 +217,8 @@ namespace Gothic.Core.Domain.Vm
             _coroutines.Clear();
 
             _frameFunctions?.Stop();
+            _screen.Stop();
+            _items.Stop();
             _hookEngine.Stop();
             _movers.Stop();
             _engineCalls.Stop();
@@ -698,6 +705,10 @@ namespace Gothic.Core.Domain.Vm
             // Stored as given (like zCOption) and written into Gothic.ini, a missing key is created there.
             vm.OverrideFunction<string, string, string>("MEM_SetGothOpt", (section, key, value) =>
             {
+                // Some mods set their options again and again: only a change touches the file.
+                if (_configService.Gothic.GetString(key, null) == value)
+                    return;
+
                 Logger.Log($"[Ikarus] MEM_SetGothOpt([{section}] {key}={value})", LogCat.ZenKit);
                 _configService.Gothic.SetString(section, key, value);
             });
@@ -975,12 +986,7 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            var arrayOffset = (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember;
-            var countOffset = (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember;
-            var array = _memory.ReadInt(stream + arrayOffset);
-            var elements = new int[Math.Max(0, _memory.ReadInt(stream + countOffset))];
-            for (var i = 0; i < elements.Length; i++)
-                elements[i] = _memory.ReadInt(array + i * 4);
+            var elements = _memory.ReadZCArray(stream);
             var breakValue = vm.GetSymbolByName("RBREAK")?.GetInt(0) ?? -42;
 
             _nestedCalls++;

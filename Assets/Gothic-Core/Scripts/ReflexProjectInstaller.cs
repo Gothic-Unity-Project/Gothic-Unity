@@ -169,6 +169,7 @@ namespace Gothic.Core
 
             // UI
             containerBuilder.AddSingleton(typeof(FontService));
+            containerBuilder.AddSingleton(typeof(ScriptScreenService));
             containerBuilder.AddSingleton(typeof(UIEventsService));
             containerBuilder.AddSingleton(typeof(LocalizationService));
             containerBuilder.AddSingleton(typeof(ColorVisionService));

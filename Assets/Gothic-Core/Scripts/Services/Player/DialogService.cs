@@ -14,6 +14,7 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Dialog;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Player;
 using Gothic.Core.Services.Vm;
@@ -29,6 +30,7 @@ namespace Gothic.Core.Manager
 {
     public class DialogService
     {
+        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ContextDialogService _contextDialogService;
         [Inject] private readonly NpcService _npcService;
@@ -45,6 +47,8 @@ namespace Gothic.Core.Manager
 
         private const float _heroQueueActionTimeout = 30f;
         private bool _isHeroQueueRunning;
+        // Counts the hero queue's runs: a run that isn't the last one stops (a new mob dialog started meanwhile).
+        private int _heroQueueRun;
 
         /// <summary>
         /// A dialog is open or the hero's queue is about to open one (a mob's _S1 queued AI_ProcessInfos). Like the
@@ -54,6 +58,7 @@ namespace Gothic.Core.Manager
         public bool IsBusy => _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning;
 
         private readonly DialogHeroHoldDomain _heroHoldDomain = new DialogHeroHoldDomain().Inject();
+        private readonly DialogHighlightDomain _highlightDomain = new();
 
         /// <summary>
         /// A dialog with more than one NPC (LeGo).
@@ -78,6 +83,7 @@ namespace Gothic.Core.Manager
         {
             // The hero queue's coroutine stops with the scene without its finally - the flag would block mobs (IsBusy).
             _isHeroQueueRunning = false;
+            _heroQueueRun++;
             var dialogNpc = _gameStateService.Dialogs.CurrentDialogNpc;
             if (!_gameStateService.Dialogs.IsInDialog || dialogNpc == null)
                 return;
@@ -104,6 +110,10 @@ namespace Gothic.Core.Manager
         /// </summary>
         public void StartDialog(NpcContainer npcContainer, bool initialDialogStarting)
         {
+            // Co-op spectator: only watches the host's dialogs (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return;
+
             var isFreeMovement = _heroHoldDomain.IsFreeMovementOn();
 
             // A dialog closed in between (e.g. the NPC drew its weapon) isn't reopened by the NPC's queued
@@ -118,6 +128,7 @@ namespace Gothic.Core.Manager
                 Logger.Log($"[Dialog] {npcContainer.Instance.GetName(NpcNameSlot.Slot0)}: hero farther than " +
                            $"{_heroHoldDomain.GetStartMaxDistance(isFreeMovement)} m - dialog not started",
                     LogCat.Dialog);
+                GlobalEventDispatcher.DialogStartRefused.Invoke();
                 // Not the cleanup of a dialog with someone else that is going on.
                 if (!_gameStateService.Dialogs.IsInDialog || _gameStateService.Dialogs.CurrentDialogNpc == npcContainer)
                     StopDialog(npcContainer);
@@ -133,6 +144,7 @@ namespace Gothic.Core.Manager
             }
 
             _gameStateService.Dialogs.IsInDialog = true;
+            GlobalEventDispatcher.DialogOpened.Invoke();
             if (initialDialogStarting)
                 _gameStateService.Dialogs.HeroLineQueueNpc = null;
             _gameStateService.Dialogs.CurrentDialogNpc = npcContainer;
@@ -361,6 +373,17 @@ namespace Gothic.Core.Manager
         {
             var isHero = IsHero(npc);
 
+            // He says it to himself, like ExtAiOutput: The Chronicles Of Myrtana's notice board before the first night
+            // (NEWSBOARD_SILBACH_S1: B_Say(hero, hero, "$MARVIN_QuestRefused2") - "Mam ważniejsze sprawy na głowie").
+            // Not in an NPC's queue, and the hero's own queue only runs in mob dialogs: the line was dropped.
+            if (isHero && (target?.GetUserData() == null || IsHero(target)))
+            {
+                Logger.Log($"[Dialog] Hero says {svmName} to himself.", LogCat.Dialog);
+                _unityMonoService.StartCoroutine(RunMonologue(new OutputSvm(
+                    new AnimationAction(int0: 0, string0: svmName), npc.GetUserData())));
+                return;
+            }
+
             // Hero SVM: enqueue on target's queue (hero's queue is never processed); hero container provides voice ID.
             if (isHero && target != null)
             {
@@ -412,32 +435,68 @@ namespace Gothic.Core.Manager
         /// </summary>
         public void ExtInfoClearChoices(int info)
         {
-            _gameStateService.Dialogs.CurrentOptions.Clear();
+            var dialogs = _gameStateService.Dialogs;
+            if (IsOtherInfo(info))
+                dialogs.OtherInfoOptions.Remove(info);
+            else
+                dialogs.CurrentOptions.Clear();
         }
 
         public void ExtInfoAddChoice(int info, string text, int function)
         {
-            // Check if we need to change current instance as it wasn't cleared before.
-            var oldInstance = _gameStateService.Dialogs.CurrentInstance;
-
-            // First entry of current dialog to add
-            if (oldInstance == null)
-            {
-                _gameStateService.Dialogs.CurrentInstance = _gameStateService.Dialogs.Instances.First(i => i.Index == info);
-                _gameStateService.Dialogs.CurrentOptions.Clear();
-            }
-            else if (oldInstance.Index != info)
-            {
-                throw new Exception("Previous Dialog wasn't cleared. Gothic bug? " +
-                                    $"Desc={oldInstance.Description}, Npc={oldInstance.Npc}, Info= {oldInstance.Information}");
-            }
-
-            // Add new entry
-            _gameStateService.Dialogs.CurrentOptions.Add(new DialogOption
+            var dialogs = _gameStateService.Dialogs;
+            var option = new DialogOption
             {
                 Text = text,
                 Function = function
-            });
+            };
+
+            // Like the engine, the choices belong to the info named: one of another info (The Chronicles Of Myrtana:
+            // DIA_Folkard_SQ109_StartQuest fills DIA_Folkard_SQ109_TakeQuest's too) waits there until it is picked.
+            // It threw before - and the Info_ClearChoices of that other info had wiped the running one's choices.
+            if (IsOtherInfo(info))
+            {
+                if (!dialogs.OtherInfoOptions.TryGetValue(info, out var options))
+                    dialogs.OtherInfoOptions[info] = options = new List<DialogOption>();
+                options.Add(option);
+                Logger.Log($"[Dialog] Choice '{text}' kept for info {info} (another info than the running " +
+                           $"{dialogs.CurrentInstance.Index}).", LogCat.Dialog);
+                return;
+            }
+
+            // First entry of current dialog to add
+            if (dialogs.CurrentInstance == null)
+            {
+                dialogs.CurrentInstance = dialogs.Instances.FirstOrDefault(i => i.Index == info);
+                dialogs.CurrentOptions.Clear();
+            }
+
+            dialogs.CurrentOptions.Add(option);
+        }
+
+        /// <summary>
+        /// The info isn't the one whose choices are shown now.
+        /// </summary>
+        private bool IsOtherInfo(int info)
+        {
+            var current = _gameStateService.Dialogs.CurrentInstance;
+            return current != null && current.Index != info;
+        }
+
+        /// <summary>
+        /// Choices another info's function gave this info come up with it (before its own function runs: that one may
+        /// clear them).
+        /// </summary>
+        private void TakeOverKeptChoices(InfoInstance info)
+        {
+            var dialogs = _gameStateService.Dialogs;
+            if (!dialogs.OtherInfoOptions.Remove(info.Index, out var options))
+                return;
+
+            dialogs.CurrentOptions.Clear();
+            dialogs.CurrentOptions.AddRange(options);
+            Logger.Log($"[Dialog] Info {info.Index} comes with {options.Count} choice(s) another info gave it.",
+                LogCat.Dialog);
         }
 
         /// <summary>
@@ -513,21 +572,41 @@ namespace Gothic.Core.Manager
 
             MobDialogAnchor = anchor;
             _isHeroQueueRunning = false;
+            _heroQueueRun++;
             _npcService.GetHeroContainer()?.Props.AnimationQueue.Clear();
         }
 
         /// <summary>
-        /// Called after the mob's [onStateFunc]_S1: if it didn't open a dialog, the anchor goes again.
+        /// Called after the mob's [onStateFunc]_S1: if it didn't open a dialog, the anchor goes again. What _S1 queued
+        /// on the hero without one runs first: The Chronicles Of Myrtana's notice board before the first night
+        /// (NEWSBOARD_SILBACH_S1) refuses with AI_UseMob(hero, -1). Nothing ran it - the anchor stayed and the board
+        /// stayed in use.
         /// </summary>
         public void ReleaseUnusedMobDialogAnchor()
         {
-            var heroQueue = _npcService.GetHeroContainer()?.Props.AnimationQueue;
-            var isDialogPending = _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning ||
-                                  (heroQueue != null && heroQueue.Count > 0);
-            if (MobDialogAnchor == null || isDialogPending)
+            if (MobDialogAnchor == null || _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning)
                 return;
 
+            var hero = _npcService.GetHeroContainer();
+            if (hero != null && hero.Props.AnimationQueue.Count > 0)
+            {
+                Logger.Log("[MobDialog] The mob's _S1 opened no dialog - running its " +
+                           $"{hero.Props.AnimationQueue.Count} hero action(s) before the mob rests.", LogCat.Dialog);
+                _unityMonoService.StartCoroutine(RunHeroQueueAndReleaseAnchor(hero));
+                return;
+            }
+
             DestroyMobDialogAnchor();
+        }
+
+        private IEnumerator RunHeroQueueAndReleaseAnchor(NpcContainer hero)
+        {
+            var anchor = MobDialogAnchor;
+            yield return RunHeroQueue(hero);
+
+            // A queued AI_ProcessInfos opened the dialog after all, or the hero went on to another mob.
+            if (MobDialogAnchor == anchor && !_gameStateService.Dialogs.IsInDialog)
+                DestroyMobDialogAnchor();
         }
 
         /// <summary>
@@ -593,6 +672,7 @@ namespace Gothic.Core.Manager
 
         private IEnumerator RunHeroQueue(NpcContainer hero)
         {
+            var run = ++_heroQueueRun;
             _isHeroQueueRunning = true;
 
             // StartCoroutine runs synchronously until the first yield. Wait a frame, so AI_ProcessInfos(hero) called
@@ -602,13 +682,14 @@ namespace Gothic.Core.Manager
             try
             {
                 var queue = hero.Props.AnimationQueue;
-                while (queue.Count > 0)
+                while (run == _heroQueueRun && queue.Count > 0)
                 {
                     var action = queue.Dequeue();
                     var startTime = Time.time;
                     var isRunning = TryRunHeroAction(action, isStart: true);
 
-                    while (isRunning && !action.IsFinished() && Time.time - startTime < _heroQueueActionTimeout)
+                    while (run == _heroQueueRun && isRunning && !action.IsFinished() &&
+                           Time.time - startTime < _heroQueueActionTimeout)
                     {
                         yield return null;
                         isRunning = TryRunHeroAction(action, isStart: false);
@@ -618,7 +699,9 @@ namespace Gothic.Core.Manager
             finally
             {
                 // Unity does not dispose stopped coroutines (scene change) - PrepareMobDialog resets the flag again.
-                _isHeroQueueRunning = false;
+                // A newer run keeps it.
+                if (run == _heroQueueRun)
+                    _isHeroQueueRunning = false;
             }
         }
 
@@ -671,6 +754,22 @@ namespace Gothic.Core.Manager
         }
 
         /// <summary>
+        /// The player points at a C_Info line of the dialog box (Gothic's highlighted choice).
+        /// </summary>
+        public void HighlightInfo(InfoInstance infoInstance)
+        {
+            _highlightDomain.HighlightInfo(_gameStateService.Dialogs, infoInstance);
+        }
+
+        /// <summary>
+        /// The player points at a line added with Info_AddChoice.
+        /// </summary>
+        public void HighlightChoice(DialogOption option)
+        {
+            _highlightDomain.HighlightChoice(_gameStateService.Dialogs, option);
+        }
+
+        /// <summary>
         /// Who says a line of the dialog right now, null if nobody does.
         /// </summary>
         public NpcContainer GetTalking()
@@ -678,7 +777,7 @@ namespace Gothic.Core.Manager
             if (!_gameStateService.Dialogs.IsInDialog)
                 return null;
             var partner = _gameStateService.Dialogs.CurrentDialogNpc;
-            return partner?.Props.CurrentAction is Output ? partner : null;
+            return Trialogue.GetTalking() ?? (partner?.Props.CurrentAction is Output ? partner : null);
         }
 
         /// <summary>
@@ -687,6 +786,7 @@ namespace Gothic.Core.Manager
         public void SkipCurrentDialogLine(NpcProperties props)
         {
             props = Trialogue.GetTalking()?.Props ?? props;
+            GlobalEventDispatcher.NpcLineSkipped.Invoke();
 
             if (props.CurrentAction.GetType() == typeof(Output))
             {
@@ -713,6 +813,7 @@ namespace Gothic.Core.Manager
             if (npc.PrefabProps?.AnimationHeadHandler != null)
                 npc.PrefabProps.AnimationHeadHandler.StopDialogLookAt();
 
+            _highlightDomain.Clear();
             _contextDialogService.HideDialog();
             _contextDialogService.EndDialog();
 
@@ -734,6 +835,7 @@ namespace Gothic.Core.Manager
             // Set a new CurrentInstance for potential sub-dialog choices to fetch later.
             _gameStateService.Dialogs.CurrentInstance = npcContainer.Props.Dialogs
                 .First(d => d.Information == infoInstance.Information);
+            TakeOverKeptChoices(_gameStateService.Dialogs.CurrentInstance);
 
             // Add entry to list of "told" information if it is main element only. (Sub-dialogs will never be reached again as main one (entry point) is already told)
             AddNpcInfoTold(infoInstance.Index);
@@ -748,6 +850,7 @@ namespace Gothic.Core.Manager
         private void CallInformation(NpcContainer npcContainer, int information, bool isTrade = false)
         {
             _contextDialogService.HideDialog();
+            _highlightDomain.Clear();
             _gameStateService.Dialogs.IsChoosing = false;
             _gameStateService.Dialogs.ExitInfo = null;
 

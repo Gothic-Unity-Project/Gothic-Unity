@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Gothic.Core.Const;
 using ZenKit;
 
 namespace Gothic.Core.Domain.Vm
@@ -27,6 +28,9 @@ namespace Gothic.Core.Domain.Vm
 
         // Below are null pointers plus a field's offset - nothing a script writes there can be meant.
         private const int _engineStart = 0x1_0000;
+
+        // A zCArray read (ReadZCArray) holds no more elements: LeGo's arrays of a game are far smaller.
+        private const int _maxArrayElements = 1 << 16;
 
         private readonly Action<int, int> _reportEngineAccess;
         private readonly Func<Encoding> _getEncoding;
@@ -314,6 +318,44 @@ namespace Gothic.Core.Domain.Vm
             return TryGetBlock(address, length, out var block, out var offset)
                 ? _getEncoding().GetString(block, offset, length)
                 : string.Empty;
+        }
+
+        /// <summary>
+        /// The elements of the zCArray (of ints or pointers) at this address - empty for 0. At most 65536: a count read
+        /// from memory that isn't an array must not allocate gigabytes.
+        /// </summary>
+        public int[] ReadZCArray(int address)
+        {
+            if (address == 0)
+                return Array.Empty<int>();
+
+            var elements = ReadInt(address + ZenGineAddresses.ZCArrayOffsets.Array);
+            var count = Math.Clamp(ReadInt(address + ZenGineAddresses.ZCArrayOffsets.NumInArray), 0,
+                _maxArrayElements);
+            var result = new int[count];
+            for (var i = 0; i < count; i++)
+                result[i] = ReadInt(elements + i * 4);
+            return result;
+        }
+
+        /// <summary>
+        /// The zCArray at this address holds these elements: in its own memory, a larger one if they don't fit.
+        /// </summary>
+        public void WriteZCArray(int address, IReadOnlyList<int> elements)
+        {
+            if (address == 0)
+                return;
+
+            var array = ReadInt(address + ZenGineAddresses.ZCArrayOffsets.Array);
+            if (elements.Count > ReadInt(address + ZenGineAddresses.ZCArrayOffsets.NumAlloc))
+            {
+                array = Realloc(array, elements.Count * 4);
+                WriteInt(address + ZenGineAddresses.ZCArrayOffsets.Array, array);
+                WriteInt(address + ZenGineAddresses.ZCArrayOffsets.NumAlloc, elements.Count);
+            }
+            for (var i = 0; i < elements.Count; i++)
+                WriteInt(array + i * 4, elements[i]);
+            WriteInt(address + ZenGineAddresses.ZCArrayOffsets.NumInArray, elements.Count);
         }
 
         /// <summary>
