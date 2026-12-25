@@ -30,6 +30,9 @@ namespace Gothic.Core.Adapters.Properties
         // WayNet
         public WayPoint CurrentWayPoint;
         public FreePoint CurrentFreePoint;
+        // The loop of the pose a loaded NPC was saved in (S_LEAN, NpcPosesSaveSection). AiHandler plays it once when the
+        // NPC is built, then clears it.
+        public string SavedPoseAnimation;
 
         // NPC items/talents/...
         // Changed only by NpcContainerExtension (AddEquippedItem, RemoveEquippedItem(s), SetEquippedItems): each change

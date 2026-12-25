@@ -144,6 +144,7 @@ namespace Gothic.Core.Services.World
             RegisterSection(new ScriptVarsSaveSection().Inject());
             RegisterSection(new SkySaveSection().Inject());
             RegisterSection(new MobStatesSaveSection().Inject());
+            RegisterSection(new NpcPosesSaveSection().Inject());
             RegisterSection(new AchievementRunSaveSection().Inject());
             RegisterSection(new ScriptLogPagesSaveSection().Inject());
 

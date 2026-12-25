@@ -74,6 +74,8 @@ namespace Gothic.Core.Const
         public const string GCanNotCast = "G_CanNotCast";
         public const string GCanNotUse = "G_CanNotUse";
         public const string PlayerPlunderIsEmpty = "player_plunder_is_empty";
+        // The Chronicles Of Myrtana 2.0 (Gothic 2 mod): traders and the hero's party members can't be robbed.
+        public const string CIsUnlootable = "C_ISUNLOOTABLE";
 
         // "12 Items received!" message of B_GiveInvItems (PrintItemsTaken): text, Y position and display time.
         // G1 name first, G2 name second.

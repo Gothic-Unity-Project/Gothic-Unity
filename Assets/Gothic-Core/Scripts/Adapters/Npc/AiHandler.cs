@@ -86,6 +86,32 @@ namespace Gothic.Core.Adapters.Npc
             // Knocked out ones lie there too until ZS_Unconscious ends (a loaded game, the NPC coming back into view).
             else if (IsUnconsciousFromStart())
                 StartUnconscious();
+            // A loaded NPC keeps the pose it was saved in (leaning on a wall, sitting on the ground).
+            else if (Properties.SavedPoseAnimation != null)
+                StartSavedPose();
+        }
+
+        /// <summary>
+        /// Like OpenGothic (it saves the pose), the saved loop plays at once, without its transition: the state's loop
+        /// (ZS_Lean_Loop) sees BS_SIT and the free point (NpcPosesSaveSection) and leaves the NPC as he is. Played again,
+        /// the transition's root motion moved him a second time from where the first one had left him - into the tree
+        /// he leaned on, or on top of it.
+        /// </summary>
+        private void StartSavedPose()
+        {
+            var animation = Properties.SavedPoseAnimation;
+            Properties.SavedPoseAnimation = null;
+
+            if (Properties.BodyState != VmGothicEnums.BodyState.BsSit)
+            {
+                Logger.LogWarning($"[AiHandler] {NpcInstance.GetName(NpcNameSlot.Slot0)}: saved pose {animation} " +
+                                  $"skipped - body state is {Properties.BodyState}", LogCat.Ai);
+                return;
+            }
+
+            Properties.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(animation), NpcData));
+            Logger.Log($"[AiHandler] {NpcInstance.GetName(NpcNameSlot.Slot0)}: keeps the saved pose {animation} " +
+                       $"(free point {Properties.CurrentFreePoint?.Name ?? "none"})", LogCat.Ai);
         }
 
         private bool IsInZsDead()
@@ -880,6 +906,15 @@ namespace Gothic.Core.Adapters.Npc
             Properties.StateTime = 0.0f;
 
             LeaveMobToStartOver();
+
+            // A pose without a mob (leaning, sitting on the ground) ends like a mob's: kept, the NPC stood at its routine
+            // waypoint with BS_SIT and ZS_Lean_Loop never walked back to lean again.
+            if (Properties.BodyState == VmGothicEnums.BodyState.BsSit && !NpcData.IsUsingMob())
+            {
+                Properties.BodyState = VmGothicEnums.BodyState.BsStand;
+                Logger.Log($"[AiHandler] {NpcInstance.GetName(NpcNameSlot.Slot0)}: re-enabled - leaves its pose to " +
+                           "start over", LogCat.Ai);
+            }
 
             // WayNet handling
             // Nothing to do -> Even a despawned NPC (based on culling) needs to stick with its WPs/FPs.
