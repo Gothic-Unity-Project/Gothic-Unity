@@ -247,6 +247,10 @@ namespace Gothic.Core.Const
         // Items inside a VR slot (holster, backpack, chest). Collides with nothing (hands, body, ground check), only
         // the hands' near grab finds it.
         public static LayerMask VobItemSocketedLayer = LayerMask.NameToLayer("VobItemSocketed");
+        // Hover boxes of objects only hovered by hand, e.g. signs without collision (VrInteractable.AddHoverOnly).
+        // Shares the socketed items' layer for now: collides with nothing, both hand casts see it. A dedicated layer can
+        // only be added in the Editor (ADR 2026-12-22-vr-signpost-names).
+        public static LayerMask HoverOnlyLayer = VobItemSocketedLayer;
         // The transformed hero's body (VRSpellTransformPuppet), rendered only by the transformation PiP camera. Collides
         // with nothing.
         public static LayerMask TransformPuppetLayer = LayerMask.NameToLayer("TransformPuppet");

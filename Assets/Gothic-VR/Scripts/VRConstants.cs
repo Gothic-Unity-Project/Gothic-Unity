@@ -382,6 +382,28 @@ namespace Gothic.VR
 
             // Spell targeting: the sight ray to the found NPC ends this far (m) in front of its surface.
             public const float SpellTargetSurfaceTolerance = 0.05f;
+
+            // Telekinesis preview (VRTelekinesisPreview): while the spell is drawn, item names within this radius (m)
+            // around the head show faintly - "you see items better from afar". Pulling still needs the hand's hover.
+            public const float TelekinesisPreviewRadius = 15f;
+
+            // Telekinesis preview: seconds between two scans (4 Hz) - an overlap query, not a per-frame scan.
+            public const float TelekinesisPreviewInterval = 0.25f;
+
+            // Telekinesis preview: at most this many names at once (the nearest in view).
+            public const int TelekinesisPreviewMaxNames = 8;
+
+            // Telekinesis preview: only items within this angle (degrees) of the view direction.
+            public const float TelekinesisPreviewViewAngle = 50f;
+
+            // Telekinesis preview: the name's alpha and size relative to a hover's - fainter and smaller, so a
+            // previewed item reads apart from the hovered one (which also gets brighter). Self-tuned.
+            public const float TelekinesisPreviewNameAlpha = 0.45f;
+            public const float TelekinesisPreviewNameScale = 0.75f;
+
+            // Telekinesis preview: the sight ray to an item ends this far (m) in front of it - more than
+            // SpellTargetSurfaceTolerance, as items lie on tables and shelves that would hide them.
+            public const float TelekinesisPreviewSightTolerance = 0.15f;
         }
 
         /// <summary>
