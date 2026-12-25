@@ -30,6 +30,8 @@ namespace Gothic.Core.Services.Caches
         private readonly Dictionary<string, EffectBaseInstance> _vfxDataCache = new();
         private readonly Dictionary<string, ParticleEffectEmitKeyInstance> _vfxEmitKeyCache = new();
         private readonly Dictionary<int, SpellInstance> _spellDataCache = new();
+        // Focus names without a string constant (G2's MOBNAME_GRAVETEAM_15), logged once each.
+        private readonly HashSet<string> _loggedMissingFocusNames = new();
 
         // The dig functions - everything else used with a melee tool opens a
         // mob dialog (Mroczne Tajemnice's anvil SMITHERY with the sledgehammer, G2's Goldhacken/Stomp) and is used like
@@ -51,6 +53,48 @@ namespace Gothic.Core.Services.Caches
 
             var tool = TryGetItemData(mob.Item);
             return tool.IsMeleeWeapon();
+        }
+
+        /// <summary>
+        /// The name a mob shows in the focus: the world file stores the string constant's symbol (MOBNAME_CHEST,
+        /// MOBNAME_CITY), sometimes without its prefix (CHEST), like the engine looks it up. Empty if there is none
+        /// or the constant is empty (G2's MOBNAME_BENCH) or missing (G2's MOBNAME_GRAVETEAM_15).
+        /// </summary>
+        [NotNull]
+        public string GetMobFocusName([CanBeNull] IMovableObject mob)
+        {
+            var focusName = mob?.FocusName;
+            if (string.IsNullOrEmpty(focusName))
+                return string.Empty;
+
+            var vm = _gameStateService.GothicVm;
+            var nameSymbol = vm.GetSymbolByName(focusName) ?? vm.GetSymbolByName($"MOBNAME_{focusName}");
+            if (nameSymbol is { Type: DaedalusDataType.String })
+                return nameSymbol.GetString(0) ?? string.Empty;
+
+            if (_loggedMissingFocusNames.Add(focusName))
+                Logger.Log($"[VmCache] Focus name '{focusName}' is no string constant of the scripts - the mob shows " +
+                           "no name.", LogCat.Vob);
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// A plain mob (oCMOB, nothing to use) with a name in the focus: signposts ("Do Khorinis"), shop signs and
+        /// graves. Hovered, it shows its name - nothing else (Docs/mobs.md).
+        /// </summary>
+        public bool IsNamedPlainMob([CanBeNull] IVirtualObject vob)
+        {
+            return vob is IMovableObject { Type: VirtualObjectType.oCMOB } mob &&
+                   !string.IsNullOrEmpty(GetMobFocusName(mob));
+        }
+
+        /// <summary>
+        /// A named plain mob the hand can point at to see its name: a visible one (showVisual=FALSE draws no mesh and
+        /// has no collider - G2's teleport platforms).
+        /// </summary>
+        public bool ShowsFocusNameOnHover([CanBeNull] IVirtualObject vob)
+        {
+            return vob is { ShowVisual: true } && IsNamedPlainMob(vob);
         }
 
         /// <summary>

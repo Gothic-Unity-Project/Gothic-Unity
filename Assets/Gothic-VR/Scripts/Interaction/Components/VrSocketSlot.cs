@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.VR.Interaction.Backends.Xri;
 using Gothic.VR.Interaction.Models;
@@ -179,7 +180,15 @@ namespace Gothic.VR.Interaction.Components
             if (interactable == null || interactable.IsSelectOnly)
                 return false;
 
-            var vob = interactable.GetComponentInParent<VobLoader>(true)?.Container?.Vob;
+            return IsItem(interactable.GetComponentInParent<VobLoader>(true)?.Container);
+        }
+
+        /// <summary>
+        /// True if the VOB is a Gothic item (oCItem) - the one item rule (slots, the telekinesis preview).
+        /// </summary>
+        public static bool IsItem(VobContainer container)
+        {
+            var vob = container?.Vob;
             return vob != null && vob.Type == VirtualObjectType.oCItem;
         }
 

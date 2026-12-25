@@ -16,11 +16,12 @@ Why it's built this way: Docs/adr/2026-11-03-vr-magic.md. Melee and ranged are i
 | `VRSpellThrow` (worker of the caster) | throwable spells: the swing's direction/speed/gravity/homing, the flying `Projectile` and its hits |
 | `VrThrowSwingDomain` (VR domain, worker of `VRSpellThrow`) | the throwing controller's velocity over the last 0.1 s, and whether it was lost meanwhile |
 | `VrSpellLockDomain` (VR domain, worker of `VRPlayerService`) | lock-on for throwable spells held in a hand: the rune hand's trigger locks the NPC it points at, keeps it while held, breaks it (down, out of `VRSpellThrow.Range`, out of sight); ticked by the caster via `VRPlayerService.TickSpellLock` |
-| `VRTelekinesisSpell` (worker of the caster) | Telekinesis: trigger 1 extends the distance grab, trigger 2 pulls (no Daedalus, no mana) |
+| `VRTelekinesisSpell` (worker of the caster) | Telekinesis: trigger 1 extends the distance grab, trigger 2 pulls the hovered item (no Daedalus, no mana). Only a pull that starts uses the cast up; trigger 2 with nothing hovered is a miss (logged), the spell stays prepared (`Docs/adr/2026-12-22-telekinesis-missed-pull.md`) |
+| `VRTelekinesisPreview` (worker of `VRTelekinesisSpell`) | while telekinesis is drawn: the faint names of the nearest items in view within `TelekinesisPreviewRadius` (one `OverlapSphereNonAlloc` at 4 Hz, at most `TelekinesisPreviewMaxNames`, sight rays to the world); ticked by the caster while the spell can be cast, off once a pull starts, knocked out or the rune is gone (a missed pull keeps it). Pulling still needs the hand's hover |
 | `VRChainLightning` (VR adapter) | G1's chain lightning while invested |
 | `VRSpellTransformService` (VR) / `VRSpellTransformPuppet` (VR adapter) | transformation scrolls: the monster puppet, camera and guild swap, transforming back |
 | `VRPlayerService` (VR) | spell targeting with the rune hand's aim ray (`GetSpellTarget`: an own sphere cast on `IVrRig.TryGetAimRay` - XRI hovers no far targets with a hand that holds something), the lock-on's state (`SpellLockTarget`, the only owner of the throw's target; `IsSpellLockActive` blocks dialogs like targeting), telekinesis range |
-| `VRFocus` (VR adapter) | an NPC's highlight and name while hovered or locked (on `HeroSpellTargetLocked` if it is `SpellLockTarget`, until that changes: brighter, name readable at range) |
+| `VRFocus` (VR adapter) | an NPC's highlight and name while hovered or locked (on `HeroSpellTargetLocked` if it is `SpellLockTarget`, until that changes: brighter, name readable at range); an item's faint name while previewed by telekinesis (`SetPreviewed`: name only, `TelekinesisPreviewNameAlpha`/`Scale`, no brightness - a hover wins) |
 | `VRWeaponService` (VR) | a readied rune is `WeaponState.Mage` for the NPCs (`SetRuneReadied`) |
 | `VmCacheService` (Core) | spell data, `spellFXInstanceNames` (`TryGetSpellMfxName`), VISUALFX keys, damage per level |
 | `HeroSpellStateDomain` (Core) | sleep/freeze on the hero; `IsCastBlocked` (knocked out, asleep, frozen) |
@@ -86,7 +87,7 @@ mentions it in one sentence (`vr.help.magic.text`).
 | change how a spell looks or sounds | `VRSpellFx` (VISUALFX keys, lights, sounds) |
 | change throwing (swing, homing, flight) | `VRSpellThrow` |
 | change the lock-on (acquire, break, feedback) | `VrSpellLockDomain`, its highlight in `VRFocus`, its vibrations in `VrHapticsService` |
-| change telekinesis | `VRTelekinesisSpell`, its grab in `VRPlayerService` |
+| change telekinesis | `VRTelekinesisSpell`, its grab in `VRPlayerService`, its item preview in `VRTelekinesisPreview` (values in `VRConstants.Magic.TelekinesisPreview*`) |
 | change what a hit does (damage, AOE, reactions) | `FightService`, `VmCacheService.GetSpellDamagePerLevel` (Core, not VR) |
 | change when the hero can't cast | `HeroSpellStateDomain.IsCastBlocked` (Core) |
 | change the mana bar | `StatusBarAdapter` (Core) |

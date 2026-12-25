@@ -269,6 +269,37 @@ chests and beds (the VR hand moves them), `oCMobFire` (FireService), the `rewind
 user steps back; ZenKit's docs: the trigger fires every time) - not read yet, child mobs with their own loader
 (their state isn't saved).
 
+## Plain mobs with a name (signposts, signs, graves)
+
+A plain mob (`oCMOB`) can't be used, but it can have a focus name: G2's signposts (`MOBNAME_CITY` = "Do Khorinis",
+visual `NW_MISC_SIGN_01.3DS`), shop signs (`MOBNAME_BOW_01`) and graves (`MOBNAME_GRAVE_*`), The Chronicles Of
+Myrtana's road signs (`MOBNAME_KM_ROAD_02` = "Do miasta") and gate signs near Silbach (`MOBNAME_SIGN_SILBACH_*`).
+The world file stores the string constant's symbol; `VmCacheService.GetMobFocusName` resolves it like for the other
+mobs (`MovableProperties`), `VmCacheService.IsNamedPlainMob` says whether a plain mob has a non-empty one. Counts
+(world files, 2026-12-22): G2 Newworld 112 plain mobs, all named; Addonworld 6 (5 named, all invisible teleport
+platforms); Oldworld 6, all named; G1's world 1, unnamed; The Chronicles Of Myrtana's Archolos 220, 194 named. The world load
+logs the hoverable ones (`[VobService] N of M plain mobs (oCMOB) show a focus name when hovered`). A focus name
+without a string constant is logged once (`[VmCache] Focus name '...' is no string constant`).
+
+Once such a mob is built (lazily, when first seen) `VobInitializerDomain` raises `GlobalEventDispatcher.NamedMobBuilt`
+if `VmCacheService.ShowsFocusNameOnHover` (named and `showVisual`: an invisible one can't be pointed at). A child one (G2 has one below a `zCVob`, the
+Chronicles ten on movers) gets its own `VobLoader`, so its name is its own. In VR, `VRMobNameService` adds what the
+mob prefabs carry, at runtime (there is no `oCMOB` prefab - see the ADR): `VrInteractable.AddHoverOnly` (a hover-only
+interactable: no hand selects it, the grip grabs nothing), the `NameCanvas` the other mobs use and
+`VRFocus.AddNameOnly` - the same label, the same brightening. A mob without a solid collider of its own (Spacer's
+`cdDyn=FALSE`: most of the Chronicles' signs, one G2 signpost) gets a box around its meshes on
+`Constants.HoverOnlyLayer` (for now the socketed items' layer), which collides with nothing and which both hand casts
+see. `DeveloperConfig.ShowNamesOnHoveredVOBs` off: nothing is added. Nothing is saved: the world builds them again
+after a load.
+
+A VR Prefab Variant for `oCMOB` (made in the Editor) would replace the runtime setup. Then these go: the setup in
+`VRMobNameService.OnNamedMobBuilt`, `VRFocus.AddNameOnly` with its second init path (`Init` from `AddNameOnly`, the
+`_nameCanvas == null` guards in `Awake`/`Start`/`OnDisable`), `VrInteractable.AddHoverOnly`/`TryAddHoverBox` (unless
+the variant keeps computing the box) and `XriInteractableBridge.AddHoverOnly` with `_noSelect` (a select filter
+component on the prefab). A dedicated physics layer replaces `HoverOnlyLayer`'s value.
+
+Docs/adr/2026-12-22-vr-signpost-names.md
+
 ## Where does my change go?
 
 | You want to ... | Go to |
@@ -282,3 +313,5 @@ user steps back; ZenKit's docs: the trigger fires every time) - not read yet, ch
 | change where one grab moves a self-animating mob | `MobHeroUseDomain` (rule, EditMode tests), `MobInteractionService.TryUseSelfAnimatingMob` |
 | change the pose a mob shows after a load | `MobAnimationService.ShowStatePose` |
 | save more mob state | `MobStatesSaveSection` (`Docs/save-game.md`) |
+| change which plain mobs show a name on hover, or how it's looked up | `VmCacheService.IsNamedPlainMob` / `GetMobFocusName` |
+| change how a named plain mob is hovered in VR | `VRMobNameService`, `VrInteractable.AddHoverOnly`, `VRFocus.AddNameOnly` |

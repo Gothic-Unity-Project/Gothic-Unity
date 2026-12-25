@@ -334,6 +334,14 @@ namespace Gothic.Core.Domain.Vobs
                     MobAnimationService.ShowStatePose(ownContainer);
             }
 
+            // A signpost, shop sign or grave shows its name when hovered (the platform decides how).
+            if (_vmCacheService.ShowsFocusNameOnHover(vob))
+            {
+                ownContainer ??= go.GetComponentInParent<VobLoader>()?.Container;
+                if (ownContainer?.Vob == vob)
+                    GlobalEventDispatcher.NamedMobBuilt.Invoke(ownContainer, go);
+            }
+
             // Static VOBs in caves/houses take the light of the floor below (StationaryLightsService).
             if (vob.Type is not (VirtualObjectType.oCItem or VirtualObjectType.zCVobLight or
                 VirtualObjectType.zCMover or VirtualObjectType.zCPFXController))
@@ -685,6 +693,7 @@ namespace Gothic.Core.Domain.Vobs
             // All world lights share the shader slots - the ones closest to the camera get them.
             lightComp.RuntimeLinearColor = lightComp.Color.linear;
             lightComp.Init();
+            _stationaryLightsService.CheckEnclosedLamp(lightComp);
 
             return go;
         }
@@ -1037,7 +1046,9 @@ namespace Gothic.Core.Domain.Vobs
         [CanBeNull]
         private VobContainer EnsureOwnVobLoader(IVirtualObject vob, GameObject go, [CanBeNull] IVirtualObject parentVob)
         {
-            if (vob is not (IInteractiveObject or IItem) && !vob.Type.IsLookedUpByName())
+            // A child signpost (G2 has one below a zCVob, The Chronicles Of Myrtana ten on movers) needs its own name.
+            if (vob is not (IInteractiveObject or IItem) && !vob.Type.IsLookedUpByName() &&
+                !_vmCacheService.IsNamedPlainMob(vob))
                 return null;
 
             var loader = go.GetComponentInParent<VobLoader>();

@@ -58,6 +58,12 @@ namespace Gothic.VR.Adapters
         private NpcContainer _npcContainer;
         private float _hoverBrightness;
         private bool IsHighlighted => _isHovered || _isLocked;
+        // Telekinesis preview (VRTelekinesisPreview): only the name, smaller and fainter than a hover, no brightness.
+        // A hover or lock on the same object wins.
+        private bool _isPreviewed;
+        private TMP_Text _nameText;
+        private float _nameAlpha;
+        private VobContainer _vobContainer;
         private Renderer _cachedObjectRenderer;
         // The objects whose renderers get brighter: this one, or the meshes next to it (FindHighlightTargets).
         private GameObject[] _highlightTargets = Array.Empty<GameObject>();
@@ -66,12 +72,42 @@ namespace Gothic.VR.Adapters
         private RectTransform _nameCanvasRect;
         private bool _isNpc;
         private VrInteractable _interactable;
+        private bool _isInitialized;
+
+        /// <summary>
+        /// A plain mob with a focus name (signpost, shop sign, grave) has no VR prefab: VRMobNameService made it
+        /// hoverable (VrInteractable.AddHoverOnly) and gives it the mob prefabs' NameCanvas, a child of mobGo. Its name
+        /// shows like the other mobs'.
+        /// </summary>
+        public static VRFocus AddNameOnly(GameObject mobGo, GameObject nameCanvas)
+        {
+            var focus = mobGo.AddComponent<VRFocus>().Inject();
+            focus._nameCanvas = nameCanvas;
+            focus.Init();
+            return focus;
+        }
 
         private void Awake()
         {
+            // Added at runtime (AddNameOnly): initialized once its name canvas is set.
+            if (_nameCanvas != null)
+                Init();
+        }
+
+        /// <summary>
+        /// Once: an AddNameOnly on an inactive mob runs Awake (with the canvas set) only when it's activated.
+        /// </summary>
+        private void Init()
+        {
+            if (_isInitialized)
+                return;
+            _isInitialized = true;
+
             _isNpc = GetComponent<VRNpc>() != null;
             _nameCanvasScale = _nameCanvas.transform.localScale;
             _nameCanvasRect = _nameCanvas.transform as RectTransform;
+            _nameText = _nameCanvas.GetComponentInChildren<TMP_Text>(true);
+            _nameAlpha = _nameText != null ? _nameText.alpha : 1f;
 
             _interactable = VrInteractable.Find(this);
             _interactable.HoverEntered += OnHoverEnter;
@@ -84,7 +120,8 @@ namespace Gothic.VR.Adapters
 
         private void Start()
         {
-            _nameCanvas.SetActive(false);
+            if (_nameCanvas != null)
+                _nameCanvas.SetActive(false);
         }
 
         private void OnDestroy()
@@ -176,7 +213,33 @@ namespace Gothic.VR.Adapters
         }
 
         /// <summary>
-        /// The one place deciding brightness and name: highlighted while hovered or locked.
+        /// The VOB this focus belongs to, null for NPCs (or before the VOB is loaded). Looked up once it is found.
+        /// </summary>
+        public VobContainer VobContainer
+        {
+            get
+            {
+                if (_vobContainer == null && !_isNpc)
+                    _vobContainer = GetComponentInParent<VobLoader>()?.Container;
+                return _vobContainer;
+            }
+        }
+
+        /// <summary>
+        /// Telekinesis preview on/off (VRTelekinesisPreview): the name only, smaller and fainter than a hover, so the
+        /// player tells "seen from afar" from "the hand points at it". A hover or lock shows the full highlight.
+        /// </summary>
+        public void SetPreviewed(bool isPreviewed)
+        {
+            if (_isPreviewed == isPreviewed)
+                return;
+            _isPreviewed = isPreviewed;
+            ApplyHighlight();
+        }
+
+        /// <summary>
+        /// The one place deciding brightness and name: highlighted while hovered or locked, the faint name only while
+        /// previewed by telekinesis.
         /// </summary>
         private void ApplyHighlight()
         {
@@ -191,6 +254,10 @@ namespace Gothic.VR.Adapters
                             _isLocked ? VRConstants.Magic.LockFocusBrightness : _hoverBrightness);
                 }
 
+                SetNameFaint(false);
+                // A preview's smaller size goes; a lock sets its own in LateUpdate.
+                if (!_isLocked)
+                    _nameCanvas.transform.localScale = _nameCanvasScale;
                 if (_featureShowName)
                     SetFocusName();
                 return;
@@ -203,8 +270,22 @@ namespace Gothic.VR.Adapters
                         Constants.ShaderPropertyFocusBrightnessDefault);
             }
 
-            _nameCanvas.SetActive(false);
             _nameCanvas.transform.localScale = _nameCanvasScale;
+            if (_isPreviewed && _featureShowName)
+            {
+                SetNameFaint(true);
+                SetFocusName();
+                return;
+            }
+
+            SetNameFaint(false);
+            _nameCanvas.SetActive(false);
+        }
+
+        private void SetNameFaint(bool isFaint)
+        {
+            if (_nameText != null)
+                _nameText.alpha = isFaint ? _nameAlpha * VRConstants.Magic.TelekinesisPreviewNameAlpha : _nameAlpha;
         }
 
         private float GetDefaultBrightness()
@@ -263,7 +344,7 @@ namespace Gothic.VR.Adapters
             if (_isLocked && _vrPlayerService.SpellLockTarget != _npcContainer)
                 SetLocked(false);
 
-            if (!IsHighlighted)
+            if (!IsHighlighted && !_isPreviewed)
                 return;
 
             var cameraPosition = _mainCamera.transform.position;
@@ -277,11 +358,15 @@ namespace Gothic.VR.Adapters
                 namePosition = new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
             }
 
-            // Locked from afar: the name keeps the size it has at LockNameFullSizeDistance and stays above the head.
-            if (_isLocked)
+            // Locked or previewed from afar: the name keeps the size it has at LockNameFullSizeDistance and stays
+            // above the object - a preview a bit smaller (TelekinesisPreviewNameScale).
+            var isPreviewOnly = _isPreviewed && !IsHighlighted;
+            if (_isLocked || isPreviewOnly)
             {
                 var sizeFactor = Mathf.Max(1f,
                     Vector3.Distance(cameraPosition, namePosition) / VRConstants.Magic.LockNameFullSizeDistance);
+                if (isPreviewOnly)
+                    sizeFactor *= VRConstants.Magic.TelekinesisPreviewNameScale;
                 canvasTransform.localScale = _nameCanvasScale * sizeFactor;
                 if (_nameCanvasRect != null)
                     namePosition.y += _nameCanvasRect.rect.height * canvasTransform.lossyScale.y * 0.5f *
@@ -299,30 +384,36 @@ namespace Gothic.VR.Adapters
         /// </summary>
         private void OnDisable()
         {
+            if (_nameCanvas == null)
+                return;
+
             foreach (var target in _highlightTargets)
                 _dynamicMaterialService.ResetAllDynamicValues(target);
 
             _isHovered = false;
             _isLocked = false;
+            _isPreviewed = false;
+            SetNameFaint(false);
             _nameCanvas.transform.localScale = _nameCanvasScale;
+            // A culled object's name doesn't hang in the air when it comes back.
+            _nameCanvas.SetActive(false);
         }
 
         private void SetFocusName()
         {
             _nameCanvas.SetActive(true);
 
-            var vobContainer = GetComponentInParent<VobLoader>()?.Container;
+            var vobContainer = VobContainer;
             if (vobContainer != null)
             {
-                _nameCanvas.GetComponentInChildren<TMP_Text>().text = vobContainer.Props.GetFocusName();
+                _nameText.text = vobContainer.Props.GetFocusName();
                 return;
             }
 
             var npcLoader = GetComponentInParent<NpcLoader>();
             if (npcLoader != null)
             {
-                _nameCanvas.GetComponentInChildren<TMP_Text>().text =
-                    npcLoader.Npc.GetUserData().PrefabProps.GetFocusName();
+                _nameText.text = npcLoader.Npc.GetUserData().PrefabProps.GetFocusName();
                 return;
             }
         }

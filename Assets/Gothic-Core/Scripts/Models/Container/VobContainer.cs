@@ -84,6 +84,10 @@ namespace Gothic.Core.Models.Container
                 case VirtualObjectType.oCMobInter:
                     Props = new InteractiveProperties(vob);
                     break;
+                // A plain mob's focus name (signposts, shop signs, graves) is a Daedalus constant like the other mobs'.
+                case VirtualObjectType.oCMOB:
+                    Props = new MovableProperties(vob);
+                    break;
                 case VirtualObjectType.oCMobBed:
                     Props = new BedProperties(vob);
                     break;

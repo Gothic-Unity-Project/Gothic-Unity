@@ -39,7 +39,7 @@ namespace Gothic.Core.Adapters.Npc
         public GameObject CurrentInteractableSlot; // e.g. ZS_0
 
 
-        private string _focusName;
+        private NpcContainer _npcContainer;
 
         private void Awake()
         {
@@ -51,12 +51,16 @@ namespace Gothic.Core.Adapters.Npc
             // else
             var npcContainer = GetComponentInParent<NpcLoader>().Npc.GetUserData();
             npcContainer.PrefabProps = this;
-            _focusName = npcContainer.Instance.GetName(NpcNameSlot.Slot0);
+            _npcContainer = npcContainer;
         }
 
+        /// <summary>
+        /// Read when shown (hover): the scripts rename an NPC once the hero learns who he is (C_NPC.name = "...",
+        /// e.g. the vagrant who introduces himself as Terry in The Chronicles Of Myrtana, a Gothic 2 mod).
+        /// </summary>
         public string GetFocusName()
         {
-            return _focusName;
+            return _npcContainer?.Instance?.GetName(NpcNameSlot.Slot0);
         }
 
         public bool IsHero()
