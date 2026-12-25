@@ -93,6 +93,34 @@ namespace Gothic.Core
         /// </summary>
         public static readonly UnityEvent VideoPlaybackFinished = new();
 
+        /// <summary>
+        /// One of the world's cutscene cameras (zCCSCamera) starts / ends (CutsceneCameraService). string = its name.
+        /// </summary>
+        public static readonly UnityEvent<string> CutsceneCameraStarted = new();
+        public static readonly UnityEvent<string> CutsceneCameraEnded = new();
+        // After CutsceneCameraEnded: the player skipped it.
+        public static readonly UnityEvent<string> CutsceneCameraSkipped = new();
+
+        /// <summary>
+        /// A script wants the hero to play an animation (AI_PlayAni on him). string = its name. The VR hero has no
+        /// AnimationSystem: VRHeroBody routes it - whole-body ones to VrHeroDownPose, else VrHeroScenePose while a
+        /// cutscene camera shows him.
+        /// </summary>
+        public static readonly UnityEvent<string> HeroAnimationRequested = new();
+        // AI_Wait on the hero (seconds) - between his animations above.
+        public static readonly UnityEvent<float> HeroWaitRequested = new();
+        // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM)
+        // only has its seconds.
+        public static readonly UnityEvent<float> HeroLineStarted = new();
+        public static readonly UnityEvent HeroLineEnded = new();
+
+        /// <summary>
+        /// The subtitles of a speaker (NPC or hero) show a line / show it no more. Raised by the subtitles themselves,
+        /// not while the player turned them off. string = the line.
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer, string> SubtitlesShown = new();
+        public static readonly UnityEvent<NpcContainer> SubtitlesHidden = new();
+
         
         // Fight events
 

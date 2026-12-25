@@ -27,6 +27,8 @@ namespace Gothic.Core.Const
         public const string ZsDeadLoop = "ZS_Dead_Loop";
 
         // Animations of a downed NPC: falling unconscious, lying there, getting up, lying dead.
+        // Dialog gestures of an NPC while he talks: T_DIALOGGESTURE_01, 02, ... (the count differs per game).
+        public const string DialogGesturePrefix = "T_DIALOGGESTURE_";
         public const string AniStandToWounded = "T_Stand_2_Wounded";
         public const string AniWounded = "S_Wounded";
         public const string AniWoundedToStand = "T_Wounded_2_Stand";
@@ -76,9 +78,16 @@ namespace Gothic.Core.Const
         // Font of the on-screen message.
         public const string FontMessage = "FONT_OLD_10_WHITE.TGA";
 
+        // The Chronicles Of Myrtana (a Gothic 2 mod): people jump off the burning ship with it.
+        public const string AniCutsceneJumpStart = "T_CUTSCENEJUMP_START";
+
         // Vanilla G1/G2 END entries of a dialog: nr = 999, description = DIALOG_ENDE.
         public const int DialogExitInfoNr = 999;
         public const string DialogExitDescription = "DIALOG_ENDE";
+
+        // The Chronicles Of Myrtana (a Gothic 2 mod): starts a scene that is a chain of events (people walk and talk,
+        // the next cutscene camera starts).
+        public const string CutsceneStartFunc = "CUTSCENE_START";
 
         // Spell_ProcessMana / Spell_ProcessMana_Release return values (spells_params.d SPL_*).
         public const int SplSendCast = 2;

@@ -34,7 +34,9 @@ namespace Gothic.VR.Adapters.Player
     /// dead / asleep body and camera, Accessibility option heroFallMode), VrHeroLocomotion (legs/torso animation, with
     /// VrHeroSwimPose for the water), VrHeroSleeves (rolled-up sleeves, arm meshes), VrHeroBodyMeshCutter (mesh
     /// cuts), VrHeroArmIk (arms), VrHeroKneel (kneeling at a chest), VrHeroCrouchHeight (the crouch button's camera
-    /// height: the eyes of the sneak or kneel pose). VRHeroBody places the body and orchestrates them.
+    /// height: the eyes of the sneak or kneel pose), VrHeroFace (lips and eyes in a cutscene), VrHeroScenePose and
+    /// VrHeroOutsidePose (his animations and his place while a cutscene camera shows him).
+    /// VRHeroBody places the body and orchestrates them.
     /// </summary>
     public class VRHeroBody : MonoBehaviour
     {
@@ -57,6 +59,9 @@ namespace Gothic.VR.Adapters.Player
 
         private const float _torsoBackOffset = 0.15f;
         private const float _hiddenBoneScale = 0.001f;
+        // A copy of the head (and what sits on it - helmet, hood) that only casts the shadow: the head bone is scaled
+        // away so the camera never sees inside it, the shadow had no head. Follows the head bone every frame.
+        private Transform _shadowHead;
         private const float _minScale = 0.5f;
         private const float _maxScale = 1.3f;
 
@@ -101,11 +106,20 @@ namespace Gothic.VR.Adapters.Player
 
         // Knocked out / dead / asleep body and camera (Accessibility option heroFallMode).
         private VrHeroDownPose _downPose;
+        // ...and while a cutscene camera shows him from outside.
+        private VrHeroScenePose _scenePose;
+        private VrHeroFace _face;
 
         // Crouched at a chest: the hero kneels in its pose (VrHeroKneel).
         private VrHeroKneel _kneel;
         // The crouch button's camera height: the eyes of the sneak or kneel pose (VrHeroCrouchHeight).
         private VrHeroCrouchHeight _crouchHeight;
+
+        // The head, seen by the camera only in a cutscene.
+        private readonly List<MeshRenderer> _shadowHeadRenderers = new();
+        private bool _isSeenFromOutside;
+        // Where the body stands while a cutscene camera shows him (VrHeroOutsidePose).
+        private readonly VrHeroOutsidePose _outsidePose = new();
 
         private SkinnedMeshRenderer _bodyRenderer;
 
@@ -123,12 +137,18 @@ namespace Gothic.VR.Adapters.Player
             _hands.Initialize();
             _downPose = new VrHeroDownPose(_neckBelowEyes, SolveArms).Inject();
             _downPose.Initialize();
+            _scenePose = new VrHeroScenePose().Inject();
+            _scenePose.Initialize();
+            _face = new VrHeroFace();
+            _face.Initialize();
             _locomotion = new VrHeroLocomotion().Inject();
             _kneel = new VrHeroKneel().Inject();
             _crouchHeight = new VrHeroCrouchHeight(_neckBelowEyes);
             _sleeves = new VrHeroSleeves(_meshCutter, _handMeshes).Inject();
             GlobalEventDispatcher.NpcVisualBodyChanged.AddListener(OnNpcVisualBodyChanged);
             GlobalEventDispatcher.BackpackInHandChanged.AddListener(OnBackpackInHandChanged);
+            GlobalEventDispatcher.HeroAnimationRequested.AddListener(OnHeroAnimationRequested);
+            GlobalEventDispatcher.HeroWaitRequested.AddListener(OnHeroWaitRequested);
         }
 
         private void OnEnable()
@@ -136,13 +156,38 @@ namespace Gothic.VR.Adapters.Player
             _downPose?.SetEnabled(true);
         }
 
+        /// <summary>
+        /// The one rule who plays a script's animation on the hero (AI_PlayAni): one that moves the whole body - and
+        /// what follows it - is VrHeroDownPose's, with or without a camera; else VrHeroScenePose's while a cutscene
+        /// camera shows him (its own body in the player's view doesn't gesture).
+        /// </summary>
+        private void OnHeroAnimationRequested(string animation)
+        {
+            if (!_downPose.TryTakeScriptAnimation(animation))
+                _scenePose.Enqueue(animation);
+        }
+
+        /// <summary>
+        /// AI_Wait on the hero: a pause between the scene pose's steps. The down pose plays its animations back to
+        /// back.
+        /// </summary>
+        private void OnHeroWaitRequested(float seconds)
+        {
+            if (!_downPose.IsPlayingScript)
+                _scenePose.EnqueueWait(seconds);
+        }
+
         private void OnDestroy()
         {
             IsBodySounding = false;
             GlobalEventDispatcher.NpcVisualBodyChanged.RemoveListener(OnNpcVisualBodyChanged);
             GlobalEventDispatcher.BackpackInHandChanged.RemoveListener(OnBackpackInHandChanged);
+            GlobalEventDispatcher.HeroAnimationRequested.RemoveListener(OnHeroAnimationRequested);
+            GlobalEventDispatcher.HeroWaitRequested.RemoveListener(OnHeroWaitRequested);
             SetHeroHandsShown(false);
             _downPose.Dispose();
+            _scenePose.Dispose();
+            _face.Dispose();
             _hands.RestoreHeldItemAttachPoints();
             _meshCutter.DestroyCreatedMeshes();
             _hands.Dispose();
@@ -210,6 +255,8 @@ namespace Gothic.VR.Adapters.Player
                 EnsureBody(hero);
             if (_body == null)
                 return;
+            if (_animator != null)
+                _animator.ScriptOverlay = hero.Props.MdsNameOverlay;
 
             // Hidden while the hero is transformed (VRSpellTransformService) - the transformation's puppet is the body then.
             var isVisible = !_vrSpellTransformService.IsTransformed;
@@ -218,8 +265,10 @@ namespace Gothic.VR.Adapters.Player
                 if (bodyRenderer != null && bodyRenderer.enabled != isVisible)
                     bodyRenderer.enabled = isVisible;
             }
-            SetHeroHandsShown(isVisible && _hands.IsOptionOn && _handMeshes.Count > 0);
-            _hands.SetArmsOnTop(isVisible && _hands.AreShown && _uiOnTopService != null &&
+            var isSeenFromOutside = isVisible && _vrPlayerService.IsViewAtCutsceneCamera;
+            SetHeroHandsShown(isVisible && (_hands.IsOptionOn || isSeenFromOutside) && _handMeshes.Count > 0);
+            // Seen from a cutscene camera the arms are part of the shot: on top they'd cover the subtitles (and walls).
+            _hands.SetArmsOnTop(isVisible && !isSeenFromOutside && _hands.AreShown && _uiOnTopService != null &&
                                 _uiOnTopService.AreHandsOnTop, _armRenderers);
             if (!isVisible)
             {
@@ -231,11 +280,31 @@ namespace Gothic.VR.Adapters.Player
             // Under the head, a bit behind it - looking down shows the chest, not the inside of the neck. Scaled to the
             // player's eye height above the floor, so the feet stay on the ground (sitting/standing mode, any height).
             var head = camera.transform;
-            var forward = GetBodyForward(head);
+            // In a cutscene the head only looks around in the shot - the body keeps its direction.
+            var forward = isSeenFromOutside ? _bodyForward : GetBodyForward(head);
 
             var feetY = rig.Root.position.y;
             if (_downPose.UpdateDown(head, feetY, _standingScale, rig))
             {
+                SetSeenFromOutside(false);
+                UpdateShadowHead();
+                _kneel.Reset();
+                return;
+            }
+
+            SetSeenFromOutside(isSeenFromOutside);
+            _animator.IsAnimatingArms = isSeenFromOutside;
+            if (isSeenFromOutside)
+            {
+                // Where he stood: the player's head, hands and turning only move the view meanwhile.
+                if (_outsidePose.IsTeleported(rig.Root.position))
+                {
+                    _hasBodyForward = false;
+                    _outsidePose.MoveTo(head.position, GetBodyForward(head), _torsoBackOffset * _standingScale);
+                }
+                _outsidePose.Apply(_body.transform);
+                _scenePose.Update(_animator);
+                UpdateShadowHead();
                 _kneel.Reset();
                 return;
             }
@@ -268,6 +337,76 @@ namespace Gothic.VR.Adapters.Player
             }
 
             SolveArms();
+            UpdateShadowHead();
+        }
+
+        /// <summary>
+        /// Shadow-only copies of the renderers on the head bone (before it's scaled away), under an anchor that follows
+        /// the bone (UpdateShadowHead). The camera never draws them, the lights do.
+        /// </summary>
+        private void CreateShadowHead(string headName)
+        {
+            var headRenderers = _headBone.GetComponentsInChildren<MeshRenderer>(true);
+            if (headRenderers.Length == 0)
+                return;
+
+            _shadowHead = new GameObject("_ShadowHead").transform;
+            _shadowHead.SetParent(_body.transform, false);
+            _shadowHead.SetPositionAndRotation(_headBone.position, _headBone.rotation);
+            foreach (var headRenderer in headRenderers)
+            {
+                var meshFilter = headRenderer.GetComponent<MeshFilter>();
+                if (meshFilter == null || meshFilter.sharedMesh == null)
+                    continue;
+
+                var copy = new GameObject(headRenderer.name);
+                copy.transform.SetParent(_shadowHead, false);
+                copy.transform.SetPositionAndRotation(headRenderer.transform.position, headRenderer.transform.rotation);
+                copy.transform.localScale = headRenderer.transform.lossyScale;
+                copy.AddComponent<MeshFilter>().sharedMesh = meshFilter.sharedMesh;
+                var copyRenderer = copy.AddComponent<MeshRenderer>();
+                copyRenderer.sharedMaterials = headRenderer.sharedMaterials;
+                copyRenderer.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                copyRenderer.allowOcclusionWhenDynamic = false;
+                // The original sits on the scaled-away bone: off, also when the body's visibility switches back.
+                headRenderer.enabled = false;
+                _renderers.Remove(headRenderer);
+                _renderers.Add(copyRenderer);
+                _shadowHeadRenderers.Add(copyRenderer);
+                // The head itself is on the bone, the rest (helmet, hood) below it.
+                if (headRenderer.transform == _headBone)
+                    _face.Bind(copy, headName);
+            }
+        }
+
+        /// <summary>
+        /// Seen by a cutscene camera he needs his head, through his own eyes it would be in the way.
+        /// </summary>
+        private void SetSeenFromOutside(bool isSeen)
+        {
+            if (_isSeenFromOutside == isSeen)
+                return;
+
+            _isSeenFromOutside = isSeen;
+            if (isSeen)
+            {
+                _outsidePose.Begin(_body.transform, _rig.Root.position);
+                _animator?.ClearOverlay();
+            }
+            foreach (var headRenderer in _shadowHeadRenderers)
+            {
+                if (headRenderer != null)
+                    headRenderer.shadowCastingMode = isSeen ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
+            }
+            _face.SetSeen(isSeen);
+            if (_headBone != null)
+                _headBone.localScale = Vector3.one * (isSeen ? 1f : _hiddenBoneScale);
+        }
+
+        private void UpdateShadowHead()
+        {
+            if (_shadowHead != null && _headBone != null)
+                _shadowHead.SetPositionAndRotation(_headBone.position, _headBone.rotation);
         }
 
         private void SolveArms()
@@ -360,6 +499,10 @@ namespace Gothic.VR.Adapters.Player
             _handMeshes.Clear();
             _armRenderers.Clear();
             _renderers.Clear();
+            _shadowHeadRenderers.Clear();
+            _face.Clear();
+            // The new body starts without its head (SetSeenFromOutside shows it again).
+            _isSeenFromOutside = false;
             _bodyRenderer = null;
             _crouchHeight.Clear();
             _kneel.Reset();
@@ -421,6 +564,7 @@ namespace Gothic.VR.Adapters.Player
                 foreach (var bone in bones.Values)
                     lowestY = Mathf.Min(lowestY, bone.position.y);
                 _modelHeadHeight = Mathf.Max(0.5f, _headBone.position.y - lowestY + _neckBelowEyes);
+                CreateShadowHead(props.BodyData.Head);
                 _headBone.localScale = Vector3.one * _hiddenBoneScale;
             }
 

@@ -1,4 +1,7 @@
+using Gothic.Core.Const;
+using Gothic.Core.Extensions;
 using Gothic.Core.Models.Container;
+using UnityEngine;
 
 namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 {
@@ -13,6 +16,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         public override void Start()
         {
             var animFound = PrefabProps.AnimationSystem.PlayAnimation(_animName);
+            if (_animName.EqualsIgnoreCase(DaedalusConst.AniCutsceneJumpStart))
+                Props.CutsceneJumpEndTime = Time.time +
+                    (animFound ? PrefabProps.AnimationSystem.GetAnimationDuration(_animName) : 0f);
 
             if (!animFound)
             {

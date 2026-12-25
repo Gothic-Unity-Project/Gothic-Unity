@@ -51,6 +51,7 @@ namespace Gothic.Core.Manager
         public bool IsBusy => _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning;
 
         private readonly DialogHeroHoldDomain _heroHoldDomain = new DialogHeroHoldDomain().Inject();
+        private readonly HeroMonologueDomain _heroMonologueDomain = new HeroMonologueDomain().Inject();
 
         /// <summary>
         /// TextToSpeech toggle. So that the hero isn't repeating what we said already.
@@ -60,6 +61,7 @@ namespace Gothic.Core.Manager
         public void Init()
         {
             GlobalEventDispatcher.UnloadGameStart.AddListener(StopDialogOnUnloadGame);
+            GlobalEventDispatcher.LoadGameStart.AddListener(_heroMonologueDomain.Stop);
         }
 
         /// <summary>
@@ -272,6 +274,13 @@ namespace Gothic.Core.Manager
         public void ExtAiOutput(NpcInstance self, NpcInstance target, string outputName)
         {
             var isHero = IsHero(self);
+            if (isHero && IsHeroTalkingToHimself(target))
+            {
+                _heroMonologueDomain.Say(new Output(
+                    new AnimationAction(int0: 0, string0: outputName), self.GetUserData()));
+                return;
+            }
+
             // Always the NPC we're talking to!
             var speakerId = GetSpeakerId(self, isHero);
 
@@ -554,6 +563,21 @@ namespace Gothic.Core.Manager
             }
         }
 
+        /// <summary>
+        /// The hero says a line to himself right now (no dialog, nobody else in it), or one waits for its turn.
+        /// </summary>
+        public bool IsHeroInMonologue => _heroMonologueDomain.IsTalking;
+
+        /// <summary>
+        /// Nobody to talk to: he says it to himself (Dolina Zombie: AI_Output(hero, nobody, ...) at places he gets to),
+        /// HeroMonologueDomain plays it. In a dialog, a mob's dialog or while the hero's queue runs, a line to himself
+        /// (a mob: AI_Output(hero, hero)) stays in the hero's queue, in the dialog's order (RunHeroQueue).
+        /// </summary>
+        private bool IsHeroTalkingToHimself(NpcInstance target)
+        {
+            return target?.GetUserData() == null || (IsHero(target) && !IsBusy && MobDialogAnchor == null);
+        }
+
         private bool TryRunHeroAction(AbstractAnimationAction action, bool isStart)
         {
             try
@@ -580,6 +604,17 @@ namespace Gothic.Core.Manager
         public void SubSelectionClicked(NpcContainer npcContainer, int dialogId)
         {
             CallInformation(npcContainer, dialogId);
+        }
+
+        /// <summary>
+        /// Who says a line of the dialog right now, null if nobody does.
+        /// </summary>
+        public NpcContainer GetTalking()
+        {
+            if (!_gameStateService.Dialogs.IsInDialog)
+                return null;
+            var partner = _gameStateService.Dialogs.CurrentDialogNpc;
+            return partner?.Props.CurrentAction is Output ? partner : null;
         }
 
         /// <summary>

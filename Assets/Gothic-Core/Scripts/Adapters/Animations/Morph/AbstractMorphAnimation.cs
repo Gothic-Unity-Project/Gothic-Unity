@@ -5,6 +5,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Animations.Morph;
 using Gothic.Core.Services.Caches;
+using Gothic.Core.Services.Vobs;
 using JetBrains.Annotations;
 using Reflex.Attributes;
 using UnityEngine;
@@ -22,6 +23,7 @@ namespace Gothic.Core.Adapters.Animations.Morph
     {
         [Inject] private readonly MorphMeshCacheService _morphMeshCacheService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
+        [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
 
         /// <summary>
         /// Multiple morphs can run at the same time. e.g. viseme and eyesblink.
@@ -53,10 +55,17 @@ namespace Gothic.Core.Adapters.Animations.Morph
         protected virtual bool IsBlendingMorphs => false;
 
         /// <summary>
-        /// IsBlendingMorphs: beyond this distance to the camera the mesh stays in its rest pose - nobody sees a face
-        /// from afar, and each morphed frame rewrites the whole mesh.
+        /// IsBlendingMorphs: beyond this distance to the player's view (a cutscene camera while one shows the picture,
+        /// else his head) the mesh stays in its rest pose - nobody sees a face from afar, and each morphed frame
+        /// rewrites the whole mesh.
         /// </summary>
         protected virtual float MaxBlendDistance => float.MaxValue;
+
+        /// <summary>
+        /// IsBlendingMorphs: blended at any distance right now (a speaker of the hero's dialog seen by a far camera).
+        /// Only asked beyond MaxBlendDistance.
+        /// </summary>
+        protected virtual bool IsBlendedAtAnyDistance => false;
 
         // IsBlendingMorphs: the summed vertices (reused every frame), the mesh they belong to, whether the mesh is off
         // its rest pose and whether it needs to be computed again although no morph changed.
@@ -65,7 +74,6 @@ namespace Gothic.Core.Adapters.Animations.Morph
         private bool _isMeshMorphed;
         private bool _isBlendDirty;
         private bool _isBlendMismatchLogged;
-        private static Camera _mainCamera;
 
         protected virtual void Start()
         {
@@ -78,7 +86,13 @@ namespace Gothic.Core.Adapters.Animations.Morph
 
         public bool IsAnimationRunning(string animationName)
         {
-            return _runningMorphs.Any(i => !i.IsStopping && i.AnimationName.EqualsIgnoreCase(animationName));
+            // Asked per frame (IsBlendedAtAnyDistance): no LINQ closure.
+            foreach (var morph in _runningMorphs)
+            {
+                if (!morph.IsStopping && morph.AnimationName.EqualsIgnoreCase(animationName))
+                    return true;
+            }
+            return false;
         }
 
         protected void StartAnimation(string morphMeshName, [CanBeNull] string animationName, float weight = 1f,
@@ -341,12 +355,11 @@ namespace Gothic.Core.Adapters.Animations.Morph
 
         private bool IsNearCamera()
         {
-            // Shared by all heads, looked up again when the scene's camera is gone (loading -> world).
-            if (_mainCamera == null || !_mainCamera.isActiveAndEnabled)
-                _mainCamera = Camera.main;
+            if (_cutsceneCameraService == null || !_cutsceneCameraService.TryGetViewPosition(out var viewPosition))
+                return true;
 
-            return _mainCamera == null || (_mainCamera.transform.position - transform.position).sqrMagnitude <=
-                MaxBlendDistance * MaxBlendDistance;
+            return (viewPosition - transform.position).sqrMagnitude <= MaxBlendDistance * MaxBlendDistance ||
+                   IsBlendedAtAnyDistance;
         }
 
         /// <summary>

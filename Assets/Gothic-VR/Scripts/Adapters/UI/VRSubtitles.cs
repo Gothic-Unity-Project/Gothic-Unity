@@ -1,7 +1,10 @@
 ﻿using Gothic.Core.Adapters.Npc;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.UI;
 using Gothic.Core;
+using Gothic.VR.Services;
 using Reflex.Attributes;
 using TMPro;
 using UnityEngine;
@@ -13,11 +16,15 @@ namespace Gothic.VR.Adapters.UI
     /// Multiple subtitles can be shown at once.
     /// e.g. NPCs do ambient talks and Hero is talking to another NPC in parallel.
     /// We therefore attach this component to each NPC prefab separately.
+    /// While the line stands in front of the view (VRPlayerService.AreLinesInFrontOfView / IsHeroLineInFrontOfView,
+    /// VrCutsceneSubtitles), nothing is drawn here.
     /// </summary>
     public class VRSubtitles : BasePlayerBehaviour, INpcSubtitles
     {
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly FontService _fontService;
+        [Inject] private readonly NpcService _npcService;
+        [Inject] private readonly VRPlayerService _vrPlayerService;
 
         // Hero has different behaviour for NpcInstance handling within Awake() function.
         [SerializeField] private bool _isHero;
@@ -32,11 +39,15 @@ namespace Gothic.VR.Adapters.UI
         private const float _maxVisibleSecondsPerChar = 0.1f;
 
         private Vector3 _baseScale;
+        private Canvas _canvas;
+        // Whose line is shown right now, null without one.
+        private NpcContainer _speaker;
 
         protected override void Awake()
         {
             gameObject.SetActive(false); // The whole subtitle topic will be enabled later during gameplay.
             _baseScale = transform.localScale;
+            _canvas = GetComponentInChildren<Canvas>(true);
             _dialogNpcNameText.spriteAsset = _fontService.HighlightSpriteAsset;
 
             if (_isHero)
@@ -66,11 +77,47 @@ namespace Gothic.VR.Adapters.UI
             Invoke(nameof(HideSubtitles), Mathf.Max(_maxVisibleSeconds, text.Length * _maxVisibleSecondsPerChar));
 
             _onTop.Apply();
+
+            UpdateCanvas();
+            _speaker = _isHero ? _npcService.GetHeroContainer() : NpcData;
+            GlobalEventDispatcher.SubtitlesShown.Invoke(_speaker, text);
         }
 
         public void HideSubtitles()
         {
             gameObject.SetActive(false);
+            EndLine();
+        }
+
+        private void EndLine()
+        {
+            if (_speaker == null)
+                return;
+
+            var speaker = _speaker;
+            _speaker = null;
+            GlobalEventDispatcher.SubtitlesHidden.Invoke(speaker);
+        }
+
+        /// <summary>
+        /// Only runs while a line is shown: the view can come or go in the middle of it.
+        /// </summary>
+        private void LateUpdate()
+        {
+            UpdateCanvas();
+        }
+
+        private void UpdateCanvas()
+        {
+            if (_canvas != null)
+                _canvas.enabled = _isHero
+                    ? !_vrPlayerService.IsHeroLineInFrontOfView
+                    : !_vrPlayerService.AreLinesInFrontOfView;
+        }
+
+        private void OnDestroy()
+        {
+            EndLine();
         }
 
         public void ScheduleHide(float delay)

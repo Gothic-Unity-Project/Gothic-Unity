@@ -4,6 +4,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Domain.Meshes;
 using Gothic.Core.Logging;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Vobs;
 using Gothic.Core.Extensions;
 using JetBrains.Annotations;
 using Reflex.Attributes;
@@ -15,6 +16,7 @@ namespace Gothic.Core.Services.World
     public class StationaryLightsService
     {
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
 
         private readonly WorldLightmapDomain _lightmapDomain = new WorldLightmapDomain().Inject();
 
@@ -687,10 +689,8 @@ namespace Gothic.Core.Services.World
             if (_lightPositionsAndAttenuation == null || _pooledLights.Count == 0)
                 return;
 
-            var cam = Camera.main;
-            if (cam == null)
+            if (!_cutsceneCameraService.TryGetViewPosition(out var camPos))
                 return;
-            var camPos = cam.transform.position;
             if (!isDirty && (camPos - _lastPoolRebalanceCameraPosition).sqrMagnitude <
                 _poolMinCameraMove * _poolMinCameraMove)
                 return;

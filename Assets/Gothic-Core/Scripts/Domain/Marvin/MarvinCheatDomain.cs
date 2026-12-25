@@ -22,6 +22,7 @@ namespace Gothic.Core.Domain.Marvin
     /// </summary>
     public class MarvinCheatDomain
     {
+        [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly ContextInteractionService _contextInteractionService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly GameTimeService _gameTimeService;
@@ -46,6 +47,24 @@ namespace Gothic.Core.Domain.Marvin
         private const string _messageFont = "FONT_OLD_20_WHITE.TGA";
         private const int _messagePos = 2;
         private const float _messageSeconds = 2f;
+
+        // New Balance's intro (Xardas' magic lifts him, he falls, lies and gets up), else Gothic's own fall.
+        private static readonly string[] _wakeUpAnimations = { "T_STAND_2_HEROSUMMON", "T_HEROSUMMON_2_STAND" };
+        private static readonly string[] _fallAnimations = { "T_STAND_2_WOUNDEDB", "T_WOUNDEDB_2_STAND" };
+
+        /// <summary>
+        /// Asks for the animations like a script's AI_PlayAni on the hero (to test EnableCutsceneCameras).
+        /// </summary>
+        public bool PlayHeroWakeUp()
+        {
+            var mds = _npcService.GetHeroContainer()?.Props?.MdsNameBase;
+            var animations = mds != null && _animationService.GetTrack(_wakeUpAnimations[0], mds, null) != null
+                ? _wakeUpAnimations
+                : _fallAnimations;
+            foreach (var animation in animations)
+                GlobalEventDispatcher.HeroAnimationRequested.Invoke(animation);
+            return true;
+        }
 
         /// <summary>
         /// Hit points and mana to the maximum.
