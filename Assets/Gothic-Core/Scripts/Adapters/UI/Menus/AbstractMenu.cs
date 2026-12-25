@@ -594,7 +594,8 @@ namespace Gothic.Core.Adapters.UI.Menus
             textComp.verticalAlignment = VerticalAlignmentOptions.Top;
 
             textComp.spriteAsset = FontService.TryGetFont(item.FontName);
-            textComp.fontSize = item.FontName.ToLowerInvariant().Contains("font_old_10_white")
+            // The 10 px fonts: font_old_10_white(_hi), FONT_10_BOOK (The Chronicles Of Myrtana's wanted posters).
+            textComp.fontSize = item.FontName.ToLowerInvariant().Contains("_10_")
                 ? _smallFontSize
                 : _bigMenuFontSize;
 

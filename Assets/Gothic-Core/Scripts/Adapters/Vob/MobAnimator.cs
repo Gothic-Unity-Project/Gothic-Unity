@@ -23,6 +23,7 @@ namespace Gothic.Core.Adapters.Vob
     /// Update runs only while a transition or loop plays, else the component is disabled. A mob culled with its VOB
     /// pauses and goes on when it's visible again. It doesn't know its users: a loop runs until MobAnimationService
     /// stops it (the last user's NpcService.ReleaseMob, the hero's dialog closed).
+    /// A transition culled halfway jumps to its end when it is visible again (a pillar lies as a bridge, no sound).
     /// </summary>
     public class MobAnimator : MonoBehaviour, IMobAnimator
     {

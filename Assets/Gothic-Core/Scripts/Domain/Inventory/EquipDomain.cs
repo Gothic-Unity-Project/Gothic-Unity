@@ -117,8 +117,8 @@ namespace Gothic.Core.Domain.Inventory
 
         /// <summary>
         /// The engine swaps the body mesh to the armor's visual_change (or back to the naked body) whenever an armor
-        /// is (un)equipped - Greg putting on Lobart's clothes, Pedro's novice robe, Cavalorn's disguise... Not built yet
-        /// (lazy loading): InitNpc picks up MdmName later.
+        /// is (un)equipped - Greg putting on Lobart's clothes, Pedro's novice robe, Cavalorn's disguise... Not built
+        /// yet (lazy loading): InitNpc picks up MdmName later.
         /// Save/load: equipped items are saved; SaveGameNpcDomain.RestoreEquipment re-derives MdmName from them.
         /// The VR hero has no Gothic body - only protection/effects apply.
         /// </summary>

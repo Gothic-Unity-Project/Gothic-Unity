@@ -332,7 +332,7 @@ namespace Gothic.VR.Services.Context
         /// </summary>
         private AbstractMenuItemInstance CreateShadowRangeSlider(AbstractMenuInstance gameMenu)
         {
-            var mouseSlider = gameMenu.FindMenuItem("MENUITEM_MSENSITIVITY_SLIDER", out _);
+            var mouseSlider = FindSliderTemplate(gameMenu);
             var slider = new MutableMenuItemInstance("MENUITEM_GOTHIC_OPT_VR_IMMERSION_SHADOW_RANGE_SLIDER",
                 mouseSlider);
 

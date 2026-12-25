@@ -225,7 +225,7 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            var isDay = ReflexProjectInstaller.DIContainer.Resolve<GameTimeService>().IsDay();
+            var isDay = _gameTimeService.IsDay();
             var theme = ToThemeName(zoneName, isDay);
             if (_themeAddress == 0)
                 _themeAddress = _memory.Alloc(_zStringSize);

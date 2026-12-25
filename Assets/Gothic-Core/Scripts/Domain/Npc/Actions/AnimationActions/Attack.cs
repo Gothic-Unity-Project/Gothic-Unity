@@ -347,8 +347,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 IsInAngle(NpcGo.transform, _enemy.GetUserData().Go.transform.position, _rangedFocusAngle))
                 isInFocus = true;
 
-            // Like the engine (OpenGothic FightAlgo::isInFocusAngle), a melee fighter's focus on the way to the enemy
-            // is only the angle: ZS_Attack sets senses_range to 10 m, but enemies are noticed from 15 m - he drew his
+            // Like the engine (OpenGothic FightAlgo::isInFocusAngle), a melee fighter's focus on the way to the enemy is
+            // only the angle: ZS_Attack sets senses_range to 10 m, but enemies are noticed from 15 m - he drew his
             // weapon and kept turning on the spot (no focus) until the monster came closer.
             if (!isInWRange && !isRangedWeapon && _enemy?.GetUserData()?.Go != null)
                 isInFocus = IsInAngle(NpcGo.transform, _enemy.GetUserData().Go.transform.position,
@@ -553,8 +553,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 if (log.Length > 0)
                     log.Append(", ");
                 log.Append(name).Append(" (")
-                    .Append(AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsNameOverlay) != null ? "found" : "-")
-                    .Append(')');
+                    .Append(AnimationService.ResolveMds(name, Props.MdsNameBase, Props.MdsOverlays) ?? "-").Append(')');
             }
 
             Logger.Log($"[Attack] {NpcInstance.GetName(NpcNameSlot.Slot0)} {_move}: " +
@@ -574,13 +573,13 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             // Asked with the weapon mode: no fallback warning for a model without it.
             var fightMode = (VmGothicEnums.WeaponState)Vob.FightMode;
             var name = AnimationService.GetAnimationName(swing, NpcContainer, fightMode);
-            if (AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsNameOverlay) != null)
+            if (AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsOverlays) != null)
                 return name;
             if (fightMode != VmGothicEnums.WeaponState.Fist)
             {
                 // Monsters with a weapon mode but fist animations (gobbos with a mace).
                 name = AnimationService.GetAnimationName(swing, NpcContainer, VmGothicEnums.WeaponState.Fist);
-                if (AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsNameOverlay) != null)
+                if (AnimationService.GetTrack(name, Props.MdsNameBase, Props.MdsOverlays) != null)
                     return name;
             }
             return GetAnimName(VmGothicEnums.AnimationType.Attack);

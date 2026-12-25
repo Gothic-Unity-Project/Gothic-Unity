@@ -94,10 +94,6 @@ namespace Gothic.Core.Domain.Vm
 
         private readonly List<Coroutine> _coroutines = new();
 
-        // Gothic 1's oCZoneMusic::s_herostatus and the zone playing.
-        private const int _heroMusicStatusAddress = 9299208;
-        private const int _musicZoneAddress = 9299212;
-
         // The Chronicles Of Myrtana's AIV_ArmorRefresh: the armor Npc_ChangeArmor put on.
         private const int _armorRefreshAiVar = 48;
 
@@ -408,8 +404,8 @@ namespace Gothic.Core.Domain.Vm
             while (true)
             {
                 var (zone, situation) = audioService.GetScriptMusicState();
-                _memory.WriteInt(_heroMusicStatusAddress, situation);
-                _memory.WriteInt(_musicZoneAddress, zone);
+                _memory.WriteInt(ZenGineAddresses.Gothic1HeroMusicStatus, situation);
+                _memory.WriteInt(ZenGineAddresses.Gothic1MusicZone, zone);
                 yield return null;
             }
         }

@@ -1030,10 +1030,10 @@ namespace Gothic.Core.Services.Npc
         /// How far (m, horizontal root motion) and how long (s) an animation of a model moves it. false when it
         /// doesn't exist or doesn't move.
         /// </summary>
-        public bool TryGetRootMotion(string animName, string mdsBase, string mdsOverlay, out float meters,
+        public bool TryGetRootMotion(string animName, string mdsBase, MdsOverlayStack overlays, out float meters,
             out float seconds)
         {
-            var track = GetTrack(animName, mdsBase, mdsOverlay);
+            var track = GetTrack(animName, mdsBase, overlays);
             seconds = track?.Duration ?? 0f;
             var speed = track == null ? 0f : new Vector2(track.MovementSpeed.x, track.MovementSpeed.z).magnitude;
             meters = speed * seconds;

@@ -161,7 +161,7 @@ namespace Gothic.VR.Adapters.Coop
             // The model's fists turn like the other player's controllers.
             _leftArm.IsFist = true;
             _rightArm.IsFist = true;
-            _animator = new VRHeroBodyAnimator(_animationService, heroProps.MdsNameBase, heroProps.MdsNameOverlay,
+            _animator = new VRHeroBodyAnimator(_animationService, heroProps.MdsNameBase, heroProps.MdsOverlays,
                 bones);
 
             foreach (var placeholder in _placeholders)

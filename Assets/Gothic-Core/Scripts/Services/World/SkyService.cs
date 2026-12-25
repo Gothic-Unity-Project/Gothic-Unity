@@ -439,6 +439,9 @@ namespace Gothic.Core.Services.World
             // Indoors no sun - the engine's indoor sky lit the mines like the night.
             var nightFactor = Mathf.Lerp(_nightLightFactor, 1f,
                 Mathf.InverseLerp(_nightBrightness, _duskBrightness, polyColor.grayscale));
+            // A mod's own light is as dark as its author wants it.
+            if (_scriptLights.Count > 0)
+                nightFactor = 1f;
             var rainFactor = Mathf.Lerp(1f, _rainLightFactor, _rainWeightAndVolume);
             var dayLight = _isIndoorWorld ? _indoorLight : polyColor * (nightFactor * rainFactor);
             dayLight.a = 1f;

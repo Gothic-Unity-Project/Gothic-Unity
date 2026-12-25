@@ -37,6 +37,7 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly WayNetService _wayNetService;
         [Inject] private readonly VobService _vobService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly AnimationService _animationService;
 
         private const float _fpLookupDistance = 7f; // meter
         private static readonly int _raycastLayersToUse = 1 << Constants.DefaultLayer;
@@ -401,7 +402,9 @@ namespace Gothic.Core.Services.Npc
             return GetTalentInRange(npc, skillId)?.Value ?? 0;
         }
 
-        // FIXME - In OpenGothic it adds MDS overlays based on skill level.
+        /// <summary>
+        /// Like the engine, the fight talents' skill levels come with their overlays (HUMANS_1HST1.MDS, ...).
+        /// </summary>
         public void ExtNpcSetTalentSkill(NpcInstance npc, VmGothicEnums.Talent talent, int skillValue)
         {
             var userData = npc.GetUserData();
@@ -419,6 +422,7 @@ namespace Gothic.Core.Services.Npc
                 Skill = skillValue,
                 Value = existing?.Value ?? 0
             });
+            _animationService.UpdateTalentOverlay(userData, talent, skillValue);
         }
 
         public void ExtNpcSetTalentValue(NpcInstance npc, VmGothicEnums.Talent talent, int level)

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Gothic.Core.Domain.Fight;
 using Gothic.Core.Const;
@@ -125,7 +124,7 @@ namespace Gothic.Core.Domain.Npc
                 return HeroJumpBackStart.OnCooldown;
 
             var animName = AnimationService.GetJumpBackAnimationName(weaponState);
-            if (!_animationService.TryGetRootMotion(animName, hero.Props.MdsNameBase, hero.Props.MdsNameOverlay,
+            if (!_animationService.TryGetRootMotion(animName, hero.Props.MdsNameBase, hero.Props.MdsOverlays,
                     out var meters, out var seconds))
             {
                 if (_jumpBacksWithoutMotion.Add($"{hero.Props.MdsNameBase}/{animName}"))

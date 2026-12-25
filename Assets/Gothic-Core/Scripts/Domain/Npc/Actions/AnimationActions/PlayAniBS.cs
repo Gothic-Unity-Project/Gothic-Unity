@@ -24,7 +24,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         /// </summary>
         private string GetPose()
         {
-            var next = AnimationService.GetTrack(Action.String0, Props.MdsNameBase, Props.MdsNameOverlay)?.NextAni;
+            var next = AnimationService.GetTrack(Action.String0, Props.MdsNameBase, Props.MdsOverlays)?.NextAni;
             return string.IsNullOrEmpty(next) ? Action.String0 : next;
         }
     }

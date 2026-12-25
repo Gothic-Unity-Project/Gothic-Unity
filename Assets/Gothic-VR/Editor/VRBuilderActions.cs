@@ -62,6 +62,7 @@ namespace Gothic.VR.Editor
             if (EditorUserBuildSettings.activeBuildTarget == buildTarget)
                 return true;
 
+
             // Nobody starts it again there: without an error code it looked like a build.
             if (Application.isBatchMode)
             {
@@ -72,7 +73,8 @@ namespace Gothic.VR.Editor
             }
 
             // Switching the platform recompiles the scripts, which must finish before a build can start.
-            // CI starts with -buildTarget, so the platform already matches there.
+            // In the same call Unity 6 built with what URP remembered of the other platform (a PCVR build after
+            // a Quest build had no SSAO shader). CI starts with -buildTarget, so the platform already matches there.
             EditorUserBuildSettings.SwitchActiveBuildTarget(buildTargetGroup, buildTarget);
             Debug.LogWarning($"Switched the platform to {buildTarget}. Wait for the compilation to finish " +
                              "and start the build again.");
