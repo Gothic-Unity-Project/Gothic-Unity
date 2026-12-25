@@ -3,7 +3,8 @@
 How the hero fights with his real hands in VR: sword swings, fists, parrying and the stab finish. Gothic's rules
 (damage, finishing moves, who reacts) stay in Core; VR only turns hand movement into Gothic's events.
 Why it's built this way: Docs/adr/2026-11-02-vr-melee.md, Docs/adr/2026-12-04-vr-melee-swings.md,
-Docs/adr/2026-12-05-vr-melee-feel.md, Docs/adr/2026-12-22-vr-friendly-fire.md. The NPC side of
+Docs/adr/2026-12-05-vr-melee-feel.md, Docs/adr/2026-12-22-vr-friendly-fire.md,
+Docs/adr/2026-12-22-vr-hero-body-weapons.md. The NPC side of
 fights is in `Docs/npc-ai.md`.
 
 ## Who owns what
@@ -88,7 +89,8 @@ Defaults (prefab `VR - Player XRI`, `VRPlayerWeaponInteraction`, tunable in Marv
 `[VrSwing]` editor log shows the values that started each attack. Fists keep their own rule (`VrFistDomain`,
 `Melee.FistPunchVelocity`): the hand at that speed when the knuckles touch, or up to
 `Melee.FistPunchAfterSwingSeconds` before - the physical hand stops at the body, the knuckles often reach the head
-only after the swing slowed down.
+only after the swing slowed down.. A touch slower than that is no punch and logs
+`[VRFist] ... too slow` also in builds.
 
 ## Stab finish and blocks
 
@@ -144,6 +146,64 @@ Arrows and spells aren't asked. Always on. Decisions: `Docs/adr/2026-12-22-vr-fr
 only monster party members (`AIV_MM_PARTYMEMBER`, the summons) into `ZS_MM_Attack`: human companions react through
 their own perceptions (it would end their escort routine).
 
+## Weapons on the hero body
+
+The equipped melee weapon and bow/crossbow hang on the VR hero body where NPCs carry them, while they aren't in a hand:
+`VrHeroBodyWeapons` (worker of `VRHeroBody`, one `VrHeroBodyWeaponSlot` each for melee and ranged) builds them with the
+NPCs' `MeshService.CreateNpcWeapon` on the body's own slot bones. The slot is `ItemInstanceExtension.GetHolsterSlotName`,
+the one rule for NPCs too: 1H at the belt (`ZS_SWORD`), 2H on the back (`ZS_LONGSWORD`, any 2H flag), bow (`ZS_BOW`)
+and crossbow (`ZS_CROSSBOW`) on the back; runes and scrolls have none.
+
+- Shown: equipped and its real item in no hand (`VRPlayerService.HeldItems`) and no hip/shoulder holster
+  (`VRCarriedItemsSaveService.Holsters`). In the backpack (its slots too) it's on the body. Drawn from the favorites
+  ring or grabbed, the copy goes; put back into the backpack or the ring, it comes back.
+- Updated on events only: `NpcEquipmentChanged` (raised by every change of the equipped list, which only the
+  `NpcContainerExtension` equip methods write: EquipDomain, the AI's equip/unequip, a dropped weapon, a loaded save),
+  `HeroItemsChanged` (every grab, release and holster change moves the item in or out of the inventory) and
+  `WorldSceneLoaded` (holsters restored from a save place their items without an inventory change). A new body (armor
+  change) builds them again.
+- Per frame only the eyes' distance to the shown meshes (their mesh box, no allocations): within 0.2 m (a 2H hilt or
+  a bow end over the shoulder) a weapon only casts its shadow, like the hero's head. Hidden with the body during a
+  transformation.
+- Visual only: their colliders are removed, nothing to grab there (the hip and shoulder holsters are for that).
+  Nothing saved.
+
+## Weapons drawn by scripts
+
+Dialogs and cutscenes draw the hero's weapon (`AI_DrawWeapon`, `AI_ReadyMeleeWeapon`, `AI_ReadyRangedWeapon`,
+`AI_ReadySpell`) and put it away (`AI_RemoveWeapon`, `AI_UnreadySpell`) - G2's Rod bet, intimidation in The Chronicles
+Of Myrtana. Nobody runs the VR hero's own AI queue, so:
+
+- `HeroScriptActionDomain` (owned by `NpcAiService`) picks the weapon when the script says it (the equipped one, after
+  an `AI_EquipBestMeleeWeapon` that equips right away; `WeaponDrawRules.ChooseDrawnState`) and runs the step at its
+  turn: in a dialog as a `RunCallback` in the queue that carries the hero's lines (`DialogModel.HeroLineQueueNpc`, set
+  by `DialogService` on each hero line, else the dialog NPC's), outside one and in mob dialogs right away. The hero's
+  `AI_PlayAni`, `AI_PlayAniBS`, `AI_Wait` and `AI_UseItemToState` transitions go the same way, so they keep the
+  script's order with the draws. Then `HeroWeaponDrawRequested` / `HeroWeaponRemoveRequested` (or
+  `HeroAnimationRequested` / `HeroWaitRequested`). `HeroScriptActionDomain.IsHandled` is the one gate of these
+  externals: the animations and waits only with `EnableCutsceneCameras`, the draws always (also in plain dialogs).
+- `VrHeroScriptWeaponService` is the one listener of the draw/remove requests and decides hand or body once.
+- First person (`VrHeroScriptWeaponService`): the weapon into the VR hand like the favorites ring's - out of a holster,
+  else a new item from the backpack the hand grabs (`IVrRig.TryGrabIntoHand` a frame later, then one less in the
+  backpack; it stays equipped). Melee and crossbow right, bow left, the other hand if busy, nothing if both are. The
+  hand's grab sets the fight mode (`VRWeaponService.UpdateHeroWeaponState`). Removal: an equipped weapon in a hand into
+  the backpack with the sheathe sound, equipped again (`VrFavoritesService.KeepTakenWeaponEquipped`). A removal before
+  the frame-later grab cancels it (G1's Milten ore scene: draw, animation, remove). XRI keeps a selected item without
+  the grip pressed until the grip is released once.
+- Seen from a cutscene camera: the service keeps the draw in `VRWeaponService.SetScriptDrawnWeapon` (it wins over the
+  hands in `UpdateHeroWeaponState`, the one writer of the hero's fight mode and readied melee weapon) and raises
+  `HeroSceneWeaponChanged` (before -> now). `VrHeroScenePose` plays the standing draw of `WeaponDrawRules`
+  (`t_Run_2_1H`, `t_1H_2_1HRun`, then `s_1HRun`; sheathing `t_1HRun_2_1H`, `t_1H_2_Run`), the body's weapon copy
+  moves to the hand bone (`ZS_RIGHTHAND`, bows and crossbows `ZS_LEFTHAND`) at the track's `DEF_FIGHTMODE` frame
+  (`AnimationTrack.GetEventTime`), with the metal/wood draw sound. When the camera ends the service puts the real
+  weapon into the VR hand.
+- Which item is the equipped melee or ranged weapon: `ItemInstanceExtension.GetEquippedMeleeWeapon` /
+  `GetEquippedRangedWeapon` for NPCs, scripts and the VR body alike. Scripts (`NpcHelperService.GetScriptEquipped*`)
+  see the VR hero's held, else equipped weapon; fight code (`GetFightEquipped*`) gets null for him - his hits carry
+  the held weapon.
+- Fists and magic only have the body's animations; the VR hands are the player's own.
+- Save/load: nothing saved. A weapon in a hand is in the backpack after loading, still equipped.
+
 ## Weapon weight
 
 The grip always stays in the hand - only where the blade or head points follows its weight. Three parts:
@@ -196,4 +256,5 @@ gives the plain `T_JUMPB` without a weapon (`AI_Dodge`); the NPCs' fight jump ba
 | change damage or finish decisions | `FightService`, `MeleeDamageDomain` (Core, not VR) |
 | change who is spared from the hero's hits, what a fight is, the bump | `FriendlyFireDomain`, `FightConst.FriendlyFire*` (Core); the hold before an enemy: `VrWeaponAttackDomain`, `VrFistDomain`, `Melee.SparedContactHoldSeconds` |
 | change which hit vibrates how | `VrHapticsService` |
+| change which weapon shows where on the hero body, or when | `ItemInstanceExtension.GetHolsterSlotName` (slot, NPCs too), `VrHeroBodyWeapons` (when), `VrHeroBodyWeaponSlot` (eye clearance) |
 | change a weapon's hitboxes | `VobItemFittedColliderCacheCreatorDomain` (then bump the cache version) |

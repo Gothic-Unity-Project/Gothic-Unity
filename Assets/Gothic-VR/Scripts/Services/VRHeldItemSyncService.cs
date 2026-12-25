@@ -100,7 +100,7 @@ namespace Gothic.VR.Services
 
                 // Releasing from the hand subtracts the item from the inventory (VRPlayerService.UnsetGrab), but the
                 // script already did that. Add it back first so the release doesn't remove it twice.
-                _playerService.AddItem(itemName, GetAmount(container));
+                _playerService.PutBackItem(itemName, GetAmount(container));
                 foreach (var hand in _vrPlayerService.GetHandGrabbers())
                 {
                     if (_vrPlayerService.GetHeldContainer(hand) == container)

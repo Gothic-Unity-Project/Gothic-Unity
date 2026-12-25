@@ -29,7 +29,10 @@ namespace Gothic.Core.Adapters.Properties
         public FreePoint CurrentFreePoint;
 
         // NPC items/talents/...
-        public List<ItemInstance> EquippedItems = new();
+        // Changed only by NpcContainerExtension (AddEquippedItem, RemoveEquippedItem(s), SetEquippedItems): each change
+        // tells the listeners (NpcEquipmentChanged, e.g. the weapons on the VR hero body).
+        public IReadOnlyList<ItemInstance> EquippedItems => WritableEquippedItems;
+        internal readonly List<ItemInstance> WritableEquippedItems = new();
         // The mesh of the used item in its slot (DEF_INSERT_ITEM: the food, the mob's item). Only this object goes when
         // the item is put away - never the rest of the slot, a drawn weapon in the same hand stays.
         public GameObject UsedItemGo;

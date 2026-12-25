@@ -213,7 +213,8 @@ namespace Gothic.VR.Services
             if (interactable != null && interactable.IsHeld)
                 interactable.ForceRelease();
 
-            _playerService.AddItem(item.GetSymbolName(), Mathf.Max(1, item.Amount));
+            // His once a hand held it (IsNewItemForHero), else new for him.
+            _playerService.AddItem(container);
             _vobService.RemoveWorldItem(container);
             return true;
         }

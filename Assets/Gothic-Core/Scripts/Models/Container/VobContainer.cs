@@ -20,6 +20,13 @@ namespace Gothic.Core.Models.Container
         public bool IsHeldByPlayer;
 
         /// <summary>
+        /// A hand or holster taking this item gives the hero a new item: the scripts see it (oCNpcInventory::Insert
+        /// hooks, B_OnItemTaken). False once it is his (PlayerService.AddItem/DropItem), for an item made from his
+        /// inventory (VR backpack, holsters, favorites ring) and for a trader's unpaid goods.
+        /// </summary>
+        public bool IsNewItemForHero = true;
+
+        /// <summary>
         /// The player carries it on his body (VR: a hip or shoulder holster): his inventory too (IsOwnedByPlayer).
         /// Set by the platform module when it goes in and out.
         /// </summary>

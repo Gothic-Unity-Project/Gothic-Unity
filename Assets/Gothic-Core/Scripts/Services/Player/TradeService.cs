@@ -315,9 +315,9 @@ namespace Gothic.Core.Services.Player
                 return;
 
             foreach (var item in Current.PlayerOffer.Items)
-                Current.Player.Add(item.Name, item.Amount);
+                Current.Player.PutBack(item.Name, item.Amount);
             foreach (var item in Current.TraderOffer.Items)
-                Current.TraderGoods.Add(item.Name, item.Amount);
+                Current.TraderGoods.PutBack(item.Name, item.Amount);
             Current.PlayerOffer.Clear();
             Current.TraderOffer.Clear();
         }

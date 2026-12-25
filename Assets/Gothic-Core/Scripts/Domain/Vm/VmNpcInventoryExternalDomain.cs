@@ -175,27 +175,25 @@ namespace Gothic.Core.Domain.Vm
 
         public ItemInstance Npc_GetEquippedMeleeWeapon(NpcInstance npc)
         {
-            var item = npc.Index == _gameStateService.GothicVm.GlobalHero?.Index
-                ? _npcHelperService.GetHeroEquippedMeleeWeapon()
-                : _npcHelperService.ExtNpcGetEquippedMeleeWeapon(npc);
+            var item = _npcHelperService.GetScriptEquippedMeleeWeapon(npc);
             return _support.LogInstantExternal(nameof(Npc_GetEquippedMeleeWeapon), item, npc);
         }
 
         public int Npc_HasEquippedMeleeWeapon(NpcInstance npc)
         {
-            var ret = _npcHelperService.ExtNpcHasEquippedMeleeWeapon(npc) ? 1 : 0;
+            var ret = _npcHelperService.GetScriptEquippedMeleeWeapon(npc) != null ? 1 : 0;
             return _support.LogInstantExternal(nameof(Npc_HasEquippedMeleeWeapon), ret, npc);
         }
 
         public ItemInstance Npc_GetEquippedRangedWeapon(NpcInstance npc)
         {
-            var item = _npcHelperService.ExtNpcGetEquippedRangedWeapon(npc);
+            var item = _npcHelperService.GetScriptEquippedRangedWeapon(npc);
             return _support.LogInstantExternal(nameof(Npc_GetEquippedRangedWeapon), item, npc);
         }
 
         public int Npc_HasEquippedRangedWeapon(NpcInstance npc)
         {
-            var ret = _npcHelperService.ExtNpcHasEquippedRangedWeapon(npc) ? 1 : 0;
+            var ret = _npcHelperService.GetScriptEquippedRangedWeapon(npc) != null ? 1 : 0;
             return _support.LogInstantExternal(nameof(Npc_HasEquippedRangedWeapon), ret, npc);
         }
 
@@ -227,7 +225,7 @@ namespace Gothic.Core.Domain.Vm
                 VmGothicEnums.WeaponState.W1H or VmGothicEnums.WeaponState.W2H
                     => _npcHelperService.ExtNpcGetEquippedMeleeWeapon(npc),
                 VmGothicEnums.WeaponState.Bow or VmGothicEnums.WeaponState.CBow
-                    => _npcHelperService.ExtNpcGetEquippedRangedWeapon(npc),
+                    => _npcHelperService.GetScriptEquippedRangedWeapon(npc),
                 _ => null
             };
             return _support.LogInstantExternal(nameof(Npc_GetReadiedWeapon), item, npc);

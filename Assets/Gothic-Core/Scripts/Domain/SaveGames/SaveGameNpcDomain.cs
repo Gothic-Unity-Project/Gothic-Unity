@@ -203,7 +203,7 @@ namespace Gothic.Core.Domain.SaveGames
 
         private void RestoreEquipment(NpcContainer npc)
         {
-            npc.Props.EquippedItems.Clear();
+            var equipped = new List<ItemInstance>();
             foreach (var item in npc.Vob.Items)
             {
                 if ((item.Flags & (int)VmGothicEnums.ItemFlags.ItemActive) == 0)
@@ -217,8 +217,11 @@ namespace Gothic.Core.Domain.SaveGames
                     continue;
                 }
 
-                npc.Props.EquippedItems.Add(itemData);
+                equipped.Add(itemData);
             }
+
+            // One event per NPC for the whole list.
+            npc.SetEquippedItems(equipped);
         }
 
         /// <summary>

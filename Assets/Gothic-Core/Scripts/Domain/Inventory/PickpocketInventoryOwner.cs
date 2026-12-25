@@ -30,6 +30,8 @@ namespace Gothic.Core.Domain.Inventory
 
         public void Add(string itemInstanceName, int amount) => _pockets.Add(itemInstanceName, amount);
 
+        public void PutBack(string itemInstanceName, int amount) => _pockets.PutBack(itemInstanceName, amount);
+
         public void Remove(string itemInstanceName, int amount)
         {
             _pockets.Remove(itemInstanceName, amount);

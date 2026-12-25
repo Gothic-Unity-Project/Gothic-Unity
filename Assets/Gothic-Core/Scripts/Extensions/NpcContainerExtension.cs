@@ -1,14 +1,62 @@
 using System;
+using System.Collections.Generic;
 using Gothic.Core.Const;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using UnityEngine;
+using ZenKit.Daedalus;
 
 namespace Gothic.Core.Extensions
 {
     public static class NpcContainerExtension
     {
+        /// <summary>
+        /// The only writers of the NPC's equipped list (NpcProperties.EquippedItems). Each change tells the listeners
+        /// once (NpcEquipmentChanged: the VR hero body shows his weapons from it). Only the list: protection, on_equip
+        /// and the armor visual are EquipDomain's.
+        /// </summary>
+        public static void AddEquippedItem(this NpcContainer npc, ItemInstance item)
+        {
+            npc.Props.WritableEquippedItems.Add(item);
+            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc);
+        }
+
+        /// <summary>
+        /// See AddEquippedItem(). False (and no event) if the item wasn't on the list.
+        /// </summary>
+        public static bool RemoveEquippedItem(this NpcContainer npc, ItemInstance item)
+        {
+            if (!npc.Props.WritableEquippedItems.Remove(item))
+                return false;
+
+            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc);
+            return true;
+        }
+
+        /// <summary>
+        /// See AddEquippedItem(). Removes all matching items, one event if any went.
+        /// </summary>
+        /// <returns>The number of removed items.</returns>
+        public static int RemoveEquippedItems(this NpcContainer npc, Predicate<ItemInstance> match)
+        {
+            var removed = npc.Props.WritableEquippedItems.RemoveAll(match);
+            if (removed > 0)
+                GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc);
+            return removed;
+        }
+
+        /// <summary>
+        /// See AddEquippedItem(). The whole list at once (a loaded save game): one event per NPC.
+        /// </summary>
+        public static void SetEquippedItems(this NpcContainer npc, IEnumerable<ItemInstance> items)
+        {
+            var equipped = npc.Props.WritableEquippedItems;
+            equipped.Clear();
+            equipped.AddRange(items);
+            GlobalEventDispatcher.NpcEquipmentChanged.Invoke(npc);
+        }
+
         /// <summary>
         /// Who a hit, knockout or kill counts for: what the hero's summon does counts as the hero's (ZS_Unconscious
         /// checks C_NpcIsHero(other): Buster's admission duel didn't go on after the hero's goblins beat him,
