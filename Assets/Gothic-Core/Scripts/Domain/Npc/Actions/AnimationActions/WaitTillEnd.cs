@@ -10,6 +10,12 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
     /// <summary>
     /// AI_WaitTillEnd(self, other): self waits until other has done everything it was given up to now - its running
     /// action and the ones queued behind it. What other gets later doesn't count.
+    ///
+    /// "Up to now" is when the script calls it, not when self gets to the wait: by then other's queue holds the rest
+    /// of the scene too, its own waits for self among them - both waited for each other (The Chronicles of Myrtana
+    /// 2.0's Q108 meeting of Kurt and Jorn stood after the first line). Taken at the call, a wait only points at
+    /// something queued before it, so waits can't go round in a circle, and lines with waits between them are said one
+    /// after the other, as the script lists them.
     /// </summary>
     public class WaitTillEnd : AbstractAnimationAction
     {
@@ -17,19 +23,22 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         private const float _maxWaitSeconds = 30f;
 
         private readonly NpcContainer _other;
-        private AbstractAnimationAction _lastOfOther;
+        private readonly AbstractAnimationAction _lastOfOther;
         private float _waitedSeconds;
 
+        /// <summary>
+        /// Created when the script calls AI_WaitTillEnd: what other was given up to now is noted here.
+        /// </summary>
         public WaitTillEnd(AnimationAction action, NpcContainer npcContainer, NpcContainer other)
             : base(action, npcContainer)
         {
             _other = other;
+            var otherProps = other.Props;
+            _lastOfOther = otherProps?.AnimationQueue.LastOrDefault() ?? otherProps?.CurrentAction;
         }
 
         public override void Start()
         {
-            var otherProps = _other.Props;
-            _lastOfOther = otherProps?.AnimationQueue.LastOrDefault() ?? otherProps?.CurrentAction;
         }
 
         public override bool IsFinished()
@@ -38,7 +47,10 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             // hasn't started): nothing to wait for. DoM's Diego waited for the hero forever.
             var otherProps = _other.Props;
             if (otherProps?.CurrentAction == null || _lastOfOther == null)
+            {
+                IsFinishedFlag = true;
                 return true;
+            }
 
             _waitedSeconds += Time.deltaTime;
             if (_waitedSeconds > _maxWaitSeconds)
