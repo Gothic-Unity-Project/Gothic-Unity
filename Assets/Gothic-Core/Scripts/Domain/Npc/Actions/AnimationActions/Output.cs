@@ -43,6 +43,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         public override void Start()
         {
+            _dialogService.Trialogue.OnLineStarted(NpcContainer, _isHeroSpeaking);
+
             if (_dialogService.SkipNextOutput)
             {
                 _dialogService.SkipNextOutput = false;
@@ -65,6 +67,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             }
             // FIXME - CutsceneLibrary.Blocks is uncached and will re-read all elements each time we call it! Cache and reuse!
             var block = cutsceneLibrary?.GetBlock(OutputName);
+            // ZenKit gives a neighbour for a name that isn't there: a bloodfly (SVM_0_DieEnemy) said a citizen's line.
+            if (block != null && !block.Name.EqualsIgnoreCase(OutputName))
+                block = null;
 
             if (audioClip == null)
                 Logger.LogWarning($"AudioClip >{OutputName}< not found. Using text-length fallback.", LogCat.Dialog);
@@ -79,6 +84,11 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                     _npcService.GetHeroGameObject().GetComponent<AudioSource>().PlayOneShot(audioClip);
 
                 PrintDialog(block);
+
+                // He is spoken to by the hero: looks at him again after the script turned him to others.
+                if (PrefabProps.AnimationHeadHandler != null)
+                    PrefabProps.AnimationHeadHandler.ChangeDialogLookAt(
+                        _npcService.GetHeroContainer().PrefabProps.Head);
             }
             // NPC
             else
@@ -86,9 +96,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 // Overlay SVMs (Bool0=true) fire over existing animations — skip gesture and head morph.
                 if (!Action.Bool0)
                 {
-                    var gestureCount = GetDialogGestureCount();
-                    var randomId = Random.Range(1, gestureCount + 1);
-                    _randomDialogAnimationName = $"T_DIALOGGESTURE_{randomId:00}";
+                    _randomDialogAnimationName = GetRandomGesture();
                     PrefabProps.AnimationSystem.PlayAnimation(_randomDialogAnimationName);
                     PrefabProps.AnimationSystem.PlayHeadAnimation(HeadMorph.HeadMorphType.Viseme);
                 }
@@ -152,6 +160,11 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 _npcService.GetHeroContainer().PrefabProps.NpcSubtitles.ShowSubtitles(text);
             else
                 PrefabProps.NpcSubtitles.ShowSubtitles(text);
+        }
+
+        private string GetRandomGesture()
+        {
+            return $"T_DIALOGGESTURE_{Random.Range(1, GetDialogGestureCount() + 1):00}";
         }
 
         /// <summary>

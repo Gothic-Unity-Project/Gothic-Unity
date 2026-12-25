@@ -1,4 +1,5 @@
 ﻿using Gothic.Core.Adapters.Npc;
+using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Extensions;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Config;
@@ -18,6 +19,11 @@ namespace Gothic.Core.Animations
         // When a quick look (AI_Quicklook) ends by itself - never for the other look-ats.
         private float _scriptTargetEndTime = float.PositiveInfinity;
         private Transform _dialogTarget;
+        private bool _isInDialog;
+        // In a trialogue only the last order counts, whoever gave it: ZS_Talk's AI_LookAtNpc at the hero never ends by
+        // itself and would win against everybody the NPC talks to.
+        private Transform _trialogueTarget;
+        private bool _isInTrialogue;
         // Current head offset against the body's forward direction, eased towards the target angles.
         private float _yaw;
         private float _pitch;
@@ -52,6 +58,8 @@ namespace Gothic.Core.Animations
         {
             _scriptTarget = destinationTransform;
             _scriptTargetEndTime = float.PositiveInfinity;
+            if (_isInTrialogue)
+                ChangeDialogLookAt(destinationTransform);
         }
 
         /// <summary>
@@ -74,11 +82,65 @@ namespace Gothic.Core.Animations
 
         public void StartDialogLookAt(Transform destinationTransform)
         {
+            _isInDialog = true;
             _dialogTarget = destinationTransform;
+        }
+
+        /// <summary>
+        /// In the middle of a dialog the NPC turns to somebody else (a trialogue), null = away from everybody. Without it
+        /// the dialog turned him back to the hero - AI_TurnAway never ended. Nothing outside of a dialog.
+        /// </summary>
+        public void ChangeDialogLookAt(Transform destinationTransform)
+        {
+            if (_isInTrialogue)
+            {
+                // LeGo scripts turn "self" to the NPC whose looks he has right now: himself.
+                if (_trialogueTarget == destinationTransform || destinationTransform == PrefabProps.Head)
+                    return;
+
+                _trialogueTarget = destinationTransform;
+                StopBodyTurn();
+                return;
+            }
+
+            if (!_isInDialog || _dialogTarget == destinationTransform)
+                return;
+
+            _dialogTarget = destinationTransform;
+            StopBodyTurn();
+        }
+
+        /// <summary>
+        /// The NPC takes part in a trialogue from now on, also one the hero didn't talk to (TrialogueDomain).
+        /// </summary>
+        public void StartTrialogueLookAt(Transform destinationTransform)
+        {
+            _isInTrialogue = true;
+            _trialogueTarget = destinationTransform;
+        }
+
+        /// <summary>
+        /// He starts to talk: to another NPC he turns his body as well, not only beyond the neck's range.
+        /// </summary>
+        public void TurnBodyInTrialogue(Transform heroHead)
+        {
+            if (_isInTrialogue && _trialogueTarget != null && _trialogueTarget != heroHead)
+                _isTurningBody = true;
+        }
+
+        public void StopTrialogueLookAt()
+        {
+            if (!_isInTrialogue)
+                return;
+
+            _isInTrialogue = false;
+            _trialogueTarget = null;
+            StopBodyTurn();
         }
 
         public void StopDialogLookAt()
         {
+            _isInDialog = false;
             _dialogTarget = null;
             StopBodyTurn();
         }
@@ -97,10 +159,14 @@ namespace Gothic.Core.Animations
             if (PrefabProps.Head == null)
                 return;
 
-            var target = _dialogTarget == null ? null : _scriptTarget != null ? _scriptTarget : _dialogTarget;
+            var target = _isInTrialogue ? _trialogueTarget :
+                _dialogTarget == null ? null : _scriptTarget != null ? _scriptTarget : _dialogTarget;
 
-            if (_dialogTarget != null)
-                TurnBodyToDialogPartner(_dialogTarget.position);
+            var bodyTarget = _isInTrialogue ? _trialogueTarget : _dialogTarget;
+            if (_isInTrialogue && IsTurnedByAction())
+                StopBodyTurn();
+            else if (bodyTarget != null)
+                TurnBodyToDialogPartner(bodyTarget.position);
 
             // The turn animation swings the head to the side - while it plays the head keeps its pose from before
             // (relative to the body), the look-at below still follows the hero.
@@ -182,6 +248,15 @@ namespace Gothic.Core.Animations
 
             body.rotation = Quaternion.RotateTowards(body.rotation, Quaternion.LookRotation(flatDirection),
                 _bodyTurnSpeed * Time.deltaTime);
+        }
+
+        /// <summary>
+        /// A queued turn or walk decides where the body faces - an AI_TurnAway that is turned back never ends.
+        /// </summary>
+        private bool IsTurnedByAction()
+        {
+            var action = NpcData.Props.CurrentAction;
+            return action is AbstractRotateAnimationAction or AbstractWalkAnimationAction2 && !action.HasEnded;
         }
 
         private void StopBodyTurn()

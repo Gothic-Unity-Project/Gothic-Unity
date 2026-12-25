@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -10,6 +11,10 @@ using Gothic.Core.Services;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Creator;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Npc;
+using Gothic.Core.Services.Vobs;
+using Gothic.Core.Models.UI;
+using Gothic.Core.Models.Vm;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit;
@@ -59,10 +64,22 @@ namespace Gothic.Core.Domain.Vm
         private const int _maxNestedCalls = 64;
         private int _nestedCalls;
 
+        // PrintS messages: percent of the screen, as LeGo's defaults (PF_PrintY, PF_FadeInTime + PF_WaitTime + fade out).
+        private const string _messageFont = "FONT_OLD_20_WHITE.TGA";
+        private const int _messageBottom = 61;
+        private const int _messageLineHeight = 6;
+        private const int _maxMessageLines = 6;
+        private const float _messageSeconds = 5f;
+        private int _messageLine;
+        private float _messagesEndTime;
+
         private const int _maxReportedAddresses = 256;
         private int _reportedAddressCount;
 
         private readonly List<Coroutine> _coroutines = new();
+
+        // The Chronicles Of Myrtana's AIV_ArmorRefresh: the armor Npc_ChangeArmor put on.
+        private const int _armorRefreshAiVar = 48;
 
 
         public VmIkarusLeGoDomain()
@@ -72,11 +89,15 @@ namespace Gothic.Core.Domain.Vm
 
         public void Init()
         {
-            _memory = new VmVirtualMemory(ReportEngineAccess);
+            _memory = new VmVirtualMemory(ReportEngineAccess, () => _gameStateService.Encoding);
             _guard = new VmExternalGuard(_gameStateService.GothicVm, () => _gameStateService.Encoding);
 
             if (_configService.Dev.EnableIkarusMemory)
+            {
                 VmSymbolTable.Create(_gameStateService.GothicVm, _memory);
+                SeedEngineTimer();
+                SeedEngineMemory();
+            }
 
             SetupCoreFunctions();
             SetupMemoryFunctions();
@@ -86,6 +107,7 @@ namespace Gothic.Core.Domain.Vm
             SetupConfigFunctions();
             SetupDiagnosticFunctions();
             SetupHookEngineFunctions();
+            SetupVisualFunctions();
             SetupTrialogeFunctions();
             SetupFrameFunctions();
             SetupKmLibFunctions();
@@ -93,7 +115,70 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The scripts are replaced (another game start, a save, a mod): nothing of them may go on.
+        /// The engine objects Ikarus' MEM_InitGlobalInst reads from fixed addresses, as zero-filled blocks: the oCGame
+        /// (MEM_Game) with its world and its three status bars, each with their two zCViews. Without them MEM_Game stays
+        /// unset and every script touching it (LeGo's screen fades: bars' alpha) logs errors every frame. Zeros are what
+        /// the fields hold when nothing is shown. Also the scratch oCNpc of the compiled scripts
+        /// (<see cref="IkarusLoopCompiler.ScratchNpcAddress"/>): its movement lock bits start cleared.
+        /// </summary>
+        private void SeedEngineMemory()
+        {
+            var vm = _gameStateService.GothicVm;
+            var gamePointer = vm.GetSymbolByName("MEMINT_OGAME_POINTER_ADDRESS");
+            if (gamePointer?.Type != DaedalusDataType.Int)
+                return;
+
+            var game = AllocEngineObject("OCGAME");
+            if (game == 0)
+                return;
+
+            _memory.WriteInt(gamePointer.GetInt(0), game);
+            SetEngineField(game, "OCGAME._ZCSESSION_WORLD", AllocEngineObject("OWORLD"));
+            foreach (var bar in new[] { "OCGAME.HPBAR", "OCGAME.FOCUSBAR", "OCGAME.MANABAR" })
+            {
+                var barAddress = AllocEngineObject("OCVIEWSTATUSBAR");
+                SetEngineField(game, bar, barAddress);
+                SetEngineField(barAddress, "OCVIEWSTATUSBAR.RANGE_BAR", AllocEngineObject("ZCVIEW"));
+                SetEngineField(barAddress, "OCVIEWSTATUSBAR.VALUE_BAR", AllocEngineObject("ZCVIEW"));
+            }
+
+            var bitfield = vm.GetSymbolByName("OCNPC.BITFIELD");
+            if (bitfield != null)
+                _memory.WriteInt(IkarusLoopCompiler.ScratchNpcAddress + (int)bitfield.OffsetAsMember, 0);
+        }
+
+        /// <summary>
+        /// The engine's zCTimer (Ikarus' MEM_Timer is the object at MEMINT_zTimer_Address, not a pointer): factorMotion
+        /// 1 - the game runs at normal speed. Read as 0, The Chronicles Of Myrtana's smalltalk, gossip and preach loops
+        /// (ZS_SmallTalk_Loop: "MEM_Timer.factorMotion == 1.0") never said a line.
+        /// </summary>
+        private void SeedEngineTimer()
+        {
+            var vm = _gameStateService.GothicVm;
+            var timer = vm.GetSymbolByName("MEMINT_ZTIMER_ADDRESS");
+            var factorMotion = vm.GetSymbolByName("ZCTIMER.FACTORMOTION");
+            if (timer?.Type != DaedalusDataType.Int || factorMotion == null)
+                return;
+
+            _memory.WriteInt(timer.GetInt(0) + (int)factorMotion.OffsetAsMember, BitConverter.SingleToInt32Bits(1f));
+        }
+
+        private int AllocEngineObject(string className)
+        {
+            var symbol = _gameStateService.GothicVm.GetSymbolByName(className);
+            return symbol is { Type: DaedalusDataType.Class } ? _memory.Alloc((int)symbol.ClassSize) : 0;
+        }
+
+        private void SetEngineField(int address, string field, int value)
+        {
+            var symbol = _gameStateService.GothicVm.GetSymbolByName(field);
+            if (symbol != null && value != 0)
+                _memory.WriteInt(address + (int)symbol.OffsetAsMember, value);
+        }
+
+        /// <summary>
+        /// The scripts are replaced (another game start, a save, a mod): nothing of them may go on, or leave its mark on
+        /// the next ones - a save loaded in a black scene would stay black.
         /// </summary>
         public void Stop()
         {
@@ -102,6 +187,8 @@ namespace Gothic.Core.Domain.Vm
             _coroutines.Clear();
 
             _frameFunctions?.Stop();
+            GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
+            Logger.AreStackTracesOff = false;
         }
 
         /// <summary>
@@ -113,6 +200,22 @@ namespace Gothic.Core.Domain.Vm
             var counter = _gameStateService.GothicVm.GetSymbolByName(IkarusLoopCompiler.CounterSymbol);
             if (counter != null)
                 _coroutines.Add(_unityMonoService.StartCoroutine(GuardLoops(counter)));
+            // The Chronicles Of Myrtana draw a black picture over the screen, this is how black it is (0..255).
+            if (_gameStateService.GothicVm.GetSymbolByName("FADESCREENCURRA") is { Type: DaedalusDataType.Int } fade)
+                _coroutines.Add(_unityMonoService.StartCoroutine(PublishFade(fade)));
+        }
+
+        private IEnumerator PublishFade(DaedalusSymbol fade)
+        {
+            var last = 0;
+            while (true)
+            {
+                var value = fade.GetInt(0);
+                if (value != last)
+                    GlobalEventDispatcher.ScriptFadeChanged.Invoke(Math.Clamp(value, 0, 255) / 255f);
+                last = value;
+                yield return null;
+            }
         }
 
         private IEnumerator GuardLoops(DaedalusSymbol counter)
@@ -125,6 +228,20 @@ namespace Gothic.Core.Domain.Vm
                 counter.SetInt(0, 0);
                 yield return null;
             }
+        }
+
+        /// <summary>
+        /// LeGo puts the objects behind its handles (PermMem) into a file next to the savegame, written from an engine
+        /// hook - we have none. "No file" (0) is LeGo's own way to start with empty ones. Told it was open, it read
+        /// lines forever when a savegame was loaded. What gets lost: buffs running out later (timed potions), texts and
+        /// bars on the screen, names the player gave (The Chronicles Of Myrtana: wine, dog).
+        /// </summary>
+        private int OpenLeGoSave()
+        {
+            // The Chronicles' handle of those names: it would point to another object now.
+            _gameStateService.GothicVm.GetSymbolByName("PERSISTENTSTRINGSHANDLE")?.SetInt(0, 0);
+            Logger.Log("[LeGo] Savegame loaded without LeGo's own objects (buffs, screen texts).", LogCat.ZenKit);
+            return 0;
         }
 
         private void ReportEngineAccess(int address, int size)
@@ -197,6 +314,9 @@ namespace Gothic.Core.Domain.Vm
 
             // Patches asm code of zCView::PrintTimed* for text coloring — safe to ignore
             SafeOverride("PRINT_FIXPS", () => { });
+
+            // Messages to the player ("... received", experience, log entry): PrintS, AI_PrintS, AI_PrintScreenS end here.
+            SafeOverride<string, int>("PRINTS_EXT", (text, _) => PrintMessage(text));
 
             // Called by Ikarus startup; real init is handled through our overrides
             SafeOverride("MEM_InitAll", () => { });
@@ -274,29 +394,23 @@ namespace Gothic.Core.Domain.Vm
             SafeOverride<int>("TimerGT", () => (int)(UnityEngine.Time.timeAsDouble * 1000));
             // LeGo's hash tables: a CRC32 of the key in the original, any spread of the keys does
             SafeOverride<int, int>("HASH", key => key & int.MaxValue);
+            SafeOverride<int, string>("BR_OPENFILE", _ => OpenLeGoSave());
 
-            // Static array: read / write a symbol's array element by index offset
-            vm.OverrideFunction<int, int, int>("MEM_ReadStatArr", (symId, index) =>
-            {
-                var sym = _gameStateService.GothicVm.GetSymbolByIndex(symId);
-                if (sym == null)
+            // Elements of a script array. The array is handed over as a variable, not as its value: it's taken off the
+            // stack here, below the parameters.
+            if (vm.GetSymbolByName("MEM_READSTATARR") is { Type: DaedalusDataType.Function, Size: 2 })
+                vm.OverrideFunction<int, int>("MEM_READSTATARR", offset =>
                 {
-                    LogWarningLimited($"[Ikarus] MEM_ReadStatArr: symbol {symId} not found.", LogCat.ZenKit);
-                    return 0;
-                }
-                return sym.GetInt((ushort)index);
-            });
-
-            vm.OverrideFunction<int, int, int>("MEM_WriteStatArr", (symId, index, value) =>
-            {
-                var sym = _gameStateService.GothicVm.GetSymbolByIndex(symId);
-                if (sym == null)
+                    var array = _gameStateService.GothicVm.PopReference(out var start, out var owner);
+                    return array == null ? 0 : _memory.ReadInt(_memory.AddressOf(array, start, owner) + 4 * offset);
+                });
+            if (vm.GetSymbolByName("MEM_WRITESTATARR") is { Type: DaedalusDataType.Function, Size: 3 })
+                vm.OverrideFunction<int, int>("MEM_WRITESTATARR", (offset, value) =>
                 {
-                    LogWarningLimited($"[Ikarus] MEM_WriteStatArr: symbol {symId} not found.", LogCat.ZenKit);
-                    return;
-                }
-                sym.SetInt(value, (ushort)index);
-            });
+                    var array = _gameStateService.GothicVm.PopReference(out var start, out var owner);
+                    if (array != null)
+                        _memory.WriteInt(_memory.AddressOf(array, start, owner) + 4 * offset, value);
+                });
 
             SetupVariableAddresses();
         }
@@ -409,6 +523,11 @@ namespace Gothic.Core.Domain.Vm
                 }
                 CallNested(sym);
             });
+
+            // MEM_ArrayForeachCond (newer LeGo, e.g. The Chronicles Of Myrtana 2.0, a Gothic 2 mod): foreachHndl and
+            // MEM_ArrayForeach end here. Its script needs recursive locals (LOCALS) and stack tricks - Anim8 never
+            // ran, fades stayed black.
+            SafeOverride<int, int, int>("MEM_ArrayForeachCond", ArrayForeachCond);
 
             // MEM_CallByPtr — call a Daedalus function by its bytecode address
             vm.OverrideFunction<int>("MEM_CallByPtr", address =>
@@ -547,10 +666,12 @@ namespace Gothic.Core.Domain.Vm
             vm.OverrideFunction<string, string, string>("MEM_GetGothOpt", (_, key) =>
                 _configService.Gothic.GetString(key, string.Empty));
 
+            // Ikarus: MEM_SetGothOpt(var string sectionname, var string optionname, var string value).
+            // Stored as given (like zCOption) and written into Gothic.ini, a missing key is created there.
             vm.OverrideFunction<string, string, string>("MEM_SetGothOpt", (section, key, value) =>
             {
-                LogWarningLimited($"[Ikarus] MEM_SetGothOpt({section}, {key}, {value}) — in-memory only, not persisted.", LogCat.ZenKit);
-                _configService.Gothic.SetInt(section, key, 0);
+                Logger.Log($"[Ikarus] MEM_SetGothOpt([{section}] {key}={value})", LogCat.ZenKit);
+                _configService.Gothic.SetString(section, key, value);
             });
 
             vm.OverrideFunction<int, string>("MEM_GothOptSectionExists", section =>
@@ -675,6 +796,23 @@ namespace Gothic.Core.Domain.Vm
         }
 
 
+        /// <summary>
+        /// LeGo's PrintS: each message moves the older ones up. Here a new one gets the next line above those still shown.
+        /// </summary>
+        private void PrintMessage(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return;
+
+            if (Time.time > _messagesEndTime)
+                _messageLine = 0;
+            _messagesEndTime = Time.time + _messageSeconds;
+            GlobalEventDispatcher.PrintScreen.Invoke(new PrintScreenMessage(text, PrintScreenMessage.Centered,
+                _messageBottom - _messageLine * _messageLineHeight, _messageFont, _messageSeconds));
+            _messageLine = (_messageLine + 1) % _maxMessageLines;
+            Logger.Log($"[LeGo] Message: {text}", LogCat.Dialog);
+        }
+
         private void SetupHookEngineRegistry()
         {
             var vm = _gameStateService.GothicVm;
@@ -759,6 +897,9 @@ namespace Gothic.Core.Domain.Vm
                 _memory.TryGetAddress(instance, firstField, out var address))
                 return address;
 
+            if (instance is { Type: DaedalusInstanceType.Item })
+                return _memory.AddressOfItem(instance);
+
             if (!_instancePtrMap.TryGetValue(symbolIndex, out address))
                 _instancePtrMap[symbolIndex] = address = _memory.Alloc(4);
             return address;
@@ -777,8 +918,9 @@ namespace Gothic.Core.Domain.Vm
 
             var address = _memory.Alloc((int)classSymbol.ClassSize);
             symbol.SetInstance(_memory.InstanceAt(address));
-            if (vm.GetInstruction(symbol.Address).Opcode != DaedalusOpcode.Rsr) // An empty constructor is just the return
-                vm.Call(symbolIndex);
+            var constructor = vm.GetSymbolByName(IkarusLoopCompiler.GetConstructorFunction(symbolIndex));
+            if (constructor != null)
+                vm.CallByIndexWithOverrides(constructor.Index);
             return address;
         }
 
@@ -838,7 +980,62 @@ namespace Gothic.Core.Domain.Vm
             _nestedCalls++;
             try
             {
-                _gameStateService.GothicVm.Call(function.Index);
+                var vm = _gameStateService.GothicVm;
+                // A function with parameters finds its arguments on the VM stack, pushed by the script - only the
+                // script body can take them from there.
+                if (function.Size == 0)
+                    vm.CallByIndexWithOverrides(function.Index);
+                else
+                    vm.Call(function.Index);
+            }
+            finally
+            {
+                _nestedCalls--;
+            }
+        }
+
+        /// <summary>
+        /// Calls fnc(element) for every element of the zCArray at stream for which cond(element) is true, over a copy
+        /// (fnc may change the array). A fnc returning rBreak stops.
+        /// </summary>
+        private void ArrayForeachCond(int stream, int fnc, int cond)
+        {
+            var vm = _gameStateService.GothicVm;
+            var function = GetFuncId(fnc) is var f and >= 0 ? vm.GetSymbolByIndex(f) : null;
+            var condition = GetFuncId(cond) is var c and >= 0 ? vm.GetSymbolByIndex(c) : null;
+            if (stream == 0 || function is not { Type: DaedalusDataType.Function, Size: 1 } ||
+                condition is not { Type: DaedalusDataType.Function, Size: 1, HasReturn: true })
+            {
+                LogWarningLimited($"[LeGo] MEM_ArrayForeachCond({function?.Name}, {condition?.Name}): not callable.",
+                    LogCat.ZenKit);
+                return;
+            }
+            if (_nestedCalls >= _maxNestedCalls)
+            {
+                WarnOnce($"Nested {function.Name}", $"{function.Name} is called {_maxNestedCalls} levels deep - stopped.");
+                return;
+            }
+
+            var arrayOffset = (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember;
+            var countOffset = (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember;
+            var array = _memory.ReadInt(stream + arrayOffset);
+            var elements = new int[Math.Max(0, _memory.ReadInt(stream + countOffset))];
+            for (var i = 0; i < elements.Length; i++)
+                elements[i] = _memory.ReadInt(array + i * 4);
+            var breakValue = vm.GetSymbolByName("RBREAK")?.GetInt(0) ?? -42;
+
+            _nestedCalls++;
+            try
+            {
+                foreach (var element in elements)
+                {
+                    if (vm.CallByIndexWithOverridesReturning<int, int>(condition.Index, element) == 0)
+                        continue;
+                    if (!function.HasReturn)
+                        vm.CallByIndexWithOverrides(function.Index, element);
+                    else if (vm.CallByIndexWithOverridesReturning<int, int>(function.Index, element) == breakValue)
+                        break;
+                }
             }
             finally
             {
@@ -974,20 +1171,81 @@ namespace Gothic.Core.Domain.Vm
         }
 
 
+        /// <summary>
+        /// Npc_ChangeArmor, Npc_ChangeFace (Chronicles): they read the NPC's body out of the engine's memory (oCNpc) to call
+        /// Mdl_SetVisualBody with it. The exception ended the whole quest event manager - Jorn never talked again.
+        /// Npc_ChangeArmor also keeps the armor in AIV_ArmorRefresh for B_RefreshAtInsert, like the script. Only script
+        /// calls (the VM's call instruction) come here - ZenKit's Call() from C# runs the script's own code, which still
+        /// can't read the oCNpc.
+        /// </summary>
+        private void SetupVisualFunctions()
+        {
+            SafeOverride<NpcInstance, int>("NPC_CHANGEARMOR", (npc, armor) =>
+            {
+                ChangeBody(npc, body =>
+                {
+                    body.Armor = armor;
+                    return body;
+                });
+                npc?.SetAiVar(_armorRefreshAiVar, armor);
+            });
+            SafeOverride<NpcInstance, int>("NPC_CHANGEFACE", (npc, headTexture) => ChangeBody(npc, body =>
+            {
+                body.HeadTexNr = headTexture;
+                // 0 takes the armor off in the script's call, but the engine keeps it - like no armor given.
+                body.Armor = -1;
+                return body;
+            }));
+        }
+
+        private static void ChangeBody(NpcInstance npc, Func<ExtSetVisualBodyData, ExtSetVisualBodyData> change)
+        {
+            var props = npc?.GetUserData()?.Props;
+            if (props == null)
+            {
+                Logger.LogWarning("[Ikarus] Armor or face of an NPC that isn't in the world not changed.", LogCat.ZenKit);
+                return;
+            }
+
+            var body = change(props.BodyData);
+            body.Npc = npc;
+            // Resolved when called - injected, these services closed a DI cycle through VmExternalService.
+            ReflexProjectInstaller.DIContainer.Resolve<NpcService>().ExtSetVisualBody(body);
+        }
+
         // ─────────────────────────────────────────────────────────────
         // Trialoge (LeGo multi-NPC dialogue system)
         // ─────────────────────────────────────────────────────────────
 
         private void SetupTrialogeFunctions()
         {
-            SafeOverride<NpcInstance>("TRIA_Invite", npc =>
-                LogWarningLimited($"[LeGo] TRIA_Invite({npc?.GetName(NpcNameSlot.Slot0) ?? "null"}) — not yet implemented.", LogCat.ZenKit));
+            // Resolved when called, see below.
+            SafeOverride<NpcInstance, int>("EquipWeapon", (npc, item) =>
+                ReflexProjectInstaller.DIContainer.Resolve<NpcInventoryService>().ExtEquipItem(npc, item));
+            if (HasParameters("CHANGEVOBCOLLISION", 5))
+                _gameStateService.GothicVm.OverrideFunction<string, int, int, int, int>("CHANGEVOBCOLLISION",
+                    (name, _, collStatic, collDynamic, isVisible) =>
+                        ReflexProjectInstaller.DIContainer.Resolve<VobService>().Visibility
+                            .SetState(name, collStatic != 0 || collDynamic != 0, isVisible != 0));
+            // Pointers to engine objects: none. Scripts that read one get zeros.
+            SafeOverride<int, string>("MEM_SearchVobByName", name =>
+            {
+                WarnOnce($"SearchVob {name}", $"MEM_SearchVobByName({name}): no engine objects - null.");
+                return 0;
+            });
 
-            SafeOverride("TRIA_Start", () =>
-                LogWarningLimited("[LeGo] TRIA_Start() — not yet implemented.", LogCat.ZenKit));
+            // Resolved when called - injected, the dialogs closed a DI cycle through VmExternalService.
+            static TrialogueDomain Trialogue() =>
+                ReflexProjectInstaller.DIContainer.Resolve<DialogService>().Trialogue;
 
-            SafeOverride<NpcInstance>("TRIA_Next", npc =>
-                LogWarningLimited($"[LeGo] TRIA_Next({npc?.GetName(NpcNameSlot.Slot0) ?? "null"}) — not yet implemented.", LogCat.ZenKit));
+            SafeOverride<NpcInstance>("TRIA_Invite", npc => Trialogue().Invite(npc));
+            SafeOverride("TRIA_Start", () => Trialogue().Start(true));
+            SafeOverride<int>("TRIA_StartExt", isTurning => Trialogue().Start(isTurning != 0));
+            SafeOverride<NpcInstance>("TRIA_Next", npc => Trialogue().Next(npc));
+            SafeOverride("TRIA_Finish", () => Trialogue().Finish());
+            // The speakers wait for each other by themselves (TrialogueWait)
+            SafeOverride("TRIA_Wait", () => { });
+            SafeOverride("TRIA_Barrier", () => { });
         }
 
 

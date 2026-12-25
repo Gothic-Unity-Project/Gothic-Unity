@@ -162,6 +162,9 @@ namespace Gothic.Core.Domain
                 if (result.LoopCount > 0)
                     Logger.Log($"[Ikarus] {result.LoopCount} script loops compiled, {result.SkippedAddresses.Count} " +
                                "functions skipped.", LogCat.ZenKit);
+                if (result.NpcFieldCount > 0)
+                    Logger.Log($"[Ikarus] {result.NpcFieldCount} oCNpc field accesses read the NPC's C_NPC fields.",
+                        LogCat.ZenKit);
                 return result.Data;
             }
             catch (Exception e)

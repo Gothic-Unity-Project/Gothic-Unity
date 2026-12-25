@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DirectMusic;
+using Gothic.Core.Domain.Meshes;
+using Gothic.Core.Domain.World;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Caches;
@@ -34,6 +36,8 @@ namespace Gothic.Core.Services.Caches
         private readonly Loader _dmLoader = Loader.Create(LoaderOptions.Default);
 
         private readonly HashSet<string> _brokenSegments = new();
+        private readonly Dictionary<string, List<(string Instance, System.Numerics.Vector3 Position)>> _worldFileNpcs =
+            new(StringComparer.OrdinalIgnoreCase);
         // Segments loaded and downloaded once - music zones switch themes back and forth, no need to parse and download
         // a theme again on the main thread while the audio thread renders (found on BoroBongo's branch).
         private readonly Dictionary<string, Segment> _downloadedSegments = new(StringComparer.OrdinalIgnoreCase);
@@ -68,7 +72,10 @@ namespace Gothic.Core.Services.Caches
 
             // FIXME - As some mods tend to load thousands of additional files from local file system, we can also dynamically check when these files are
             //         requested and load them at that time. Saving multiple minutes of potential loading time.
-            Vfs.Mount(Path.GetFullPath(workPath), "/_work", VfsOverwriteBehavior.Older);
+            // The Chronicles of Myrtana 2.0 (Gothic 2 mod) ships without a loose _work folder - everything is in its .mod
+            // archives.
+            if (workPath != null)
+                Vfs.Mount(Path.GetFullPath(workPath), "/_work", VfsOverwriteBehavior.Older);
 
             // Mod VDFs (.mod extension) always override base game content, regardless of timestamps.
             // Only mount when mod mode is active — vanilla Gothic has no .mod files, but patched
@@ -333,6 +340,13 @@ namespace Gothic.Core.Services.Caches
                                   $"({e.Message}) — trying loose _work fallback",
                     LogCat.ZenKit);
 
+                if (_workPath == null)
+                {
+                    Logger.LogError($"[ResourceCacheService] No _work folder for a loose '{fileName}' - VM unavailable",
+                        LogCat.ZenKit);
+                    return null;
+                }
+
                 var looseDat = Directory.EnumerateFiles(_workPath, fileName, new EnumerationOptions
                 {
                     MatchCasing = MatchCasing.CaseInsensitive,
@@ -370,7 +384,86 @@ namespace Gothic.Core.Services.Caches
         [CanBeNull]
         public ZenKit.World TryGetWorld([NotNull] string key)
         {
-            return new ZenKit.World(Vfs, $"{GetPreparedKey(key)}.zen");
+            return LoadWorld($"{GetPreparedKey(key)}.zen", null);
+        }
+
+        /// <summary>
+        /// The NPCs left out of a world by LoadWorld(): script instance and position (cm). Empty for most worlds.
+        /// </summary>
+        public IReadOnlyList<(string Instance, System.Numerics.Vector3 Position)> GetWorldFileNpcs(string worldName)
+        {
+            return _worldFileNpcs.TryGetValue($"{GetPreparedKey(worldName)}.zen", out var npcs)
+                ? npcs
+                : Array.Empty<(string, System.Numerics.Vector3)>();
+        }
+
+        /// <summary>
+        /// A world with a known ZenKit bug is fixed BEFORE the first parse (ZenKit bug #504, a materials archive
+        /// header whose material count starts with a newline byte: The Chronicles of Myrtana 2.0's
+        /// ARCHOLOS_MAINLAND.ZEN has 3338, Mroczne Tajemnice's ANCIENTTEMPLE.ZEN 266) - a cheap byte check, so such a
+        /// world is parsed once. A world ZenKit still can't read is tried again without the NPCs stored in it
+        /// (WorldNpcFilter). Worlds that are fine are parsed from the VFS as before.
+        /// </summary>
+        private ZenKit.World LoadWorld(string fileName, GameVersion? version)
+        {
+            byte[] data = null;
+            Exception parseException;
+            try
+            {
+                data = Vfs.Find(fileName)?.Buffer.Bytes;
+                var headerFixed = TryFixWorldHeader(fileName, data);
+                if (headerFixed != null)
+                {
+                    data = headerFixed;
+                    return version == null
+                        ? new ZenKit.World(new Read(data))
+                        : new ZenKit.World(new Read(data), version.Value);
+                }
+
+                return version == null
+                    ? new ZenKit.World(Vfs, fileName)
+                    : new ZenKit.World(Vfs, fileName, version.Value);
+            }
+            catch (Exception e)
+            {
+                parseException = e;
+            }
+
+            var npcs = data == null ? null : WorldNpcFilter.HideNpcs(data);
+            if (npcs == null || npcs.Count == 0)
+                throw parseException;
+
+            Logger.LogWarning($"[ResourceCacheService] {fileName} not readable ({parseException.Message}) - trying " +
+                              $"without the {npcs.Count} NPCs stored in it.", LogCat.Loading);
+            _worldFileNpcs[fileName] = npcs;
+            return version == null
+                ? new ZenKit.World(new Read(data))
+                : new ZenKit.World(new Read(data), version.Value);
+        }
+
+        /// <summary>
+        /// The world's bytes with ZenKit bug #504 fixed, or null when the world doesn't need it.
+        /// </summary>
+        private static byte[] TryFixWorldHeader(string fileName, byte[] data)
+        {
+            if (data == null)
+                return null;
+
+            try
+            {
+                var headerFixed = ZenWorldArchiveFixDomain.TryFixMaterialCountHeader(data, out var reason);
+                if (headerFixed != null)
+                    Logger.LogWarning($"[ResourceCacheService] {fileName}: materials archive header fixed before " +
+                                      $"parsing ({reason}).", LogCat.ZenKit);
+                return headerFixed;
+            }
+            catch (Exception e)
+            {
+                // Not an archive layout the check understands (e.g. binary worlds): parse it as is.
+                Logger.LogEditor($"[ResourceCacheService] {fileName}: header check skipped ({e.Message}).",
+                    LogCat.ZenKit);
+                return null;
+            }
         }
 
         /// <summary>
@@ -402,7 +495,7 @@ namespace Gothic.Core.Services.Caches
             }
             else
             {
-                return new ZenKit.World(Vfs, $"{GetPreparedKey(key)}.zen", version);
+                return LoadWorld($"{GetPreparedKey(key)}.zen", version);
             }
         }
 
@@ -490,11 +583,17 @@ namespace Gothic.Core.Services.Caches
         /// root directory. It does the lookup case-insensitively.
         /// </summary>
         /// <param name="root">A path to a Gothic installation's root directory</param>
-        /// <returns>The absolute path to the <c>_work</c> folder of the Gothic installation</returns>
+        /// <returns>The absolute path to the <c>_work</c> folder of the Gothic installation, null without one (a mod
+        /// that ships everything in its archives)</returns>
         private string FindWorkPath(string root)
         {
-            var path = PathExtension.FindIgnoringCase(root, "_work") ??
-                       throw new DirectoryNotFoundException($"No _work folder in the Gothic installation {root}");
+            var path = PathExtension.FindIgnoringCase(root, "_work");
+            if (path == null)
+            {
+                Logger.LogWarning($"No _work folder in the Gothic installation {root} - only its archives are used.",
+                    LogCat.Loading);
+                return null;
+            }
 
             return Path.GetFullPath(path, root);
         }

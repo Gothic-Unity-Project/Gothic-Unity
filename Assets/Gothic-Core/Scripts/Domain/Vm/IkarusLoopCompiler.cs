@@ -23,7 +23,9 @@ namespace Gothic.Core.Domain.Vm
     /// engine memory we don't have - leaves after <see cref="MaxRounds"/> instead of freezing the game.
     ///
     /// LeGo's create(instance) runs an instance's constructor on memory it allocated. The VM runs a constructor on the
-    /// instance used last - the ones handed to create/new get a "use this instance" in front.
+    /// instance used last and can't be called from outside: the ones handed to create/new get a function that says "use
+    /// this instance" and goes on there (<see cref="GetConstructorFunction"/>). So do all of the mod's own classes: their
+    /// index can come out of a variable (The Chronicles Of Myrtana's 244 recipes).
     ///
     /// "_@(instance)" hands over the instance's symbol index, "_@(variable)" the variable itself. An override can't tell
     /// them apart - the first kind calls MEM_InstToPtr instead.
@@ -34,6 +36,10 @@ namespace Gothic.Core.Domain.Vm
     {
         public const string CounterSymbol = "GOTHICUNITY_LOOPS";
         public const int MaxRounds = 3_000_000;
+        /// <summary>
+        /// Where the oCNpc of <see cref="RedirectNpcBitfieldAccess"/> lies in our virtual engine memory.
+        /// </summary>
+        public const int ScratchNpcAddress = 0x0100_0000;
 
         // An array element's index is one byte in the bytecode, element 0 is the round counter.
         private const int _maxRepeatLoops = 254;
@@ -55,6 +61,7 @@ namespace Gothic.Core.Domain.Vm
         private const int _typeFloat = 1;
         private const int _typeInt = 2;
         private const int _typeString = 3;
+        private const int _typeClass = 4;
         private const int _typeFunction = 5;
         private const int _typeInstance = 7;
 
@@ -62,18 +69,26 @@ namespace Gothic.Core.Domain.Vm
         private const int _flagReturn = 2;
         private const int _flagMember = 4;
 
+        private static readonly HashSet<string> _engineClasses = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "C_NPC", "C_ITEM", "C_INFO", "C_MISSION", "C_SVM", "C_SPELL", "C_FOCUS", "C_GILVALUES", "C_ITEMREACT"
+        };
+
         public readonly struct Result
         {
             public readonly byte[] Data;
             public readonly int LoopCount;
             /// <summary>Functions whose loops look different from what Ikarus expects. Left as they are.</summary>
             public readonly IReadOnlyList<int> SkippedAddresses;
+            /// <summary>Accesses of oCNpc fields that read the C_NPC field now (RedirectNpcScriptFields).</summary>
+            public readonly int NpcFieldCount;
 
-            public Result(byte[] data, int loopCount, IReadOnlyList<int> skippedAddresses)
+            public Result(byte[] data, int loopCount, IReadOnlyList<int> skippedAddresses, int npcFieldCount = 0)
             {
                 Data = data;
                 LoopCount = loopCount;
                 SkippedAddresses = skippedAddresses;
+                NpcFieldCount = npcFieldCount;
             }
         }
 
@@ -100,14 +115,24 @@ namespace Gothic.Core.Domain.Vm
             public int InstanceToPointer = -1;
             public int StackPosition = -1;
             public int StackPositionField = -1;
+            public int GetNpc = -1;
+            public int PtrToInstance = -1;
+            public int NpcClass = -1;
+            public int NpcBitfield = -1;
             public readonly Dictionary<int, Function> ByAddress = new();
             public readonly Dictionary<int, Function> ByIndex = new();
             public readonly HashSet<int> Starts = new();
             /// <summary>Instance symbol -> where its constructor's address stands in the file.</summary>
             public readonly Dictionary<int, int> Constructors = new();
             public readonly HashSet<int> Created = new();
+            public int[] Parents;
+            /// <summary>Classes of the mod itself, the engine makes no instances of them.</summary>
+            public readonly HashSet<int> OwnClasses = new();
             /// <summary>Calls of _@ with an instance.</summary>
             public readonly List<int> InstanceAddresses = new();
+            /// <summary>Fields of Ikarus' oCNpc and of C_NPC: symbol, offset in the oCNpc, type, elements.</summary>
+            public readonly List<(int Symbol, int Offset, int Type, int Count)> EngineNpcFields = new();
+            public readonly List<(int Symbol, int Offset, int Type, int Count)> ScriptNpcFields = new();
         }
 
         private sealed class Jump
@@ -127,18 +152,155 @@ namespace Gothic.Core.Domain.Vm
             public readonly List<int> Continues = new();
         }
 
+        /// <summary>
+        /// The function that runs an instance's constructor. Not there if the constructor is empty.
+        /// </summary>
+        public static string GetConstructorFunction(int instanceSymbol)
+        {
+            return $"GOTHICUNITY_CREATE_{instanceSymbol}";
+        }
+
         public static Result Compile(byte[] dat)
         {
-            var unchanged = new Result(dat, 0, Array.Empty<int>());
             var script = Parse(dat);
-            if (script == null || script.End < 0 || script.While < 0 && script.Repeat < 0)
+            if (script == null)
+                return new Result(dat, 0, Array.Empty<int>());
+
+            RedirectNpcBitfieldAccess(dat, script);
+            var npcFieldCount = RedirectNpcScriptFields(dat, script);
+            var unchanged = new Result(dat, 0, Array.Empty<int>(), npcFieldCount);
+            if (script.End < 0 || script.While < 0 && script.Repeat < 0)
                 return unchanged;
+
+            SkipEmptyConditions(dat, script);
 
             var skipped = new List<int>();
             var jumps = new List<Jump>();
             var loops = FindLoops(dat, script, jumps, skipped);
             var count = loops.Count + jumps.Count;
-            return count == 0 ? unchanged : new Result(Write(dat, script, loops, jumps), count, skipped);
+            return count == 0
+                ? unchanged
+                : new Result(Write(dat, script, loops, jumps), count, skipped, npcFieldCount);
+        }
+
+        /// <summary>
+        /// "if (x = 5)" instead of "==": the assignment leaves nothing on the stack. Gothic reads 0 there and skips the
+        /// block, ZenKit runs it (a gate guard's leftover line in Dolina Zombie). The conditional jump becomes a plain
+        /// one, both have the same size.
+        /// </summary>
+        private static void SkipEmptyConditions(byte[] dat, Script script)
+        {
+            byte last = 0;
+            var position = script.CodeStart;
+            var end = script.CodeStart + script.CodeSize;
+            while (position < end)
+            {
+                var operation = dat[position];
+                if (operation == _opJumpIfZero && last == _opAssign)
+                    dat[position] = _opJump;
+
+                last = operation;
+                position += SizeOf(operation);
+            }
+        }
+
+        /// <summary>
+        /// "her = Hlp_GetNpc(hero); her.bitfield = her.bitfield | MOVLOCK" (Ikarus' oCNpc, The Chronicles Of Myrtana's
+        /// screen fades): oCNpc is a script-only class, ZenKit refuses its fields on the game's NPC ("illegal access of
+        /// unbound member") and the script's every frame logs it. A variable that only ever gets this one field is
+        /// pointed at a scratch oCNpc in our virtual memory instead. Same sizes: "pushi npc; callx Hlp_GetNpc" becomes
+        /// "pushi scratch address; call MEM_PtrToInst". The movement lock is gone, nothing else is lost.
+        /// </summary>
+        private static void RedirectNpcBitfieldAccess(byte[] dat, Script script)
+        {
+            if (script.GetNpc < 0 || script.PtrToInstance < 0 || script.NpcClass < 0 || script.NpcBitfield < 0)
+                return;
+
+            var instructions = new List<int>();
+            for (var position = 0; position < script.CodeSize; position += SizeOf(dat[script.CodeStart + position]))
+                instructions.Add(position);
+            var starts = script.Starts.OrderBy(start => start).ToList();
+
+            int Operand(int instruction) => BitConverter.ToInt32(dat, script.CodeStart + instruction + 1);
+            byte Op(int index) => dat[script.CodeStart + instructions[index]];
+
+            for (var i = 1; i + 1 < instructions.Count; i++)
+            {
+                if (Op(i) != _opCallExternal || Operand(instructions[i]) != script.GetNpc ||
+                    Op(i - 1) != _opPushInt || Op(i + 1) != _opPushInstance)
+                    continue;
+
+                var variable = Operand(instructions[i + 1]);
+                if (variable < 0 || variable >= script.SymbolCount || script.Parents[variable] != script.NpcClass)
+                    continue;
+
+                // The variable's function: nothing else may use the variable than the bitfield.
+                var position = instructions[i];
+                var nextStart = starts.FindIndex(start => start > position);
+                var end = nextStart < 0 ? script.CodeSize : starts[nextStart];
+                var begin = nextStart < 0 ? starts.LastOrDefault() : nextStart == 0 ? 0 : starts[nextStart - 1];
+                var isOnlyBitfield = true;
+                for (var j = 0; j < instructions.Count && isOnlyBitfield; j++)
+                {
+                    if (instructions[j] < begin || j == i + 1)
+                        continue;
+                    if (instructions[j] >= end)
+                        break;
+
+                    var op = Op(j);
+                    if (op is not (_opPushInstance or _opSetInstance or _opPushVar) ||
+                        Operand(instructions[j]) != variable)
+                        continue;
+                    isOnlyBitfield = op == _opSetInstance && j + 1 < instructions.Count &&
+                                     Op(j + 1) == _opPushVar && Operand(instructions[j + 1]) == script.NpcBitfield;
+                }
+                if (!isOnlyBitfield)
+                    continue;
+
+                BitConverter.GetBytes(ScratchNpcAddress).CopyTo(dat, script.CodeStart + instructions[i - 1] + 1);
+                dat[script.CodeStart + instructions[i]] = _opCall;
+                BitConverter.GetBytes(script.PtrToInstance).CopyTo(dat, script.CodeStart + instructions[i] + 1);
+            }
+        }
+
+        /// <summary>
+        /// Ikarus' oCNpc is the engine's NPC object, and C_NPC lies inside it: oCNpc.attribute is C_NPC.attribute, at
+        /// the same offset (oCNpc.aiscriptvars is C_NPC.aivar, ...). ZenKit refuses oCNpc's fields on the game's NPC
+        /// ("illegal access of unbound member") - an engine hook (The Chronicles Of Myrtana's OnDamage hooks:
+        /// attacker.protection of "var oCNpc attacker") read 0 and its writes were lost. Such an access reads the C_NPC
+        /// field instead: on the game's NPC that is the NPC itself, on an oCNpc in our memory (a script class over an
+        /// address) the same bytes as before. Fields without a C_NPC twin (bitfield, focus_vob, ...) stay as they are.
+        /// Same sizes: only the field's symbol in "pushv" / "pusharr" changes.
+        /// </summary>
+        /// <returns>The number of instructions changed.</returns>
+        private static int RedirectNpcScriptFields(byte[] dat, Script script)
+        {
+            var twins = new Dictionary<int, int>();
+            foreach (var engineField in script.EngineNpcFields)
+            {
+                foreach (var scriptField in script.ScriptNpcFields)
+                {
+                    if (scriptField.Offset != engineField.Offset || scriptField.Type != engineField.Type ||
+                        scriptField.Count < engineField.Count)
+                        continue;
+                    twins[engineField.Symbol] = scriptField.Symbol;
+                    break;
+                }
+            }
+            if (twins.Count == 0)
+                return 0;
+
+            var count = 0;
+            var end = script.CodeStart + script.CodeSize;
+            for (var position = script.CodeStart; position < end; position += SizeOf(dat[position]))
+            {
+                if (dat[position] is not (_opPushVar or _opPushArrayElement) ||
+                    !twins.TryGetValue(BitConverter.ToInt32(dat, position + 1), out var scriptField))
+                    continue;
+                BitConverter.GetBytes(scriptField).CopyTo(dat, position + 1);
+                count++;
+            }
+            return count;
         }
 
         private static Script Parse(byte[] dat)
@@ -148,6 +310,7 @@ namespace Gothic.Core.Domain.Vm
             script.SymbolCount = BitConverter.ToInt32(dat, position);
             position += 4 + 4 * script.SymbolCount; // Sort table
 
+            script.Parents = new int[script.SymbolCount];
             for (var i = 0; i < script.SymbolCount; i++)
             {
                 var name = string.Empty;
@@ -160,12 +323,17 @@ namespace Gothic.Core.Domain.Vm
                     position = end + 1;
                 }
 
+                var offset = BitConverter.ToInt32(dat, position);
                 var properties = BitConverter.ToInt32(dat, position + 4);
                 position += 28; // Offset, properties, five values about the source file
                 var count = properties & 0xFFF;
                 var type = (properties >> 12) & 0xF;
                 var flags = (properties >> 16) & 0x3F;
                 var value = 0;
+                if ((flags & _flagMember) != 0 && name.StartsWith("OCNPC.", StringComparison.Ordinal))
+                    script.EngineNpcFields.Add((i, offset, type, count));
+                else if ((flags & _flagMember) != 0 && name.StartsWith("C_NPC.", StringComparison.Ordinal))
+                    script.ScriptNpcFields.Add((i, offset, type, count));
 
                 if ((flags & _flagMember) == 0)
                 {
@@ -182,7 +350,10 @@ namespace Gothic.Core.Domain.Vm
                         position += 4;
                     }
                 }
-                position += 4; // Parent
+                script.Parents[i] = BitConverter.ToInt32(dat, position);
+                position += 4;
+                if (type == _typeClass && !_engineClasses.Contains(name))
+                    script.OwnClasses.Add(i);
 
                 if (type is _typeFunction or 6 or _typeInstance && (flags & _flagConst) != 0)
                     script.Starts.Add(value);
@@ -208,6 +379,10 @@ namespace Gothic.Core.Domain.Vm
                     case "BREAK" when type == _typeInt: script.Break = i; break;
                     case "CONTINUE" when type == _typeInt: script.Continue = i; break;
                     case "MEM_STACKPOS" when type == _typeInstance: script.StackPosition = i; break;
+                    case "HLP_GETNPC" when type == _typeFunction: script.GetNpc = i; break;
+                    case "MEM_PTRTOINST" when type == _typeFunction && count == 1: script.PtrToInstance = value; break;
+                    case "OCNPC" when type == _typeClass: script.NpcClass = i; break;
+                    case "OCNPC.BITFIELD": script.NpcBitfield = i; break;
                     case "MEMINT_STACKPOS.POSITION": script.StackPositionField = i; break;
                 }
             }
@@ -216,6 +391,18 @@ namespace Gothic.Core.Domain.Vm
             script.CodeSize = BitConverter.ToInt32(dat, position);
             script.CodeStart = position + 4;
             return script;
+        }
+
+        private static bool IsOfOwnClass(Script script, int symbol)
+        {
+            // Over at most a prototype
+            for (var i = 0; i < 4 && symbol >= 0 && symbol < script.SymbolCount; i++)
+            {
+                if (script.OwnClasses.Contains(symbol))
+                    return true;
+                symbol = script.Parents[symbol];
+            }
+            return false;
         }
 
         private static List<Loop> FindLoops(byte[] dat, Script script, List<Jump> jumps, List<int> skipped)
@@ -491,7 +678,10 @@ namespace Gothic.Core.Domain.Vm
                 foreach (var address in script.InstanceAddresses)
                     Patch(address, _opCall, script.InstanceToPointer);
 
-            var constructors = new Dictionary<int, int>(); // Position in the file -> new address
+            var constructors = new Dictionary<int, int>(); // Instance symbol -> address of its constructor function
+            foreach (var symbol in script.Constructors.Keys)
+                if (IsOfOwnClass(script, symbol))
+                    script.Created.Add(symbol);
             foreach (var symbol in script.Created)
             {
                 if (!script.Constructors.TryGetValue(symbol, out var position))
@@ -500,7 +690,7 @@ namespace Gothic.Core.Domain.Vm
                 if (address < 0 || address >= script.CodeSize || dat[script.CodeStart + address] == _opReturn)
                     continue;
 
-                constructors[position] = Here();
+                constructors[symbol] = Here();
                 Emit(_opSetInstance, symbol);
                 Emit(_opJump, address);
             }
@@ -515,16 +705,11 @@ namespace Gothic.Core.Domain.Vm
             var writer = new BinaryWriter(result);
 
             writer.Write(dat[0]);
-            writer.Write(script.SymbolCount + 1);
+            writer.Write(script.SymbolCount + 1 + constructors.Count);
             writer.Write(dat, 5, 4 * script.SymbolCount);
-            writer.Write(script.SymbolCount);
+            for (var i = 0; i <= constructors.Count; i++)
+                writer.Write(script.SymbolCount + i);
             var symbols = 5 + 4 * script.SymbolCount;
-            foreach (var constructor in constructors.OrderBy(c => c.Key))
-            {
-                writer.Write(dat, symbols, constructor.Key - symbols);
-                writer.Write(constructor.Value);
-                symbols = constructor.Key + 4;
-            }
             writer.Write(dat, symbols, script.SymbolsEnd - symbols);
 
             // var int GOTHICUNITY_LOOPS[255];
@@ -536,6 +721,19 @@ namespace Gothic.Core.Domain.Vm
             for (var i = 0; i < 5 + elements; i++)
                 writer.Write(0);
             writer.Write(-1);
+
+            // func void GOTHICUNITY_CREATE_n()
+            foreach (var constructor in constructors)
+            {
+                writer.Write(1);
+                writer.Write(Encoding.ASCII.GetBytes(GetConstructorFunction(constructor.Key) + "\n"));
+                writer.Write(0);
+                writer.Write((_typeFunction << 12) | (_flagConst << 16));
+                for (var i = 0; i < 5; i++)
+                    writer.Write(0);
+                writer.Write(constructor.Value);
+                writer.Write(-1);
+            }
 
             writer.Write(code.Length + addedCode.Length);
             writer.Write(code);

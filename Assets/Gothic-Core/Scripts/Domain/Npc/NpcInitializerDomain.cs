@@ -217,6 +217,7 @@ namespace Gothic.Core.Domain.Npc
         {
             // We need to set self=... --> Otherwise we get an NPE C_NPC.id/.name is not in NULL object
             Vm.GlobalSelf = Vm.GlobalHero;
+            InsertWorldFileNpcs();
             
             if(Vm.GetSymbolByName("STARTUP_GLOBAL") != null)
                 _gameStateService.GothicVm.Call("STARTUP_GLOBAL");
@@ -226,6 +227,28 @@ namespace Gothic.Core.Domain.Npc
             _gameStateService.GothicVm.Call($"STARTUP_{_saveGameService.CurrentWorldName.ToGothicWorldName()}");
 
             CallInitScripts(); // call init as well, as per opengothic
+        }
+
+        /// <summary>
+        /// NPCs that stand in the world file itself instead of a STARTUP_* script (ResourceCacheService.GetWorldFileNpcs).
+        /// They are there before the scripts run, like in the engine.
+        /// </summary>
+        private void InsertWorldFileNpcs()
+        {
+            foreach (var (instance, position) in _resourceCacheService.GetWorldFileNpcs(_saveGameService.CurrentWorldName))
+            {
+                var symbol = Vm.GetSymbolByName(instance);
+                var point = _wayNetService.FindNearestWayPoint(position.ToUnityVector());
+                if (symbol == null || point == null)
+                {
+                    Logger.LogWarning($"NPC '{instance}' of the world file has no script or no waypoint near - skipped.",
+                        LogCat.Npc);
+                    continue;
+                }
+
+                Logger.Log($"NPC '{instance}' of the world file inserted at {point.Name}.", LogCat.Npc);
+                ExtWldInsertNpc(symbol.Index, point.Name);
+            }
         }
 
         /// <summary>
