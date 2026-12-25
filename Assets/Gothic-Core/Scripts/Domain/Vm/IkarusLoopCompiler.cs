@@ -40,6 +40,13 @@ namespace Gothic.Core.Domain.Vm
         /// Where the oCNpc of <see cref="RedirectNpcBitfieldAccess"/> lies in our virtual engine memory.
         /// </summary>
         public const int ScratchNpcAddress = 0x0100_0000;
+        /// <summary>
+        /// "Hlp_GetNpc(npc)" of a variable with the NPC's focus_vob (<see cref="RedirectNpcBitfieldAccess"/>)
+        /// becomes "MEM_PtrToInst(this + the npc's symbol index)": the VM picks the NPC's oCNpc at run time
+        /// (<see cref="TryGetNpcSymbol"/>).
+        /// </summary>
+        public const int NpcSymbolAddress = 0x0200_0000;
+        private const int _maxNpcSymbols = 0x0100_0000;
 
         // An array element's index is one byte in the bytecode, element 0 is the round counter.
         private const int _maxRepeatLoops = 254;
@@ -82,13 +89,17 @@ namespace Gothic.Core.Domain.Vm
             public readonly IReadOnlyList<int> SkippedAddresses;
             /// <summary>Accesses of oCNpc fields that read the C_NPC field now (RedirectNpcScriptFields).</summary>
             public readonly int NpcFieldCount;
+            /// <summary>Hlp_GetNpc variables with focus_vob, in our memory now (RedirectNpcBitfieldAccess).</summary>
+            public readonly int NpcVariableCount;
 
-            public Result(byte[] data, int loopCount, IReadOnlyList<int> skippedAddresses, int npcFieldCount = 0)
+            public Result(byte[] data, int loopCount, IReadOnlyList<int> skippedAddresses, int npcFieldCount = 0,
+                int npcVariableCount = 0)
             {
                 Data = data;
                 LoopCount = loopCount;
                 SkippedAddresses = skippedAddresses;
                 NpcFieldCount = npcFieldCount;
+                NpcVariableCount = npcVariableCount;
             }
         }
 
@@ -119,6 +130,7 @@ namespace Gothic.Core.Domain.Vm
             public int PtrToInstance = -1;
             public int NpcClass = -1;
             public int NpcBitfield = -1;
+            public int NpcFocusVob = -1;
             public readonly Dictionary<int, Function> ByAddress = new();
             public readonly Dictionary<int, Function> ByIndex = new();
             public readonly HashSet<int> Starts = new();
@@ -160,15 +172,24 @@ namespace Gothic.Core.Domain.Vm
             return $"GOTHICUNITY_CREATE_{instanceSymbol}";
         }
 
+        /// <summary>
+        /// The NPC symbol (self, hero, ...) of an address <see cref="NpcSymbolAddress"/> stands for. False for others.
+        /// </summary>
+        public static bool TryGetNpcSymbol(int address, out int symbolIndex)
+        {
+            symbolIndex = address - NpcSymbolAddress;
+            return symbolIndex is >= 0 and < _maxNpcSymbols;
+        }
+
         public static Result Compile(byte[] dat)
         {
             var script = Parse(dat);
             if (script == null)
                 return new Result(dat, 0, Array.Empty<int>());
 
-            RedirectNpcBitfieldAccess(dat, script);
+            var npcVariableCount = RedirectNpcBitfieldAccess(dat, script);
             var npcFieldCount = RedirectNpcScriptFields(dat, script);
-            var unchanged = new Result(dat, 0, Array.Empty<int>(), npcFieldCount);
+            var unchanged = new Result(dat, 0, Array.Empty<int>(), npcFieldCount, npcVariableCount);
             if (script.End < 0 || script.While < 0 && script.Repeat < 0)
                 return unchanged;
 
@@ -180,7 +201,7 @@ namespace Gothic.Core.Domain.Vm
             var count = loops.Count + jumps.Count;
             return count == 0
                 ? unchanged
-                : new Result(Write(dat, script, loops, jumps), count, skipped, npcFieldCount);
+                : new Result(Write(dat, script, loops, jumps), count, skipped, npcFieldCount, npcVariableCount);
         }
 
         /// <summary>
@@ -210,11 +231,21 @@ namespace Gothic.Core.Domain.Vm
         /// unbound member") and the script's every frame logs it. A variable that only ever gets this one field is
         /// pointed at a scratch oCNpc in our virtual memory instead. Same sizes: "pushi npc; callx Hlp_GetNpc" becomes
         /// "pushi scratch address; call MEM_PtrToInst". The movement lock is gone, nothing else is lost.
+        ///
+        /// A variable that reads the NPC's focus_vob and else only fields the engine has (no C_NPC twin,
+        /// <see cref="RedirectNpcScriptFields"/>: The Chronicles Of Myrtana's pick-lock spell, "slf = Hlp_GetNpc(self);
+        /// slf.focus_vob") gets "pushi <see cref="NpcSymbolAddress"/> + npc; call MEM_PtrToInst": which oCNpc that is
+        /// (the player's, with his focus) is only known when it runs. Only with focus_vob: the player's oCNpc in our
+        /// memory has nothing else to give.
         /// </summary>
-        private static void RedirectNpcBitfieldAccess(byte[] dat, Script script)
+        /// <returns>The number of variables of the second kind.</returns>
+        private static int RedirectNpcBitfieldAccess(byte[] dat, Script script)
         {
-            if (script.GetNpc < 0 || script.PtrToInstance < 0 || script.NpcClass < 0 || script.NpcBitfield < 0)
-                return;
+            if (script.GetNpc < 0 || script.PtrToInstance < 0 || script.NpcClass < 0)
+                return 0;
+
+            var engineOnlyFields = script.EngineNpcFields.Select(field => field.Symbol).ToHashSet();
+            engineOnlyFields.ExceptWith(FindTwinFields(script).Keys);
 
             var instructions = new List<int>();
             for (var position = 0; position < script.CodeSize; position += SizeOf(dat[script.CodeStart + position]))
@@ -224,6 +255,7 @@ namespace Gothic.Core.Domain.Vm
             int Operand(int instruction) => BitConverter.ToInt32(dat, script.CodeStart + instruction + 1);
             byte Op(int index) => dat[script.CodeStart + instructions[index]];
 
+            var count = 0;
             for (var i = 1; i + 1 < instructions.Count; i++)
             {
                 if (Op(i) != _opCallExternal || Operand(instructions[i]) != script.GetNpc ||
@@ -234,13 +266,15 @@ namespace Gothic.Core.Domain.Vm
                 if (variable < 0 || variable >= script.SymbolCount || script.Parents[variable] != script.NpcClass)
                     continue;
 
-                // The variable's function: nothing else may use the variable than the bitfield.
+                // The variable's function: nothing else may use the variable than the bitfield (or engine fields).
                 var position = instructions[i];
                 var nextStart = starts.FindIndex(start => start > position);
                 var end = nextStart < 0 ? script.CodeSize : starts[nextStart];
                 var begin = nextStart < 0 ? starts.LastOrDefault() : nextStart == 0 ? 0 : starts[nextStart - 1];
-                var isOnlyBitfield = true;
-                for (var j = 0; j < instructions.Count && isOnlyBitfield; j++)
+                var isOnlyBitfield = script.NpcBitfield >= 0;
+                var isOnlyEngineFields = true;
+                var isReadingFocus = false;
+                for (var j = 0; j < instructions.Count && (isOnlyEngineFields || isOnlyBitfield); j++)
                 {
                     if (instructions[j] < begin || j == i + 1)
                         continue;
@@ -251,16 +285,50 @@ namespace Gothic.Core.Domain.Vm
                     if (op is not (_opPushInstance or _opSetInstance or _opPushVar) ||
                         Operand(instructions[j]) != variable)
                         continue;
-                    isOnlyBitfield = op == _opSetInstance && j + 1 < instructions.Count &&
-                                     Op(j + 1) == _opPushVar && Operand(instructions[j + 1]) == script.NpcBitfield;
+                    var isField = op == _opSetInstance && j + 1 < instructions.Count &&
+                                  Op(j + 1) is _opPushVar or _opPushArrayElement;
+                    var field = isField ? Operand(instructions[j + 1]) : -1;
+                    isOnlyEngineFields &= engineOnlyFields.Contains(field);
+                    isReadingFocus |= field == script.NpcFocusVob;
+                    isOnlyBitfield &= isField && Op(j + 1) == _opPushVar && field == script.NpcBitfield;
                 }
-                if (!isOnlyBitfield)
+
+                var pushedNpc = Operand(instructions[i - 1]);
+                if (isOnlyBitfield)
+                    BitConverter.GetBytes(ScratchNpcAddress).CopyTo(dat, script.CodeStart + instructions[i - 1] + 1);
+                else if (isOnlyEngineFields && isReadingFocus && pushedNpc is >= 0 and < _maxNpcSymbols)
+                {
+                    BitConverter.GetBytes(NpcSymbolAddress + pushedNpc)
+                        .CopyTo(dat, script.CodeStart + instructions[i - 1] + 1);
+                    count++;
+                }
+                else
                     continue;
 
-                BitConverter.GetBytes(ScratchNpcAddress).CopyTo(dat, script.CodeStart + instructions[i - 1] + 1);
                 dat[script.CodeStart + instructions[i]] = _opCall;
                 BitConverter.GetBytes(script.PtrToInstance).CopyTo(dat, script.CodeStart + instructions[i] + 1);
             }
+            return count;
+        }
+
+        /// <summary>
+        /// oCNpc fields that are C_NPC fields (same offset and type, at least as many elements): oCNpc -> C_NPC field.
+        /// </summary>
+        private static Dictionary<int, int> FindTwinFields(Script script)
+        {
+            var twins = new Dictionary<int, int>();
+            foreach (var engineField in script.EngineNpcFields)
+            {
+                foreach (var scriptField in script.ScriptNpcFields)
+                {
+                    if (scriptField.Offset != engineField.Offset || scriptField.Type != engineField.Type ||
+                        scriptField.Count < engineField.Count)
+                        continue;
+                    twins[engineField.Symbol] = scriptField.Symbol;
+                    break;
+                }
+            }
+            return twins;
         }
 
         /// <summary>
@@ -275,18 +343,7 @@ namespace Gothic.Core.Domain.Vm
         /// <returns>The number of instructions changed.</returns>
         private static int RedirectNpcScriptFields(byte[] dat, Script script)
         {
-            var twins = new Dictionary<int, int>();
-            foreach (var engineField in script.EngineNpcFields)
-            {
-                foreach (var scriptField in script.ScriptNpcFields)
-                {
-                    if (scriptField.Offset != engineField.Offset || scriptField.Type != engineField.Type ||
-                        scriptField.Count < engineField.Count)
-                        continue;
-                    twins[engineField.Symbol] = scriptField.Symbol;
-                    break;
-                }
-            }
+            var twins = FindTwinFields(script);
             if (twins.Count == 0)
                 return 0;
 
@@ -383,6 +440,7 @@ namespace Gothic.Core.Domain.Vm
                     case "MEM_PTRTOINST" when type == _typeFunction && count == 1: script.PtrToInstance = value; break;
                     case "OCNPC" when type == _typeClass: script.NpcClass = i; break;
                     case "OCNPC.BITFIELD": script.NpcBitfield = i; break;
+                    case "OCNPC.FOCUS_VOB": script.NpcFocusVob = i; break;
                     case "MEMINT_STACKPOS.POSITION": script.StackPositionField = i; break;
                 }
             }
