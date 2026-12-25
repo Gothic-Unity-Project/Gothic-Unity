@@ -30,6 +30,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
     /// Off (or a mesh without the shapes): it reloads by itself after VRConstants.Ranged.CrossbowReloadSeconds.
     /// A burst crossbow (ProjectileService.GetBurstShots, e.g. The Chronicles of Myrtana's southerner's crossbow) fires
     /// all its bolts on one trigger press, VRConstants.Ranged.CrossbowBurstIntervalSeconds apart, then reloads once.
+    /// If its shapes move a lever (VRCrossbowString.HasLever), the free hand may cock it with the lever instead: take
+    /// the lever's tip (trigger) and pull it down.
     /// The component stays on the crossbow; VRVobItem switches it with SetHeld (disabled = not held). The first grab's
     /// setup runs in the next Update, not inside the backend's grab event.
     /// </summary>
@@ -70,6 +72,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private bool _isManualReload;
         private bool _isPulling;
         private VrHandSide _pullHand;
+        // The pull moves the lever (a burst crossbow with one), not the string.
+        private bool _isPullingLever;
         private float _lastHapticProgress;
         private GameObject _bolt;
         private bool _hasAmmo;
@@ -359,26 +363,36 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
         /// <summary>
         /// The free hand grabs the string at the prod and pulls it back along the stock; at the end it locks.
+        /// A burst crossbow with a lever: the hand may take the lever's tip instead and pull it down.
         /// </summary>
         private void UpdateManualReload()
         {
-            var nockWorld = transform.TransformPoint(_string.CurrentNockLocal);
             if (!_isPulling)
             {
                 if (!TryGetFreeHand(out var side) ||
                     !_vrInput.GetButton(side, VrButton.Trigger).IsJustActivated)
                     return;
                 var hand = _vrPlayerService.GetHandModelGo(side);
-                if (hand == null || Vector3.Distance(hand.transform.position, nockWorld) > _grabStringDistance)
+                if (hand == null)
+                    return;
+                var handPosition = hand.transform.position;
+                var isAtString = Vector3.Distance(handPosition, transform.TransformPoint(_string.CurrentNockLocal)) <=
+                                 _grabStringDistance;
+                var isAtLever = !isAtString && _string.HasLever && _vrRangedService.GetBurstShots(_item) > 1 &&
+                                Vector3.Distance(handPosition, transform.TransformPoint(_string.CurrentLeverLocal)) <=
+                                _grabStringDistance;
+                if (!isAtString && !isAtLever)
                     return;
                 if (_npcService.GetHeroContainer()?.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious)
                     return;
 
                 _isPulling = true;
+                _isPullingLever = isAtLever;
                 _pullHand = side;
                 _lastHapticProgress = _string.Progress;
                 _hapticsService.Vibrate(side, VrHapticPreset.Info);
-                Logger.Log($"[VRCrossbow] {_item.Name}: string grabbed ({side})", LogCat.VR);
+                Logger.Log($"[VRCrossbow] {_item.Name}: {(isAtLever ? "lever" : "string")} grabbed ({side})",
+                    LogCat.VR);
                 return;
             }
 
@@ -392,8 +406,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 return;
             }
 
-            var fired = transform.TransformPoint(_string.FiredNockLocal);
-            var cocked = transform.TransformPoint(_string.CockedNockLocal);
+            var fired = transform.TransformPoint(_isPullingLever ? _string.FiredLeverLocal : _string.FiredNockLocal);
+            var cocked = transform.TransformPoint(_isPullingLever ? _string.CockedLeverLocal : _string.CockedNockLocal);
             var way = cocked - fired;
             var progress = Mathf.Clamp01(Vector3.Dot(pullingHand.transform.position - fired, way) / way.sqrMagnitude);
             _string.SetProgress(progress >= _lockProgress ? 1f : progress);
