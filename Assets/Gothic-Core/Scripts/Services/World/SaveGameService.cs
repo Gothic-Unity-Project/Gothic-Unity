@@ -68,6 +68,8 @@ namespace Gothic.Core.Services.World
         public bool IsRunningInitScriptsOfRestoredWorld { get; private set; }
 
         private const string _savesFolderName = "Saves_GothicUnity";
+        // ZenKit writes it upper case.
+        private const string _saveDatFileName = "SAVEDAT.SAV";
 
         private readonly Dictionary<string, ISaveStateSection> _sections = new();
         private bool _isInitialized;
@@ -366,11 +368,61 @@ namespace Gothic.Core.Services.World
             // E.g. an empty THUMB.SAV makes ZenKit stop before SAVEDAT.SAV is read.
             if (!save.Load(saveGamePath))
             {
-                Logger.LogError($"SaveGame inside folder >{saveGamePath}< couldn't be loaded.", LogCat.Loading);
-                return null;
+                save = LoadWithRepairedSaveDat(saveGamePath);
+                if (save == null)
+                {
+                    Logger.LogError($"SaveGame inside folder >{saveGamePath}< couldn't be loaded.", LogCat.Loading);
+                    return null;
+                }
             }
 
+            // Log texts are stored encoded (SaveCurrentGame()).
+            if (SaveDatTextCodec.TryDecode(save.State.LogTopics, out var logTopics))
+                save.State.LogTopics = logTopics;
+
             return save;
+        }
+
+        /// <summary>
+        /// Builds before SaveDatTextCodec wrote log texts with line breaks raw into SAVEDAT.SAV (e.g. a recipe list in
+        /// The Chronicles of Myrtana 2.0, a Gothic 2 mod), which ZenKit can't read. We repair the file in place once.
+        /// The original comes back if the repaired file can't be loaded either.
+        /// </summary>
+        [CanBeNull]
+        private SaveGame LoadWithRepairedSaveDat(string saveGamePath)
+        {
+            var saveDatPath = Path.Join(saveGamePath, _saveDatFileName);
+            var brokenPath = saveDatPath + ".broken";
+            try
+            {
+                if (!File.Exists(saveDatPath) ||
+                    !SaveDatTextCodec.TryRepair(File.ReadAllBytes(saveDatPath), out var repaired, out var lineBreaks))
+                    return null;
+
+                File.Copy(saveDatPath, brokenPath, true);
+                File.WriteAllBytes(saveDatPath, repaired);
+
+                var save = new SaveGame(_contextGameVersionService.Version);
+                if (save.Load(saveGamePath))
+                {
+                    File.Delete(brokenPath);
+                    Logger.LogWarning($"[SaveGame] Repaired {lineBreaks} raw line break(s) inside {saveDatPath}.",
+                        LogCat.Loading);
+                    return save;
+                }
+
+                File.Copy(brokenPath, saveDatPath, true);
+                File.Delete(brokenPath);
+                Logger.LogError($"[SaveGame] {saveDatPath} can't be loaded with its {lineBreaks} line break(s) " +
+                                "repaired either. It stays as it was.", LogCat.Loading);
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"[SaveGame] Repairing {saveDatPath} failed (original: {brokenPath} if it exists): " +
+                                $"{e}", LogCat.Loading);
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -402,6 +454,7 @@ namespace Gothic.Core.Services.World
             var slotPath = GetSaveGamePath(saveGameId);
             var tmpPath = slotPath + ".tmp";
             var isSaved = false;
+            List<SaveLogTopic> runtimeLogTopics = null;
             try
             {
                 StoreCurrentWorldState(true);
@@ -416,6 +469,15 @@ namespace Gothic.Core.Services.World
                 saveGame.Metadata.PlayTime = PlayTime;
                 saveGame.Thumbnail = _thumbnailDomain.Create();
                 _daedalusDomain.Flush(saveGame);
+
+                // SAVEDAT.SAV is line based: log texts with line breaks are written encoded. GetSaveGame() decodes
+                // them.
+                var logTopics = saveGame.State.LogTopics;
+                if (SaveDatTextCodec.TryEncode(logTopics, out var encodedLogTopics))
+                {
+                    runtimeLogTopics = logTopics;
+                    saveGame.State.LogTopics = encodedLogTopics;
+                }
 
                 if (Directory.Exists(tmpPath))
                     Directory.Delete(tmpPath, true);
@@ -435,13 +497,29 @@ namespace Gothic.Core.Services.World
                 if (areWorldsSaved)
                 {
                     _unitySaveDomain.Write(tmpPath, _loadedUnitySave, _sections);
-                    ReplaceSlotFolder(tmpPath, slotPath);
-                    isSaved = true;
+
+                    // A save ZenKit can't read back doesn't replace the slot. Otherwise our SaveGame would stay on
+                    // the moved .tmp folder (GetSaveGame() below fails), and the next save into this slot would write
+                    // no file: ZenKit's Save() only creates the target folder if it isn't its source folder.
+                    if (new SaveGame(_contextGameVersionService.Version).Load(tmpPath))
+                    {
+                        ReplaceSlotFolder(tmpPath, slotPath);
+                        isSaved = true;
+                    }
+                    else
+                        Logger.LogError($"[SaveGame] ZenKit can't read the new save in {tmpPath}. {slotPath} stays " +
+                                        "as it was.", LogCat.Loading);
                 }
             }
             catch (Exception e)
             {
                 Logger.LogError($"[SaveGame] Saving into {slotPath} failed: {e}", LogCat.Loading);
+            }
+            finally
+            {
+                // The running game keeps its texts as the scripts wrote them.
+                if (runtimeLogTopics != null)
+                    Save.State.LogTopics = runtimeLogTopics;
             }
 
             if (!isSaved)
