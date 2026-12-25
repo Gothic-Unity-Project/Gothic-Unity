@@ -205,9 +205,10 @@ namespace Gothic.Core.Domain.Npc
             var npcSymbol = Vm.GetSymbolByIndex(npcIndex)!;
             var npcInstance = Vm.AllocInstance<NpcInstance>(npcSymbol);
 
-            // Like the engine (OpenGothic Npc::Npc), an NPC starts with its instance number as id, and its script may set
-            // another one. Only the hero's script sets 0 - mod scripts recognize him by "self.id == 0": with monsters at 0,
-            // New Balance (Gothic 2 mod) killed the hero as soon as a skeleton equipped its sword (EQUIP_KILLHERO).
+            // Like the engine (OpenGothic Npc::Npc), an NPC starts with its instance number as id, and its script may
+            // set another one. Only the hero's script sets 0 - mod scripts recognize him by "self.id == 0": with
+            // monsters at 0, New Balance (Gothic 2 mod) killed the hero as soon as a skeleton equipped its sword
+            // (EQUIP_KILLHERO).
             npcInstance.Id = npcIndex;
 
             var userDataObject = new NpcContainer
@@ -305,8 +306,11 @@ namespace Gothic.Core.Domain.Npc
         {
             loading.SetPhase(nameof(WorldLoadingBarHandler.ProgressType.Npc), _tmpWldInsertNpcData.Count);
 
-            foreach ((NpcContainer npc, string spawnPoint) element in _tmpWldInsertNpcData)
+            // By index: an NPC's script can insert more NPCs while they are created (Dolina Zombie, Gothic 1 mod).
+            for (var i = 0; i < _tmpWldInsertNpcData.Count; i++)
             {
+                var element = _tmpWldInsertNpcData[i];
+
                 // Update the progress bar and check if we need to wait for the next frame now (As some conditions
                 // skip -continue- end of loop and would skip check)
                 loading.Tick();
