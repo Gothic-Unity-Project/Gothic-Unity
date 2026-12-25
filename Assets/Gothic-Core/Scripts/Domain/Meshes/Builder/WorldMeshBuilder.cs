@@ -57,6 +57,16 @@ namespace Gothic.Core.Domain.Meshes.Builder
             new(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4)
         };
 
+        // Texture animations of the world's solid materials (waterfalls, lava): one shared table for the shaders, the
+        // vertex color's alpha holds the entry (index + 1, 0 = none). Same size as GOTHIC_MAX_TEXTURE_ANIMATIONS in
+        // GothicIncludes.hlsl - a global array keeps the length of its first upload.
+        private const int _maxTextureAnimations = 32;
+        private static readonly int _textureAnimationsShaderId = Shader.PropertyToID("_GothicTextureAnimations");
+        private static readonly int _textureAnimationCountShaderId =
+            Shader.PropertyToID("_GothicTextureAnimationCount");
+        private readonly Vector4[] _textureAnimations = new Vector4[_maxTextureAnimations];
+        private int _textureAnimationCount;
+
         /// <summary>
         /// Per-material data baked into the vertices. Gathered once on the main thread.
         /// </summary>
@@ -65,7 +75,10 @@ namespace Gothic.Core.Domain.Meshes.Builder
             public int TextureArrayIndex;
             public float2 TextureScale;
             public int MaxMipLevel;
+            // Water: its animation per vertex (Lit-Water).
             public float4 TexAnim;
+            // Other materials: their entry in the shared animation table + 1, 0 = not animated.
+            public byte TextureAnimationId;
         }
 
         private class ChunkBuildData
@@ -145,6 +158,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
             }
 
             var materials = GatherMaterialEntries(chunks);
+            UploadTextureAnimations();
 
             // Heavy ZenKit data extraction incl. vertex deduplication runs on a background thread.
             // The cached world mesh is only read here, which is thread-safe.
@@ -275,11 +289,12 @@ namespace Gothic.Core.Domain.Meshes.Builder
                     var textureScale = Vector2.one;
                     var maxMipLevel = 0;
                     var animFrameCount = 0;
+                    var textureArrayType = TextureCacheService.TextureArrayTypes.Unknown;
 
                     if (UseTextureArray)
                     {
-                        TextureCacheService.GetTextureArrayIndex(material, out _, out textureArrayIndex,
-                            out textureScale, out maxMipLevel, out animFrameCount);
+                        TextureCacheService.GetTextureArrayIndex(material, out textureArrayType,
+                            out textureArrayIndex, out textureScale, out maxMipLevel, out animFrameCount);
                     }
 
                     var animDirection = material.TextureAnimationMapping == AnimationMapping.Linear
@@ -292,7 +307,10 @@ namespace Gothic.Core.Domain.Meshes.Builder
                         TextureScale = new float2(textureScale.x, textureScale.y),
                         MaxMipLevel = maxMipLevel,
                         TexAnim = new float4(animDirection.x, animDirection.y, animFrameCount + 1,
-                            material.TextureAnimationFps)
+                            material.TextureAnimationFps),
+                        TextureAnimationId = textureArrayType == TextureCacheService.TextureArrayTypes.Water
+                            ? (byte)0
+                            : GetTextureAnimationId(material, animDirection, textureScale, animFrameCount)
                     };
                 }
 
@@ -300,6 +318,50 @@ namespace Gothic.Core.Domain.Meshes.Builder
             }
 
             return entries;
+        }
+
+        /// <summary>
+        /// Like the engine, a material's texture plays its frames (_A0, _A1, ... at texAniFPS) and scrolls along
+        /// texAniMapDir (uv per millisecond). Water does it per vertex in Lit-Water; the solid materials (G2's and
+        /// The Chronicles Of Myrtana's waterfalls, KM's lava) share one table: equal animations get one entry.
+        /// The scroll is stored in the vertex uv's scale (texture size / reference size), like the uv itself.
+        /// </summary>
+        private byte GetTextureAnimationId(IMaterial material, Vector2 direction, Vector2 textureScale,
+            int frameCount)
+        {
+            var hasFrames = frameCount > 0 && material.TextureAnimationFps > 0;
+            if (!hasFrames && direction == Vector2.zero)
+                return 0;
+
+            var animation = new Vector4(direction.x * textureScale.x, direction.y * textureScale.y,
+                hasFrames ? frameCount + 1 : 1, hasFrames ? material.TextureAnimationFps : 0);
+            for (var i = 0; i < _textureAnimationCount; i++)
+            {
+                if (_textureAnimations[i] == animation)
+                    return (byte)(i + 1);
+            }
+
+            if (_textureAnimationCount >= _maxTextureAnimations)
+            {
+                Logger.LogWarning($"[WorldMeshBuilder] More than {_maxTextureAnimations} texture animations - " +
+                                  $"'{material.Name}' stays still.", LogCat.Mesh);
+                return 0;
+            }
+
+            _textureAnimations[_textureAnimationCount++] = animation;
+            Logger.Log($"[WorldMeshBuilder] Texture animation {_textureAnimationCount}: '{material.Name}' " +
+                       $"({frameCount + 1} frames at {material.TextureAnimationFps} fps, scroll {direction})",
+                LogCat.Mesh);
+            return (byte)_textureAnimationCount;
+        }
+
+        /// <summary>
+        /// One upload per world, the shaders animate on their own (_Time) - no per-frame work on the CPU.
+        /// </summary>
+        private void UploadTextureAnimations()
+        {
+            Shader.SetGlobalVectorArray(_textureAnimationsShaderId, _textureAnimations);
+            Shader.SetGlobalFloat(_textureAnimationCountShaderId, _textureAnimationCount);
         }
 
         /// <summary>
@@ -464,9 +526,10 @@ namespace Gothic.Core.Domain.Meshes.Builder
                                     // normal.w to scale only outdoor light with the time of day (_DayLightColor).
                                     // G1's polygons have no outdoor flag set.
                                     NormalW = polygon.LightMapIndex < 0 ? short.MaxValue : (short)0,
-                                    // Gothic's baked vertex light, kept untouched: ARGB int -> RGBA byte order.
+                                    // Gothic's baked vertex light: ARGB int -> RGB bytes. No shader reads its
+                                    // alpha: it holds the texture animation (GetTextureAnimationId).
                                     Color = ((light >> 16) & 0xFF) | (((light >> 8) & 0xFF) << 8) |
-                                            ((light & 0xFF) << 16) | (((light >> 24) & 0xFF) << 24),
+                                            ((light & 0xFF) << 16) | ((uint)material.TextureAnimationId << 24),
                                     Uv = uv,
                                     LightmapUv = lightmapUv
                                 };
