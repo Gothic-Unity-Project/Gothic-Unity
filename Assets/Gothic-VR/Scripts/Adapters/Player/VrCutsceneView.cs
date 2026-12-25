@@ -171,7 +171,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// What the hero says to himself stands in front of the view like a cutscene's lines: there is nobody to look at.
+        /// What the hero says to himself stands in front of the view like a cutscene's lines: there is nobody to look
+        /// at.
         /// </summary>
         private void UpdateMonologue()
         {
@@ -363,8 +364,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// He looked around during the shot, the hero's body stood still: turned like a snap turn (the screen is black),
-        /// he looks again where the hero does. Otherwise he saw his own body from the front.
+        /// He looked around during the shot, the hero's body stood still: turned like a snap turn (the screen is
+        /// black), he looks again where the hero does. Otherwise he saw his own body from the front.
         /// </summary>
         private void TurnBackToHeroLookDirection()
         {
@@ -380,8 +381,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// Nothing of the player is in the shot - and while a script moves the hero, only his body is. forceRenderingOff
-        /// leaves Renderer.enabled to its owners, who keep switching it (pointer rays every frame).
+        /// Nothing of the player is in the shot - and while a script moves the hero, only his body is.
+        /// forceRenderingOff leaves Renderer.enabled to its owners, who keep switching it (pointer rays every frame).
         /// </summary>
         private void SetPlayerHidden(bool isHidden)
         {

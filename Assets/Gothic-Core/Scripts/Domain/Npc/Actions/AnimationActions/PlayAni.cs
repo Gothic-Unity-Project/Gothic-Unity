@@ -18,7 +18,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             var animFound = PrefabProps.AnimationSystem.PlayAnimation(_animName);
             if (_animName.EqualsIgnoreCase(DaedalusConst.AniCutsceneJumpStart))
                 Props.CutsceneJumpEndTime = Time.time +
-                                            (animFound ? PrefabProps.AnimationSystem.GetAnimationDuration(_animName) : 0f);
+                    (animFound ? PrefabProps.AnimationSystem.GetAnimationDuration(_animName) : 0f);
 
             if (!animFound)
             {

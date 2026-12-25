@@ -397,8 +397,8 @@ namespace Gothic.VR.Adapters.Player
             var toEyes = Vector3.up * (_neckBelowEyes * scale);
             if (_downReason == DownReason.Script)
             {
-                // A script's animation can lift him off the floor: the floor below his first, standing pose counts, from
-                // there he goes up and down like the animation.
+                // A script's animation can lift him off the floor: the floor below his first, standing pose counts,
+                // from there he goes up and down like the animation.
                 if (_scriptFloorOffset == null)
                 {
                     _scriptFloorOffset = floorOffset;

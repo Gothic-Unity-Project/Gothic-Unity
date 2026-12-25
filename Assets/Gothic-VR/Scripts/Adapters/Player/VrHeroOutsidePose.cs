@@ -7,8 +7,8 @@ namespace Gothic.VR.Adapters.Player
     /// <summary>
     /// Where the hero's body stands while a cutscene camera shows him from outside (VRPlayerService
     /// .IsViewAtCutsceneCamera): where he stood and facing as he did - the player's head, hands and turning only move
-    /// the view meanwhile. A script that puts the hero somewhere else between two shots (The Chronicles Of Myrtana's end
-    /// of the ship) takes the body along. Worker of VRHeroBody (Begin when the view leaves, then every frame).
+    /// the view meanwhile. A script that puts the hero somewhere else between two shots (The Chronicles Of Myrtana's
+    /// end of the ship) takes the body along. Worker of VRHeroBody (Begin when the view leaves, then every frame).
     /// </summary>
     public class VrHeroOutsidePose
     {

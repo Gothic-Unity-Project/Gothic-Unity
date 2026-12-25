@@ -109,8 +109,8 @@ namespace Gothic.Core
         public static readonly UnityEvent<string> HeroAnimationRequested = new();
         // AI_Wait on the hero (seconds) - between his animations above.
         public static readonly UnityEvent<float> HeroWaitRequested = new();
-        // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM) only
-        // has its seconds.
+        // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM)
+        // only has its seconds.
         public static readonly UnityEvent<float> HeroLineStarted = new();
         public static readonly UnityEvent HeroLineEnded = new();
 

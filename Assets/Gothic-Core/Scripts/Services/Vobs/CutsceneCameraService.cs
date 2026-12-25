@@ -122,9 +122,9 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
-        /// Where an effect on the hero plays. Scripts put a cutscene's rain on the hero (New Balance's intro: the camera
-        /// circles Xardas' tower, the hero stands inside) - it goes with a camera that is far away from him. When the
-        /// shot ends, it stays where the camera was until it's over.
+        /// Where an effect on the hero plays. Scripts put a cutscene's rain on the hero (New Balance's intro: the
+        /// camera circles Xardas' tower, the hero stands inside) - it goes with a camera that is far away from him.
+        /// When the shot ends, it stays where the camera was until it's over.
         /// </summary>
         public Transform GetHeroEffectOrigin(Transform hero)
         {

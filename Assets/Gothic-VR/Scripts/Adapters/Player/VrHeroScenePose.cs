@@ -22,7 +22,8 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
 
         private const string _standingAnimation = "S_RUN";
-        // The people around him stand with it (their routines). Without it he stood ready to fight, arms away from the body.
+        // The people around him stand with it (their routines). Without it he stood ready to fight, arms away from the
+        // body.
         private const string _relaxedOverlay = "HUMANS_RELAXED.MDS";
         private static readonly string[] _idleAnimations =
         {
@@ -54,7 +55,8 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private void OnHeroLineEnded()
         {
-            if (_animation != null && _animation.StartsWith(DaedalusConst.DialogGesturePrefix, StringComparison.OrdinalIgnoreCase))
+            if (_animation != null &&
+                _animation.StartsWith(DaedalusConst.DialogGesturePrefix, StringComparison.OrdinalIgnoreCase))
                 _animation = null;
 
             var count = _steps.Count;
@@ -94,8 +96,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// An animation holds its last frame until the next one. After the last one he stands like his overlay tells him
-        /// (New Balance's PRE_START.MDS: holding his belly).
+        /// An animation holds its last frame until the next one. After the last one he stands like his overlay tells
+        /// him (New Balance's PRE_START.MDS: holding his belly).
         /// </summary>
         public void Update(VRHeroBodyAnimator animator)
         {
