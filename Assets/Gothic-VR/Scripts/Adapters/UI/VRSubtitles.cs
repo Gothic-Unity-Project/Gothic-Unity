@@ -62,7 +62,7 @@ namespace Gothic.VR.Adapters.UI
 
             CancelInvoke(nameof(HideSubtitles));
             // The scripts can rename an NPC (C_NPC.name) in the middle of a dialog, e.g. once he introduced himself.
-            if (!_isHero && !_isShowingOtherLine)
+            if (!_isHero)
                 RefreshName();
             gameObject.SetActive(true);
             transform.localScale = _baseScale * VRConstants.GetTextScale(
