@@ -54,6 +54,7 @@ namespace Gothic.Core.Manager
         public bool IsBusy => _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning;
 
         private readonly DialogHeroHoldDomain _heroHoldDomain = new DialogHeroHoldDomain().Inject();
+        private readonly HeroMonologueDomain _heroMonologueDomain = new HeroMonologueDomain().Inject();
         private readonly DialogHighlightDomain _highlightDomain = new();
 
         /// <summary>
@@ -69,6 +70,7 @@ namespace Gothic.Core.Manager
         public void Init()
         {
             GlobalEventDispatcher.UnloadGameStart.AddListener(StopDialogOnUnloadGame);
+            GlobalEventDispatcher.LoadGameStart.AddListener(_heroMonologueDomain.Stop);
         }
 
         /// <summary>
@@ -284,11 +286,10 @@ namespace Gothic.Core.Manager
         public void ExtAiOutput(NpcInstance self, NpcInstance target, string outputName)
         {
             var isHero = IsHero(self);
-            // Nobody to talk to: he says it to himself (Dolina Zombie: AI_Output(hero, nobody, ...) at places he gets to).
-            if (isHero && (target?.GetUserData() == null || IsHero(target)))
+            if (isHero && IsHeroTalkingToHimself(target))
             {
-                _unityMonoService.StartCoroutine(RunMonologue(new Output(
-                    new AnimationAction(int0: 0, string0: outputName), self.GetUserData())));
+                _heroMonologueDomain.Say(new Output(
+                    new AnimationAction(int0: 0, string0: outputName), self.GetUserData()));
                 return;
             }
 
@@ -364,11 +365,11 @@ namespace Gothic.Core.Manager
             // He says it to himself, like ExtAiOutput: The Chronicles Of Myrtana's notice board before the first night
             // (NEWSBOARD_SILBACH_S1: B_Say(hero, hero, "$MARVIN_QuestRefused2") - "Mam ważniejsze sprawy na głowie").
             // Not in an NPC's queue, and the hero's own queue only runs in mob dialogs: the line was dropped.
-            if (isHero && (target?.GetUserData() == null || IsHero(target)))
+            if (isHero && IsHeroTalkingToHimself(target))
             {
                 Logger.Log($"[Dialog] Hero says {svmName} to himself.", LogCat.Dialog);
-                _unityMonoService.StartCoroutine(RunMonologue(new OutputSvm(
-                    new AnimationAction(int0: 0, string0: svmName), npc.GetUserData())));
+                _heroMonologueDomain.Say(new OutputSvm(
+                    new AnimationAction(int0: 0, string0: svmName), npc.GetUserData()));
                 return;
             }
 
@@ -681,23 +682,18 @@ namespace Gothic.Core.Manager
         }
 
         /// <summary>
-        /// The hero says a line to himself right now (no dialog, nobody else in it).
+        /// The hero says a line to himself right now (no dialog, nobody else in it), or one waits for its turn.
         /// </summary>
-        public bool IsHeroInMonologue => _monologue != null;
+        public bool IsHeroInMonologue => _heroMonologueDomain.IsTalking;
 
-        private Output _monologue;
-
-        private IEnumerator RunMonologue(Output line)
+        /// <summary>
+        /// Nobody to talk to: he says it to himself (Dolina Zombie: AI_Output(hero, nobody, ...) at places he gets to),
+        /// HeroMonologueDomain plays it. In a dialog, a mob's dialog or while the hero's queue runs, a line to himself
+        /// (a mob: AI_Output(hero, hero)) stays in the hero's queue, in the dialog's order (RunHeroQueue).
+        /// </summary>
+        private bool IsHeroTalkingToHimself(NpcInstance target)
         {
-            // Another one is cut off, like a new line in the engine's output.
-            _monologue?.StopImmediately();
-            _monologue = line;
-            var isRunning = TryRunHeroAction(line, isStart: true);
-            while (isRunning && _monologue == line && !line.IsFinished())
-                yield return null;
-
-            if (_monologue == line)
-                _monologue = null;
+            return target?.GetUserData() == null || (IsHero(target) && !IsBusy && MobDialogAnchor == null);
         }
 
         private bool TryRunHeroAction(AbstractAnimationAction action, bool isStart)
