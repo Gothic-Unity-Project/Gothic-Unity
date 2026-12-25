@@ -46,6 +46,7 @@ Everything Gothic's format can hold is stored in it (loading original saves stay
 | Float, string and NPC script variables (Gothic saves ints only) | `UNITYSAVE.json` section `core.scriptVars` |
 | Rain window of the day | `UNITYSAVE.json` section `core.sky` (`SkyService`; Gothic's sky controller can't be used, see pitfalls) |
 | Current mob states (wheels, levers, open doors and chests) | `UNITYSAVE.json` section `core.mobStates` (`VobContainer.MobState`, per world, by type and position) |
+| NPC pose without a mob (leaning, sitting on the ground: `BS_SIT` + its loop, e.g. `S_LEAN`) and the free point an NPC holds | `UNITYSAVE.json` section `core.npcPoses` (`NpcPosesSaveSection`, per world, NPCs near the hero, found again by instance and position). Restored once when the world is loaded: the point is locked again, `AiHandler` plays the loop without its transition (like OpenGothic, which saves the pose and `currentFp`). Far NPCs start over at their routine point |
 | VR holster items | `UNITYSAVE.json` section `vr.carriedItems` |
 
 Items in the VR hands are inventory (`VRPlayerService.SetGrab()`). They're inside the backpack after loading.
@@ -68,6 +69,9 @@ Like Gothic, saving is refused while the hero is dead, during a dialog or withou
 
 Leaving a world (level change) stores its state into its `WorldContainer` (`StoreCurrentWorldState()`). A revisit in
 the same session restores it like a save game (`IsWorldRestored`: no `STARTUP_*`, no world start triggers).
+
+The free points (`GameStateService.FreePoints`) are created anew with every world (`WayNetService`): kept, a point an
+NPC held when the world was left stayed locked after the next load.
 
 ## World items: who owns an item?
 

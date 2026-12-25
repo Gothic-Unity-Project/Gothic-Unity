@@ -650,6 +650,26 @@ namespace Gothic.Core.Adapters.Animations
             return hasIdle;
         }
 
+        /// <summary>
+        /// The loop a state pose holds on the body layer (S_LEAN of AI_PlayAniBS(T_STAND_2_LEAN)): the looping track, or
+        /// the next animation of a transition still playing. Null for the idle loop or none.
+        /// </summary>
+        public string GetPoseLoopAnimation()
+        {
+            var idleName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.Idle, NpcData);
+            foreach (var instance in _trackInstances)
+            {
+                if (instance.Track.Layer != 1 || instance.State is AnimationState.BlendOut or AnimationState.Stop)
+                    continue;
+
+                var loop = instance.Track.IsLooping ? instance.AnimationName : instance.Track.NextAni;
+                if (loop.NotNullOrEmpty() && !loop.EqualsIgnoreCase(idleName))
+                    return loop;
+            }
+
+            return null;
+        }
+
         public bool PlayIdleAnimation()
         {
             return PlayAnimation(_animationService.GetAnimationName(VmGothicEnums.AnimationType.Idle, NpcData));
