@@ -455,9 +455,9 @@ namespace Gothic.Core.Services.Npc
                 return true;
             }
 
-            // Hearing/smell sensed the hero all around within the full senses range
-            // (orcs: 20 m) - also standing still behind them. Sight keeps the full range (in front, or freeLOS);
-            // hearing needs noise (walking/running) within half the range; smell only works close by.
+            // Sight in front within the full range (or freeLOS). Hearing all around within the full range, like the
+            // engine - unless the other one sneaks (BS_SNEAK), so sneaking past works. Smell only close by. Neither
+            // hearing nor smell needs a line of sight.
             // Guides/followers keep the engine's senses (smell all around the senses
             // range) - ZS_GuidePC sets SENSE_SMELL with HAI_DIST_ASSESS_MONSTER so B_AssessEnemy spots monsters on the way
             // ("another one of these beasts"); with the quiet senses Baal Parvez only reacted once bitten.
@@ -492,8 +492,10 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The hero's company: guides and followers (escort states), party members (AIV_PARTYMEMBER: Mordrag leading
-        /// the hero) and his summons (AIV_MM_PARTYMEMBER). An AIV_* constant the scripts don't have counts as unset.
+        /// The hero's company: guides and followers (escort states - the NPC leads the hero or follows him), party
+        /// members (AIV_PARTYMEMBER: Mordrag leading the hero) and his summons (AIV_MM_PARTYMEMBER, monsters only like
+        /// the scripts' C_NpcIsMonster check: on a G1 human the same aivar is AIV_MOVINGMOB, set while he opens a
+        /// door). An AIV_* constant the scripts don't have counts as unset.
         /// </summary>
         public bool IsHeroCompanion(NpcInstance npc)
         {
@@ -501,7 +503,23 @@ namespace Gothic.Core.Services.Npc
                 return false;
             if (IsInEscortState(npc))
                 return true;
-            return IsAiVarSet(npc, DaedalusConst.AivPartyMember) || IsAiVarSet(npc, DaedalusConst.AivMmPartyMember);
+            if (IsAiVarSet(npc, DaedalusConst.AivPartyMember))
+                return true;
+            return _gameStateService.IsMonsterGuild(npc.Guild) && IsAiVarSet(npc, DaedalusConst.AivMmPartyMember);
+        }
+
+        /// <summary>
+        /// On the hero's side: the hero himself, his summon (SummonedBy, also one the scripts didn't mark) or his
+        /// companion (IsHeroCompanion).
+        /// </summary>
+        public bool IsOnHeroSide(NpcContainer npc)
+        {
+            var hero = _gameStateService.GothicVm?.GlobalHero;
+            if (npc?.Instance == null || hero == null)
+                return false;
+            if (npc.Instance.Index == hero.Index || (npc.SummonedBy != null && npc.SummonedBy.Index == hero.Index))
+                return true;
+            return IsHeroCompanion(npc.Instance);
         }
 
         private bool IsAiVarSet(NpcInstance npc, string aivarName)
@@ -513,20 +531,23 @@ namespace Gothic.Core.Services.Npc
         private bool CanSenseNpcQuietly(NpcInstance self, NpcInstance other, VmGothicEnums.NpcSenses senses,
             bool freeLOS, float range, float senseRangeMeters)
         {
-            if ((senses & VmGothicEnums.NpcSenses.See) != 0 && CanSeeNpc(self, other, freeLOS))
+            // Not in the world (no container): sensed by nobody. CanSeeNpc would say the same, just later.
+            var otherContainer = other.GetUserData();
+            if (otherContainer == null)
+                return false;
+
+            // Cheap checks first: range and sneak state decide whether sound or scent reach him at all.
+            var isAround = (senses & VmGothicEnums.NpcSenses.Smell) != 0 && range <= AiConst.SmellRangeMeters;
+            if (!isAround && (senses & VmGothicEnums.NpcSenses.Hear) != 0 && range <= senseRangeMeters)
+                isAround = otherContainer.Props.BodyState != VmGothicEnums.BodyState.BsSneak;
+
+            // Sound and scent need no line of sight, like OpenGothic's noise ("no need to be in same room") and smell:
+            // with a raycast, Jorn (The Chronicles Of Myrtana) crouching at the ruined house never noticed the hero
+            // standing outside its wall, and the quest stopped.
+            if (isAround)
                 return true;
 
-            var isAround = (senses & VmGothicEnums.NpcSenses.Smell) != 0 && range <= AiConst.SmellRangeMeters;
-            if (!isAround && (senses & VmGothicEnums.NpcSenses.Hear) != 0 &&
-                range <= senseRangeMeters * AiConst.HearRangeFactor)
-            {
-                var bodyState = other.GetUserData()?.Props.BodyState;
-                isAround = bodyState is VmGothicEnums.BodyState.BsWalk or VmGothicEnums.BodyState.BsRun
-                    or VmGothicEnums.BodyState.BsJump;
-            }
-
-            // Sound and scent don't go through walls either - the sight raycast without FOV.
-            return isAround && CanSeeNpc(self, other, true);
+            return (senses & VmGothicEnums.NpcSenses.See) != 0 && CanSeeNpc(self, other, freeLOS);
         }
 
         /// <summary>
