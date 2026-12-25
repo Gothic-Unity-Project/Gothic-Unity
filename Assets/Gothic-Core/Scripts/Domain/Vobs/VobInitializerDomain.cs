@@ -318,7 +318,8 @@ namespace Gothic.Core.Domain.Vobs
             // A signpost, shop sign or grave shows its name when hovered (the platform decides how).
             if (_vmCacheService.ShowsFocusNameOnHover(vob))
             {
-                ownContainer ??= go.GetComponentInParent<VobLoader>()?.Container;
+                // A child VOB's own VobLoader (EnsureOwnVobLoader), a root VOB's the lazy loader's above it.
+                var ownContainer = go.GetComponentInParent<VobLoader>()?.Container;
                 if (ownContainer?.Vob == vob)
                     GlobalEventDispatcher.NamedMobBuilt.Invoke(ownContainer, go);
             }
