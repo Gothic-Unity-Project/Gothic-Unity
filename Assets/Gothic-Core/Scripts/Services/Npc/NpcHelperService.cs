@@ -44,6 +44,9 @@ namespace Gothic.Core.Services.Npc
         // A sight line looks through at most this many see-through polygons of one collider, a step past each.
         private const int _maxSeeThroughSteps = 8;
         private const float _seeThroughStep = 0.01f;
+        // The engine forgets the mob an NPC ran into once it moved away (10 cm); ours also stops its walk over a few
+        // frames before the scripts' AI_UseMob starts.
+        private const float _detectedMobKeepDistance = 0.5f;
 
         // Sight lines (CanSeeNpc): their hits, per collider the materials drawn on its mesh (null: none to look
         // through) and per material whether sight passes it. Both caches hold one world's objects.
@@ -95,19 +98,19 @@ namespace Gothic.Core.Services.Npc
             return _vobService.IsMobUsableFrom(container, npc.transform.position);
         }
 
-        // The engine forgets the mob an NPC ran into once it moved away (10 cm); ours also stops its walk over a few
-        // frames before the scripts' AI_UseMob starts.
-        private const float _detectedMobKeepDistance = 0.5f;
-
         /// <summary>
-        /// The engine's detectedMob (Npc_GetDetectedMob, AI_UseMob, Wld_GetMobState): the mob the NPC uses, else the
-        /// one it ran into (a closed door, PERC_MOVEMOB) while it still stands there.
+        /// The engine's detectedMob - the one reader for the Npc_*DetectedMob* externals, AI_UseMob and
+        /// Wld_GetMobState. The state is NpcProperties.DetectedMob for everyone: the hero's is the mob he grabbed or
+        /// tried to pick last (HeroPerceptionService.OnHeroUsesMob), kept until he uses another one. An NPC's is the
+        /// mob it uses, else the one it ran into (a closed door, PERC_MOVEMOB) while it still stands there.
         /// </summary>
         [CanBeNull]
         public VobContainer GetDetectedMob([CanBeNull] NpcContainer npc)
         {
             if (npc?.Props == null)
                 return null;
+            if (IsHero(npc))
+                return npc.Props.DetectedMob;
             if (npc.IsUsingMob())
                 return npc.PrefabProps.CurrentInteractable;
 

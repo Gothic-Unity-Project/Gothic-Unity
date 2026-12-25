@@ -79,6 +79,16 @@ Lock-on (rune or scroll in a hand, not ring spells, not the simulator; decision 
 The search shows nothing, only the lock does (highlight, vibration) - a quiet feature. The help panel's Magic tab
 mentions it in one sentence (`vr.help.magic.text`).
 
+Spells aimed at doors and chests (C_Spell.targetCollectType has the scripts' `TARGET_TYPE_MOB`: The Chronicles Of
+Myrtana's pick-lock, a Gothic 2 mod): VR has no Gothic focus, so on the trigger press `VRRuneCaster.FocusLockedMob`
+takes the locked door/chest the head looks at or the rune hand points at (`VrLockTouchService.FindAimedLock`, within
+the spell's `targetCollectRange`, `SpellMobFocusMinAngle` or the wider `targetCollectAzi`, in sight) as
+`PlayerService.SpellFocusMob` for the cast, and no NPC. The scripts read it as the hero's `focus_vob`
+(`VmIkarusLeGoDomain`: `Hlp_GetNpc(self)` with `focus_vob` is the player's oCNpc in the Ikarus memory,
+`IkarusLoopCompiler.NpcSymbolAddress`; the focus mob is an oCMobLockable whose bitfield is the vob's lock). The
+script picks character by character (`SPL_NEXTLEVEL` raises the hero's `Npc_GetActiveSpellLevel`) and clears the
+lock bit; the caster then opens the lid/door like a key (`VRContainerDoorPickingInteraction.OnOpenedBySpell`).
+
 ## Where does my change go?
 
 | You want to ... | Go to |
@@ -88,6 +98,7 @@ mentions it in one sentence (`vr.help.magic.text`).
 | change throwing (swing, homing, flight) | `VRSpellThrow` |
 | change the lock-on (acquire, break, feedback) | `VrSpellLockDomain`, its highlight in `VRFocus`, its vibrations in `VrHapticsService` |
 | change telekinesis | `VRTelekinesisSpell`, its grab in `VRPlayerService`, its item preview in `VRTelekinesisPreview` (values in `VRConstants.Magic.TelekinesisPreview*`) |
+| change which door/chest a spell aims at | `VRRuneCaster.FocusLockedMob`, `VrLockTouchService.FindAimedLock` |
 | change what a hit does (damage, AOE, reactions) | `FightService`, `VmCacheService.GetSpellDamagePerLevel` (Core, not VR) |
 | change when the hero can't cast | `HeroSpellStateDomain.IsCastBlocked` (Core) |
 | change the mana bar | `StatusBarAdapter` (Core) |

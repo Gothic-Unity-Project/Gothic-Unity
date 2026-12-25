@@ -131,7 +131,6 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.HeroFellAsleep.AddListener(OnHeroFellAsleep);
             GlobalEventDispatcher.HeroWokeUp.AddListener(OnHeroWokeUp);
             GlobalEventDispatcher.HeroLanded.AddListener(OnHeroLanded);
-            GlobalEventDispatcher.HeroAnimationRequested.AddListener(OnHeroAnimationRequested);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
             GlobalEventDispatcher.MenuOpened.AddListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.AddListener(OnMenuClosed);
@@ -146,7 +145,6 @@ namespace Gothic.VR.Adapters.Player
             GlobalEventDispatcher.HeroFellAsleep.RemoveListener(OnHeroFellAsleep);
             GlobalEventDispatcher.HeroWokeUp.RemoveListener(OnHeroWokeUp);
             GlobalEventDispatcher.HeroLanded.RemoveListener(OnHeroLanded);
-            GlobalEventDispatcher.HeroAnimationRequested.RemoveListener(OnHeroAnimationRequested);
             GlobalEventDispatcher.LoadGameStart.RemoveListener(OnLoadGameStart);
             GlobalEventDispatcher.MenuOpened.RemoveListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.RemoveListener(OnMenuClosed);
@@ -228,19 +226,27 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// AI_PlayAni on the hero. Only animations that move the whole body - and what follows them - take him over.
+        /// Plays a script's animation on the hero (VRHeroBody routes AI_PlayAni here first)?
         /// </summary>
-        private void OnHeroAnimationRequested(string animation)
+        public bool IsPlayingScript => _downReason == DownReason.Script || _scriptAnimations.Count > 0;
+
+        /// <summary>
+        /// AI_PlayAni on the hero: true if this pose plays it. Only animations that move the whole body - and what
+        /// follows them - take him over.
+        /// </summary>
+        public bool TryTakeScriptAnimation(string animation)
         {
             if (_animator == null || !_animator.IsValid || !_animator.HasAnimation(animation))
             {
                 Logger.Log($"[VRHeroBody] Script animation {animation}: no body or not in its model", LogCat.VR);
-                return;
+                return false;
             }
 
-            var isFollowing = _downReason == DownReason.Script || _scriptAnimations.Count > 0;
-            if (isFollowing || IsWholeBodyAnimation(animation))
-                _scriptAnimations.Enqueue(animation);
+            if (!IsPlayingScript && !IsWholeBodyAnimation(animation))
+                return false;
+
+            _scriptAnimations.Enqueue(animation);
+            return true;
         }
 
         private bool IsWholeBodyAnimation(string animation)
@@ -391,8 +397,8 @@ namespace Gothic.VR.Adapters.Player
             var toEyes = Vector3.up * (_neckBelowEyes * scale);
             if (_downReason == DownReason.Script)
             {
-                // A script's animation can lift him off the floor: the floor below his first, standing pose counts, from
-                // there he goes up and down like the animation.
+                // A script's animation can lift him off the floor: the floor below his first, standing pose counts,
+                // from there he goes up and down like the animation.
                 if (_scriptFloorOffset == null)
                 {
                     _scriptFloorOffset = floorOffset;

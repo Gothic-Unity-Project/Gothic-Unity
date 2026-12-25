@@ -433,6 +433,14 @@ namespace Gothic.VR
             // Telekinesis preview: the sight ray to an item ends this far (m) in front of it - more than
             // SpellTargetSurfaceTolerance, as items lie on tables and shelves that would hide them.
             public const float TelekinesisPreviewSightTolerance = 0.15f;
+
+            // A spell aimed at doors and chests (The Chronicles Of Myrtana's pick-lock, VRRuneCaster) takes the locked
+            // one the head looks at or the rune hand points at within this half angle (degrees), or the spell's
+            // targetCollectAzi if that is wider. Self-tuned for VR: a hand points less exactly than Gothic's focus.
+            public const float SpellMobFocusMinAngle = 30f;
+
+            // ...within the spell's targetCollectRange, this far (m) if it has none.
+            public const float SpellMobFocusDefaultRange = 5f;
         }
 
         /// <summary>

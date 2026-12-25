@@ -207,8 +207,6 @@ namespace Gothic.VR.Services.Context
 
             // XRDeviceSimulator (Editor: DeveloperConfig, builds: GameSettings.json)
             var isSimulatorEnabled = _configService.EffectiveEnableVRDeviceSimulator;
-            if (isSimulatorEnabled)
-                StopXRForSimulator();
             _vrInput.SetDeviceSimulatorActive(isSimulatorEnabled);
 
             // A trigger click at a worn item in the backpack equips it.
@@ -329,22 +327,6 @@ namespace Gothic.VR.Services.Context
         /// <summary>
         /// Game settings "controller hand", "jump button" and "menu button" from Gothic.ini.
         /// </summary>
-        /// <summary>
-        /// Builds start XR on startup. With a headset (or SteamVR) running, it would still drive the camera next to the
-        /// simulator - XR stops, mouse and keyboard own the rig and the window shows the game.
-        /// </summary>
-        private void StopXRForSimulator()
-        {
-            var settings = XRGeneralSettings.Instance;
-            var manager = settings != null ? settings.Manager : null;
-            if (manager == null || manager.activeLoader == null)
-                return;
-
-            manager.StopSubsystems();
-            manager.DeinitializeLoader();
-            Logger.Log("[VRDeviceSimulator] XR stopped, the simulator drives the player.", LogCat.VR);
-        }
-
         private void ApplyControlLayout()
         {
             var gothicIni = _configService.Gothic;

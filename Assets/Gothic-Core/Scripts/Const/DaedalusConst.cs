@@ -52,6 +52,9 @@ namespace Gothic.Core.Const
         // Daedalus symbols the C# side reads (constants, instances, script functions), by their script name.
         public const string SpellFxInstanceNames = "spellFXInstanceNames";
         public const string SpellBad = "SPELL_BAD";
+        // C_Spell.targetCollectType bit of a spell aimed at doors and chests - The Chronicles Of Myrtana's (128: the
+        // pick-lock spell), vanilla Gothic has none.
+        public const string TargetTypeMob = "TARGET_TYPE_MOB";
         public const string AivEnemyOverride = "AIV_ENEMYOVERRIDE";
         public const string AivLastHitByRangedWeapon = "AIV_LASTHITBYRANGEDWEAPON";
         public const string AivPartyMember = "AIV_PARTYMEMBER";
@@ -84,9 +87,16 @@ namespace Gothic.Core.Const
         // Font of the on-screen message.
         public const string FontMessage = "FONT_OLD_10_WHITE.TGA";
 
+        // The Chronicles Of Myrtana (a Gothic 2 mod): people jump off the burning ship with it.
+        public const string AniCutsceneJumpStart = "T_CUTSCENEJUMP_START";
+
         // Vanilla G1/G2 END entries of a dialog: nr = 999, description = DIALOG_ENDE.
         public const int DialogExitInfoNr = 999;
         public const string DialogExitDescription = "DIALOG_ENDE";
+
+        // The Chronicles Of Myrtana (a Gothic 2 mod): starts a scene that is a chain of events (people walk and talk,
+        // the next cutscene camera starts).
+        public const string CutsceneStartFunc = "CUTSCENE_START";
 
         // Spell_ProcessMana / Spell_ProcessMana_Release return values (spells_params.d SPL_*).
         public const int SplSendCast = 2;

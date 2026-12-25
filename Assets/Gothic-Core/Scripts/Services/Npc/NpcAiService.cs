@@ -482,7 +482,8 @@ namespace Gothic.Core.Services.Npc
                 new AnimationAction(float0: seconds),
                 npcContainer));
 
-            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
+            // The VR body decides who plays it (VRHeroBody): not only for cutscene cameras.
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
                 _heroScriptActions.Wait(npcContainer, seconds);
         }
 
@@ -543,12 +544,13 @@ namespace Gothic.Core.Services.Npc
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(name), npc.GetUserData()));
 
             // The player jumps himself.
-            if (_heroShipJumpDomain.IsWaiting && name.EqualsIgnoreCase(PlayAni.CutsceneJump))
+            if (_heroShipJumpDomain.IsWaiting && name.EqualsIgnoreCase(DaedalusConst.AniCutsceneJumpStart))
                 return;
 
             // Nobody runs the VR hero's queue (DialogService only during mob dialogs) - his body gets it in the
-            // script's order (HeroScriptActionDomain).
-            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
+            // script's order (HeroScriptActionDomain). It plays whole-body animations without a camera too (New
+            // Balance's intro), so no EnableCutsceneCameras here.
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
                 _heroScriptActions.PlayAnimation(npc.GetUserData(), name);
         }
 
@@ -1166,8 +1168,8 @@ namespace Gothic.Core.Services.Npc
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAniBs(new AnimationAction(name, bodyState),
                 npc.GetUserData()));
 
-            // Like AI_PlayAni: the VR hero's body plays it in a cutscene.
-            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: true))
+            // Like AI_PlayAni: the VR hero's body decides who plays it.
+            if (_heroScriptActions.IsHandled(npc, needsCutsceneCamera: false))
                 _heroScriptActions.PlayAnimation(npc.GetUserData(), name);
         }
 
@@ -1867,23 +1869,26 @@ namespace Gothic.Core.Services.Npc
         /// A closed door stops the NPC's walk (NpcWalkObstacleDomain), like the engine's onMoveFailed against a door:
         /// the door becomes its detected mob (Npc_GetDetectedMob) and it perceives PERC_MOVEMOB itself (other = self).
         /// The scripts' B_MoveMob decides: G2 and mods AI_UseMob(DOOR, 1), AI_UseMob(DOOR, -1), AI_ContinueRoutine; G1
-        /// AI_UseMob(DOOR, 1), or ZS_WaitForPassage on the next try. False: no PERC_MOVEMOB (monsters, fight states) -
-        /// it stands at the door. Logged once per door event.
-        /// Runs the script at once, like the engine: B_MoveMob's Npc_ClearAIQueue may replace the caller's action (the
-        /// walk) - callers return right after and touch nothing of theirs if Props.CurrentAction isn't them anymore.
+        /// AI_UseMob(DOOR, 1), or ZS_WaitForPassage on the next try. No PERC_MOVEMOB (monsters, fight states): it
+        /// stands at the door. Logged once per door event.
+        /// Runs the script at once, like the engine: B_MoveMob's Npc_ClearAIQueue may replace the NPC's current action
+        /// (the walk, the fight's run) - the one place that checks it for every caller.
         /// </summary>
+        /// <returns>True: the scripts replaced the NPC's current action - the caller (that action) returns at once and
+        /// touches nothing of its own (no stop, no animation). False: it goes on, e.g. stands at the door.</returns>
         public bool PerceiveDoorInTheWay(NpcContainer npc, VobContainer door)
         {
             if (npc?.Go == null || npc.Props == null || door == null)
                 return false;
 
+            var action = npc.Props.CurrentAction;
             npc.Props.DetectedMob = door;
             npc.Props.DetectedMobPosition = npc.Go.transform.position;
             var isPerceived = ExecuteSinglePerception(VmGothicEnums.PerceptionType.MoveMob, npc, null, npc.Instance);
             Logger.Log($"[NpcDoor] {npc.Instance?.GetName(NpcNameSlot.Slot0)}: closed door '{door.Vob.Name}' " +
                        $"({door.Vob.Visual?.Name}) in the way -> " +
                        (isPerceived ? "PERC_MOVEMOB (B_MoveMob)" : "stands, no PERC_MOVEMOB"), LogCat.Ai);
-            return isPerceived;
+            return npc.Props.CurrentAction != action;
         }
 
         private bool IsFriendlyNonHumanWarner(NpcContainer receiver, NpcInstance warner, NpcInstance threat)

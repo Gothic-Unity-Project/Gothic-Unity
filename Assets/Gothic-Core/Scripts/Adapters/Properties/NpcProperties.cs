@@ -53,7 +53,8 @@ namespace Gothic.Core.Adapters.Properties
 
         public int CurrentInteractableStateId = -1;
         // The mob the NPC ran into on its way (PERC_MOVEMOB: a closed door) and where it stood then - the engine's
-        // detectedMob, read by Npc_GetDetectedMob while the NPC is still there (NpcHelperService.GetDetectedMob).
+        // detectedMob, read by Npc_GetDetectedMob while the NPC is still there (NpcHelperService.GetDetectedMob). The
+        // hero's: the mob he used last (HeroPerceptionService).
         public VobContainer DetectedMob;
         public Vector3 DetectedMobPosition;
 
@@ -169,7 +170,8 @@ namespace Gothic.Core.Adapters.Properties
         public VmGothicEnums.BodyState BodyState = VmGothicEnums.BodyState.BsStand;
 
         /// <summary>
-        /// Time.time when his jump from the ship is over (PlayAni.CutsceneJump), see NpcAiService.ExtGetBodyState.
+        /// Time.time when his jump from the ship is over (DaedalusConst.AniCutsceneJumpStart), see
+        /// NpcAiService.ExtGetBodyState.
         /// </summary>
         public float CutsceneJumpEndTime = float.MinValue;
 

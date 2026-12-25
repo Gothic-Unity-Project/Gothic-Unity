@@ -67,7 +67,7 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`, `Npc::tryJump`), always on
    `NpcWalkObstacleDomain.Tick` with the NPC's `NpcWalkBlock` (on the NPC, so the fight's 0.5 s run steps share it).
    Every 0.3 s it compares the way made with the walk animation's speed (`AnimationSystem.GetMovementSpeed`, read
    only when a sample is due); a gap between ticks (the NPC stood) starts the sampling over.
-2. Less than 30 %: blocked. One probe, `INpcJumpFall.TryGetObstacleAhead` (`NpcMoveBody`: the root motion's wall
+2. Less than 30 %: blocked. One probe, `INpcWalkProbe.TryGetObstacleAhead` (`NpcMoveBody`: the root motion's wall
    sphere at hip height, a ray at hip and knee height, Default layer).
 3. Nothing found (another NPC, deep water - Default layer only): walk on, logged every 8 s at most. Glancing
    (`|dot(side, normal)| >= 0.4`): turn 5..35 deg to the first free side and hold that heading 1.5 s
@@ -85,9 +85,10 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`, `Npc::tryJump`), always on
 Lost NPCs: an NPC falling 100 m without ground, or with no ground within the rest of those 100 m below (one ray every
 0.25 s of a fall, `NpcJumpFall.IsBelowTheWorld` - it fell from inside a cliff; before, the culling at
 `NpcCullingDistance` 50 m deactivated it long before 100 m and it hung below the world), goes back with
-`NpcService.ReturnLostNpcToWayPoint` (`NpcRoutineService.GetRoutineWayPoint` - the one routine-waypoint lookup
-`AiHandler.ReEnableNpc` uses too - then `self.wp`, `CurrentWayPoint`, `CurrentFreePoint`, nearest) and starts over
-(`ReEnableNpc`); hero companions go next to the hero. Logged `[NpcLost]`. Culled NPCs with a routine come back at its
+`NpcService.ReturnLostNpcToWayPoint` (`NpcRoutineService.GetStartOverPoint` - the one "where does it start over"
+rule `AiHandler.ReEnableNpc` uses too: the routine's waypoint, lost also `self.wp`, `CurrentWayPoint`,
+`CurrentFreePoint`, nearest) and starts over (`ReEnableNpc`); a knocked-out one is only moved and stays down, hero
+companions go next to the hero. Logged `[NpcLost]`. Culled NPCs with a routine come back at its
 waypoint anyway (`NpcMeshCullingDomain`, `AiHandler.ReEnableNpc`). The root motion's wall slide and the probe share
 one wall (`Constants.NpcWallProbeRadius` / `NpcWallMaxNormalY`).
 
@@ -113,16 +114,19 @@ Like the engine (OpenGothic `MoveAlgo::onMoveFailed`: `setDetectedMob` + `PERC_M
 `Docs/adr/2026-12-22-npc-open-doors.md`.
 
 1. A door leaf (VobItem layer) doesn't stop the walk's root motion, so `NpcWalkObstacleDomain.Tick` looks for it: every
-   0.25 s one ray (`INpcJumpFall.TryGetDoorAhead`, `NpcMoveBody`: hip height, `Constants.MobLockableMask`, the first
+   0.25 s one ray (`INpcWalkProbe.TryGetDoorAhead`, `NpcMoveBody`: hip height, `Constants.MobLockableMask`, the first
    hit a door's `VobLoader`) up to 1.6 m ahead. A closed door (`VobContainer.IsClosedDoor`: not a bed, `MobState`
    <= 0) within 0.7 m, still in front (45 deg) and closer than the goal: the NPC stops like at a wall (`NpcWalkBlock.StopDoor`, held 10 s,
    released at once when the door opens) - `Step.Door` the first time per door in 10 s, else `Stopped`.
 2. `Step.Door`: the walk (`AbstractWalkAnimationAction2`) and the fight's run (`NpcChaseMovement`) call
    `NpcAiService.PerceiveDoorInTheWay`: `NpcProperties.DetectedMob` = the door, then `PERC_MOVEMOB` to itself
    (other = self). Logged `[NpcDoor] <npc>: closed door '<name>' (<visual>) in the way -> PERC_MOVEMOB` or
-   `-> stands, no PERC_MOVEMOB`. A walk the scripts cleared is over; otherwise it stands (`OnBlockedByObstacle`).
-3. The scripts' `B_MoveMob`: `Npc_GetDetectedMob(self)` (`NpcHelperService.GetDetectedMob`: the mob in use, else the
-   detected one within 0.5 m of where it was met) gives `DOOR`; G2/mods check `Wld_GetMobState(self, "DOOR") == 0`
+   `-> stands, no PERC_MOVEMOB`. It returns whether the scripts replaced the NPC's current action: that walk or
+   run returns at once (the chase's `Step.Replaced`) and touches nothing; otherwise it stands (`OnBlockedByObstacle`,
+   the chase's `Unreachable`).
+3. The scripts' `B_MoveMob`: `Npc_GetDetectedMob(self)` (`NpcHelperService.GetDetectedMob`, the one reader for hero and
+   NPCs: the mob in use, else the detected one within 0.5 m of where it was met; the hero's is the mob he used last)
+   gives `DOOR`; G2/mods check `Wld_GetMobState(self, "DOOR") == 0`
    (the detected mob first), `Npc_ClearAIQueue`, `AI_UseMob(DOOR, 1)`, `AI_UseMob(DOOR, -1)`, `AI_ContinueRoutine`.
    G1: `AIV_MOVINGMOB` 0 -> `AI_UseMob(DOOR, 1)`, else `ZS_WaitForPassage` (`Npc_IsWayBlocked` answers 0, so it ends
    at once).

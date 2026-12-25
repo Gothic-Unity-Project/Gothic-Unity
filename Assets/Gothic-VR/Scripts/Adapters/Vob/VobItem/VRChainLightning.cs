@@ -241,6 +241,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         {
             var lineGo = new GameObject("ChainLightning");
             _line = lineGo.AddComponent<LineRenderer>();
+            _line.ExcludeFromBakedOcclusion();
             _lineMaterial = new Material(Constants.ShaderUnlit);
             _lineMaterial.SetColor("_BaseColor", _beamColor);
             _line.sharedMaterial = _lineMaterial;

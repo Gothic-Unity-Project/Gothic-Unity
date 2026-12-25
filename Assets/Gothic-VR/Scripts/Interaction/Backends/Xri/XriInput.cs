@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR;
+using UnityEngine.XR.Management;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Interaction.Backends.Xri
@@ -227,10 +228,30 @@ namespace Gothic.VR.Interaction.Backends.Xri
             }
 
             if (isActive)
+            {
+                StopXR();
                 AssignSimulatorRig();
+            }
 
             _simulator.gameObject.SetActive(isActive);
             ApplyKeyboardShortcuts(isActive);
+        }
+
+        /// <summary>
+        /// XR starts on startup. With a headset (or SteamVR) running, it would still drive the camera next to the
+        /// simulator - in a build and in the Editor alike: XR stops, mouse and keyboard own the rig and the window shows
+        /// the game. A later start of the game (or Play mode) initializes XR again.
+        /// </summary>
+        private static void StopXR()
+        {
+            var settings = XRGeneralSettings.Instance;
+            var manager = settings != null ? settings.Manager : null;
+            if (manager == null || manager.activeLoader == null)
+                return;
+
+            manager.StopSubsystems();
+            manager.DeinitializeLoader();
+            Logger.Log("[VRDeviceSimulator] XR stopped, the simulator drives the player.", LogCat.VR);
         }
 
         /// <summary>

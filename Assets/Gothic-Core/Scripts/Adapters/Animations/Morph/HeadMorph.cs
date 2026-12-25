@@ -43,8 +43,8 @@ namespace Gothic.Core.Adapters.Animations.Morph
 
         /// <summary>
         /// Who talks in the hero's dialog (also a trialogue's other speakers) or in a cutscene moves the mouth however
-        /// far the camera is (The Chronicles Of Myrtana's prologue on the ship). Overlay lines (ambient smalltalk) don't
-        /// move the mouth, so only these few heads are added.
+        /// far the camera is (The Chronicles Of Myrtana's prologue on the ship). Overlay lines (ambient smalltalk)
+        /// don't move the mouth, so only these few heads are added.
         /// </summary>
         protected override bool IsBlendedAtAnyDistance =>
             (_gameStateService.Dialogs.IsInDialog || (_cutsceneCameraService?.IsPlaying ?? false)) &&

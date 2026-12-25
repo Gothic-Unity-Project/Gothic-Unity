@@ -14,10 +14,11 @@ namespace Gothic.Core.Models.Config
         public List<JsonModFolder> ModFolders;
         public string LogLevel;
         public string LogCategories;
-        // Local achievements (Docs/achievements.md). Off: nothing is recorded, no pop-ups.
-        public bool AchievementsEnabled = true;
         // PC builds: the keyboard/mouse device simulator instead of a headset (the Editor uses DeveloperConfig's).
         public bool EnableVRDeviceSimulator;
+
+        // Local achievements (Docs/achievements.md). Off: nothing is recorded, no pop-ups.
+        public bool AchievementsEnabled = true;
         // Co-op session role and host address (Docs/coop.md). Missing: no co-op.
         public JsonCoopConfig Coop = new();
     }

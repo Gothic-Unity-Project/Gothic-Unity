@@ -11,7 +11,8 @@ namespace Gothic.VR.Adapters.Player
     /// The VR hero body's legs and torso play the hero's Gothic animations (idle, walk, run, backwards, strafe,
     /// turn, fall) - sampled from the baked tracks of AnimationService on the main thread. No AnimationSystem: that one
     /// belongs to an NPC (root motion, events, physics capsule). The arms (clavicles down) are left out, they belong to
-    /// the IK - except while the body plays a scene (IsAnimatingArms); the head is hidden anyway. Simple crossfade: the newest track blends in over the older ones.
+    /// the IK - except while the body plays a scene (IsAnimatingArms); the head is hidden anyway.
+    /// Simple crossfade: the newest track blends in over the older ones.
     /// </summary>
     public class VRHeroBodyAnimator
     {
@@ -34,8 +35,8 @@ namespace Gothic.VR.Adapters.Player
         public bool IsValid => _nodeBones != null;
 
         /// <summary>
-        /// How far the animations hold the whole body above (+) or below (-) its standing height right now, at model scale
-        /// 1 (m). The bones don't show it: the body placement decides the height.
+        /// How far the animations hold the whole body above (+) or below (-) its standing height right now, at model
+        /// scale 1 (m). The bones don't show it: the body placement decides the height.
         /// </summary>
         public float RootHeight { get; private set; }
 
@@ -70,8 +71,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// The arms play the animation too, at their normal length (cutscenes: the body is seen from outside, or a script
-        /// moves it). Otherwise they belong to the IK, which gets them back in their rest pose.
+        /// The arms play the animation too, at their normal length (cutscenes: the body is seen from outside, or a
+        /// script moves it). Otherwise they belong to the IK, which gets them back in their rest pose.
         /// </summary>
         public bool IsAnimatingArms
         {
@@ -124,7 +125,8 @@ namespace Gothic.VR.Adapters.Player
                 if (IsArmBone(boneName))
                     _armRests[node] = new ArmRest
                     {
-                        Bone = bone, Position = bone.localPosition, Rotation = bone.localRotation, Scale = bone.localScale
+                        Bone = bone, Position = bone.localPosition, Rotation = bone.localRotation,
+                        Scale = bone.localScale
                     };
             }
         }

@@ -15,9 +15,9 @@ using ZenKit.Daedalus;
 namespace Gothic.VR.Adapters.Player
 {
     /// <summary>
-    /// The line spoken right now in front of a cutscene camera, with the speaker's name, above the skip hint: the one who
-    /// says it can be far away or out of the picture. Owned by VrCutsceneView. The subtitles above the heads (VRSubtitles)
-    /// tell which lines there are, also those that started before the view came here.
+    /// The line spoken right now in front of a cutscene camera, with the speaker's name, above the skip hint: the one
+    /// who says it can be far away or out of the picture. Owned by VrCutsceneView. The subtitles above the heads
+    /// (VRSubtitles) tell which lines there are, also those that started before the view came here.
     /// </summary>
     public class VrCutsceneSubtitles : IDisposable
     {

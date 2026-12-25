@@ -921,10 +921,8 @@ namespace Gothic.Core.Services.World
             if (_lightPositionsAndAttenuation == null || _pooledLights.Count == 0)
                 return;
 
-            var cam = Camera.main;
-            if (cam == null)
+            if (!_cutsceneCameraService.TryGetViewPosition(out var camPos))
                 return;
-            var camPos = _cutsceneCameraService.ViewPosition ?? cam.transform.position;
             // The cache follows the option and the quality level (High) also while the camera stands still.
             if (IsShadowCacheWanted() != _shadowCache.IsEnabled)
                 isDirty = true;

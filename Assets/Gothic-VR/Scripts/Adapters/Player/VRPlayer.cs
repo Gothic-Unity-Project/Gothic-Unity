@@ -1,7 +1,9 @@
 using System.Collections;
+using System.Collections.Generic;
 using Gothic.Core;
 using Gothic.Core.Adapters.UI.Menus;
 using Gothic.Core.Const;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services;
@@ -24,6 +26,7 @@ namespace Gothic.VR.Adapters.Player
     {
         [Inject] private readonly IVrInput _vrInput;
         [Inject] private readonly GameStateService _gameStateService;
+        private readonly List<Renderer> _renderersBuffer = new();
 
         [Tooltip("In-game menu (skills, notepad, ...). Toggled with the menu button in game scenes.")]
         public MenuHandler MenuHandler;
@@ -79,38 +82,31 @@ namespace Gothic.VR.Adapters.Player
         {
             // Enabled later via button press or other events
             MenuHandler?.gameObject.SetActive(false);
-            StartCoroutine(KeepPlayerRenderersVisible());
+            ExcludeFromBakedOcclusion(gameObject);
             GlobalEventDispatcher.HeroDied.AddListener(OnHeroDied);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
+            GlobalEventDispatcher.MenuOpened.AddListener(ExcludeFromBakedOcclusion);
         }
 
-        // How often new renderers under the player (menus, held items, the hero body) are taken out of occlusion culling.
-        private const float _occlusionCheckSeconds = 1f;
-        private readonly System.Collections.Generic.List<Renderer> _playerRenderers = new();
-
         /// <summary>
-        /// The world's baked occlusion data culled the player's own renderers at some places: the hands, the hero body
-        /// and the menu panels (their meshes and texts) vanished or got cut with each degree the head turned. Everything
-        /// under the player is never occlusion culled - checked once a second for new ones (menus, items in the hands).
+        /// The player's own renderers (hands, hero body, menu panels and their texts) once when the rig starts, a menu's
+        /// when it opens - clones of these (dialog lines, messages) keep it. Runtime meshes do it where they are made.
         /// </summary>
-        private IEnumerator KeepPlayerRenderersVisible()
+        private void ExcludeFromBakedOcclusion(GameObject root)
         {
-            var wait = new WaitForSeconds(_occlusionCheckSeconds);
-            while (true)
-            {
-                GetComponentsInChildren(true, _playerRenderers);
-                foreach (var playerRenderer in _playerRenderers)
-                {
-                    if (playerRenderer.allowOcclusionWhenDynamic)
-                        playerRenderer.allowOcclusionWhenDynamic = false;
-                }
-                yield return wait;
-            }
+            if (root == null)
+                return;
+
+            root.GetComponentsInChildren(true, _renderersBuffer);
+            foreach (var childRenderer in _renderersBuffer)
+                childRenderer.ExcludeFromBakedOcclusion();
+            _renderersBuffer.Clear();
         }
 
         private void OnDestroy()
         {
             GlobalEventDispatcher.HeroDied.RemoveListener(OnHeroDied);
+            GlobalEventDispatcher.MenuOpened.RemoveListener(ExcludeFromBakedOcclusion);
             GlobalEventDispatcher.LoadGameStart.RemoveListener(OnLoadGameStart);
         }
 

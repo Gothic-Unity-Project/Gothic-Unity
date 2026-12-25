@@ -74,7 +74,6 @@ namespace Gothic.Core.Adapters.Animations.Morph
         private bool _isMeshMorphed;
         private bool _isBlendDirty;
         private bool _isBlendMismatchLogged;
-        private static Camera _mainCamera;
 
         protected virtual void Start()
         {
@@ -356,20 +355,10 @@ namespace Gothic.Core.Adapters.Animations.Morph
 
         private bool IsNearCamera()
         {
-            // A cutscene camera moves the picture only right before rendering (CutsceneCameraService.ViewOrder): here
-            // the main camera is still at the hero's head, the service knows where the view is.
-            var viewPosition = _cutsceneCameraService?.ViewPosition;
-            if (!viewPosition.HasValue)
-            {
-                // Shared by all heads, looked up again when the scene's camera is gone (loading -> world).
-                if (_mainCamera == null || !_mainCamera.isActiveAndEnabled)
-                    _mainCamera = Camera.main;
-                if (_mainCamera == null)
-                    return true;
-                viewPosition = _mainCamera.transform.position;
-            }
+            if (_cutsceneCameraService == null || !_cutsceneCameraService.TryGetViewPosition(out var viewPosition))
+                return true;
 
-            return (viewPosition.Value - transform.position).sqrMagnitude <= MaxBlendDistance * MaxBlendDistance ||
+            return (viewPosition - transform.position).sqrMagnitude <= MaxBlendDistance * MaxBlendDistance ||
                    IsBlendedAtAnyDistance;
         }
 

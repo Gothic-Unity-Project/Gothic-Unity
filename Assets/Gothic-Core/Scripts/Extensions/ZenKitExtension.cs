@@ -207,6 +207,24 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// Locks or unlocks a door or chest (oCMobLockable's locked flag). Returns false if the vob is neither.
+        /// </summary>
+        public static bool TrySetLocked([CanBeNull] this IVirtualObject vob, bool isLocked)
+        {
+            switch (vob)
+            {
+                case IDoor door:
+                    door.IsLocked = isLocked;
+                    return true;
+                case IContainer container:
+                    container.IsLocked = isLocked;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
         /// Like Gothic, a trigger counts its remaining activations down in CountCanBeActivated, which save games store
         /// (a .zen sets it to MaxActivationCount: -1 = unlimited, 0 = never, N = N times).
         /// Returns false if no activation is left.

@@ -64,7 +64,7 @@ namespace Gothic.Core.Domain.Vm
             _worldDomain = new VmWorldExternalDomain(_support);
             _modelDomain = new VmModelExternalDomain(_support);
             _uiDomain = new VmUiExternalDomain(_support);
-            _newBalanceDomain = new VmNewBalanceExternalDomain(_uiDomain);
+            _newBalanceDomain = new VmNewBalanceExternalDomain(_uiDomain).Inject();
             _utilityDomain = new VmUtilityExternalDomain(_support);
         }
 

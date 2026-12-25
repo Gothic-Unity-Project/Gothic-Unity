@@ -13,8 +13,10 @@ using Gothic.Core.Services.Config;
 using Gothic.Core.Creator;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
+using Gothic.Core.Services.Player;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.UI;
 using Gothic.Core.Models.Vm;
@@ -62,6 +64,8 @@ namespace Gothic.Core.Domain.Vm
         private readonly KmLogPagesDomain _logPages = new();
         private readonly KmSpriteMapDomain _spriteMap = new();
         private readonly VmEngineCallDomain _engineCalls = new();
+        // Dolina Zombie's CMusic.dll (a Gothic 1 mod): its own OGG music, zone and situation in memory.
+        private readonly VmCMusicExternalDomain _cMusic = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits, the ApplySomeSettings ones when the
         // options menu closes.
@@ -99,6 +103,12 @@ namespace Gothic.Core.Domain.Vm
 
         // The oCMobInter block behind the player's focus_vob (SeedPlayerFocusMob), 0 if there is none.
         private int _playerFocusMobAddress;
+        // The player's oCNpc (SeedPlayerFocusMob), 0 if there is none.
+        private int _playerNpcAddress;
+        // The oCNpc of every other NPC a compiled Hlp_GetNpc stands for (PointerToInstance): zeros, made when needed.
+        private int _otherNpcAddress;
+        // The focus mob's lock fields (SeedPlayerFocusMob).
+        private FocusMobLockFields _focusMobLock;
 
 
         public VmIkarusLeGoDomain()
@@ -110,6 +120,8 @@ namespace Gothic.Core.Domain.Vm
         {
             _kmLib = kmLib;
             _memory = new VmVirtualMemory(ReportEngineAccess, () => _gameStateService.Encoding);
+            _playerFocusMobAddress = _playerNpcAddress = _otherNpcAddress = 0;
+            _focusMobLock = null;
             _guard = new VmExternalGuard(_gameStateService.GothicVm, () => _gameStateService.Encoding);
 
             if (_configService.Dev.EnableIkarusMemory)
@@ -131,7 +143,10 @@ namespace Gothic.Core.Domain.Vm
             SetupHookEngineFunctions();
             SetupVisualFunctions();
             if (_playerFocusMobAddress != 0)
+            {
                 SafeOverride<int, int>("HLP_IS_OCMOBINTER", address => IsMobInter(address));
+                SafeOverride<int, int>("HLP_IS_OCMOBLOCKABLE", address => IsMobLockable(address));
+            }
             _screen.Init(_guard, _memory);
             _items.Init(_guard, _memory);
             // Before the Trialoge functions: without an Ikarus zCMover their MEM_SearchVobByName stub stays.
@@ -142,7 +157,7 @@ namespace Gothic.Core.Domain.Vm
             SetupTrialogeFunctions(isSearchingMovers);
             SetupFrameFunctions();
             SetupKmLibFunctions();
-            SetupCMusicFunctions();
+            _cMusic.Init(_guard, _memory);
             SafeOverride<int, int, int, int>("SETSKYSTATEPRESETLIGHT", (state, red, green, blue) =>
                 ReflexProjectInstaller.DIContainer.Resolve<SkyService>().SetStateLight(state, red, green, blue));
             StartLoopGuard();
@@ -198,18 +213,25 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The player's oCNpc with its focus_vob, the mob he uses (HeroPerceptionService.HeroDetectedMob). The engine
+        /// The player's oCNpc with its focus_vob, the mob he uses (NpcHelperService.GetDetectedMob). The engine
         /// calls PLAYER_MOB_MISSING_ITEM when the hero lacks a mob's useWithItem: The Chronicles Of Myrtana's version
         /// reads the item from there (oCNpc::player -> focus_vob -> useWithItem) to print "Brak mi odpowiedniego
         /// przedmiotu: Wędka" and say "$MISSINGITEM" ("Czym?"). Read as 0, it said nothing at a fishing spot without a
         /// rod. Only for KmLib's mod: no other script reads the player pointer, and a zero-filled oCNpc there could
         /// change what other mods' scripts do with it.
+        /// The same focus mob is the locked door/chest his spell aims at (PlayerService.SpellFocusMob): The Chronicles
+        /// Of Myrtana's pick-lock spell (Spell_Logic_Picklock) reads it as an oCMobLockable and clears its lock bit.
         /// </summary>
         private void SeedPlayerFocusMob()
         {
+            var vm = _gameStateService.GothicVm;
             var player = AllocEngineObject("OCNPC");
-            var focusMob = AllocEngineObject("OCMOBINTER");
-            var focusVob = _gameStateService.GothicVm.GetSymbolByName("OCNPC.FOCUS_VOB");
+            var focusVob = vm.GetSymbolByName("OCNPC.FOCUS_VOB");
+            // oCMobLockable is an oCMobInter with more fields: the block has room for both.
+            var focusMobSize = Math.Max(GetClassSize("OCMOBINTER"), GetClassSize("OCMOBLOCKABLE"));
+            var lockBitfield = vm.GetSymbolByName("OCMOBLOCKABLE.BITFIELD");
+            _focusMobLock = new FocusMobLockFields(lockBitfield != null ? (int)lockBitfield.OffsetAsMember : -1);
+            var focusMob = focusMobSize > 0 ? _memory.AllocMapped(focusMobSize, _focusMobLock) : 0;
             if (player == 0 || focusMob == 0 || focusVob == null)
             {
                 Logger.LogWarning("[Ikarus] No oCNpc/oCMobInter classes in the scripts - the player's focus mob " +
@@ -218,6 +240,7 @@ namespace Gothic.Core.Domain.Vm
             }
 
             _playerFocusMobAddress = focusMob;
+            _playerNpcAddress = player;
             _memory.WriteInt(ZenGineAddresses.PlayerPointer, player);
             _memory.WriteInt(player + (int)focusVob.OffsetAsMember, focusMob);
             Logger.Log("[Ikarus] The player's oCNpc and focus mob are in the scripts' memory.", LogCat.ZenKit);
@@ -234,7 +257,9 @@ namespace Gothic.Core.Domain.Vm
                 return 0;
 
             // Resolved when called - injected, the NPC services closed a DI cycle through VmExternalService.
-            var mob = ReflexProjectInstaller.DIContainer.Resolve<HeroPerceptionService>().HeroDetectedMob;
+            var hero = _gameStateService.GothicVm.GetHeroContainer();
+            var mob = ReflexProjectInstaller.DIContainer.Resolve<NpcHelperService>().GetDetectedMob(hero)?.Vob
+                as ZenKit.Vobs.IInteractiveObject;
             if (mob == null)
                 return 0;
 
@@ -244,10 +269,58 @@ namespace Gothic.Core.Domain.Vm
             return 1;
         }
 
+        /// <summary>
+        /// Hlp_Is_oCMobLockable(ptr), like Hlp_Is_oCMobInter (<see cref="IsMobInter"/>): the player's focus mob is one
+        /// while his spell aims at a locked door or chest (PlayerService.SpellFocusMob, VR: VRRuneCaster). Its
+        /// pickLockStr is the lock's combination, its bitfield the lock (<see cref="FocusMobLockFields"/>).
+        /// </summary>
+        private int IsMobLockable(int address)
+        {
+            if (address == 0 || address != _playerFocusMobAddress)
+                return 0;
+
+            var mob = ReflexProjectInstaller.DIContainer.Resolve<PlayerService>().SpellFocusMob;
+            if (mob?.Vob == null || !mob.Vob.TryGetLock(out _, out _, out var pickString))
+                return 0;
+
+            _focusMobLock.Focus(mob);
+            var pickLockString = _gameStateService.GothicVm.GetSymbolByName("OCMOBLOCKABLE.PICKLOCKSTR");
+            if (pickLockString != null)
+                _memory.WriteString(address + (int)pickLockString.OffsetAsMember, pickString ?? string.Empty);
+            return 1;
+        }
+
+        /// <summary>
+        /// MEM_PtrToInst. An address IkarusLoopCompiler made of "Hlp_GetNpc(npc)" for a variable with engine-only oCNpc
+        /// fields (<see cref="IkarusLoopCompiler.NpcSymbolAddress"/> + the NPC's symbol): the player's oCNpc for the
+        /// hero (his focus_vob, SeedPlayerFocusMob), a zero-filled one for other NPCs and if there is no player's one.
+        /// Before, ZenKit refused these fields on the game's NPC ("illegal access of unbound member") and read 0.
+        /// </summary>
+        private DaedalusInstance PointerToInstance(int address)
+        {
+            if (!IkarusLoopCompiler.TryGetNpcSymbol(address, out var symbolIndex))
+                return _memory.InstanceAt(address);
+
+            var vm = _gameStateService.GothicVm;
+            var npc = vm.GetSymbolByIndex(symbolIndex)?.GetInstance() as NpcInstance;
+            if (_playerNpcAddress != 0 && npc != null && vm.GlobalHero is NpcInstance hero && hero.Index == npc.Index)
+                return _memory.InstanceAt(_playerNpcAddress);
+
+            if (_otherNpcAddress == 0)
+                _otherNpcAddress = AllocEngineObject("OCNPC");
+            return _memory.InstanceAt(_otherNpcAddress);
+        }
+
         private int AllocEngineObject(string className)
         {
+            var size = GetClassSize(className);
+            return size > 0 ? _memory.Alloc(size) : 0;
+        }
+
+        private int GetClassSize(string className)
+        {
             var symbol = _gameStateService.GothicVm.GetSymbolByName(className);
-            return symbol is { Type: DaedalusDataType.Class } ? _memory.Alloc((int)symbol.ClassSize) : 0;
+            return symbol is { Type: DaedalusDataType.Class } ? (int)symbol.ClassSize : 0;
         }
 
         private void SetEngineField(int address, string field, int value)
@@ -288,6 +361,7 @@ namespace Gothic.Core.Domain.Vm
             _hookEngine.Stop();
             _screen.Stop();
             _items.Stop();
+            _cMusic.Stop();
             _movers.Stop();
             _logPages.Stop();
             _spriteMap.Stop();
@@ -374,40 +448,6 @@ namespace Gothic.Core.Domain.Vm
             // The scripts' wrappers call KmLib's MusicSystem_* by machine code (CALL__cdecl) - they're replaced whole.
             SafeOverride<int>(KmLibEmulationDomain.MusicOverrideFunction, _kmLib.OverrideMusicTrack);
             SafeOverride(KmLibEmulationDomain.MusicDisableOverrideFunction, _kmLib.DisableMusicOverride);
-        }
-
-
-        /// <summary>
-        /// "CMusic" (Dolina Zombie, Gothic 1 mod): scripts pick OGG files by place, time and fight and play them with
-        /// their own CMusic.dll. They read the music zone and the hero's situation from the engine's memory.
-        /// </summary>
-        private void SetupCMusicFunctions()
-        {
-            if (_gameStateService.GothicVm.GetSymbolByName("CMUSIC_PLAY") == null)
-                return;
-
-            // Resolved when called: injected, the service closes a DI cycle through VmExternalService.
-            SafeOverride("CMUSIC_INIT", () => { });
-            SafeOverride("CMUSIC_TIDY", () => { });
-            SafeOverride<string>("CMUSIC_SETFOLDER", _ => { });
-            SafeOverride<string, int, int>("CMUSIC_PLAY", (file, _, isInstant) =>
-                ReflexProjectInstaller.DIContainer.Resolve<AudioService>().PlayScriptMusic(file, isInstant != 0));
-            SafeOverride<int>("CMUSIC_SETVOLUME", volume =>
-                ReflexProjectInstaller.DIContainer.Resolve<AudioService>()
-                    .SetScriptMusicVolume(BitConverter.Int32BitsToSingle(volume)));
-            _coroutines.Add(_unityMonoService.StartCoroutine(PublishMusicState()));
-        }
-
-        private IEnumerator PublishMusicState()
-        {
-            var audioService = ReflexProjectInstaller.DIContainer.Resolve<AudioService>();
-            while (true)
-            {
-                var (zone, situation) = audioService.GetScriptMusicState();
-                _memory.WriteInt(ZenGineAddresses.Gothic1HeroMusicStatus, situation);
-                _memory.WriteInt(ZenGineAddresses.Gothic1MusicZone, zone);
-                yield return null;
-            }
         }
 
 
@@ -609,7 +649,7 @@ namespace Gothic.Core.Domain.Vm
             var vm = _guard;
 
             // MEM_PtrToInst / _^ — a script class over the memory at an address
-            vm.OverrideFunction<DaedalusInstance, int>("MEM_PtrToInst", address => _memory.InstanceAt(address));
+            vm.OverrideFunction<DaedalusInstance, int>("MEM_PtrToInst", PointerToInstance);
             vm.OverrideFunction<DaedalusInstance, int>("_^", address => _memory.InstanceAt(address));
 
             vm.OverrideFunction<int, int>("MEM_InstToPtr", GetInstanceAddress);
@@ -1486,6 +1526,72 @@ namespace Gothic.Core.Domain.Vm
             if (!_gameStateService.GothicVm.HasSignature(name, typeof(TR), typeof(TP0), typeof(TP1), typeof(TP2)))
                 return;
             _guard.OverrideFunction(name, (TP0 p0, TP1 p1, TP2 p2) => handler(p0, p1, p2));
+        }
+
+        /// <summary>
+        /// oCMobLockable.bitfield of the player's focus mob (<see cref="IsMobLockable"/>) is the lock of the door/chest
+        /// focused last: bit 0 locked (the ZenKit vob's IsLocked, saved with the world), bit 1 auto-open, the rest
+        /// the number of combination characters picked so far (Ikarus' oCMobLockable_bitfield_*). A script that
+        /// clears the locked bit opens the lock - The Chronicles Of Myrtana's pick-lock spell, character by character.
+        /// The picked characters start again at another door/chest.
+        /// </summary>
+        private sealed class FocusMobLockFields : IMemoryMapped
+        {
+            private const int _lockedBit = 1;
+            private const int _autoOpenBit = 2;
+            private const int _pickedShift = 2;
+
+            private readonly int _bitfieldOffset;
+            private VobContainer _mob;
+            private int _pickedCharacters;
+            private int _autoOpen;
+
+            public FocusMobLockFields(int bitfieldOffset)
+            {
+                _bitfieldOffset = bitfieldOffset;
+            }
+
+            public void Focus(VobContainer mob)
+            {
+                if (mob == _mob)
+                    return;
+                _mob = mob;
+                _pickedCharacters = 0;
+                _autoOpen = 0;
+            }
+
+            public bool TryRead(int offset, out int value)
+            {
+                value = 0;
+                if (offset != _bitfieldOffset || !TryGetLocked(out var isLocked))
+                    return false;
+
+                value = (isLocked ? _lockedBit : 0) | _autoOpen | _pickedCharacters << _pickedShift;
+                return true;
+            }
+
+            public bool TryWrite(int offset, int value)
+            {
+                if (offset != _bitfieldOffset || !TryGetLocked(out var isLocked))
+                    return false;
+
+                _autoOpen = value & _autoOpenBit;
+                _pickedCharacters = (int)((uint)value >> _pickedShift);
+                var isLockedNow = (value & _lockedBit) != 0;
+                if (isLockedNow == isLocked)
+                    return true;
+
+                _mob.Vob.TrySetLocked(isLockedNow);
+                Logger.Log($"[Ikarus] The script {(isLockedNow ? "locked" : "unlocked")} '{_mob.Vob.Name}' " +
+                           $"(oCMobLockable.bitfield, {_pickedCharacters} characters picked).", LogCat.ZenKit);
+                return true;
+            }
+
+            private bool TryGetLocked(out bool isLocked)
+            {
+                isLocked = false;
+                return _mob?.Vob != null && _mob.Vob.TryGetLock(out isLocked, out _, out _);
+            }
         }
     }
 }
