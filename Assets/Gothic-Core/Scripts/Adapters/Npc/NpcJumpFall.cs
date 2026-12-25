@@ -61,6 +61,9 @@ namespace Gothic.Core.Adapters.Npc
         private const float _fallCheckMaxHeroDistance = 40f;
         // Standing (or far from the hero) this long: the component sleeps until Get/Wake.
         private const float _sleepAfterIdleSeconds = 1f;
+        // Moved further than this in one frame: placed (a re-enable, a return to the waypoint), no root motion - the
+        // ground follow doesn't move it back.
+        private const float _placedMinDistance = 1f;
 
         private enum State
         {
@@ -119,8 +122,12 @@ namespace Gothic.Core.Adapters.Npc
         private void WakeUp()
         {
             _idleTime = 0f;
-            if (!enabled)
-                enabled = true;
+            if (enabled)
+                return;
+
+            // Its last position is from before it slept: the NPC may have been placed elsewhere since.
+            _hasPreviousPosition = false;
+            enabled = true;
         }
 
         private void Awake()
@@ -216,7 +223,7 @@ namespace Gothic.Core.Adapters.Npc
 
             if (_body.TryGetGround(transform.position, out var ground))
             {
-                if (_body.IsKinematic && !FollowGround(ground))
+                if (_body.IsKinematic && !FollowGround(ground, moved))
                     return true;
                 if (_slide.TryStart(ground, moved))
                     Enter(State.Sliding);
@@ -235,10 +242,19 @@ namespace Gothic.Core.Adapters.Npc
         /// bandit's strafe went into a rising cliff until his hips were below it: the ground ray found nothing, and he
         /// fell through the world. False when the move was stopped. Mob interactions walk into their mob on purpose.
         /// </summary>
-        private bool FollowGround(RaycastHit ground)
+        private bool FollowGround(RaycastHit ground, Vector3 moved)
         {
             if (_npc.PrefabProps.CurrentInteractable != null)
                 return true;
+
+            // Placed this frame (AiHandler.ReEnableNpc, NpcService.ReturnLostNpcToWayPoint): x/z back to where it was
+            // would undo that.
+            if (moved.magnitude > _placedMinDistance)
+            {
+                Logger.Log($"[NpcJumpFall] {_body.Name} placed {moved.magnitude:F1} m away - no ground follow this " +
+                           "frame.", LogCat.Ai);
+                return true;
+            }
 
             var rise = ground.point.y - _body.Feet.y;
             var stepHeight = _body.Rules.StepHeight;
