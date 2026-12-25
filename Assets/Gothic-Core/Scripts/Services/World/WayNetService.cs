@@ -47,6 +47,15 @@ namespace Gothic.Core.Creator
         {
             _gameStateService.WayPoints.Clear();
 
+            // The free points of the previous world (or of the same world before a load) go too: the world's VOBs add
+            // them right after (VobInitializerDomain keeps the first of two with the same name). Kept, a point an NPC
+            // still held when the world was left stayed locked forever - loading the same save twice, Maik (The
+            // Chronicles of Myrtana, a Gothic 2 mod) didn't find his lean point any more.
+            if (_gameStateService.FreePoints.Count > 0)
+                Logger.Log($"[WayNet] {_gameStateService.FreePoints.Count} free points of the previous world " +
+                           "cleared.", LogCat.Loading);
+            _gameStateService.FreePoints.Clear();
+
             foreach (var wp in wayNet.Points)
             {
                 _gameStateService.WayPoints.Add(wp.Name, new WayPoint
