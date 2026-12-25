@@ -116,6 +116,13 @@ namespace Gothic.VR.Adapters
 
         public void Open(NpcContainer npc)
         {
+            // The Chronicles Of Myrtana 2.0: its traders and party members keep their things - like an empty body.
+            if (_npcInventoryService.IsUnlootable(npc))
+            {
+                _npcInventoryService.PrintNothingToGet();
+                return;
+            }
+
             // Vanilla: nothing to take (equipped items and armor don't count) - no inventory, only a "nothing to get".
             if (!HasLoot(npc))
             {

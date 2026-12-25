@@ -29,6 +29,8 @@ namespace Gothic.Core.Domain.Vm
     ///     Riordian, the OnDamage hooks' minimal damage (humans go down), the mind spell.
     ///   - the music zone's theme change hooked to ONZONEMUSICCHANGEDHOOK: CURRENTMUSICZONE (SQ512's Brenda follows
     ///     only on the swamp), Q102's time in Silbach, the "no entry" cutscenes of the city and the haven.
+    ///   - B_FuckItemFlags / B_UnfuckItemFlags(npc): its loot lock walks oCNpc.inventory2 (an engine list we don't
+    ///     have) - empty here, NpcInventoryService.IsUnlootable locks the loot instead.
     /// Each one only when the scripts declare it with the expected signature. One per Gothic VM, owned by
     /// VmIkarusLeGoDomain.
     /// </summary>
@@ -47,6 +49,9 @@ namespace Gothic.Core.Domain.Vm
         private const string _inventoryInsertHook = "OCNPCINVENTORY__INSERT_HOOK";
         private const string _itemTakenFunction = "B_ONITEMTAKEN";
         private const string _zoneMusicHook = "ONZONEMUSICCHANGEDHOOK";
+        // Its oCNpc::DropUnconscious hook marks every item of a trader or party member as armor (the plunder screen
+        // hides armor), ZS_Unconscious_End and B_RefreshAtInsert take the mark off again. The hook doesn't run here.
+        private static readonly string[] _itemFlagsLockFunctions = { "B_FUCKITEMFLAGS", "B_UNFUCKITEMFLAGS" };
         // LeGo's register variable the hook reads the theme's zString from.
         private const string _edxRegister = "EDX";
         private const int _zStringSize = 20;
@@ -89,6 +94,11 @@ namespace Gothic.Core.Domain.Vm
                 guard.OverrideFunction<int, string, string>("MOB_CHANGEFOCUSNAME", ChangeFocusName);
             if (_vm.HasSignature("NPC_DROPUNCONSCIOUS", null, typeof(NpcInstance), typeof(NpcInstance)))
                 guard.OverrideFunction<NpcInstance, NpcInstance>("NPC_DROPUNCONSCIOUS", DropUnconscious);
+            foreach (var name in _itemFlagsLockFunctions)
+            {
+                if (_vm.HasSignature(name, null, typeof(NpcInstance)))
+                    guard.OverrideFunction<NpcInstance>(name, npc => SkipItemFlagsLock(name, npc));
+            }
 
             if (_vm.HasSignature(_itemTakenFunction, null, typeof(ItemInstance)))
             {
@@ -134,6 +144,17 @@ namespace Gothic.Core.Domain.Vm
         private void SetDialogueTold(int info, int isTold)
         {
             _dialogService.SetInfoTold(info, isTold != 0);
+        }
+
+        /// <summary>
+        /// The mark never gets set (the DropUnconscious hook doesn't run), so there is nothing to take off - the
+        /// scripts' own walk over the engine's inventory list only failed (unbound
+        /// OCNPC.INVENTORY2_OCITEMCONTAINER_CONTENTS).
+        /// </summary>
+        private static void SkipItemFlagsLock(string function, NpcInstance npc)
+        {
+            Logger.LogEditor($"[Ikarus] {function}({npc?.GetName(NpcNameSlot.Slot0)}) skipped - the loot lock is " +
+                             "NpcInventoryService.IsUnlootable", LogCat.ZenKit);
         }
 
         /// <summary>
