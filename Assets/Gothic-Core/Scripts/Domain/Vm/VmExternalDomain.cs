@@ -50,6 +50,7 @@ namespace Gothic.Core.Domain.Vm
         private readonly VmWorldExternalDomain _worldDomain;
         private readonly VmModelExternalDomain _modelDomain;
         private readonly VmUiExternalDomain _uiDomain;
+        private readonly VmNewBalanceExternalDomain _newBalanceDomain;
         private readonly VmUtilityExternalDomain _utilityDomain;
 
         public VmExternalDomain()
@@ -63,6 +64,7 @@ namespace Gothic.Core.Domain.Vm
             _worldDomain = new VmWorldExternalDomain(_support);
             _modelDomain = new VmModelExternalDomain(_support);
             _uiDomain = new VmUiExternalDomain(_support);
+            _newBalanceDomain = new VmNewBalanceExternalDomain(_uiDomain).Inject();
             _utilityDomain = new VmUtilityExternalDomain(_support);
         }
 
@@ -80,6 +82,7 @@ namespace Gothic.Core.Domain.Vm
             _modelDomain.Register(vm);
             _uiDomain.Register(vm);
             _utilityDomain.Register(vm);
+            _newBalanceDomain.Register(vm);
         }
 
         public void Wld_ExchangeGuildAttitudes(string name)
