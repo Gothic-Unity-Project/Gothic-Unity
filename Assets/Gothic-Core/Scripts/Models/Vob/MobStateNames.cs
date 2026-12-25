@@ -12,6 +12,22 @@ namespace Gothic.Core.Models.Vob
     {
         private const string _standStateName = "STAND";
 
+        // The position tag of an NPC's tracks at a mob slot: "_", or "_FRONT_"/"_BACK_" for mobs used from one side.
+        public const string NoPositionTag = "_";
+        public const string FrontPositionTag = "_FRONT_";
+        public const string BackPositionTag = "_BACK_";
+
+        /// <summary>
+        /// The position tag for a mob slot by its name: ZS_POS0_FRONT -> _FRONT_, ZS_POS1_BACK -> _BACK_, else "_".
+        /// </summary>
+        public static string GetPositionTag(string slotName)
+        {
+            if (slotName.EndsWith("_FRONT", StringComparison.OrdinalIgnoreCase))
+                return FrontPositionTag;
+
+            return slotName.EndsWith("_BACK", StringComparison.OrdinalIgnoreCase) ? BackPositionTag : NoPositionTag;
+        }
+
         public static string GetStateName(int state)
         {
             return state < 0 ? _standStateName : "S" + state;
