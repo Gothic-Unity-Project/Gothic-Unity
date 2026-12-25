@@ -9,6 +9,7 @@ architecture; these files cover workflow and hard-won gotchas.
 |---|---|
 | `design` | before coding: decisions with the human, plan, ADR draft, checked by `architecture-reviewer` |
 | `daedalus-bridge` | externals, AI states, perceptions, XP/attributes, inventory - anything crossing C# ↔ Daedalus |
+| `unity-start` | starting the Unity Editor and the MCP server when they are not running |
 | `unity-mcp-debug` | debugging a play session via Unity MCP: logs first, filtering, no compile in play mode |
 | `mod-triage` | getting a G1/G2 mod to boot and play, recognising native/engine blockers |
 | `feature-checklist` | implementing features: DeveloperConfig flags + asset values, logging, DI, layers, save/load |
@@ -28,6 +29,8 @@ architecture; these files cover workflow and hard-won gotchas.
 
 - `architecture-facts.sh [<range> | --wip]` - structural facts of a change (layers, usings, DI, events, public API).
   Used by `architecture-reviewer`, readable on its own as a review starting point.
+- `unity-mcp-up.sh [--check]` - starts the Unity Editor and/or the Unity MCP server if missing and waits until they are
+  connected. Used by the `unity-start` skill.
 
 ## Settings
 

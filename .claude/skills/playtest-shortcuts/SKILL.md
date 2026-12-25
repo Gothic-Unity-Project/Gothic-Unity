@@ -42,5 +42,5 @@ Remember (see `feature-checklist`): a new field must also exist in the asset YAM
 
 ## Then
 
-Open the **Bootstrap** scene, enter play mode, and follow `unity-mcp-debug` for reading the console. Don't recompile
-during play mode.
+If Unity MCP isn't connected, run the `unity-start` skill first. Open the **Bootstrap** scene, enter play mode, and
+follow `unity-mcp-debug` for reading the console. Don't recompile during play mode.

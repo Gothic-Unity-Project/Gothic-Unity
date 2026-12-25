@@ -35,10 +35,10 @@ Filter order:
    cause of AI loops, NPCs not fighting back, stuck quests. One of these can invalidate every other hypothesis.
 3. The subsystem tag.
 
-If MCP is down or times out, grep Unity's `Editor.log` (Windows: `%LOCALAPPDATA%\Unity\Editor\Editor.log`,
-macOS: `~/Library/Logs/Unity/Editor.log`, Linux: `~/.config/unity3d/Editor.log`). It is huge - grep for the tag,
-take the tail only. It also keeps logs lost to "Clear on Play". After an Editor crash, read `Editor-prev.log`;
-an `Assets/_Recovery/` folder means play mode crashed.
+If MCP is down, start it with the `unity-start` skill. If it only times out, or the Editor crashed, grep Unity's
+`Editor.log` (Windows: `%LOCALAPPDATA%\Unity\Editor\Editor.log`, macOS: `~/Library/Logs/Unity/Editor.log`,
+Linux: `~/.config/unity3d/Editor.log`). It is huge - grep for the tag, take the tail only. It also keeps logs lost to
+"Clear on Play". After an Editor crash, read `Editor-prev.log`; an `Assets/_Recovery/` folder means play mode crashed.
 
 For Daedalus-level tracing (which externals a script called and with what), enable ZSpy logs in the DeveloperConfig
 - very verbose, turn on only while investigating.
