@@ -120,6 +120,8 @@ namespace Gothic.VR.Adapters.Player
                 _rig.Fade(0f, _fadeSpeed);
             _isFading = false;
             SetAtCamera(false);
+            _isMonologueShown = false;
+            UpdateLinesInFrontOfView();
             SetPlayerHidden(false);
             _contextInteractionService.UnlockPlayer(PlayerLocks.Cutscene);
         }
@@ -175,6 +177,7 @@ namespace Gothic.VR.Adapters.Player
             {
                 _isMonologueShown = isTalking;
                 SetSubtitlesShown(isTalking);
+                UpdateLinesInFrontOfView();
             }
 
             if (isTalking)
@@ -217,6 +220,16 @@ namespace Gothic.VR.Adapters.Player
             var cinema = GetCinema();
             if (cinema != null)
                 _subtitles.Show(cinema, _rig.Camera.transform, GetComponentInChildren<VRUiOnTop>(true));
+        }
+
+        /// <summary>
+        /// The one writer of where the lines stand: in front of the view at a camera (all of them) or while the hero
+        /// talks to himself (his), else above the heads (VRSubtitles reads it).
+        /// </summary>
+        private void UpdateLinesInFrontOfView()
+        {
+            _vrPlayerService.AreLinesInFrontOfView = _isAtCamera;
+            _vrPlayerService.IsHeroLineInFrontOfView = _isAtCamera || _isMonologueShown;
         }
 
         private VRCinema GetCinema()
@@ -341,6 +354,9 @@ namespace Gothic.VR.Adapters.Player
                 : "[VrCutsceneView] The view is back at the hero", LogCat.VR);
 
             _vrPlayerService.IsViewAtCutsceneCamera = isAtCamera;
+            if (isAtCamera)
+                _isMonologueShown = false;
+            UpdateLinesInFrontOfView();
             _skipHintStartTime = Time.unscaledTime;
             SetSkipHintShown(isAtCamera);
             SetSubtitlesShown(isAtCamera);
