@@ -52,6 +52,7 @@ namespace Gothic.Core.Adapters.UI.StatusBars
         private int _numbersMax;
         private bool _isInWorld;
         private bool _isVideoPlaying;
+        private bool _isCutscenePlaying;
 
         public enum StatusType
         {
@@ -66,6 +67,14 @@ namespace Gothic.Core.Adapters.UI.StatusBars
         {
             GlobalEventDispatcher.PlayerPrefUpdated.RemoveListener(OnPlayerPrefUpdated);
             GlobalEventDispatcher.HeroManaBarRequested.RemoveListener(OnHeroManaBarRequested);
+            GlobalEventDispatcher.ZenKitBootstrapped.RemoveListener(StartInternal);
+            GlobalEventDispatcher.WorldSceneLoaded.RemoveListener(OnWorldSceneLoaded);
+            GlobalEventDispatcher.MainMenuSceneLoaded.RemoveListener(OnMenuOrLoadingSceneLoaded);
+            GlobalEventDispatcher.LoadingSceneLoaded.RemoveListener(OnMenuOrLoadingSceneLoaded);
+            GlobalEventDispatcher.VideoPlaybackStarted.RemoveListener(OnVideoPlaybackStarted);
+            GlobalEventDispatcher.VideoPlaybackFinished.RemoveListener(OnVideoPlaybackFinished);
+            GlobalEventDispatcher.CutsceneCameraStarted.RemoveListener(OnCutsceneCameraStarted);
+            GlobalEventDispatcher.CutsceneCameraEnded.RemoveListener(OnCutsceneCameraEnded);
         }
 
         private void Awake()
@@ -89,9 +98,15 @@ namespace Gothic.Core.Adapters.UI.StatusBars
                     GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(OnMenuOrLoadingSceneLoaded);
                     GlobalEventDispatcher.LoadingSceneLoaded.AddListener(OnMenuOrLoadingSceneLoaded);
 
-                    // Videos (new game intro, chapter videos) are watched without the bar.
-                    GlobalEventDispatcher.PlayVideo.AddListener(OnPlayVideo);
+                    // Videos (new game intro, chapter videos) are watched without the bar. The cinema's start, not
+                    // PlayVideo: a video that isn't there (mods without a video folder) is skipped without
+                    // VideoPlaybackFinished, the bar stayed hidden for the whole game.
+                    GlobalEventDispatcher.VideoPlaybackStarted.AddListener(OnVideoPlaybackStarted);
                     GlobalEventDispatcher.VideoPlaybackFinished.AddListener(OnVideoPlaybackFinished);
+
+                    // So are cutscene cameras.
+                    GlobalEventDispatcher.CutsceneCameraStarted.AddListener(OnCutsceneCameraStarted);
+                    GlobalEventDispatcher.CutsceneCameraEnded.AddListener(OnCutsceneCameraEnded);
                 }
                 else if (_statusType == StatusType.Mana)
                 {
@@ -205,8 +220,7 @@ namespace Gothic.Core.Adapters.UI.StatusBars
         private void OnWorldSceneLoaded()
         {
             _isInWorld = true;
-            if (!_isVideoPlaying)
-                EnableBar();
+            EnableBarInWorld();
             Refresh();
         }
 
@@ -216,7 +230,7 @@ namespace Gothic.Core.Adapters.UI.StatusBars
             DisableBar();
         }
 
-        private void OnPlayVideo(string fileName)
+        private void OnVideoPlaybackStarted()
         {
             _isVideoPlaying = true;
             DisableBar();
@@ -225,7 +239,24 @@ namespace Gothic.Core.Adapters.UI.StatusBars
         private void OnVideoPlaybackFinished()
         {
             _isVideoPlaying = false;
-            if (_isInWorld)
+            EnableBarInWorld();
+        }
+
+        private void OnCutsceneCameraStarted(string cameraName)
+        {
+            _isCutscenePlaying = true;
+            DisableBar();
+        }
+
+        private void OnCutsceneCameraEnded(string cameraName)
+        {
+            _isCutscenePlaying = false;
+            EnableBarInWorld();
+        }
+
+        private void EnableBarInWorld()
+        {
+            if (_isInWorld && !_isVideoPlaying && !_isCutscenePlaying)
                 EnableBar();
         }
 

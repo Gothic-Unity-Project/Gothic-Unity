@@ -274,6 +274,14 @@ namespace Gothic.Core.Manager
         public void ExtAiOutput(NpcInstance self, NpcInstance target, string outputName)
         {
             var isHero = IsHero(self);
+            // Nobody to talk to: he says it to himself (Dolina Zombie: AI_Output(hero, nobody, ...) at places he gets to).
+            if (isHero && (target?.GetUserData() == null || IsHero(target)))
+            {
+                _unityMonoService.StartCoroutine(RunMonologue(new Output(
+                    new AnimationAction(int0: 0, string0: outputName), self.GetUserData())));
+                return;
+            }
+
             // Always the NPC we're talking to!
             var speakerId = GetSpeakerId(self, isHero);
 
@@ -568,6 +576,26 @@ namespace Gothic.Core.Manager
             }
         }
 
+        /// <summary>
+        /// The hero says a line to himself right now (no dialog, nobody else in it).
+        /// </summary>
+        public bool IsHeroInMonologue => _monologue != null;
+
+        private Output _monologue;
+
+        private IEnumerator RunMonologue(Output line)
+        {
+            // Another one is cut off, like a new line in the engine's output.
+            _monologue?.StopImmediately();
+            _monologue = line;
+            var isRunning = TryRunHeroAction(line, isStart: true);
+            while (isRunning && _monologue == line && !line.IsFinished())
+                yield return null;
+
+            if (_monologue == line)
+                _monologue = null;
+        }
+
         private bool TryRunHeroAction(AbstractAnimationAction action, bool isStart)
         {
             try
@@ -594,6 +622,17 @@ namespace Gothic.Core.Manager
         public void SubSelectionClicked(NpcContainer npcContainer, int dialogId)
         {
             CallInformation(npcContainer, dialogId);
+        }
+
+        /// <summary>
+        /// Who says a line of the dialog right now, null if nobody does.
+        /// </summary>
+        public NpcContainer GetTalking()
+        {
+            if (!_gameStateService.Dialogs.IsInDialog)
+                return null;
+            var partner = _gameStateService.Dialogs.CurrentDialogNpc;
+            return partner?.Props.CurrentAction is Output ? partner : null;
         }
 
         /// <summary>

@@ -338,6 +338,9 @@ namespace Gothic.Core.Models.Config
         [Separator("WIP - Not production ready", true)]
         public bool EnableDecalVisuals;
         public bool EnableParticleEffects;
+        [Tooltip("Cutscene cameras (zCCSCamera: Wld_SendTrigger, trigger lists) take over the view until they end, " +
+                 "and AI_PlayAni on the hero moves his VR body and eyes (needs EnableVrHeroBody).")]
+        public bool EnableCutsceneCameras;
 
         [Separator("The Chronicles Of Myrtana (proof of concept)")]
         [Tooltip("V1: LeGo's FrameFunctions (FF_Apply*) run in C# every frame / every n ms. LeGo runs them from a hook " +

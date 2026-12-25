@@ -1,5 +1,8 @@
 using System;
 using Gothic.Core.Extensions;
+using Gothic.Core.Services;
+using Gothic.Core.Services.Vobs;
+using Reflex.Attributes;
 
 namespace Gothic.Core.Adapters.Animations.Morph
 {
@@ -24,8 +27,12 @@ namespace Gothic.Core.Adapters.Animations.Morph
             Viseme
         }
 
+        [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
+
         // A face animation from an MDS event (T_HURT loops) is held this long.
         private const float _eventFaceAnimationSeconds = 1f;
+        private const string _visemeName = "VISEME";
 
         public string HeadName;
 
@@ -33,6 +40,15 @@ namespace Gothic.Core.Adapters.Animations.Morph
 
         // Faces are seen up to a few meters only.
         protected override float MaxBlendDistance => 12f;
+
+        /// <summary>
+        /// Who talks in the hero's dialog (also a trialogue's other speakers) or in a cutscene moves the mouth however
+        /// far the camera is (The Chronicles Of Myrtana's prologue on the ship). Overlay lines (ambient smalltalk) don't
+        /// move the mouth, so only these few heads are added.
+        /// </summary>
+        protected override bool IsBlendedAtAnyDistance =>
+            (_gameStateService.Dialogs.IsInDialog || (_cutsceneCameraService?.IsPlaying ?? false)) &&
+            IsAnimationRunning(_visemeName);
 
 
         protected override void Start()
@@ -104,7 +120,7 @@ namespace Gothic.Core.Adapters.Animations.Morph
                 HeadMorphType.Hostile => "S_HOSTILE",
                 HeadMorphType.Frightened => "S_FRIGHTENED",
                 HeadMorphType.Eyesclosed => "S_EYESCLOSED",
-                HeadMorphType.Viseme => "VISEME",
+                HeadMorphType.Viseme => _visemeName,
                 HeadMorphType.Eat => "T_EAT",
                 HeadMorphType.Hurt => "T_HURT",
                 HeadMorphType.Eyesblink => "R_EYESBLINK",

@@ -316,6 +316,15 @@ namespace Gothic.Core.Manager
                 _scriptSoundSource.PlayOneShot(clip);
         }
 
+        /// <summary>
+        /// Ends all PlaySound2D() sounds, e.g. the speech of a skipped intro.
+        /// </summary>
+        public void StopSounds2D()
+        {
+            if (_scriptSoundSource != null)
+                _scriptSoundSource.Stop();
+        }
+
         [CanBeNull]
         public AudioClip CreateAudioClip(SoundEffectInstance soundEffectInstance)
         {

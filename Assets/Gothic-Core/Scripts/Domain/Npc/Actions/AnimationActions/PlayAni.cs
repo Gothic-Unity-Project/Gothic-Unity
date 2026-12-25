@@ -1,9 +1,16 @@
+using Gothic.Core.Extensions;
 using Gothic.Core.Models.Container;
+using UnityEngine;
 
 namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 {
     public class PlayAni : AbstractAnimationAction
     {
+        /// <summary>
+        /// The Chronicles Of Myrtana: people jump off the burning ship with it.
+        /// </summary>
+        public const string CutsceneJump = "T_CUTSCENEJUMP_START";
+
         private string _animName => Action.String0;
 
         public PlayAni(AnimationAction action, NpcContainer npcContainer) : base(action, npcContainer)
@@ -13,6 +20,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         public override void Start()
         {
             var animFound = PrefabProps.AnimationSystem.PlayAnimation(_animName);
+            if (_animName.EqualsIgnoreCase(CutsceneJump))
+                Props.CutsceneJumpEndTime = Time.time +
+                                            (animFound ? PrefabProps.AnimationSystem.GetAnimationDuration(_animName) : 0f);
 
             if (!animFound)
             {
