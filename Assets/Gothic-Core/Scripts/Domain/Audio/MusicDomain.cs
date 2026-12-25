@@ -90,7 +90,10 @@ namespace Gothic.Core.Domain.Audio
         private OggMusicPlayer _oggPlayer;
         // Set in SetSource only. Read on the audio thread too (PCMReaderCallback).
         private volatile MusicSource _source = MusicSource.DirectMusic;
-        private int _worldCount;
+        // Part of the zone number the scripts read (GetScriptMusicState), one more per world load. It starts somewhere
+        // else in every session: a save remembers the scripts' last zone number, after a restart the same number
+        // would never make them pick their music again (CMUSIC_PLAY) until the hero changed the zone.
+        private int _worldCount = new System.Random().Next(1, 1000);
         private Transform _player;
 
 
