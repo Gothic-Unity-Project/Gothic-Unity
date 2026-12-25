@@ -574,15 +574,28 @@ namespace Gothic.Core.Services.Npc
                 0f,
                 otherGroundPosition.z - selfGroundPosition.z
             ).normalized;
-            // UseMob aligns the root with the mob slot, but sit transitions turn the body around - look the way it does.
-            // (BsSit is already set while walking to the mob, the state id only once seated.)
-            var isSeated = selfContainer.Props.BodyState == VmGothicEnums.BodyState.BsSit && selfContainer.IsUsingMob();
-            var selfForward = isSeated ? -selfRoot.forward : selfRoot.forward;
-            var selfForwardHorizontal = new Vector3(selfForward.x, 0f, selfForward.z).normalized;
+            var selfForwardHorizontal = GetViewForward(selfContainer, selfRoot);
             var angleToTarget = Vector3.Angle(selfForwardHorizontal, directionToTarget);
             var inFov = angleToTarget <= fov;
 
             return inSightRange && !hasLineOfSightCollisions && (freeLOS || inFov);
+        }
+
+        /// <summary>
+        /// The horizontal direction an NPC looks. UseMob aligns the root with the mob slot, but a sit-down can turn the
+        /// body against it: a bench's turns it around, a chair's doesn't (Lokvar in The Chronicles of Myrtana, a
+        /// Gothic 2 mod, saw the hero behind him and talked with his back to him). Seated, the body decides, like the
+        /// engine (OpenGothic: BIP01's direction). (BsSit is already set while walking to the mob.)
+        /// </summary>
+        private static Vector3 GetViewForward(NpcContainer self, Transform selfRoot)
+        {
+            var isSeated = self.Props.BodyState == VmGothicEnums.BodyState.BsSit && self.IsUsingMob();
+            var animationSystem = self.PrefabProps?.AnimationSystem;
+            if (isSeated && animationSystem != null)
+                return animationSystem.BodyForward;
+
+            var forward = selfRoot.forward;
+            return new Vector3(forward.x, 0f, forward.z).normalized;
         }
 
         /// <summary>
