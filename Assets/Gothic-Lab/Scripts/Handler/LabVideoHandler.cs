@@ -1,4 +1,3 @@
-using System.IO;
 using System.Linq;
 using Gothic.Core.Adapters.Video;
 using Gothic.Core.Services.Player;
@@ -24,8 +23,8 @@ namespace Gothic.Lab.Handler
 
         public override void Bootstrap()
         {
-            _fileSelector.options = _videoService.VideoFilePathsBik
-                .Select(i => new TMP_Dropdown.OptionData(Path.GetFileName(i))).ToList();
+            _fileSelector.options = _videoService.VideoFileNames
+                .Select(i => new TMP_Dropdown.OptionData(i)).ToList();
         }
 
         public void VideoPlayClick()
@@ -33,9 +32,12 @@ namespace Gothic.Lab.Handler
             if (_binkPlayer != null)
                 Destroy(_binkPlayer);
 
+            var path = _videoService.FindVideo(_fileSelector.options[_fileSelector.value].text);
+            if (path == null)
+                return;
+
             _binkPlayer = gameObject.AddComponent<BinkPlayer>();
-            if (!_binkPlayer.Play(_videoService.VideoFilePathsBik[_fileSelector.value], _screen, _audioSource, null,
-                    out var aspect))
+            if (!_binkPlayer.Play(path, _screen, _audioSource, null, out var aspect))
                 return;
 
             var screenWidth = _screen.transform.localScale.x;

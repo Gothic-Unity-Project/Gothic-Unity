@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using Gothic.Core.Const;
+using Gothic.Core.Domain.Config;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Model.UI.Menu;
+using Gothic.Core.Model.UI.MenuItem;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
@@ -26,10 +29,31 @@ namespace Gothic.Core.Adapters.UI.Menus
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly MarvinService _marvinService;
+        [Inject] private readonly GameStateService _gameStateService;
+
+        private const string _mainMenuName = "MENU_MAIN";
+        private const string _newGameCommand = "NEW_GAME";
+        // Every menu of a mod's new game without its own prefab looks like the options menu (SettingsMenu: buttons,
+        // choiceboxes, sliders from Daedalus).
+        private const string _genericMenuPrefabName = "MENU_OPTIONS";
+        private const string _newGameItemSuffix = "_NEWGAME";
+
+        // A yes/no question before a new game that we skip, its "yes" is taken right away: Gothic 2's MENU_NEW_GAME,
+        // Dolina Zombie's MENU_WIRKLICH_NEUES, Świat Skazańców' MENU_PLAY_SELECT. A plain list: the mods are few.
+        private static readonly HashSet<string> _skippedNewGameMenus = new()
+        {
+            "MENU_NEW_GAME", "MENU_WIRKLICH_NEUES", "MENU_PLAY_SELECT"
+        };
 
         private Dictionary<string, GameObject> _menuList = new();
         private string _currentMenu;
+        // MENU_MAIN, or a mod's own menu for the running game (GetRootMenuName).
+        private string _rootMenuName;
         private Stack<string> _menuQueue = new();
+        // The menus of a mod's new game (GetNewGameMenuNames), and whether an options menu is open: leaving it raises
+        // GlobalEventDispatcher.SettingsMenuClosed.
+        private HashSet<string> _newGameMenuNames = new();
+        private bool _isSettingsMenuOpen;
 
         // Cached MainMenu tree hierarchy of submenus (load, save, settings) and their children (sub-settings, settings fields)
         public AbstractMenuInstance MainMenuHierarchy { get; private set; }
@@ -47,7 +71,7 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         private void OnEnable()
         {
-            OpenMenu("MENU_MAIN");
+            OpenMenu(_rootMenuName);
 
             // Marvin mode activation: typed "marvin" while the menu is open, like in the original status screen.
             _marvinService.OnMenuOpened();
@@ -61,13 +85,16 @@ namespace Gothic.Core.Adapters.UI.Menus
                 Keyboard.current.onTextInput -= _marvinService.OnTextTyped;
             _marvinService.OnMenuClosed();
 
+            UpdateSettingsMenuState(null);
             GlobalEventDispatcher.MenuClosed.Invoke();
         }
 
         private void InitializeMenus()
         {
             // Initialize whole ZenKit Menu.dat hierarchy.
-            MainMenuHierarchy = new MenuInstanceAdapter("MENU_MAIN", null);
+            _rootMenuName = GetRootMenuName();
+            MainMenuHierarchy = new MenuInstanceAdapter(_rootMenuName, null);
+            MainMenuHierarchy.Items.RemoveAll(IsHiddenByOption);
 
             _contextMenuService.UpdateMainMenu(MainMenuHierarchy);
             
@@ -78,24 +105,51 @@ namespace Gothic.Core.Adapters.UI.Menus
             CloseAllMenus();
         }
 
+        /// <summary>
+        /// The Chronicles Of Myrtana (Gothic 2 mod) have a second main menu for the running game, with saving and
+        /// continuing: MENU_MAIN is the title screen only. Their scripts write its name (INGAME_MENU_INSTANCE) into the
+        /// engine's memory, the original games and other mods have no such constant.
+        /// </summary>
+        private string GetRootMenuName()
+        {
+            if (gameObject.scene.name == Constants.SceneMainMenu)
+                return _mainMenuName;
+
+            var inGameMenu = _gameStateService.GothicVm?.GetSymbolByName("INGAME_MENU_INSTANCE")?.GetString(0);
+            if (inGameMenu.IsNullOrEmpty() || _gameStateService.MenuVm.GetSymbolByName(inGameMenu) == null)
+                return _mainMenuName;
+
+            Logger.Log($"[MenuHandler] The mod's menu in the running game: {inGameMenu}", LogCat.Ui);
+            return inGameMenu;
+        }
+
+        /// <summary>
+        /// C_MENU_ITEM.hideIfOptionSet: the item is gone while a Gothic.ini option has this value, a missing one is 0
+        /// (the Chronicles' CHEAT MENU, for their developers).
+        /// </summary>
+        private bool IsHiddenByOption(AbstractMenuItemInstance item)
+        {
+            return !item.HideIfOptionSet.IsNullOrEmpty() &&
+                   _configService.Gothic.GetInt(item.HideIfOptionSet) == item.HideOnValue;
+        }
+
         private void InstantiateMenus()
         {
             var menuInstanceNames = MainMenuHierarchy.GetMenuInstanceNamesRecursive();
             Logger.Log($"[MenuHandler] Instantiating {menuInstanceNames.Count} menus: " +
                        $"{string.Join(", ", menuInstanceNames)}", LogCat.Ui);
+            _newGameMenuNames = GetNewGameMenuNames();
 
             foreach (var menuName in menuInstanceNames)
             {
-                var go = _resourceCacheService.TryGetPrefabObject($"Prefabs/UI/Menus/{menuName}", parent: this.gameObject, worldPositionStays: false);
-
-                // ResourceCacheService already logged the missing prefab. G2 and mods define menus we have no
-                // prefab for - skip them, the menu just stays unavailable.
-                if (go == null)
-                {
-                    Logger.LogWarning($"[MenuHandler] No prefab for >{menuName}< - skipping (menu unavailable)",
-                        LogCat.Ui);
+                // A menu reached on two ways is built once (New Balance: both difficulties lead to
+                // MENU_OPTIONS_ENCHANT).
+                if (_menuList.ContainsKey(menuName))
                     continue;
-                }
+
+                var go = InstantiateMenuPrefab(menuName, _newGameMenuNames);
+                if (go == null)
+                    continue;
 
                 try
                 {
@@ -113,12 +167,43 @@ namespace Gothic.Core.Adapters.UI.Menus
                 LogCat.Ui);
         }
         
-        private void InstantiateMenu(string menuName, GameObject prefab)
+        private GameObject InstantiateMenuPrefab(string menuName, HashSet<string> newGameMenuNames)
         {
-            var go = Instantiate(prefab, transform);
-            go.GetComponent<AbstractMenu>().InitializeMenu(MainMenuHierarchy.FindMenuRecursive(menuName));
-            
-            _menuList.Add(menuName, go);
+            var prefabName = menuName == _rootMenuName ? _mainMenuName : menuName;
+            var go = _resourceCacheService.TryGetPrefabObject($"Prefabs/UI/Menus/{prefabName}",
+                parent: gameObject, worldPositionStays: false);
+            if (go != null)
+                return go;
+
+            // The menus of a mod's new game (difficulty, its options, "are you sure?") get the generic look, the
+            // original games' menus stay as they are.
+            if (newGameMenuNames.Contains(menuName) && !_skippedNewGameMenus.Contains(menuName))
+            {
+                Logger.Log($"[MenuHandler] No prefab for >{menuName}< - shown with the generic menu", LogCat.Ui);
+                return _resourceCacheService.TryGetPrefabObject($"Prefabs/UI/Menus/{_genericMenuPrefabName}",
+                    name: menuName, parent: gameObject, worldPositionStays: false);
+            }
+
+            // ResourceCacheService already logged the missing prefab. G2 and mods define menus we have no prefab
+            // for - skip them, the menu just stays unavailable.
+            Logger.LogWarning($"[MenuHandler] No prefab for >{menuName}< - skipping (menu unavailable)", LogCat.Ui);
+            return null;
+        }
+
+        /// <summary>
+        /// The menus behind the root menu's "new game" item (MENUITEM_MAIN_NEWGAME), e.g. The Chronicles Of Myrtana's
+        /// MENU_GAMESTART_CONFIRM or New Balance's MENU_NG with its difficulty pages.
+        /// </summary>
+        private HashSet<string> GetNewGameMenuNames()
+        {
+            var names = new HashSet<string>();
+            foreach (var item in MainMenuHierarchy.Items)
+            {
+                if (item.MenuInstance != null && item.Name.EndsWith(_newGameItemSuffix, StringComparison.Ordinal))
+                    names.UnionWith(item.MenuInstance.GetMenuInstanceNamesRecursive());
+            }
+
+            return names;
         }
 
         public void ToggleVisibility()
@@ -138,24 +223,11 @@ namespace Gothic.Core.Adapters.UI.Menus
         {
             if (!_menuList.ContainsKey(menuName))
             {
-                // G2's MENU_NEW_GAME (and G1 mods' custom equivalents — Dolina Zombie's
-                // MENU_WIRKLICH_NEUES, Świat Skazańców' MENU_PLAY_SELECT, New Balance's MENU_NG) is
-                // only a yes/no confirmation dialog (headline + yes + no) and we have no prefab for
-                // it — treat opening it as an immediate "yes" and start the new game right away (same
-                // call MainMenu.Close makes for G1's direct NEW_GAME action). The set of compatible
-                // mods is finite in practice, so a plain name list is simpler than generic detection.
+                // A yes/no question before a new game without a menu of ours: "yes" right away.
                 //FIXME - Find proper way of having a yes/no popup. Maybe the type is a new one we need to support rather than hardcoded name checking like this.
-                if (menuName is "MENU_NEW_GAME" or "MENU_WIRKLICH_NEUES" or "MENU_PLAY_SELECT" or "MENU_NG"
-                    or "MENU_GAMESTART_CONFIRM")
+                if (_skippedNewGameMenus.Contains(menuName))
                 {
-                    // GothicMod.World defaults to G1's "World.zen" when no mod ini is loaded — for a
-                    // vanilla G2 install the start world is NewWorld.zen instead.
-                    var world = !_configService.GothicMod.IsLoaded && _contextGameVersionService.IsGothic2()
-                        ? "NewWorld.zen"
-                        : _configService.GothicMod.World;
-                    ToggleVisibility();
-                    _bootstrapService.LoadWorld(world, SaveGameService.SlotId.NewGame,
-                        SceneManager.GetActiveScene().name);
+                    StartNewGame();
                     return;
                 }
 
@@ -175,8 +247,55 @@ namespace Gothic.Core.Adapters.UI.Menus
 
             CloseAllMenus();
             _menuList[menuName].SetActive(true);
+            ModMenuOptionDomain.OnMenuOpened(menuName, _gameStateService.GothicVm, _configService.Gothic);
+            UpdateSettingsMenuState(menuName);
 
             GlobalEventDispatcher.MenuOpened.Invoke(_menuList[menuName]);
+        }
+
+        /// <summary>
+        /// SEL_ACTION_CLOSE of a menu item: NEW_GAME starts a new game, anything else just closes the menu.
+        /// </summary>
+        public void CloseByItem(string commandName)
+        {
+            if (commandName == _newGameCommand)
+            {
+                StartNewGame();
+                return;
+            }
+
+            ToggleVisibility();
+        }
+
+        private void StartNewGame()
+        {
+            // GothicMod.World defaults to G1's "World.zen" when no mod ini is loaded - for a vanilla G2 install the
+            // start world is NewWorld.zen instead.
+            var world = !_configService.GothicMod.IsLoaded && _contextGameVersionService.IsGothic2()
+                ? "NewWorld.zen"
+                : _configService.GothicMod.World;
+            Logger.Log($"[MenuHandler] New game in {world}", LogCat.Ui);
+            ToggleVisibility();
+            _bootstrapService.LoadWorld(world, SaveGameService.SlotId.NewGame, SceneManager.GetActiveScene().name);
+        }
+
+        /// <summary>
+        /// The engine applies its options when the options menu is left (CGameManager::ApplySomeSettings): for another
+        /// menu or out of the menus. Its pages (SettingsMenu) count as one. A new game's menus look like it, but start
+        /// a game instead - leaving them raises nothing.
+        /// </summary>
+        /// <param name="openedMenu">The menu shown now, null: the menus are closed.</param>
+        private void UpdateSettingsMenuState(string openedMenu)
+        {
+            var isSettingsMenu = openedMenu != null && !_newGameMenuNames.Contains(openedMenu) &&
+                                 _menuList.TryGetValue(openedMenu, out var menu) &&
+                                 menu.TryGetComponent<SettingsMenu>(out _);
+            if (_isSettingsMenuOpen && !isSettingsMenu)
+            {
+                Logger.Log("[MenuHandler] Options menu left", LogCat.Ui);
+                GlobalEventDispatcher.SettingsMenuClosed.Invoke();
+            }
+            _isSettingsMenuOpen = isSettingsMenu;
         }
 
         private void CloseAllMenus()

@@ -3,6 +3,7 @@ using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Models.Achievements;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Context;
+using Gothic.Core.Models.Dialog;
 using Gothic.Core.Models.Doc;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Trade;
@@ -360,6 +361,25 @@ namespace Gothic.Core
         // Marvin's "testmode on").
         public static readonly UnityEvent<PrintScreenMessage> PrintScreen = new();
 
+        /// <summary>
+        /// What Ikarus/LeGo scripts draw on the screen changed (ScriptScreenService: a view, text or item render was
+        /// added, opened, moved to the front or removed). A script builds a panel with many calls in one frame.
+        /// </summary>
+        public static readonly UnityEvent ScriptScreenChanged = new();
+
+        /// <summary>
+        /// The player pushed the stick sideways while the script screen is shown (VR: VRScriptScreen).
+        /// int = -1 left, 1 right. The Chronicles Of Myrtana switch the crafting panel's tab (KmCraftingViewDomain) -
+        /// in the game the strafe keys do it.
+        /// </summary>
+        public static readonly UnityEvent<int> ScriptScreenNavigated = new();
+
+        /// <summary>
+        /// The player clicked a view of the script screen (VR: pointer or poke). int = the view's pointer
+        /// (ScriptScreenElement.Id).
+        /// </summary>
+        public static readonly UnityEvent<int> ScriptScreenElementClicked = new();
+
         // Game menu (MenuHandler): a (sub)menu got opened - also when switching between submenus. GameObject is the
         // opened submenu.
         public static readonly UnityEvent<GameObject> MenuOpened = new();
@@ -378,6 +398,9 @@ namespace Gothic.Core
         public static readonly UnityEvent<TradeSession> TradeCommitted = new();
         // Game menu (MenuHandler) got closed completely.
         public static readonly UnityEvent MenuClosed = new();
+        // The options menu (a SettingsMenu, not a new game's menu) was left - to another menu or out of the menus
+        // (MenuHandler). The engine's CGameManager::ApplySomeSettings point: LeGo mods read their options again there.
+        public static readonly UnityEvent SettingsMenuClosed = new();
 
         // Facts other areas can react to (achievements first). Raised once, where they happen.
 
@@ -390,6 +413,13 @@ namespace Gothic.Core
         /// Npc_SetTrueGuild on the hero (NpcAiService.ExtSetTrueGuild, also Marvin's guild cheat): the guild.
         /// </summary>
         public static readonly UnityEvent<int> HeroTrueGuildChanged = new();
+
+        /// <summary>
+        /// The player points at another line of the open dialog box (DialogService, from the platform's dialog box),
+        /// like Gothic's highlighted choice. null = no line any more (the box closed or a line was chosen).
+        /// The Chronicles Of Myrtana show the crafting panel for the highlighted recipe (KmCraftingViewDomain).
+        /// </summary>
+        public static readonly UnityEvent<DialogHighlight> DialogOptionHighlighted = new();
 
         /// <summary>
         /// A dialog info was told (DialogService), before its info function runs (DialogInfoFinished comes after).
