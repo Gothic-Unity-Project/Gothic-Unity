@@ -1020,8 +1020,9 @@ namespace Gothic.Core.Services.Npc
         /// transition of AI_UseMob(-1), at AI_StandUp(Quick), at death, when knocked out and when the NPC starts over
         /// (culled, re-enabled: AiHandler). A world change or load drops the NPCs and mobs together, so nothing is
         /// released there. The last user who was in one of the mob's states leaves it at -1 (Wld_GetMobState
-        /// reads 0, a save doesn't keep it) - a smith killed at the anvil frees it. A door or chest keeps the state of
-        /// its leaf. An NPC only walking there doesn't touch it (a lever the hero switched keeps its state).
+        /// reads 0, a save doesn't keep it) - a smith killed at the anvil frees it. A door keeps the state of its leaf;
+        /// a chest goes back to -1 (an NPC doesn't move its lid). An NPC only walking there doesn't touch it (a lever
+        /// the hero switched keeps its state).
         /// </summary>
         public void ReleaseMob(NpcContainer npc)
         {
@@ -1032,8 +1033,9 @@ namespace Gothic.Core.Services.Npc
             var mob = prefabProps.CurrentInteractable;
             _mobAnimationService.Stop(mob, npc);
 
-            // A door or chest lid stays where its leaf is (an NPC leaves a door it opened open, like the engine).
-            if (mob != null && npc.Props.CurrentInteractableStateId >= 0 && !mob.Vob.IsHingeMob() &&
+            // A door stays where its leaf is (an NPC leaves a door it opened open, like the engine). A chest's lid
+            // doesn't follow an NPC (MobAnimationService), so its state goes back like any other mob's.
+            if (mob != null && npc.Props.CurrentInteractableStateId >= 0 && !mob.Vob.IsDoor() &&
                 !_vobService.GetOtherMobUsers(mob, npc).Any())
                 mob.MobState = -1;
 
