@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using Gothic.Core.Logging;
+using Gothic.Core.Models.Container;
+using UnityEngine;
+using Logger = Gothic.Core.Logging.Logger;
+
+namespace Gothic.Core.Domain.Vobs
+{
+    /// <summary>
+    /// Scripts show, hide and switch the collision of objects by name (The Chronicles Of Myrtana: ChangeVobCollision - the
+    /// intro's ship goes away, walls close a path). Written to the VOB, so it's saved with the world and an object that is
+    /// built later comes out the same way.
+    /// </summary>
+    public class VobVisibilityDomain
+    {
+        private readonly Func<IEnumerable<VobContainer>> _getVobs;
+        private readonly Dictionary<string, List<VobContainer>> _vobsByName = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <param name="getVobs">All objects of the world.</param>
+        public VobVisibilityDomain(Func<IEnumerable<VobContainer>> getVobs)
+        {
+            _getVobs = getVobs;
+        }
+
+        /// <summary>
+        /// Another world is loaded: look its objects up again.
+        /// </summary>
+        public void Clear()
+        {
+            _vobsByName.Clear();
+        }
+
+        public void SetState(string name, bool isColliding, bool isVisible)
+        {
+            var vobs = Find(name);
+            if (vobs == null)
+            {
+                Logger.LogWarningOnce($"VobVisibility.{name}", $"[VobVisibility] No object named '{name}' (logged once)",
+                    LogCat.Vob);
+                return;
+            }
+
+            foreach (var container in vobs)
+            {
+                container.Vob.CdDynamic = isColliding;
+                container.Vob.CdStatic = isColliding;
+                container.Vob.ShowVisual = isVisible;
+                if (container.Go != null)
+                    Apply(container.Go, isColliding, isVisible);
+            }
+            Logger.Log($"[VobVisibility] '{name}' ({vobs.Count}): visible {isVisible}, collision {isColliding}",
+                LogCat.Vob);
+        }
+
+        private static void Apply(GameObject go, bool isColliding, bool isVisible)
+        {
+            // forceRenderingOff like an object built hidden: its bounds still work.
+            foreach (var renderer in go.GetComponentsInChildren<Renderer>(true))
+                renderer.forceRenderingOff = !isVisible;
+            foreach (var collider in go.GetComponentsInChildren<Collider>(true))
+                if (!collider.isTrigger)
+                    collider.enabled = isColliding;
+        }
+
+        private List<VobContainer> Find(string name)
+        {
+            if (_vobsByName.Count == 0)
+                foreach (var container in _getVobs())
+                {
+                    var vobName = container?.Vob?.Name;
+                    if (string.IsNullOrEmpty(vobName))
+                        continue;
+                    if (!_vobsByName.TryGetValue(vobName, out var vobs))
+                        _vobsByName[vobName] = vobs = new List<VobContainer>();
+                    vobs.Add(container);
+                }
+
+            return _vobsByName.GetValueOrDefault(name);
+        }
+    }
+}

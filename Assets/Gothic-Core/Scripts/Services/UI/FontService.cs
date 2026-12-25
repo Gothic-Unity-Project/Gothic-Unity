@@ -52,18 +52,29 @@ namespace Gothic.Core.Services.UI
 
             for (var i = 0; i < font.Glyphs.Count; i++)
             {
-                var x = font.Glyphs[i].topLeft.X * fontTexture.width;
+                var glyph = font.Glyphs[i];
+                var x = glyph.topLeft.X * fontTexture.width;
                 x = x < 0 ? 0 : x;
-                var y = font.Glyphs[i].topLeft.Y * fontTexture.height;
-                var w = font.Glyphs[i].width;
+                var y = glyph.topLeft.Y * fontTexture.height;
+                var w = glyph.width;
                 var h = font.Height;
+                // The cut-out from both corners (texture coordinates, like the engine): a mod's higher-resolution font
+                // texture keeps the game's .fnt (The Chronicles of Myrtana 2.0, Gothic 2 mod) - its pixel sizes cut
+                // only a corner of each letter there. The letter's size on screen stays the .fnt's.
+                var rectWidth = Mathf.RoundToInt((glyph.bottomRight.X - glyph.topLeft.X) * fontTexture.width);
+                var rectHeight = Mathf.RoundToInt((glyph.bottomRight.Y - glyph.topLeft.Y) * fontTexture.height);
+                if (rectWidth <= 0 || rectHeight <= 0)
+                {
+                    rectWidth = w;
+                    rectHeight = h;
+                }
 
                 var spriteGlyph = new TMP_SpriteGlyph
                 {
                     glyphRect = new GlyphRect
                     {
-                        width = w,
-                        height = h,
+                        width = rectWidth,
+                        height = rectHeight,
                         x = (int)x,
                         y = (int)y
                     },

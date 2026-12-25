@@ -1,4 +1,4 @@
-using Gothic.Core.Extensions;
+using Gothic.Core;
 using Gothic.Core.Logging;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
@@ -9,8 +9,9 @@ namespace Gothic.VR.Adapters.Player
     /// Fades the VR camera to a color (black). Sits on the camera and draws the inner faces of a small cube around
     /// the head with an on-top material, so it covers the world (and walls the head is in), but not the on-top UI.
     ///
-    /// Two independent fades are combined, the stronger one wins:
+    /// Independent fades are combined, the stronger one wins:
     /// - Fade(): requested by game code via IVrRig.Fade (diving darkness by air, VRSeat, transitions).
+    /// - A script's own fade (ScriptFadeChanged, scenes of LeGo mods), already faded: shown as it comes.
     /// - SetWallFade(): driven every frame by WallFade (head inside walls).
     /// Fades run on unscaled time: they also work while the game is paused (menu, cinema).
     /// </summary>
@@ -38,6 +39,7 @@ namespace Gothic.VR.Adapters.Player
         private float _wallAlpha;
         private float _wallTargetAlpha;
         private float _wallSpeed = float.MaxValue;
+        private float _scriptAlpha;
         private float _appliedAlpha = -1f;
 
         /// <summary>
@@ -46,18 +48,20 @@ namespace Gothic.VR.Adapters.Player
         public float FadeAlpha => _alpha;
 
         /// <summary>
-        /// Alpha that is visible right now (requested and wall fade combined).
+        /// Alpha that is visible right now (all fades combined).
         /// </summary>
-        public float VisibleAlpha => Mathf.Max(_alpha, _wallAlpha);
+        public float VisibleAlpha => Mathf.Max(_alpha, _wallAlpha, _scriptAlpha);
 
         private void Awake()
         {
             CreateCube();
             Apply();
+            GlobalEventDispatcher.ScriptFadeChanged.AddListener(OnScriptFadeChanged);
         }
 
         private void OnDestroy()
         {
+            GlobalEventDispatcher.ScriptFadeChanged.RemoveListener(OnScriptFadeChanged);
             if (_materialInstance != null)
                 Destroy(_materialInstance);
         }
@@ -84,6 +88,11 @@ namespace Gothic.VR.Adapters.Player
         {
             _wallTargetAlpha = Mathf.Clamp01(alpha);
             _wallSpeed = speed;
+        }
+
+        private void OnScriptFadeChanged(float alpha)
+        {
+            _scriptAlpha = alpha;
         }
 
         private void LateUpdate()
@@ -142,7 +151,7 @@ namespace Gothic.VR.Adapters.Player
             _renderer.receiveShadows = false;
             _renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
             _renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-            _renderer.ExcludeFromBakedOcclusion();
+            _renderer.allowOcclusionWhenDynamic = false;
             _renderer.enabled = false;
         }
     }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using Gothic.Core.Domain.Vm;
 using Gothic.Core.Logging;
 using ZenKit;
 using ZenKit.Daedalus;
@@ -123,6 +124,47 @@ namespace Gothic.Core.Extensions
         {
             return float.TryParse(fx.GetUserString(index), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out value);
+        }
+
+        /// <summary>
+        /// Calls a script function by its symbol index. ZenKit runs a C# override only when bytecode calls the
+        /// function, a call by index runs the script body - this runs the override if there is one
+        /// (VmFunctionOverrides). Every C# call by index of a function that may be overridden goes through here.
+        /// </summary>
+        public static void CallByIndexWithOverrides(this DaedalusVm vm, int index)
+        {
+            if (!VmFunctionOverrides.TryCall(vm, index, out _))
+                vm.Call(index);
+        }
+
+        public static void CallByIndexWithOverrides<TP0>(this DaedalusVm vm, int index, TP0 p0)
+        {
+            if (!VmFunctionOverrides.Has(vm, index) || !VmFunctionOverrides.TryCall(vm, index, out _, p0))
+                vm.Call(index, p0);
+        }
+
+        public static void CallByIndexWithOverrides<TP0, TP1>(this DaedalusVm vm, int index, TP0 p0, TP1 p1)
+        {
+            if (!VmFunctionOverrides.Has(vm, index) || !VmFunctionOverrides.TryCall(vm, index, out _, p0, p1))
+                vm.Call(index, p0, p1);
+        }
+
+        /// <summary>
+        /// Like CallByIndexWithOverrides, for a function returning a value. An override returning nothing or
+        /// another type (or one that threw) gives default.
+        /// </summary>
+        public static TR CallByIndexWithOverridesReturning<TR>(this DaedalusVm vm, int index)
+        {
+            if (!VmFunctionOverrides.TryCall(vm, index, out var result))
+                return vm.Call<TR>(index);
+            return result is TR value ? value : default;
+        }
+
+        public static TR CallByIndexWithOverridesReturning<TR, TP0>(this DaedalusVm vm, int index, TP0 p0)
+        {
+            if (!VmFunctionOverrides.Has(vm, index) || !VmFunctionOverrides.TryCall(vm, index, out var result, p0))
+                return vm.Call<TR, TP0>(index, p0);
+            return result is TR value ? value : default;
         }
 
         /// <summary>

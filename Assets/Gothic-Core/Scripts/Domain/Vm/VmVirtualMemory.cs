@@ -26,9 +26,9 @@ namespace Gothic.Core.Domain.Vm
 
         // Below are null pointers plus a field's offset - nothing a script writes there can be meant.
         private const int _engineStart = 0x1_0000;
-        private const int _codePage = 1252;
 
         private readonly Action<int, int> _reportEngineAccess;
+        private readonly Func<Encoding> _getEncoding;
 
         private readonly SortedList<int, byte[]> _heap = new();
         private readonly Dictionary<int, Stack<int>> _freeBySize = new();
@@ -56,11 +56,14 @@ namespace Gothic.Core.Domain.Vm
 
         // ZenKit keeps every transient instance alive forever: one per address, not one per "ptr to instance".
         private readonly Dictionary<int, DaedalusInstance> _instances = new();
+        private readonly Dictionary<int, int> _itemAddresses = new();
         private int _lastFieldAddress;
 
         /// <param name="reportEngineAccess">Address and size of an access to memory that isn't ours.</param>
-        public VmVirtualMemory(Action<int, int> reportEngineAccess)
+        /// <param name="getEncoding">The installation's code page. Read on every use: the language is detected later.</param>
+        public VmVirtualMemory(Action<int, int> reportEngineAccess, Func<Encoding> getEncoding)
         {
+            _getEncoding = getEncoding;
             _reportEngineAccess = reportEngineAccess;
         }
 
@@ -228,7 +231,7 @@ namespace Gothic.Core.Domain.Vm
             else
                 return false;
 
-            var characters = Encoding.GetEncoding(_codePage).GetBytes(ReadString(start));
+            var characters = _getEncoding().GetBytes(ReadString(start));
             switch (address - start)
             {
                 case _stringLength:
@@ -268,7 +271,7 @@ namespace Gothic.Core.Domain.Vm
             var end = offset;
             while (end < block.Length && block[end] != 0)
                 end++;
-            return Encoding.GetEncoding(_codePage).GetString(block, offset, end - offset);
+            return _getEncoding().GetString(block, offset, end - offset);
         }
 
         public void WriteString(int address, string value)
@@ -289,8 +292,19 @@ namespace Gothic.Core.Domain.Vm
         public string ReadBytes(int address, int length)
         {
             return TryGetBlock(address, length, out var block, out var offset)
-                ? Encoding.GetEncoding(_codePage).GetString(block, offset, length)
+                ? _getEncoding().GetString(block, offset, length)
                 : string.Empty;
+        }
+
+        /// <summary>
+        /// The address of an item of the game: "pointer to instance" gives the item itself back.
+        /// </summary>
+        public int AddressOfItem(DaedalusInstance item)
+        {
+            if (!_itemAddresses.TryGetValue(item.Index, out var address))
+                _itemAddresses[item.Index] = address = Alloc(4);
+            _instances[address] = item;
+            return address;
         }
 
         /// <summary>

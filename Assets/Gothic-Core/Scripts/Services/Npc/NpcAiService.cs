@@ -680,6 +680,33 @@ namespace Gothic.Core.Services.Npc
                 npc.GetUserData().Props.AnimationQueue.Enqueue(action);
         }
 
+        /// <summary>
+        /// LeGo's AI_Function (see LeGoScriptCall). Nobody runs the VR hero's queue - his calls run right away.
+        /// </summary>
+        private void QueueScriptCall(NpcInstance npc, string call)
+        {
+            var container = npc.GetUserData();
+            var action = new RunCallback(container, () =>
+            {
+                var vm = _gameStateService.GothicVm;
+                // The Chronicles Of Myrtana queue moods of a face like that.
+                if (LeGoScriptCall.TryGetFaceAnimation(vm, call, out var face, out var name, out var intensity,
+                        out var holdTime))
+                {
+                    ReflexProjectInstaller.DIContainer.Resolve<NpcLookService>()
+                        .ExtMdlStartFaceAni(face, name, intensity, holdTime);
+                    return;
+                }
+                using (new VmGlobalsScope(vm, npc, vm.GlobalHero, null))
+                    LeGoScriptCall.Run(vm, call);
+            });
+
+            if (npc.IsHero(_gameStateService.GothicVm))
+                action.Start();
+            else
+                container.Props.AnimationQueue.Enqueue(action);
+        }
+
         public void PlayAttackAni(NpcInstance npc, string name, FightAiMove move, NpcInstance moveTarget)
         {
             npc.GetUserData().Props.AnimationQueue.Enqueue(new AttackPlayAni(
