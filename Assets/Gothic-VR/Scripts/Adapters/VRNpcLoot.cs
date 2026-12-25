@@ -65,6 +65,7 @@ namespace Gothic.VR.Adapters
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly InventoryTransferService _inventoryTransferService;
+        [Inject] private readonly VrLootService _vrLootService;
 
         private IInventoryOwner _lootOwner;
         private VRBackpack _lootBackpack;
@@ -278,14 +279,22 @@ namespace Gothic.VR.Adapters
         }
 
         /// <summary>
-        /// Everything the NPC gives away into the hero's inventory (like the loot's "Take all" button); an empty corpse closes its loot and can't be grabbed anymore.
+        /// Quick loot (trigger held while grabbing the body): everything the NPC gives away goes into the hero's
+        /// inventory at once, like the loot backpack's "Take all" button - no loot is shown, an open one closes. An
+        /// empty corpse can't be grabbed anymore. Nothing to take: vanilla's "nothing to get", like opening the loot.
         /// </summary>
         public int TakeAll(NpcContainer npc)
         {
-            var itemCount = _inventoryTransferService.TakeAll(_inventoryTransferService.GetOwner(npc));
-            PlayOpenSound();
-            Logger.Log($"[VRNpcLoot] Took all from {npc.Instance.GetName(NpcNameSlot.Slot0)}: {itemCount} item(s)",
-                LogCat.VR);
+            if (!HasLoot(npc))
+            {
+                Logger.Log($"[VRNpcLoot] Quick loot: {npc.Instance.GetName(NpcNameSlot.Slot0)} has nothing to loot",
+                    LogCat.VR);
+                _npcInventoryService.PrintNothingToGet();
+                return 0;
+            }
+
+            var itemCount = _vrLootService.TakeAll(_inventoryTransferService.GetOwner(npc), transform.position,
+                npc.Instance.GetName(NpcNameSlot.Slot0));
             if (!TryMakeEmptyCorpseInert(npc) && _isOpen)
                 Close();
             return itemCount;

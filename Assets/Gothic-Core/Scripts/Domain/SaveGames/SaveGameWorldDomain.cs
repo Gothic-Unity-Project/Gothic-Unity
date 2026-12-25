@@ -67,6 +67,7 @@ namespace Gothic.Core.Domain.SaveGames
             // G2: Inventories are stored flat and restored afterward, as the running game still uses them.
             var allNpcs = rootVobs.OfType<INpc>().Concat(npcs).ToList();
             var originalInventories = allNpcs.Select(i => _npcDomain.FlattenPackedInventoryForSave(i)).ToList();
+            var originalWindStrengths = VobWindSaveCodec.Encode(rootVobs);
             try
             {
                 world.RootObjects = rootVobs;
@@ -88,6 +89,7 @@ namespace Gothic.Core.Domain.SaveGames
             {
                 for (var i = 0; i < allNpcs.Count; i++)
                     _npcDomain.RestorePackedInventory(allNpcs[i], originalInventories[i]);
+                VobWindSaveCodec.Restore(originalWindStrengths);
             }
         }
 

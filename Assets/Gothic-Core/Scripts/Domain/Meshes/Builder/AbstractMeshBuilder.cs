@@ -25,7 +25,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
         [Inject] protected readonly VmCacheService VmCacheService;
         [Inject] protected readonly TextureCacheService TextureCacheService;
         [Inject] private readonly MorphMeshCacheService _morphMeshCacheService;
-        [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
+        [Inject] protected readonly MultiTypeCacheService MultiTypeCacheService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
 
         protected GameObject RootGo;
@@ -482,7 +482,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
             // visuals (planks, palisade): the item's mesh was cached first and the world VOBs got it - stone textures
             // (slice 0) and black parts on their wood.
             var meshCacheKey = $"{MeshName}_{meshIndex}_{(UseTextureArray ? "array" : "single")}";
-            if (_multiTypeCacheService.Meshes.TryGetValue(meshCacheKey, out Mesh mesh))
+            if (MultiTypeCacheService.Meshes.TryGetValue(meshCacheKey, out Mesh mesh))
             {
                 meshFilter.sharedMesh = mesh;
                 return;
@@ -605,7 +605,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
             if (weldVertices)
                 mesh.Optimize();
 
-            _multiTypeCacheService.Meshes.Add(meshCacheKey, mesh);
+            MultiTypeCacheService.Meshes.Add(meshCacheKey, mesh);
         }
 
         protected void PrepareMeshFilter(MeshFilter meshFilter, ISoftSkinMesh soft, Renderer renderer, int meshIndex)
@@ -724,7 +724,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
         private Mesh GetCollisionMesh(IMultiResolutionMesh mrm)
         {
             var cacheKey = $"{MeshName}_collision";
-            if (_multiTypeCacheService.Meshes.TryGetValue(cacheKey, out var cached))
+            if (MultiTypeCacheService.Meshes.TryGetValue(cacheKey, out var cached))
                 return cached;
 
             var vertices = new List<Vector3>();
@@ -764,7 +764,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
                 collisionMesh.SetVertices(vertices);
                 collisionMesh.SetTriangles(triangles, 0);
             }
-            _multiTypeCacheService.Meshes[cacheKey] = collisionMesh;
+            MultiTypeCacheService.Meshes[cacheKey] = collisionMesh;
             return collisionMesh;
         }
 
@@ -863,12 +863,12 @@ namespace Gothic.Core.Domain.Meshes.Builder
         private Material GetUntexturedMaterial(System.Drawing.Color color)
         {
             var unityColor = new Color32(color.R, color.G, color.B, color.A);
-            if (!_multiTypeCacheService.UntexturedTextures.TryGetValue(unityColor, out var texture))
+            if (!MultiTypeCacheService.UntexturedTextures.TryGetValue(unityColor, out var texture))
             {
                 texture = new Texture2D(1, 1);
                 texture.SetPixel(0, 0, unityColor);
                 texture.Apply();
-                _multiTypeCacheService.UntexturedTextures[unityColor] = texture;
+                MultiTypeCacheService.UntexturedTextures[unityColor] = texture;
             }
 
             return new Material(Constants.ShaderSingleMeshLit) { mainTexture = texture };

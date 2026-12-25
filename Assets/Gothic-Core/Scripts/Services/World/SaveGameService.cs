@@ -308,6 +308,8 @@ namespace Gothic.Core.Services.World
                 // Worlds are saved upper case without extension (e.g. NEWWORLD.SAV). ZenKit's lookup is case-sensitive.
                 var saveGameWorld = save?.LoadWorld(worldName.ToGothicWorldName());
                 isWorldInSave = saveGameWorld != null;
+                if (isWorldInSave)
+                    VobWindSaveCodec.Decode(saveGameWorld.RootObjects, originalWorld.RootObjects);
 
                 // If there is no save game used or world not saved, we visit it for the first time.
                 var worldToUse = saveGameWorld ?? originalWorld;

@@ -21,6 +21,10 @@ namespace Gothic.Core.Adapters.Npc
         private const float _maxPadding = 1f;
         private const float _hitboxPadding = 0.1f;
 
+        // Small monsters (rats) are hit and touched up to the waist, the player doesn't have to kneel down.
+        private const float _smallBodyHeight = 1f;
+        private const float _minHitboxWidth = 0.4f;
+
         // Shared by all NPCs: Camera.main once per scene instead of per NPC and tick.
         private static Transform _cameraTransform;
 
@@ -30,6 +34,8 @@ namespace Gothic.Core.Adapters.Npc
         private float _nextUpdateTime;
         private NpcHitboxColliderAdapter _hitboxAdapter;
         private BoxCollider _hitbox;
+        private float _restHeight;
+        private float _feetY;
 
         // The whole body (with arms) in the NPC root's space.
         private Bounds _body;
@@ -69,6 +75,8 @@ namespace Gothic.Core.Adapters.Npc
             enabled = true;
 
             UpdateBounds();
+            _restHeight = _body.size.y;
+            _feetY = _body.min.y;
             UpdateHitbox();
             Logger.LogEditor($"[BodyBounds] {transform.parent?.name}: body {_body.min:F2}..{_body.max:F2}, skin " +
                              $"{_paddingMin:F2}/{_paddingMax:F2}", LogCat.Npc);
@@ -154,8 +162,34 @@ namespace Gothic.Core.Adapters.Npc
                 hitboxTransform.localScale = Vector3.one;
             }
 
-            _hitbox.center = _body.center;
-            _hitbox.size = _body.size + Vector3.one * (_hitboxPadding * 2f);
+            var bounds = _body;
+            bounds.Expand(_hitboxPadding * 2f);
+            // Asked each time: scripts scale an NPC after its body is built.
+            var isSmall = _restHeight * transform.lossyScale.y < _smallBodyHeight;
+            if (isSmall)
+                EnlargeSmallBody(ref bounds);
+
+            _hitbox.center = bounds.center;
+            _hitbox.size = bounds.size;
+
+            var reachTrigger = _hitboxAdapter != null ? _hitboxAdapter.ReachTrigger : null;
+            if (reachTrigger == null)
+                return;
+            reachTrigger.enabled = isSmall;
+            reachTrigger.center = bounds.center;
+            reachTrigger.size = bounds.size;
+        }
+
+        private void EnlargeSmallBody(ref Bounds bounds)
+        {
+            // The box is in the NPC's own space: scripts shrink some (Mdl_SetModelScale).
+            var scale = transform.lossyScale;
+            var top = Mathf.Max(bounds.max.y, _feetY + _smallBodyHeight / scale.y);
+            var size = bounds.size;
+            size.x = Mathf.Max(size.x, _minHitboxWidth / scale.x);
+            size.z = Mathf.Max(size.z, _minHitboxWidth / scale.z);
+            size.y = top - bounds.min.y;
+            bounds = new Bounds(new Vector3(bounds.center.x, (top + bounds.min.y) / 2f, bounds.center.z), size);
         }
     }
 }

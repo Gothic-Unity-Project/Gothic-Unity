@@ -9,6 +9,7 @@ using Gothic.Core.Creator;
 using Gothic.Core.Domain.Npc.Actions;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Domain.Vm;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
@@ -29,6 +30,8 @@ namespace Gothic.Core.Services.Npc
 {
     public class NpcAiService
     {
+        private const float _talkHearingDistance = 4f;
+
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly WayNetService _wayNetService;
@@ -36,6 +39,7 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly PhysicsService _physicsService;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly AudioService _audioService;
 
         // ExecuteAssessEnemy log de-duplication: the last logged enemy and result per NPC (one log per change).
         private readonly ConditionalWeakTable<NpcInstance, AssessEnemyLog> _lastLoggedAssessEnemy = new();
@@ -286,6 +290,16 @@ namespace Gothic.Core.Services.Npc
             if (otherContainer.IsKnockedOut())
                 return false;
 
+            // B_AssessTalk makes a leaning NPC stand up if he doesn't see the hero. He hears who talks to him from here.
+            var selfContainer = self?.GetUserData();
+            if (_gameStateService.Dialogs.WasPlayerInitiated && !_gameStateService.Dialogs.IsInDialog &&
+                selfContainer?.Go != null && otherContainer?.Go != null &&
+                other.IsHero(_gameStateService.GothicVm) &&
+                selfContainer.Props.BodyState == VmGothicEnums.BodyState.BsSit && !selfContainer.IsUsingMob() &&
+                Vector3.Distance(selfContainer.Go.transform.position, otherContainer.Go.transform.position) <
+                _talkHearingDistance)
+                return true;
+
             // A seated NPC looks the way its body faces - NpcHelperService.CanSeeNpc.
             return _npcHelperService.CanSeeNpc(self, other, freeLOS, fov);
         }
@@ -498,6 +512,23 @@ namespace Gothic.Core.Services.Npc
         public void ExtAiPlayAni(NpcInstance npc, string name)
         {
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(name), npc.GetUserData()));
+        }
+
+        /// <summary>
+        /// AI_Snd_Play: Snd_Play once it's its turn in the NPC's queue.
+        /// </summary>
+        public void ExtAiSndPlay(NpcInstance npc, string soundName)
+        {
+            RunOrQueue(npc, new RunCallback(npc.GetUserData(), () => _audioService.PlaySound2D(soundName)));
+        }
+
+        // Nobody runs the VR hero's queue - his callbacks run right away.
+        private void RunOrQueue(NpcInstance npc, RunCallback action)
+        {
+            if (npc.IsHero(_gameStateService.GothicVm))
+                action.Start();
+            else
+                npc.GetUserData().Props.AnimationQueue.Enqueue(action);
         }
 
         public void PlayAttackAni(NpcInstance npc, string name, FightAiMove move, NpcInstance moveTarget)
