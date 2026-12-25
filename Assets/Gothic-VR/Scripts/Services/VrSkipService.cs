@@ -8,8 +8,8 @@ using UnityEngine.InputSystem;
 namespace Gothic.VR.Services
 {
     /// <summary>
-    /// Skipping what the player only watches - videos (VRCinema) and cutscene cameras (VrCutsceneView): the same buttons
-    /// and the same hint for both.
+    /// Skipping what the player only watches - videos (VRCinema) and cutscene cameras (VrCutsceneView): the same
+    /// buttons and the same hint for both.
     /// </summary>
     public class VrSkipService
     {

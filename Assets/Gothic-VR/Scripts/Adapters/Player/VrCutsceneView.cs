@@ -27,7 +27,8 @@ namespace Gothic.VR.Adapters.Player
     /// Only the picture moves: the tracking space goes to the camera right before rendering and back right after it
     /// (LateUpdate in CutsceneCameraService.ViewOrder, end of the frame). The hero's body, physics, hands and what
     /// NPCs see of him stay where he stands; culling, sound, rain and the spectator camera are at the camera.
-    /// While a script's animation moves the hero's body (VRPlayerService.IsHeroScriptPose), he keeps the view.
+    /// While a script's animation moves the hero's body, he keeps the view and it tilts with his head
+    /// (VrScriptViewTilt).
     /// </summary>
     [DefaultExecutionOrder(CutsceneCameraService.ViewOrder)]
     public class VrCutsceneView : MonoBehaviour
@@ -73,6 +74,7 @@ namespace Gothic.VR.Adapters.Player
         private bool _isPlayerHidden;
 
         private VrCutsceneSubtitles _subtitles;
+        private VrScriptViewTilt _viewTilt;
         private bool _isMonologueShown;
         private TMP_Text _skipHint;
         private VRUiOnTop _uiOnTop;
@@ -85,9 +87,12 @@ namespace Gothic.VR.Adapters.Player
         private Quaternion _savedLocalRotation;
 
         /// <summary>
-        /// Escape skips the shot - it must not open the menu too.
+        /// Escape skips the shot or the line - it must not open the menu too. With nothing to skip it does: the menu
+        /// opens in front of the hero (IsCameraWanted).
         /// </summary>
-        public bool IsBlockingInput => _isAtCamera || Time.frameCount == _skippedFrame;
+        public bool IsBlockingInput =>
+            (_isAtCamera && _cutsceneCameraService.GetSkipTarget() != CutsceneCameraService.SkipTarget.None) ||
+            Time.frameCount == _skippedFrame;
 
         private void Awake()
         {
@@ -95,6 +100,7 @@ namespace Gothic.VR.Adapters.Player
             _rig = GetComponent<IVrRig>();
             _subtitles = new VrCutsceneSubtitles().Inject();
             _subtitles.Initialize();
+            _viewTilt = new VrScriptViewTilt().Inject();
             GlobalEventDispatcher.CutsceneCameraStarted.AddListener(OnCutsceneCameraStarted);
             GlobalEventDispatcher.MenuOpened.AddListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.AddListener(OnMenuClosed);
@@ -117,6 +123,8 @@ namespace Gothic.VR.Adapters.Player
                 _rig.Fade(0f, _fadeSpeed);
             _isFading = false;
             SetAtCamera(false);
+            _isMonologueShown = false;
+            UpdateLinesInFrontOfView();
             SetPlayerHidden(false);
             _contextInteractionService.UnlockPlayer(PlayerLocks.Cutscene);
         }
@@ -150,26 +158,21 @@ namespace Gothic.VR.Adapters.Player
             if (!_cutsceneCameraService.IsPlaying)
                 return;
 
-            // In a dialog only the line is skipped: the scene goes on from line to line.
-            var canSkip = talker != null || (!_gameStateService.Dialogs.IsInDialog && _cutsceneCameraService.CanSkip);
+            // What skip does is Core's rule (CutsceneCameraService.GetSkipTarget): here only the input and the hint.
+            var canSkip = _cutsceneCameraService.GetSkipTarget() != CutsceneCameraService.SkipTarget.None;
             if (_skipHint != null)
             {
                 if (canSkip != _skipHint.gameObject.activeSelf)
                     SetSkipHintShown(canSkip);
                 _skipHint.color = _skipService.GetHintColor(_skipHintStartTime);
             }
-            if (!_skipService.IsSkipPressed(_skipHintStartTime))
-                return;
-
-            _skippedFrame = Time.frameCount;
-            if (talker != null)
-                _dialogService.SkipCurrentDialogLine(talker.Props);
-            else if (canSkip)
-                _cutsceneCameraService.Skip();
+            if (canSkip && _skipService.IsSkipPressed(_skipHintStartTime) && _cutsceneCameraService.SkipPressed())
+                _skippedFrame = Time.frameCount;
         }
 
         /// <summary>
-        /// What the hero says to himself stands in front of the view like a cutscene's lines: there is nobody to look at.
+        /// What the hero says to himself stands in front of the view like a cutscene's lines: there is nobody to look
+        /// at.
         /// </summary>
         private void UpdateMonologue()
         {
@@ -178,6 +181,7 @@ namespace Gothic.VR.Adapters.Player
             {
                 _isMonologueShown = isTalking;
                 SetSubtitlesShown(isTalking);
+                UpdateLinesInFrontOfView();
             }
 
             if (isTalking)
@@ -222,6 +226,16 @@ namespace Gothic.VR.Adapters.Player
                 _subtitles.Show(cinema, _rig.Camera.transform, GetComponentInChildren<VRUiOnTop>(true));
         }
 
+        /// <summary>
+        /// The one writer of where the lines stand: in front of the view at a camera (all of them) or while the hero
+        /// talks to himself (his), else above the heads (VRSubtitles reads it).
+        /// </summary>
+        private void UpdateLinesInFrontOfView()
+        {
+            _vrPlayerService.AreLinesInFrontOfView = _isAtCamera;
+            _vrPlayerService.IsHeroLineInFrontOfView = _isAtCamera || _isMonologueShown;
+        }
+
         private VRCinema GetCinema()
         {
             var cinema = GetComponentInChildren<VRPlayer>(true)?.Cinema;
@@ -241,29 +255,12 @@ namespace Gothic.VR.Adapters.Player
             else if (_isFading)
                 EndFade();
 
-            SetPlayerHidden(_isAtCamera || _vrPlayerService.IsHeroScriptPose);
+            SetPlayerHidden(_isAtCamera || _viewTilt.IsHeroScriptPose);
 
             if (_isAtCamera)
                 MoveTrackingSpace();
-            else if (_vrPlayerService.IsHeroScriptPose)
-                TiltTrackingSpace();
-        }
-
-        /// <summary>
-        /// Through the hero's eyes while a script's animation bends his head back or down (VRPlayerService
-        /// .HeroScriptViewTilt). With a level horizon he saw his own headless body from outside. A view that tilts by
-        /// itself can make players sick - to be tested in the headset.
-        /// </summary>
-        private void TiltTrackingSpace()
-        {
-            var pitch = _vrPlayerService.HeroScriptLookPitch * _vrPlayerService.HeroScriptViewTilt;
-            if (Mathf.Abs(pitch) < 0.1f)
-                return;
-
-            var head = _rig.Camera.transform;
-            var right = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(head.forward, Vector3.up)).normalized;
-            SaveTrackingSpace();
-            _rig.TrackingSpace.RotateAround(head.position, right, -pitch);
+            else
+                _viewTilt.Tilt(_rig, SaveTrackingSpace);
         }
 
         private void SaveTrackingSpace()
@@ -289,7 +286,7 @@ namespace Gothic.VR.Adapters.Player
             if (!_cutsceneCameraService.IsPlaying)
                 return false;
 
-            if (_vrPlayerService.IsHeroScriptPose && !_isLeftToHero)
+            if (_viewTilt.IsHeroScriptPose && !_isLeftToHero)
             {
                 _isLeftToHero = true;
                 Logger.Log("[VrCutsceneView] A script moves the hero - the view stays with his eyes.", LogCat.VR);
@@ -344,6 +341,9 @@ namespace Gothic.VR.Adapters.Player
                 : "[VrCutsceneView] The view is back at the hero", LogCat.VR);
 
             _vrPlayerService.IsViewAtCutsceneCamera = isAtCamera;
+            if (isAtCamera)
+                _isMonologueShown = false;
+            UpdateLinesInFrontOfView();
             _skipHintStartTime = Time.unscaledTime;
             SetSkipHintShown(isAtCamera);
             SetSubtitlesShown(isAtCamera);
@@ -364,8 +364,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// He looked around during the shot, the hero's body stood still: turned like a snap turn (the screen is black),
-        /// he looks again where the hero does. Otherwise he saw his own body from the front.
+        /// He looked around during the shot, the hero's body stood still: turned like a snap turn (the screen is
+        /// black), he looks again where the hero does. Otherwise he saw his own body from the front.
         /// </summary>
         private void TurnBackToHeroLookDirection()
         {
@@ -381,8 +381,8 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// Nothing of the player is in the shot - and while a script moves the hero, only his body is. forceRenderingOff
-        /// leaves Renderer.enabled to its owners, who keep switching it (pointer rays every frame).
+        /// Nothing of the player is in the shot - and while a script moves the hero, only his body is.
+        /// forceRenderingOff leaves Renderer.enabled to its owners, who keep switching it (pointer rays every frame).
         /// </summary>
         private void SetPlayerHidden(bool isHidden)
         {
@@ -443,7 +443,7 @@ namespace Gothic.VR.Adapters.Player
 
         private IEnumerator RestoreAfterRendering()
         {
-            while (_isAtCamera || _vrPlayerService.IsHeroScriptPose)
+            while (_isAtCamera || _viewTilt.IsHeroScriptPose)
             {
                 yield return _endOfFrame;
                 RestoreTrackingSpace();
