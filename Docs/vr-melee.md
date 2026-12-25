@@ -16,8 +16,9 @@ fights is in `Docs/npc-ai.md`.
 | `VrSwingSampler` | owned by `VrWeaponAttackDomain`: measures the held weapon in tracking space and decides when a swing counts; blade axis and hand velocity for the stab finish |
 | `VrFistDomain` | fists: an empty hand with grip + trigger held is a fist; punch speed, cooldown, the fist hit |
 | `VrStabFinishDomain` | a blade thrust into an unconscious NPC and kept there; raises the finish |
-| `VRHeroBlockService` (VR, player scope) | owns `VrHeroBlockDomain` and ticks it (`VRHeroBlock` adapter) |
+| `VRHeroBlockService` (VR, player scope) | owns `VrHeroBlockDomain` and `VrHeroJumpBackDomain` and ticks them (`VRHeroBlock` adapter) |
 | `VrHeroBlockDomain` | blocking: both hands on one melee weapon + both triggers; sets the hero's block props (blocking, weapon material, where the head looks) |
+| `VrHeroJumpBackDomain` | the jump back: in a fight, jump with the move stick pulled straight back (`IVrJumpBackHandler`, asked by the rig before every jump); slides the rig back |
 | `VRContextHeroBlockService` (VR) | the block rule: blocked if the attacker is within `Melee.BlockConeHalfAngle` (60 degrees) of where the head looks; from the sides and behind it hits |
 | `FightService` (Core) | decides what a hit does: damage, finishing move, block (`HeroBlockDomain`), the NPCs' reaction to the hero's prehit; owns `HitEffectDomain` |
 | `HitEffectDomain` (Core) | the engine's hit and clash effects: `CS_IAM_<weapon>_<armor>` / `CS_MAM_FI|JA_<armor>` on a landed melee hit, `CS_IAI_*` for a parry, `CS_IHL_<item>_<surface>` for an item hitting the world, with their `CPFX_*` particles. Stateless: `FightService` and `ItemImpactService` each own one |
@@ -121,6 +122,18 @@ Immersion menu, Gothic.ini `[GOTHIC_VR_IMMERSION]`, all 1 (on) by default. Chang
 | `weaponWeight` | weapons are weightless in the hand |
 | `stabFinish` | any hit finishes an unconscious NPC |
 
+A jump back: the rig asks `VrHeroJumpBackDomain` first on every jump press. In a fight (the hero's fight mode not
+`NoWeapon`) with the move stick within 30 degrees of straight back it calls `FightService.TryStartHeroJumpBack`:
+`HeroBlockDomain` takes the jump back animation of the fight mode (`AnimationService.GetJumpBackAnimationName`, the
+same rule as `AI_Dodge` and the NPCs' jump back), sets the hero's `JumpBackUntil`/`JumpBackForward` and returns the
+animation's root motion distance and length. The domain slides the rig that far, fast at first, along the ground (no
+lift). Until then `HeroBlockDomain.TryBlockHeroHit` lets melee hits from within 90 degrees of the jump's forward
+miss (OpenGothic `isJumpBack` + `isInJumpBackAngle`); arrows and spells aren't asked. For
+`FightConst.HeroJumpBackCooldownSeconds` (0.5 s) after it ends no new one starts (the press is used up, no jump).
+The domain stops the slide early - and calls `FightService.EndHeroJumpBack` - when movement is locked, the rig
+climbs, is teleported or leaves the ground (within the rig's grounded grace time of about 0.12 s). The animation rule
+gives the plain `T_JUMPB` without a weapon (`AI_Dodge`); the NPCs' fight jump back maps that to the fists first.
+
 ## Where does my change go?
 
 | You want to ... | Go to |
@@ -130,6 +143,7 @@ Immersion menu, Gothic.ini `[GOTHIC_VR_IMMERSION]`, all 1 (on) by default. Chang
 | change the fist rules | `VrFistDomain`, tunables in `VRConstants.Melee` |
 | change the stab finish | `VrStabFinishDomain`, `VRConstants.Melee`; Gothic.ini `stabFinish` switches it |
 | change what a block is | `VrHeroBlockDomain` (props), `VRContextHeroBlockService` (the rule), `Melee.BlockConeHalfAngle`; Gothic.ini `heroBlock`, `directionalBlock` |
+| change the jump back | `VrHeroJumpBackDomain` (input, slide), `HeroBlockDomain` (distance, which hits miss) |
 | change the hit sound or particles | `HitEffectDomain` (Core) |
 | change the sound of items hitting the world (a blade on a wall, a dropped item) | `ItemImpactService` (Core: speed, volume), `GroundSoundService.GetSurfaceMaterial` (surface) |
 | change the hit-stop | `VRConstants.Melee` (`HitStop*`), `VrWeaponWeightDomain`; Gothic.ini `hitStop` |

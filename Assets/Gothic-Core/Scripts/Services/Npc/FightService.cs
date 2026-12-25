@@ -12,6 +12,7 @@ using Gothic.Core.Models.Context;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
 using Reflex.Attributes;
@@ -30,6 +31,7 @@ namespace Gothic.Core.Services.Npc
     public class FightService
     {
         [Inject] private AudioService _audioService;
+        [Inject] private readonly CoopService _coopService;
         [Inject] private AnimationService _animationService;
         [Inject] private PhysicsService _physicsService;
         [Inject] private NpcHelperService _npcHelperService;
@@ -48,6 +50,7 @@ namespace Gothic.Core.Services.Npc
         private readonly MeleeDamageDomain _meleeDamageDomain = new MeleeDamageDomain().Inject();
         private readonly HitEffectDomain _hitEffectDomain;
         private readonly HeroBlockDomain _heroBlockDomain;
+        private readonly FriendlyFireDomain _friendlyFireDomain;
         private readonly DamagePerceptionDomain _damagePerceptionDomain = new DamagePerceptionDomain().Inject();
         private readonly FightRangeDomain _fightRangeDomain = new FightRangeDomain().Inject();
         private readonly HeroInterruptDomain _heroInterruptDomain = new HeroInterruptDomain().Inject();
@@ -63,6 +66,29 @@ namespace Gothic.Core.Services.Npc
             // Hits and the hero's block play their clash the same way.
             _hitEffectDomain = new HitEffectDomain().Inject();
             _heroBlockDomain = new HeroBlockDomain(_hitEffectDomain).Inject();
+            _friendlyFireDomain = new FriendlyFireDomain(_hitEffectDomain).Inject();
+            _isFriendInHeroFight = _friendlyFireDomain.IsFriendInFight;
+        }
+
+        // Cached: GetHeroMeleeTarget passes it on every attack.
+        private readonly System.Predicate<NpcContainer> _isFriendInHeroFight;
+
+        /// <summary>
+        /// The NPC the hero's attack in front of him hits (VR's transformed hero): the closest in the cone, an enemy
+        /// before his companion in a fight - the engine's focus would pick the enemy (FriendlyFireDomain).
+        /// </summary>
+        public NpcContainer GetHeroMeleeTarget(Vector3 origin, Vector3 forward, float maxDistance, float maxAngle)
+        {
+            return _npcService.GetClosestNpcInFront(origin, forward, maxDistance, maxAngle, _isFriendInHeroFight);
+        }
+
+        /// <summary>
+        /// The hero's companion or summon in a fight: his melee hit on it is a bump or deliberate (FriendlyFireDomain).
+        /// VR lets a swing's enemy go first. Nobody else, and nobody outside a fight.
+        /// </summary>
+        public bool IsFriendInHeroFight(NpcContainer target)
+        {
+            return _friendlyFireDomain.IsFriendInFight(target);
         }
 
         /// <summary>
@@ -71,6 +97,17 @@ namespace Gothic.Core.Services.Npc
         public float GetPreferredAttackDistance(NpcContainer self, NpcContainer target, bool isMelee = false)
         {
             return _fightRangeDomain.GetPreferredAttackDistance(self, target, isMelee);
+        }
+
+        /// <summary>
+        /// Where an NPC's melee hit on target lands (AttackPlayAni.TryFireHit): within reach (m, horizontal, from
+        /// center to center) and maxAngle (degrees) to each side of its forward. The target can dodge by stepping out
+        /// of it. The Marvin hitbox view draws the same zone.
+        /// </summary>
+        public void GetMeleeHitZone(NpcContainer attacker, NpcContainer target, out float reach, out float maxAngle)
+        {
+            reach = GetPreferredAttackDistance(attacker, target, attacker.IsSpellMonsterInMelee);
+            maxAngle = FightConst.NpcMeleeHitMaxAngle;
         }
 
         /// <summary>
@@ -86,6 +123,7 @@ namespace Gothic.Core.Services.Npc
             // Scripts (B_KillNpc), drowning and damage zones kill with or without the combat system.
             GlobalEventDispatcher.HitPointsDepleted.AddListener(OnHitPointsDepleted);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(_friendlyFireDomain.Reset);
             // Fall damage hurts also without the combat system - the raisers decide (NpcJumpFall: EnableCombatSystem,
             // HeroFallService: always).
             GlobalEventDispatcher.FallDamage.AddListener(OnFallDamage);
@@ -115,15 +153,52 @@ namespace Gothic.Core.Services.Npc
         /// The hero's swing is his "prehit" for a moment. NPCs fighting him
         /// stop a wait or strafe (the safe moves to cut short), so their next AI_Attack can parry or jump back - they
         /// pick a move only once per AI_Attack, and a VR swing is over before a waiting NPC would look again.
+        /// Meanwhile the weapon's attack animation plays for the scripts (AniIsActive: The Chronicles' weapon combo).
         /// </summary>
-        private void OnHeroMeleeSwing()
+        private void OnHeroMeleeSwing(ItemInstance weapon)
         {
             var hero = _npcService.GetHeroContainer();
             if (hero?.Go == null)
                 return;
 
             hero.Props.MeleePrehitUntil = Time.time + FightConst.HeroPrehitSeconds;
+            SetHeroAttackAnimation(hero, weapon, hero.Props.MeleePrehitUntil);
             _heroInterruptDomain.OnHeroSwing(hero);
+        }
+
+        /// <summary>
+        /// The attack animation the VR hero's swing or hit stands for, like the one Gothic's hero plays: fists (a fist
+        /// punch has no swing, only its hit), 1H or 2H by the weapon.
+        /// </summary>
+        private static void SetHeroAttackAnimation(NpcContainer hero, ItemInstance weapon, float until)
+        {
+            hero.Props.HeroAttackAnimation = !weapon.IsMeleeWeapon() ? "S_FISTATTACK"
+                : weapon.IsTwoHanded() ? "S_2HATTACK"
+                : "S_1HATTACK";
+            hero.Props.HeroAttackAnimationUntil = Mathf.Max(hero.Props.HeroAttackAnimationUntil, until);
+        }
+
+        /// <summary>
+        /// VR starts the hero's jump back (thumbstick back + jump in a fight) away from forward: melee hits from there
+        /// miss while it lasts (HeroBlockDomain). jumpBack: how far and how long the platform moves him.
+        /// </summary>
+        public HeroJumpBackStart TryStartHeroJumpBack(Vector3 forward, out HeroJumpBack jumpBack)
+        {
+            jumpBack = default;
+            var hero = _npcService.GetHeroContainer();
+            return hero?.Go != null && hero.Vob != null
+                ? _heroBlockDomain.TryStartHeroJumpBack(hero, forward, out jumpBack)
+                : HeroJumpBackStart.NotPossible;
+        }
+
+        /// <summary>
+        /// VR stopped the hero's jump back early (movement locked, a ledge, a teleport): its defence ends too.
+        /// </summary>
+        public void EndHeroJumpBack()
+        {
+            var hero = _npcService.GetHeroContainer();
+            if (hero?.Props != null)
+                _heroBlockDomain.EndHeroJumpBack(hero);
         }
 
         /// <summary>
@@ -176,8 +251,8 @@ namespace Gothic.Core.Services.Npc
             if (victim?.Props == null || victim.Props.BodyState == VmGothicEnums.BodyState.BsDead)
                 return;
 
-            // Not built yet (the scripts' startup kills corpses) or culled: only the dead state - running ZS_Dead in the
-            // middle of the startup's VM call hung the loading. A culled NPC comes back lying dead (AiHandler).
+            // Not built yet (the scripts' startup kills corpses) or culled: only the dead state - running ZS_Dead in
+            // the middle of the startup's VM call hung the loading. A culled NPC comes back lying dead (AiHandler).
             // The VR hero has no animated body, but is always there: his death ends the game (drowning).
             var isHero = victim.Instance.IsHero(_gameStateService.GothicVm);
             if (!isHero && (victim.Go == null || victim.PrefabProps?.AnimationSystem == null))
@@ -208,6 +283,33 @@ namespace Gothic.Core.Services.Npc
             return _playerService.IsGodMode && npc != null &&
                    ((npc.PrefabProps != null && npc.PrefabProps.IsHero()) ||
                     npc.Instance.IsHero(_gameStateService.GothicVm));
+        }
+
+        /// <summary>
+        /// The scripts knock him out themselves (the engine's oCNpc::DropUnconscious, called by The Chronicles Of
+        /// Myrtana's Npc_DropUnconscious): like a hit's knockout - the NPC drops his weapon and runs ZS_Unconscious,
+        /// the hero lies down. Not on somebody already down (dead or unconscious).
+        /// </summary>
+        public void KnockOutByScript(NpcContainer victim, NpcContainer attacker)
+        {
+            if (victim?.Props == null || victim.IsDown())
+            {
+                Logger.Log($"[FightService] Script knockout of {victim?.Instance?.GetName(NpcNameSlot.Slot0)} " +
+                           "skipped - not there or already down", LogCat.Fight);
+                return;
+            }
+
+            attacker ??= victim;
+            Logger.Log($"[FightService] {victim.Instance.GetName(NpcNameSlot.Slot0)} knocked out by the scripts " +
+                       $"(attacker {attacker.Instance.GetName(NpcNameSlot.Slot0)})", LogCat.Fight);
+            if (victim.Instance.IsHero(_gameStateService.GothicVm))
+            {
+                _knockoutDomain.KnockOutHero(victim, attacker);
+                return;
+            }
+
+            DropReadiedWeapon(victim);
+            _knockoutDomain.KnockOutNpc(victim, attacker);
         }
 
         /// <summary>
@@ -251,23 +353,35 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// A spell or projectile hit (SpellHitDomain, RangedHitDomain): its damage and protection index.
+        /// A spell or projectile hit (SpellHitDomain, RangedHitDomain): its damage, protection index and what it is.
         /// </summary>
         private void ApplyHit(NpcContainer attacker, NpcContainer target, Vector3 position, int damage,
-            int protectionIndex)
+            int protectionIndex, DamageWeaponMode mode)
         {
-            OnHit(attacker, target, position, damage, protectionIndex);
+            OnHit(attacker, target, position, damage, protectionIndex, overrideMode: mode);
         }
 
         private void OnHit(NpcContainer attacker, NpcContainer target, Vector3 position, int? damageOverride,
-            int overrideProtectionIndex = (int)DamageType.Fire, MeleeStrike strike = default)
+            int overrideProtectionIndex = (int)DamageType.Fire, MeleeStrike strike = default,
+            DamageWeaponMode overrideMode = DamageWeaponMode.Magic)
         {
+            // Co-op spectator: the host runs this (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return;
+
             if (target.Props.IsDead)
                 return;
 
             var isHero = target.Instance.IsHero(_gameStateService.GothicVm);
             if (IsHitIgnored(attacker, target, isHero))
                 return;
+
+            // The hero's melee hit on his companion in a fight is a bump, also on a knocked out one: no finishing move.
+            var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
+            if (isHeroAttacker && damageOverride == null &&
+                _friendlyFireDomain.TryBump(attacker, target, position, strike))
+                return;
+            _friendlyFireDomain.RememberFight(attacker, target);
 
             if (!isHero && target.IsKnockedOut())
             {
@@ -280,26 +394,38 @@ namespace Gothic.Core.Services.Npc
             if (isHero)
                 _damagePerceptionDomain.AlertPartyMembersToDefendHero(attacker);
 
-            var isHeroAttacker = attacker.Instance.IsHero(_gameStateService.GothicVm);
-
             var heroWeapon = strike.HeroWeapon;
             if (IsHitBlocked(attacker, target, isHero, isHeroAttacker, damageOverride, heroWeapon))
                 return;
 
+            // The hit's own attack animation plays at least while its OnDamage hooks run (fists have no swing).
+            if (isHeroAttacker && damageOverride == null && attacker.Props != null)
+                SetHeroAttackAnimation(attacker, heroWeapon, Time.time);
+
             Logger.Log($"[FightService.OnHit] *** {attacker.Instance.GetName(NpcNameSlot.Slot0)} HIT " +
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
             var hit = _meleeDamageDomain.ApplyHit(attacker, target, damageOverride, overrideProtectionIndex,
-                heroWeapon, strike.IsForcedWeak);
+                heroWeapon, strike.IsForcedWeak, overrideMode);
 
             // Only now - not for a parried or blocked hit. After the damage, which tells a full hit from Gothic's weak
             // one.
             if (damageOverride == null)
                 RaiseMeleeHitLanded(attacker, target, position, strike, hit.IsFullHit);
 
-            if (hit.IsDown)
-                GoDown(attacker, target, isHero, damageOverride);
+            // The hit's own OnDamage hooks knocked him out already (The Chronicles Of Myrtana's minimal damage:
+            // Npc_DropUnconscious, KnockOutByScript) - no second knockout, no stumble. Down before the hit he
+            // wouldn't be here (OnHitOnKnockedOut, IsHitIgnored).
+            if (target.IsKnockedOut())
+                Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} was knocked out by " +
+                           "the hit's hooks", LogCat.Fight);
+            else if (hit.IsDown)
+                GoDown(attacker, target, isHero, damageOverride, hit.IsDamageDontKill);
             else
+            {
+                // Like the engine (OpenGothic takeDamage -> FightAlgo::onTakeHit): its next fight move answers the hit.
+                target.Props.HasTakenFightHit = true;
                 ReactToHurt(attacker, target, isHeroAttacker);
+            }
 
             _damagePerceptionDomain.BroadcastDamagePerceptions(attacker, target);
         }
@@ -394,8 +520,8 @@ namespace Gothic.Core.Services.Npc
             // A parry is its own state like the engine's - no hits while blocking.
             if (isHeroAttacker && damageOverride == null && _heroBlockDomain.IsHeroBlocking(attacker))
             {
-                Logger.Log($"[FightService] The hero blocks - his hit on {target.Instance.GetName(NpcNameSlot.Slot0)} " +
-                           "doesn't count", LogCat.Fight);
+                Logger.Log("[FightService] The hero blocks - his hit on " +
+                           $"{target.Instance.GetName(NpcNameSlot.Slot0)} doesn't count", LogCat.Fight);
                 return true;
             }
 
@@ -407,18 +533,21 @@ namespace Gothic.Core.Services.Npc
         /// The hit took the last hit points. The hero goes down by the same rule as everybody (OpenGothic
         /// checkHealth): monsters and humans hostile to him kill him, the others knock him out. A berzerk is always
         /// only stopped. Like the engine (OpenGothic takeDamage: dontKill only without a bullet or spell) arrows, bolts
-        /// and spells (they pass their damage) always kill - the hero too, only melee knocks out. A knockout by
-        /// the hero's summon counts as the hero's (GetCreditedAttacker); a kill is the summon's own - ZS_Dead pays the
-        /// hero through its AIV_MM_PARTYMEMBER like the engine (OpenGothic: other = lastHit).
+        /// and spells (they pass their damage) always kill - the hero too, only melee knocks out. A mod's OnDamage
+        /// hook can say the hit doesn't kill (bDamageDontKill: The Chronicles Of Myrtana's quest NPCs hit by magic): a
+        /// human or the hero is knocked out then. A knockout by the hero's summon counts as the hero's
+        /// (GetCreditedAttacker); a kill is the summon's own - ZS_Dead pays the hero through its AIV_MM_PARTYMEMBER
+        /// like the engine (OpenGothic: other = lastHit).
         /// </summary>
-        private void GoDown(NpcContainer attacker, NpcContainer target, bool isHero, int? damageOverride)
+        private void GoDown(NpcContainer attacker, NpcContainer target, bool isHero, int? damageOverride,
+            bool isDamageDontKill)
         {
             var isMelee = !damageOverride.HasValue;
-            var isKnockedOut = isMelee && (isHero
+            var isKnockedOut = (isDamageDontKill && (isHero || target.IsHuman())) || (isMelee && (isHero
                 ? _knockoutDomain.IsKnockout(attacker, target)
                 : target.IsHuman() &&
                   (DamagePerceptionDomain.IsBerzerk(target) ||
-                   _knockoutDomain.IsKnockout(_damagePerceptionDomain.GetCreditedAttacker(attacker), target)));
+                   _knockoutDomain.IsKnockout(_damagePerceptionDomain.GetCreditedAttacker(attacker), target))));
             if (isHero && isKnockedOut)
             {
                 Logger.LogWarning("[FightService] Hero knocked out!", LogCat.Fight);
@@ -451,6 +580,11 @@ namespace Gothic.Core.Services.Npc
                 Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} took damage " +
                            "mid-swing - keeps swinging", LogCat.Npc);
             }
+            else if (target.Props.IsDevFrozen)
+            {
+                Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} took damage - frozen " +
+                           "(Marvin), no stumble", LogCat.Npc);
+            }
             else
             {
                 Logger.Log($"[FightService.OnHit] {target.Instance.GetName(NpcNameSlot.Slot0)} took damage, " +
@@ -471,7 +605,8 @@ namespace Gothic.Core.Services.Npc
                 return;
             }
 
-            Logger.Log($"[FightService.FinishingMove] {attacker.Instance.GetName(NpcNameSlot.Slot0)} executes {target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
+            Logger.Log($"[FightService.FinishingMove] {attacker.Instance.GetName(NpcNameSlot.Slot0)} executes " +
+                       $"{target.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
             var wasLying = target.Props.BodyState == VmGothicEnums.BodyState.BsUnconscious;
             // He dies where he lies, with his death scream.
             var isLyingDeath = wasLying && TryPlayLyingDeath(target);
@@ -492,14 +627,14 @@ namespace Gothic.Core.Services.Npc
 
             Logger.LogWarning($"[FightService] Hero finished off by {attacker.Instance.GetName(NpcNameSlot.Slot0)} - " +
                               "DEAD", LogCat.Fight);
-            // The same death as any other (PERC_ASSESSMURDER, EndGame: locked, the death scream, the menu offers loading
-            // only).
+            // The same death as any other (PERC_ASSESSMURDER, EndGame: locked, the death scream, the menu offers
+            // loading only).
             Kill(hero, attacker);
         }
 
         /// <summary>
-        /// Like the engine (OpenGothic Npc's death: emitSoundSVM("SVM_%d_DEAD")) - the death scream (G1 hero: voice 15).
-        /// The hero from his own voice source (Output plays his lines there), NPCs from theirs.
+        /// Like the engine (OpenGothic Npc's death: emitSoundSVM("SVM_%d_DEAD")) - the death scream (G1 hero: voice
+        /// 15). The hero from his own voice source (Output plays his lines there), NPCs from theirs.
         /// </summary>
         private void PlayDeathScream(NpcContainer npc)
         {
@@ -549,14 +684,14 @@ namespace Gothic.Core.Services.Npc
                         continue;
                     animationSystem.StopAllAnimations();
                     animationSystem.PlayAnimation(animation);
-                    Logger.Log($"[FightService.FinishingMove] {target.Instance.GetName(NpcNameSlot.Slot0)} dies lying " +
-                               $"({animation})", LogCat.Npc);
+                    Logger.Log($"[FightService.FinishingMove] {target.Instance.GetName(NpcNameSlot.Slot0)} dies " +
+                               $"lying ({animation})", LogCat.Npc);
                     return true;
                 }
             }
 
-            Logger.LogWarning($"[FightService.FinishingMove] {target.Instance.GetName(NpcNameSlot.Slot0)}: no lying death " +
-                              "animation - falls like a standing death", LogCat.Npc);
+            Logger.LogWarning($"[FightService.FinishingMove] {target.Instance.GetName(NpcNameSlot.Slot0)}: no lying " +
+                              "death animation - falls like a standing death", LogCat.Npc);
             return false;
         }
 
@@ -566,6 +701,7 @@ namespace Gothic.Core.Services.Npc
         private void OnLoadGameStart()
         {
             _knockoutDomain.CancelHeroRecovery();
+            _friendlyFireDomain.Reset();
             _contextInteractionService.UnlockPlayer(PlayerLocks.Knockout | PlayerLocks.Death);
         }
 
@@ -593,7 +729,8 @@ namespace Gothic.Core.Services.Npc
                 return true;
 
             var hero = _npcService.GetHeroContainer();
-            if (hero == null || MeleeDamageDomain.IsWeaponRequirementMet(hero, weapon, out var requirement, out var attribute, out var value))
+            if (hero == null || MeleeDamageDomain.IsWeaponRequirementMet(hero, weapon, out var requirement,
+                    out var attribute, out var value))
                 return true;
 
             if (isMessageShown && Time.time - _lastCannotUseMessageTime > _cannotUseMessageSeconds)
@@ -630,8 +767,8 @@ namespace Gothic.Core.Services.Npc
             if (isMessageShown && Time.time - _lastCannotUseMessageTime > _cannotUseMessageSeconds)
             {
                 _lastCannotUseMessageTime = Time.time;
-                Logger.Log($"[FightService] The hero knows circle {circle}, '{rune.Description}' needs {rune.MagCircle}",
-                    LogCat.Fight);
+                Logger.Log($"[FightService] The hero knows circle {circle}, '{rune.Description}' needs " +
+                           $"{rune.MagCircle}", LogCat.Fight);
                 var function = vm.GetSymbolByName(DaedalusConst.GCanNotCast);
                 if (function != null)
                 {
@@ -676,19 +813,20 @@ namespace Gothic.Core.Services.Npc
             var weapon = fightMode switch
             {
                 VmGothicEnums.WeaponState.W1H or VmGothicEnums.WeaponState.W2H
-                    => _npcHelperService.ExtNpcGetEquippedMeleeWeapon(npc.Instance),
+                    => _npcHelperService.GetFightEquippedMeleeWeapon(npc.Instance),
                 VmGothicEnums.WeaponState.Bow or VmGothicEnums.WeaponState.CBow
-                    => _npcHelperService.ExtNpcGetEquippedRangedWeapon(npc.Instance),
+                    => _npcHelperService.GetFightEquippedRangedWeapon(npc.Instance),
                 _ => null
             };
             if (weapon == null) return;
 
-            Logger.Log($"[DropWeapon] {npc.Instance.GetName(NpcNameSlot.Slot0)} drops '{weapon.Name}' idx={weapon.Index} fightMode={fightMode}", LogCat.Fight);
+            Logger.Log($"[DropWeapon] {npc.Instance.GetName(NpcNameSlot.Slot0)} drops '{weapon.Name}' " +
+                       $"idx={weapon.Index} fightMode={fightMode}", LogCat.Fight);
 
             _vobService.DropItemAtPosition(weapon.Index, npc.Go.transform.position);
 
             // Remove from equipped list (visual/logic) so loot menu doesn't show it
-            npc.Props.EquippedItems.Remove(weapon);
+            npc.RemoveEquippedItem(weapon);
 
             // Remove from Daedalus packed inventory so TakeItem→ExtCreateInvItems doesn't duplicate it
             _npcInventoryService.ExtRemoveInvItems(npc.Instance, weapon.Index, 1);
@@ -700,12 +838,12 @@ namespace Gothic.Core.Services.Npc
             if (handGo != null && handGo.transform.childCount > 0)
             {
                 UnityEngine.Object.Destroy(handGo.transform.GetChild(0).gameObject);
-                Logger.Log($"[FightService] DropReadiedWeapon: removed weapon mesh from '{handSlotName}'", LogCat.Fight);
+                Logger.Log($"[FightService] DropReadiedWeapon: removed weapon mesh from '{handSlotName}'",
+                    LogCat.Fight);
             }
 
-            // Reset FightMode and combat MDS overlay so NPC returns to walk/run stance
+            // Reset FightMode so NPC returns to walk/run stance
             npc.Vob.FightMode = (int)VmGothicEnums.WeaponState.NoWeapon;
-            npc.Props.MdsNameOverlay = npc.Props.MdsNameRoutineOverlay;
             npc.Props.CurrentItem = -1;
         }
 
@@ -719,8 +857,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The NPC dies: dead state, AI queue dropped, the dying animation (NpcDeathDomain), then ZS_Dead with the killer.
-        /// The hero's death ends the game (EndGame).
+        /// The NPC dies: dead state, AI queue dropped, the dying animation (NpcDeathDomain), then ZS_Dead with the
+        /// killer. The hero's death ends the game (EndGame).
         /// </summary>
         private void Kill(NpcContainer victim, NpcContainer killer, bool isDyingAnimationPlayed = false)
         {
