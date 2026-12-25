@@ -56,6 +56,30 @@ Platform and game version ports (in `Services/Context/`, registered in the modul
 - `IContextRangedCombatService`: ranged damage, hit chance and the bow's reference range (also its weapon range). `Gothic1/.../G1RangedCombatService`, `Gothic2/...`.
 - `IMeleeDamageRule`: G1 critical hit vs G2 hit chance. `G1MeleeDamageRule`, `G2MeleeDamageRule`.
 
+## Overlays: which MDS plays an animation
+
+Like the engine, an NPC has a list of overlay model scripts on top of its base MDS (`NpcProperties.MdsOverlays`,
+`MdsOverlayStack`, oldest first). Decision: [Overlay stack](adr/2026-12-22-overlay-stack.md).
+
+- `Mdl_ApplyOverlayMds` puts an overlay on top (applied again: moved to the top, never twice), `Mdl_RemoveOverlayMds`
+  takes it out, the ones below are used again (`NpcService`).
+- The fight talents' overlays (`HUMANS_1HST1.MDS`, `_1HST2`, `_2HST1/2`, `_BOWT1/2`, `_CBOWT1/2`; the model's name
+  instead of `HUMANS`) are entries of the same list. `Npc_SetTalentSkill` sets them (`AnimationService.UpdateTalentOverlay`,
+  OpenGothic `Npc::invalidateTalentOverlays`): the old level's goes, a new one goes on top, the same level keeps its
+  place. Drawing a weapon changes nothing - an overlay applied after the talents (a fighting style like The Chronicles
+  of Myrtana's `HUMANS_BAU_FIGHT`) wins over them. Models without the file (monsters) get none. Not done:
+  `HUMANS_ACROBATIC.MDS` of the acrobatics talent.
+- An animation comes from the newest overlay that has it, else from the base (`AnimationService.ResolveMds`, the one
+  lookup behind `GetTrack(name, base, overlays)`, `GetReversedAnimationName`, `TryGetRootHeightOffsets`, ...). An
+  overlay's `aniDisable ("T_X")` hides `T_X` from the overlays below it and from the base: the model doesn't have it.
+- Per frame: the answer (animation -> MDS) is remembered per NPC until its overlays or its base MDS change - one
+  dictionary lookup, no list walk. NPCs without overlays skip it.
+- The body (mesh, root collider) is built from the newest overlay of the scripts, not a talent's (`MdhNameOverlay`).
+- The VR hero body uses the hero's list too (`VRHeroBodyAnimator.Overlays`), its timed overlay (`OverlayOverride`,
+  speed potion, scene pose) before it.
+- Saved: the whole list, oldest first, in the oCNpc overlay list (Docs/save-game.md).
+- Not done: `Mdl_ApplyOverlayMdsTimed` on NPCs never ends (the hero's speed potion is timed in VR).
+
 ## Feature switches
 
 The AI follows the scripts and the engine; there are no AI rules of our own (the removed ones are in
@@ -77,6 +101,7 @@ features of the port on or off - check them before you assume a behaviour comes 
 | change how a swing, combo or hit frame plays | `AttackPlayAni` |
 | change what the hero's swing or hit interrupts | `HeroInterruptDomain` (`AttackPlayAni.TryInterrupt*` end the move) |
 | change which parade an NPC shows (Gothic 1 and 2 names) | `AnimationService.GetParadeAnimationName` |
+| change which overlay plays an animation (overlay order, `aniDisable`, fight talents) | `AnimationService.ResolveMds`, `UpdateTalentOverlay`, `MdsOverlayStack` |
 | change how an NPC stumbles when hit (front: a step back) | `FightService.OnHitChangeAnimation` |
 | change how an NPC runs after its target (stuck, ladders, give up) | `NpcChaseMovement` |
 | change melee damage | `MeleeDamageDomain`, G1/G2 formula in the module's `*MeleeDamageRule` |

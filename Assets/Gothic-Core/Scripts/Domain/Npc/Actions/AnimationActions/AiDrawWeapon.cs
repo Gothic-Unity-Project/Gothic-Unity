@@ -72,11 +72,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             // Track which item is in hand so Attack.cs can use item.Range for attack range.
             Props.CurrentItem = weapon?.Index ?? -1;
 
-            // Swap to the talent-level combat overlay (HUMANS_1HST1.MDS etc.) so attack/run animations
-            // reflect the NPC's actual weapon skill. Routine overlay (Humans_Relaxed.mds) is restored on undraw.
-            var combatOverlay = GetCombatOverlayName(weaponState);
-            if (combatOverlay != null)
-                Props.MdsNameOverlay = combatOverlay;
+            // The fight talent's overlay (HUMANS_1HST1.MDS) is on since Npc_SetTalentSkill, below the overlays the
+            // scripts applied later (a fighting style) - nothing to swap here (MdsOverlayStack).
 
             MoveWeaponToHand(weapon, weaponState);
             PlayWeaponDrawSound(weaponState);
@@ -228,24 +225,6 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             return (weaponState == VmGothicEnums.WeaponState.Bow || weaponState == VmGothicEnums.WeaponState.CBow)
                 ? Constants.SlotLeftHand
                 : Constants.SlotRightHand;
-        }
-
-        [CanBeNull]
-        private string GetCombatOverlayName(VmGothicEnums.WeaponState weaponState)
-        {
-            int talentIndex;
-            string prefix;
-            switch (weaponState)
-            {
-                case VmGothicEnums.WeaponState.W1H:   talentIndex = (int)VmGothicEnums.Talent._1H;        prefix = "HUMANS_1HS"; break;
-                case VmGothicEnums.WeaponState.W2H:   talentIndex = (int)VmGothicEnums.Talent._2H;        prefix = "HUMANS_2HS"; break;
-                case VmGothicEnums.WeaponState.Bow:   talentIndex = (int)VmGothicEnums.Talent.Bow;        prefix = "HUMANS_BOW"; break;
-                case VmGothicEnums.WeaponState.CBow:  talentIndex = (int)VmGothicEnums.Talent.Crossbow;   prefix = "HUMANS_CBOW"; break;
-                default: return null;
-            }
-
-            var skill = Vob.GetTalent(talentIndex)?.Skill ?? 0;
-            return skill > 0 ? $"{prefix}T{skill}.MDS" : null;
         }
     }
 }

@@ -59,7 +59,10 @@ namespace Gothic.Core.Domain.Inventory
 
             props.EquippedItems.Add(item);
             ApplyItemProtection(npc, item, 1);
-            RunItemFunction(npc, item, item.OnEquip, deferItemFunctions);
+            if (IsCreationArmor(npc, item))
+                props.CreationArmor = item.Index;
+            else
+                RunItemFunction(npc, item, item.OnEquip, deferItemFunctions);
 
             if (item.IsHelmet())
                 RefreshHelmetVisual(npc);
@@ -82,7 +85,12 @@ namespace Gothic.Core.Domain.Inventory
 
             props.EquippedItems.Remove(equipped);
             ApplyItemProtection(npc, equipped, -1);
-            RunItemFunction(npc, equipped, equipped.OnUnEquip, deferItemFunctions);
+            // Its on_equip didn't run - neither does its on_unequip (Jorn's first clothes, changed by Npc_ChangeArmor).
+            var isCreationArmor = equipped.Index == props.CreationArmor || IsCreationArmor(npc, equipped);
+            if (equipped.Index == props.CreationArmor)
+                props.CreationArmor = -1;
+            if (!isCreationArmor)
+                RunItemFunction(npc, equipped, equipped.OnUnEquip, deferItemFunctions);
 
             if (equipped.IsHelmet())
                 RefreshHelmetVisual(npc);
@@ -109,8 +117,9 @@ namespace Gothic.Core.Domain.Inventory
 
         /// <summary>
         /// The engine swaps the body mesh to the armor's visual_change (or back to the naked body) whenever an armor
-        /// is (un)equipped - Greg putting on Lobart's clothes, Pedro's novice robe, Cavalorn's disguise... Not built yet (lazy loading): InitNpc picks up MdmName later.
-        /// Save/load: equipped items are saved; NpcService.RestoreEquipment re-derives MdmName from them.
+        /// is (un)equipped - Greg putting on Lobart's clothes, Pedro's novice robe, Cavalorn's disguise... Not built yet
+        /// (lazy loading): InitNpc picks up MdmName later.
+        /// Save/load: equipped items are saved; SaveGameNpcDomain.RestoreEquipment re-derives MdmName from them.
         /// The VR hero has no Gothic body - only protection/effects apply.
         /// </summary>
         public void UpdateArmorVisual(NpcInstance npc, ItemInstance armorOrNull)
@@ -226,6 +235,20 @@ namespace Gothic.Core.Domain.Inventory
 
             return (container.Vob != null && container.Vob.Player) ||
                    _multiTypeCacheService.NpcCache.Contains(container);
+        }
+
+        /// <summary>
+        /// The armor an NPC's instance constructor puts on (Mdl_SetVisualBody, EquipItem) comes with its body - its
+        /// script doesn't run: in Dolina Zombie (Gothic 1 mod) every guard dressing up called an assassin on the hero.
+        /// An armor changed later runs it like the engine (OpenGothic: Inventory::setSlot): in The Chronicles Of
+        /// Myrtana (Gothic 2 mod) the bloodfly-bitten Jorn gets his wounded walk from it (Npc_ChangeArmor ->
+        /// HUMANS_HURT.mds). Decided when equipping - a deferred function runs after the constructor. Its on_unequip is
+        /// skipped as well (NpcProperties.CreationArmor).
+        /// </summary>
+        private static bool IsCreationArmor(NpcInstance npc, ItemInstance item)
+        {
+            var container = npc?.GetUserData();
+            return item.IsArmor() && container?.Vob?.Player != true && container?.IsInstanceInitialized != true;
         }
 
         private void CallItemFunction(NpcInstance npc, ItemInstance item, int function)

@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
+using Gothic.Core.Extensions;
+using Gothic.Core.Models.Animations;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Models.Vob.WayNet;
@@ -30,6 +32,8 @@ namespace Gothic.Core.Adapters.Properties
 
         // NPC items/talents/...
         public List<ItemInstance> EquippedItems = new();
+        // The armor the instance constructor put on - its on_equip didn't run, its on_unequip won't (EquipDomain).
+        public int CreationArmor = -1;
         // The mesh of the used item in its slot (DEF_INSERT_ITEM: the food, the mob's item). Only this object goes when
         // the item is put away - never the rest of the slot, a drawn weapon in the same hand stays.
         public GameObject UsedItemGo;
@@ -48,15 +52,14 @@ namespace Gothic.Core.Adapters.Properties
         // Visual
         public string MdmName;
         public string MdsNameBase;
-        public string MdsNameOverlay;
-        // Stores the overlay set by Daedalus routines (Mdl_ApplyOverlayMds). DrawWeapon temporarily
-        // replaces MdsNameOverlay with a combat overlay; UndrawWeapon restores from this.
-        public string MdsNameRoutineOverlay;
-        public string[] MdsNames => new[] { MdsNameBase, MdsNameOverlay };
+        // The overlays, newest last: the scripts' (Mdl_ApplyOverlayMds) and the fight talents' (Npc_SetTalentSkill). The
+        // newest one with an animation plays it (AnimationService.GetTrack).
+        public readonly MdsOverlayStack MdsOverlays = new();
 
         // An MDS file has always an MDH file named identically
         public string MdhNameBase => MdsNameBase;
-        public string MdhNameOverlay => MdsNameOverlay;
+        // The newest overlay of the scripts builds the body (e.g. a skeleton's HUMANS_SKELETON.MDS).
+        public string MdhNameOverlay => MdsOverlays.NewestScriptOverlay;
 
         public ExtSetVisualBodyData BodyData;
 

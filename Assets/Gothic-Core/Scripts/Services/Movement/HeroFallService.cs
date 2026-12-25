@@ -318,7 +318,7 @@ namespace Gothic.Core.Services.Movement
 
         private float GetAnimationSeconds(NpcContainer hero, string animationName)
         {
-            return _animationService.GetTrack(animationName, hero.Props.MdsNameBase, hero.Props.MdsNameOverlay)
+            return _animationService.GetTrack(animationName, hero.Props.MdsNameBase, hero.Props.MdsOverlays)
                 ?.Duration ?? 0f;
         }
 
