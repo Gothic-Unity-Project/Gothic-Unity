@@ -510,7 +510,7 @@ namespace Gothic.Core.Services.Npc
 
             npc.GetUserData().Props.AnimationQueue.Enqueue(new PlayAni(new AnimationAction(name), npc.GetUserData()));
             // The player jumps himself.
-            if (_heroShipJumpDomain.IsWaiting && name.EqualsIgnoreCase(PlayAni.CutsceneJump))
+            if (_heroShipJumpDomain.IsWaiting && name.EqualsIgnoreCase(DaedalusConst.AniCutsceneJumpStart))
                 return;
         }
 
@@ -1296,8 +1296,8 @@ namespace Gothic.Core.Services.Npc
         public VmGothicEnums.BodyState ExtGetBodyState(NpcInstance npc)
         {
             var props = npc.GetUserData().Props;
-            // The script of the ship's last scene goes on once he swims. Where the animation leaves him - above the water,
-            // at the hull - must not stop it.
+            // The script of the ship's last scene goes on once he swims. Where the animation leaves him - above the
+            // water, at the hull - must not stop it.
             var sinceJump = Time.time - props.CutsceneJumpEndTime;
             if (sinceJump >= 0f && sinceJump < _cutsceneJumpSwimSeconds && !props.IsDead)
                 return VmGothicEnums.BodyState.BsSwim;
