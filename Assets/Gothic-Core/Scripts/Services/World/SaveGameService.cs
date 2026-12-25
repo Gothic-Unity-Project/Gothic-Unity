@@ -206,6 +206,9 @@ namespace Gothic.Core.Services.World
         /// </summary>
         public bool LoadSavedGame(SlotId saveGameId, string worldName)
         {
+            // The parts before the world scene, one line each (WorldScene logs the rest).
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+
             // Check before the running game is replaced (LoadGameStart creates a new VM).
             var save = GetSaveGame(saveGameId);
             if (save == null)
@@ -213,14 +216,17 @@ namespace Gothic.Core.Services.World
                 Logger.LogError($"SaveGame with id {saveGameId} can't be loaded.", LogCat.Loading);
                 return false;
             }
+            watch.LogAndRestart("SaveGame: save read");
 
             worldName = GetWorldKey(worldName);
             if (!TryReadWorld(worldName, save, out var world, out var isWorldInSave))
                 return false;
+            watch.LogAndRestart($"SaveGame: world {worldName} read");
 
             GlobalEventDispatcher.UnloadGameStart.Invoke();
             GlobalEventDispatcher.LoadGameStart.Invoke();
             _gameStateService.HeroEntersGame();
+            watch.LogAndRestart("SaveGame: old game unloaded, new VM");
 
             SaveGameId = saveGameId;
             Save = save;
@@ -231,10 +237,12 @@ namespace Gothic.Core.Services.World
 
             // LoadGameStart created a fresh VM. Script globals, time and guild attitudes come from SAVEDAT.SAV.
             _daedalusDomain.Restore(save);
+            watch.LogAndRestart("SaveGame: Daedalus state restored");
 
             _loadedUnitySave = _unitySaveDomain.Read(GetSaveGamePath(saveGameId));
             ResetSections();
             _unitySaveDomain.Restore(_loadedUnitySave, _sections);
+            watch.LogAndRestart("SaveGame: UNITYSAVE sections restored");
             return true;
         }
 
