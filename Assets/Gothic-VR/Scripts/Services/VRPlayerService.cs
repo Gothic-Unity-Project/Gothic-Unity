@@ -395,11 +395,6 @@ namespace Gothic.VR.Services
         public float HeroScriptLookPitch { get; set; }
 
         /// <summary>
-        /// How much of it the player's view tilts along: 0 = the horizon stays level, 1 = all of it.
-        /// </summary>
-        public float HeroScriptViewTilt { get; set; } = 1f;
-
-        /// <summary>
         /// The view is at a cutscene camera (VrCutsceneView): the hero's body stands by itself, seen from outside.
         /// </summary>
         public bool IsViewAtCutsceneCamera { get; set; }

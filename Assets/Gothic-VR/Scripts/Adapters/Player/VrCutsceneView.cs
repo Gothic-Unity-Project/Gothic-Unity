@@ -27,7 +27,8 @@ namespace Gothic.VR.Adapters.Player
     /// Only the picture moves: the tracking space goes to the camera right before rendering and back right after it
     /// (LateUpdate in CutsceneCameraService.ViewOrder, end of the frame). The hero's body, physics, hands and what
     /// NPCs see of him stay where he stands; culling, sound, rain and the spectator camera are at the camera.
-    /// While a script's animation moves the hero's body (VRPlayerService.IsHeroScriptPose), he keeps the view.
+    /// While a script's animation moves the hero's body, he keeps the view and it tilts with his head
+    /// (VrScriptViewTilt).
     /// </summary>
     [DefaultExecutionOrder(CutsceneCameraService.ViewOrder)]
     public class VrCutsceneView : MonoBehaviour
@@ -73,6 +74,7 @@ namespace Gothic.VR.Adapters.Player
         private bool _isPlayerHidden;
 
         private VrCutsceneSubtitles _subtitles;
+        private VrScriptViewTilt _viewTilt;
         private bool _isMonologueShown;
         private TMP_Text _skipHint;
         private VRUiOnTop _uiOnTop;
@@ -98,6 +100,7 @@ namespace Gothic.VR.Adapters.Player
             _rig = GetComponent<IVrRig>();
             _subtitles = new VrCutsceneSubtitles().Inject();
             _subtitles.Initialize();
+            _viewTilt = new VrScriptViewTilt().Inject();
             GlobalEventDispatcher.CutsceneCameraStarted.AddListener(OnCutsceneCameraStarted);
             GlobalEventDispatcher.MenuOpened.AddListener(OnMenuOpened);
             GlobalEventDispatcher.MenuClosed.AddListener(OnMenuClosed);
@@ -251,29 +254,12 @@ namespace Gothic.VR.Adapters.Player
             else if (_isFading)
                 EndFade();
 
-            SetPlayerHidden(_isAtCamera || _vrPlayerService.IsHeroScriptPose);
+            SetPlayerHidden(_isAtCamera || _viewTilt.IsHeroScriptPose);
 
             if (_isAtCamera)
                 MoveTrackingSpace();
-            else if (_vrPlayerService.IsHeroScriptPose)
-                TiltTrackingSpace();
-        }
-
-        /// <summary>
-        /// Through the hero's eyes while a script's animation bends his head back or down (VRPlayerService
-        /// .HeroScriptViewTilt). With a level horizon he saw his own headless body from outside. A view that tilts by
-        /// itself can make players sick - to be tested in the headset.
-        /// </summary>
-        private void TiltTrackingSpace()
-        {
-            var pitch = _vrPlayerService.HeroScriptLookPitch * _vrPlayerService.HeroScriptViewTilt;
-            if (Mathf.Abs(pitch) < 0.1f)
-                return;
-
-            var head = _rig.Camera.transform;
-            var right = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(head.forward, Vector3.up)).normalized;
-            SaveTrackingSpace();
-            _rig.TrackingSpace.RotateAround(head.position, right, -pitch);
+            else
+                _viewTilt.Tilt(_rig, SaveTrackingSpace);
         }
 
         private void SaveTrackingSpace()
@@ -299,7 +285,7 @@ namespace Gothic.VR.Adapters.Player
             if (!_cutsceneCameraService.IsPlaying)
                 return false;
 
-            if (_vrPlayerService.IsHeroScriptPose && !_isLeftToHero)
+            if (_viewTilt.IsHeroScriptPose && !_isLeftToHero)
             {
                 _isLeftToHero = true;
                 Logger.Log("[VrCutsceneView] A script moves the hero - the view stays with his eyes.", LogCat.VR);
@@ -456,7 +442,7 @@ namespace Gothic.VR.Adapters.Player
 
         private IEnumerator RestoreAfterRendering()
         {
-            while (_isAtCamera || _vrPlayerService.IsHeroScriptPose)
+            while (_isAtCamera || _viewTilt.IsHeroScriptPose)
             {
                 yield return _endOfFrame;
                 RestoreTrackingSpace();
