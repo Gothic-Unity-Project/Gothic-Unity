@@ -13,9 +13,10 @@ namespace Gothic.Core.Adapters.Npc
     /// <summary>
     /// An NPC's climbs, worker of NpcJumpFall (new().Inject()) - NpcJumpFall decides the state, this moves the body
     /// along the climb's animations (NpcAnimationSequence).
-    /// - Ledges (chasing NPCs only, called by AttackPlayAni): a ledge in front between STEP_HEIGHT and JUMPMID_HEIGHT
-    ///   (LedgeService.ProbeNpcClimb) is climbed with the JumpUpLow/JumpUpMid animations - only if the model has them
-    ///   (most monsters don't). Up first, then forward onto the ledge.
+    /// - Ledges (a walking or chasing NPC blocked by one, NpcWalkObstacleDomain; a chasing NPC below its target): a
+    ///   ledge in front between STEP_HEIGHT and JUMPMID_HEIGHT (LedgeService.ProbeNpcClimb) is climbed with the
+    ///   JumpUpLow/JumpUpMid animations - only if the model has them (most monsters don't). Up first, then forward
+    ///   onto the ledge.
     /// - Ladders (a NavMesh ladder link): onto the ladder, as many climb cycles as its height takes, off it - the
     ///   animations' own root lift carries the body where they have one, else a plain climb.
     /// </summary>
@@ -68,11 +69,12 @@ namespace Gothic.Core.Adapters.Npc
         private Transform Transform => _body.Transform;
 
         /// <summary>
-        /// A chasing NPC runs into a ledge: climb it if it's higher than a step and not higher than JUMPMID_HEIGHT.
-        /// true: the climb began.
+        /// A walking or chasing NPC runs into a ledge: climb it if it's higher than a step and not higher than
+        /// JUMPMID_HEIGHT. true: the climb began, height is the ledge above the feet.
         /// </summary>
-        public bool TryStartLedge(Vector3 direction)
+        public bool TryStartLedge(Vector3 direction, out float height)
         {
+            height = 0f;
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.0001f)
                 return false;
@@ -90,6 +92,7 @@ namespace Gothic.Core.Adapters.Npc
             if (!_body.HasTrack(animations[0]))
                 return false;
 
+            height = ledge.Height;
             _climbFrom = position;
             _climbTo = ledge.StandPoint + Vector3.up * restHeight;
             _body.TakeOver();

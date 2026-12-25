@@ -40,6 +40,7 @@ namespace Gothic.Core.Adapters.Npc
         [Inject] private readonly NpcService _npcService;
         [Inject] private readonly FightService _fightService;
         [Inject] private readonly WayNetService _wayNetService;
+        [Inject] private readonly NpcRoutineService _npcRoutineService;
         [Inject] private readonly VmService _vmService;
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly PhysicsService _physicsService;
@@ -852,7 +853,7 @@ namespace Gothic.Core.Adapters.Npc
             var currentRoutine = Properties.RoutineCurrent;
             if (currentRoutine != null)
             {
-                var wp = _wayNetService.GetWayNetPoint(currentRoutine.Waypoint);
+                var wp = _npcRoutineService.GetRoutineWayPoint(NpcData);
                 if (wp != null)
                 {
                     gameObject.transform.position = _npcService.GetFreeAreaAtSpawnPoint(wp.Position, gameObject);

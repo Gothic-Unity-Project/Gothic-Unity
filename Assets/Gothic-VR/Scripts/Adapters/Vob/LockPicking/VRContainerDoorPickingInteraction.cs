@@ -79,6 +79,7 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
             StartCoroutine(StartDelayed());
         }
 
+
         private void OnEnable()
         {
             // The first OnEnable runs before Start, which registers then.
@@ -112,6 +113,10 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
         /// </summary>
         public void OnEmptyHandTouched(VrHandSide side)
         {
+            // An NPC opened the locked door (MobLockService.CanNpcOpen): there is nothing to try while it stands open.
+            if (_lockable.MobState > 0)
+                return;
+
             if (_mobLockService.CanHeroOpenWithKey(_lockable.Vob))
             {
                 PlaySound(_vmService.PickLockSuccessSoundName, _vmService.DoorLockSoundName);

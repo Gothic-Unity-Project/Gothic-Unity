@@ -46,6 +46,11 @@ namespace Gothic.Core.Adapters.Animations
         public string DebugPlayAnimation;
 #endif
 
+        /// <summary>
+        /// Co-op spectator: the host moves this NPC (Docs/coop.md). Its animations play here, its root motion doesn't.
+        /// </summary>
+        [NonSerialized] public bool IsCoopPuppet;
+
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly VobService _vobService;
         [Inject] private readonly NpcService _npcService;
@@ -95,6 +100,10 @@ namespace Gothic.Core.Adapters.Animations
         // Re-size only on real pose changes (kneeling, flying, jumps) - not for the few-cm bob of walk cycles.
         private const float _rootColliderUpdateThreshold = 0.05f;
         private float _lastMovementLogTime = -999f;
+        // m the root motion's wall sphere looks beyond the move.
+        private const float _wallProbeMargin = 0.05f;
+        // A wall hit by the slide along another counts when the slide goes into it at least this much (cos ~84 deg).
+        private const float _cornerMinDot = 0.1f;
 
         // Warnings that routine loops would repeat every few frames per NPC (thousands per minute in Khorinis): each
         // one is logged once only, as every log captures a stack trace, also in builds.
@@ -205,16 +214,16 @@ namespace Gothic.Core.Adapters.Animations
             // base MDH instead (e.g. humans.mdh for a skeleton NPC whose bones come from
             // humans_skeleton.mdh) sizes the capsule for the wrong skeleton, causing floating or
             // incorrect terrain contact.
-            var mdsForHeight = string.IsNullOrEmpty(Properties.MdsNameOverlay)
+            var mdsForHeight = string.IsNullOrEmpty(Properties.MdhNameOverlay)
                 ? Properties.MdsNameBase
-                : Properties.MdsNameOverlay;
+                : Properties.MdhNameOverlay;
             var rootHeight = _animationService.GetRootBoneHeight(mdsForHeight);
             if (rootHeight <= 0f)
                 rootHeight = _animationService.GetRootBoneHeight(Properties.MdsNameBase);
             var colliderTransform = PrefabProps.ColliderRootMotion;
 
             Logger.LogEditor($"[SnapDiag] {Go.name} ResizeRootCollider: base={Properties.MdsNameBase} " +
-                $"overlay={Properties.MdsNameOverlay} mdsForHeight={mdsForHeight} rootHeight={rootHeight:F3} " +
+                $"overlays={Properties.MdsOverlays} mdsForHeight={mdsForHeight} rootHeight={rootHeight:F3} " +
                 $"collider={(colliderTransform == null ? "NULL" : "OK")}", LogCat.Animation);
 
             if (rootHeight <= 0f || colliderTransform == null ||
@@ -539,7 +548,7 @@ namespace Gothic.Core.Adapters.Animations
         /// </summary>
         public bool HasAnimation(string animationName)
         {
-            return _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsNameOverlay) != null;
+            return _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsOverlays) != null;
         }
 
         public bool PlayAnimation(string animationName)
@@ -552,7 +561,7 @@ namespace Gothic.Core.Adapters.Animations
             }
 #endif
 
-            var newTrack = _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsNameOverlay);
+            var newTrack = _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsOverlays);
 
             if (newTrack == null)
             {
@@ -604,6 +613,7 @@ namespace Gothic.Core.Adapters.Animations
                 Logger.LogWarning($"More than {AnimationPoseJob.MaxTracks} animations playing on {Go.name} - the lowest layers are skipped.", LogCat.Animation);
             }
 
+            GlobalEventDispatcher.NpcAnimationPlayed.Invoke(NpcData, animationName);
             return true;
         }
 
@@ -619,6 +629,19 @@ namespace Gothic.Core.Adapters.Animations
             var idleName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.Idle, NpcData);
             if (!idleName.EqualsIgnoreCase(missingAnimationName))
                 PlayAnimation(idleName);
+        }
+
+        /// <summary>
+        /// Names of the animations playing (not blending out), e.g. for a co-op spectator joining.
+        /// </summary>
+        public void GetPlayingAnimations(List<string> names)
+        {
+            names.Clear();
+            foreach (var instance in _trackInstances)
+            {
+                if (instance.State is AnimationState.BlendIn or AnimationState.Play)
+                    names.Add(instance.AnimationName);
+            }
         }
 
         private bool IsAlreadyPlaying(AnimationTrack newTrack)
@@ -678,7 +701,7 @@ namespace Gothic.Core.Adapters.Animations
             }
 
             // Not playing right now - resolve via track cache instead of returning a bogus 0-duration.
-            var track = _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsNameOverlay);
+            var track = _animationService.GetTrack(animationName, Properties.MdsNameBase, Properties.MdsOverlays);
             return track?.Duration ?? 0f;
         }
 
@@ -693,6 +716,7 @@ namespace Gothic.Core.Adapters.Animations
 #endif
 
             Logger.LogEditor($"Stopping animation: {animationName}", LogCat.Animation);
+            GlobalEventDispatcher.NpcAnimationStopped.Invoke(NpcData, animationName);
 
             foreach (var instance in _trackInstances)
             {
@@ -809,6 +833,10 @@ namespace Gothic.Core.Adapters.Animations
 
         private void ApplyFinalMovement()
         {
+            // The host's positions move a co-op puppet (CoopPuppetDomain).
+            if (IsCoopPuppet)
+                return;
+
             var finalMovement = Vector3.zero;
             foreach (var instance in _trackInstances)
             {
@@ -846,13 +874,14 @@ namespace Gothic.Core.Adapters.Animations
             Go.transform.localPosition += worldMove;
         }
 
-        private const float _wallProbeRadius = 0.3f;
-        private const float _wallMinNormalY = 0.5f;
-
         /// <summary>
-        /// Root motion moves the NPC transform directly (kinematic while
-        /// walking) - fast runners (scavengers) went into rocks and fell below the world. A sphere at hip height probes
-        /// the move; against a wall only the part along the wall stays. Floors/slopes (normal up) don't block.
+        /// Root motion moves the NPC transform directly - fast runners (scavengers) went into rocks and fell below the
+        /// world. A sphere at hip height probes the move; against a wall only the part along the wall stays, and if
+        /// that part runs into another wall (a corner, a rocky cliff's next face) nothing moves - like the engine's
+        /// failed Npc::tryMove (OpenGothic MoveAlgo). Floors/slopes (normal up) don't block. A fight move has no physics
+        /// (kinematic, no capsule keeps it off the wall): the sphere starts a radius behind the root, as one that
+        /// already touches the wall doesn't see it (SphereCast skips colliders it starts in) - a bandit's strafe went
+        /// into a cliff that way. The ground under the move is NpcJumpFall's (FollowGround, CheckFall).
         /// </summary>
         private Vector3 SlideAlongWalls(Vector3 worldMove)
         {
@@ -865,14 +894,38 @@ namespace Gothic.Core.Adapters.Animations
             if (distance < 0.0001f)
                 return worldMove;
 
-            var radius = Mathf.Min(_wallProbeRadius, RestRootHeight * 0.5f);
-            if (!Physics.SphereCast(Go.transform.position, radius, horizontal / distance, out var hit, distance + 0.05f,
-                    1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) || hit.normal.y >= _wallMinNormalY)
+            var radius = Constants.GetNpcWallProbeRadius(RestRootHeight);
+            // A wall the move doesn't go into (beside it, behind it) doesn't change it.
+            if (!TryGetWall(horizontal / distance, distance, radius, out var wallNormal) ||
+                Vector3.Dot(horizontal, wallNormal) >= 0f)
                 return worldMove;
 
-            var wallNormal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
             var slide = Vector3.ProjectOnPlane(horizontal, wallNormal);
+            var slideDistance = slide.magnitude;
+            // Only a wall the slide runs into stops it - not the one it slides along.
+            if (slideDistance < 0.0001f ||
+                (TryGetWall(slide / slideDistance, slideDistance, radius, out var nextNormal) &&
+                 Vector3.Dot(slide, nextNormal) < -_cornerMinDot * slideDistance))
+                return new Vector3(0f, worldMove.y, 0f);
+
             return new Vector3(slide.x, worldMove.y, slide.z);
+        }
+
+        /// <summary>
+        /// A wall (Default layer, normal.y below Constants.NpcWallMaxNormalY) within distance along direction for the
+        /// hip sphere, cast from a radius behind the root. normal: flattened.
+        /// </summary>
+        private bool TryGetWall(Vector3 direction, float distance, float radius, out Vector3 normal)
+        {
+            normal = Vector3.zero;
+            var origin = Go.transform.position - direction * radius;
+            if (!Physics.SphereCast(origin, radius, direction, out var hit, distance + radius + _wallProbeMargin,
+                    1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) ||
+                hit.normal.y >= Constants.NpcWallMaxNormalY)
+                return false;
+
+            normal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
+            return true;
         }
 
         private void ApplyEvents()
@@ -999,7 +1052,7 @@ namespace Gothic.Core.Adapters.Animations
                 var name = $"T_{scheme}_RANDOM_{i}";
                 if (IsPlaying(name))
                     return; // still taking the last drag
-                if (_animationService.GetTrack(name, Properties.MdsNameBase, Properties.MdsNameOverlay) != null)
+                if (_animationService.GetTrack(name, Properties.MdsNameBase, Properties.MdsOverlays) != null)
                     candidates.Add(name);
             }
             if (candidates.Count > 0)

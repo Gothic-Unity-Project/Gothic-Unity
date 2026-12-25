@@ -59,6 +59,15 @@ namespace Gothic.Core.Models.Container
         /// </summary>
         public int MobState;
 
+        /// <summary>
+        /// A door (not a bed) whose leaf is shut: MobState 0 (-1 counts as 0). From 1 on it is open - opened by an
+        /// NPC's AI_UseMob or the VR hand (VRMobHinge).
+        /// </summary>
+        public bool IsClosedDoor()
+        {
+            return Vob.IsDoor() && MobState <= 0;
+        }
+
 
         [Inject] private readonly VmCacheService _vmCacheService;
         

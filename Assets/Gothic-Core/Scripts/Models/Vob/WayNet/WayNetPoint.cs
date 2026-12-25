@@ -10,8 +10,12 @@ namespace Gothic.Core.Models.Vob.WayNet
     {
         public string Name;
         public Vector3 Position;
+        /// <summary>
+        /// FreePoint: Euler angles of its VOB. WayPoint: the direction it faces (ZenKit's vector, scaled like a
+        /// position).
+        /// </summary>
         public Vector3 Direction;
-        public Quaternion Rotation => Quaternion.Euler(Direction);
+        public virtual Quaternion Rotation => Quaternion.Euler(Direction);
         public bool IsLocked;
 
         public abstract bool IsFreePoint();

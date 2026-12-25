@@ -1,5 +1,6 @@
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using UnityEngine;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
@@ -31,6 +32,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             base.Start();
         }
+
+        // Like the engine (GT_Item): an obstacle is walked around, never climbed.
+        protected override NpcGoToHint GoToHint => NpcGoToHint.Item;
 
         // The item can be picked up meanwhile - then the NPC finishes the walk to where it was.
         protected override Vector3 GetWalkDestination()

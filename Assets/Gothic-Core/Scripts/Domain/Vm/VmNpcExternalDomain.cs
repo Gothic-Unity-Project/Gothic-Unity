@@ -690,18 +690,22 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The scheme name of the mob the NPC uses (only the hero's is known - HeroPerceptionService), e.g. "CHESTBIG".
+        /// The engine's detectedMob for the Npc_*DetectedMob* externals: the hero's from HeroPerceptionService, an
+        /// NPC's from NpcHelperService.GetDetectedMob (the mob it uses, the door it ran into).
+        /// </summary>
+        private ZenKit.Vobs.IVirtualObject GetDetectedMob(NpcInstance npc)
+        {
+            return _support.IsHero(npc)
+                ? _heroPerceptionService.HeroDetectedMob
+                : _npcHelperService.GetDetectedMob(npc?.GetUserData())?.Vob;
+        }
+
+        /// <summary>
+        /// The scheme name of the mob the NPC uses or ran into, e.g. "CHESTBIG", "DOOR" (B_MoveMob).
         /// </summary>
         public string Npc_GetDetectedMob(NpcInstance npc)
         {
-            var mob = _support.IsHero(npc) ? _heroPerceptionService.HeroDetectedMob : null;
-            var visual = mob?.Visual?.Name;
-            if (string.IsNullOrEmpty(visual))
-                return string.Empty;
-            // Like the engine's scheme name: "CHESTBIG_OCCHESTLARGE.MDS" -> "CHESTBIG".
-            var scheme = System.IO.Path.GetFileNameWithoutExtension(visual);
-            var underscore = scheme.IndexOf('_');
-            return (underscore > 0 ? scheme.Substring(0, underscore) : scheme).ToUpperInvariant();
+            return GetDetectedMob(npc).GetVisualScheme();
         }
 
         /// <summary>
@@ -709,9 +713,9 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         public int Npc_IsDetectedMobOwnedByNpc(NpcInstance user, NpcInstance npc)
         {
-            if (!_support.IsHero(user) || npc == null)
+            if (npc == null)
                 return 0;
-            var owner = (_heroPerceptionService.HeroDetectedMob as ZenKit.Vobs.IMovableObject)?.Owner;
+            var owner = (GetDetectedMob(user) as ZenKit.Vobs.IMovableObject)?.Owner;
             var npcName = _gameStateService.GothicVm.GetSymbolByIndex(npc.Index)?.Name;
             return !string.IsNullOrEmpty(owner) && owner.EqualsIgnoreCase(npcName) ? 1 : 0;
         }
@@ -721,9 +725,7 @@ namespace Gothic.Core.Domain.Vm
         /// </summary>
         public int Npc_IsDetectedMobOwnedByGuild(NpcInstance user, int guild)
         {
-            if (!_support.IsHero(user))
-                return 0;
-            var ownerGuild = (_heroPerceptionService.HeroDetectedMob as ZenKit.Vobs.IMovableObject)?.OwnerGuild;
+            var ownerGuild = (GetDetectedMob(user) as ZenKit.Vobs.IMovableObject)?.OwnerGuild;
             if (string.IsNullOrEmpty(ownerGuild))
                 return 0;
             try

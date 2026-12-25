@@ -44,6 +44,7 @@ namespace Gothic.Core.Services.Vobs
         [Inject] private readonly SaveGameService _saveGameService;
         [Inject] private readonly WayNetService _wayNetService;
         [Inject] private readonly VobMeshCullingService _vobMeshCullingService;
+        [Inject] private readonly CutsceneCameraService _cutsceneCameraService;
         
         // Supporter class where the whole Init() logic is outsourced for better readability.
         private readonly VobInitializerDomain _initializerDomain = new VobInitializerDomain().Inject();
@@ -72,6 +73,10 @@ namespace Gothic.Core.Services.Vobs
         public bool HasPendingVobInits => _objectsToInitQueue.Count > 0;
 
         private int _dispatchTriggerDepth;
+
+        public VobVisibilityDomain Visibility { get; } = new(() => Object
+            .FindObjectsByType<VobLoader>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .Select(loader => loader.Container));
         private const int _maxDispatchTriggerDepth = 8;
 
         // Important: All of them are not culled!
@@ -126,7 +131,9 @@ namespace Gothic.Core.Services.Vobs
         {
             _gameStateService.VobsInteractable.Clear();
             _gameStateService.ClearNamedVobs();
+            _cutsceneCameraService.ClearWorld();
             _lastInsertedItems.Clear();
+            Visibility.Clear();
             Logger.ResetWarningsOnce(); // "warn once" means once per world
         }
 
@@ -220,7 +227,10 @@ namespace Gothic.Core.Services.Vobs
         {
             while (true)
             {
-                _objectsToInitQueue.UpdateOrderAroundCamera();
+                if (_cutsceneCameraService.ViewPosition.HasValue)
+                    _objectsToInitQueue.UpdateOrder(_cutsceneCameraService.ViewPosition.Value);
+                else
+                    _objectsToInitQueue.UpdateOrderAroundCamera();
 
                 var initCount = 0;
                 while (_objectsToInitQueue.TryDequeue(out var item))
@@ -327,6 +337,7 @@ namespace Gothic.Core.Services.Vobs
                 _vobTypeParentGOs[type] = newGo;
             }
             
+            _cutsceneCameraService.SetWorldVobs(vobs);
             // Logged once per world load (Quest 2 cost: only the named ones get hover components).
             int plainMobs = 0, namedPlainMobs = 0;
             PreLoadVobs(vobs, ref plainMobs, ref namedPlainMobs);
@@ -339,6 +350,8 @@ namespace Gothic.Core.Services.Vobs
             foreach (var vob in vobs)
             {
                 PreLoadVob(vob);
+                if (vob is ICutsceneCamera cutsceneCamera)
+                    _cutsceneCameraService.Register(cutsceneCamera);
                 if (vob.Type == VirtualObjectType.oCMOB)
                 {
                     plainMobs++;
@@ -686,6 +699,59 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
+        /// Wld_RemoveItem: takes the world item of that instance out of the world and the save. Like the engine it's
+        /// the one the scripts' instance stands for: the one Wld_InsertItem put there last, else the only one - of
+        /// several the one nearest to nearPosition (the hero). Items in a hand or an inventory aren't in the world.
+        /// False if there is none (The Chronicles Of Myrtana: Arwid's sword, Gotfried's papers once read).
+        /// </summary>
+        public bool ExtWldRemoveItem(int itemInstanceIndex, Vector3 nearPosition)
+        {
+            var instanceName = _gameStateService.GothicVm.GetSymbolByIndex(itemInstanceIndex)?.Name;
+            if (instanceName == null)
+                return false;
+
+            var candidates = 0;
+            if (!_lastInsertedItems.TryGetValue(itemInstanceIndex, out var found) || !IsRemovableWorldItem(found) ||
+                !_multiTypeCacheService.VobCache.Contains(found))
+            {
+                found = null;
+                var minDistance = float.MaxValue;
+                foreach (var container in _multiTypeCacheService.VobCache)
+                {
+                    if (container.Vob is not IItem item || !IsRemovableWorldItem(container))
+                        continue;
+                    var itemName = !string.IsNullOrEmpty(item.Instance) ? item.Instance : item.Name;
+                    if (!itemName.EqualsIgnoreCase(instanceName))
+                        continue;
+
+                    candidates++;
+                    var distance = (container.Go.transform.position - nearPosition).sqrMagnitude;
+                    if (distance >= minDistance)
+                        continue;
+                    minDistance = distance;
+                    found = container;
+                }
+            }
+
+            if (found == null)
+            {
+                Logger.Log($"Wld_RemoveItem: no {instanceName} in the world - nothing removed.", LogCat.Vob);
+                return false;
+            }
+
+            Logger.Log($"Wld_RemoveItem: {instanceName} removed" +
+                       (candidates > 1 ? $" (the nearest to the hero of {candidates})." : "."), LogCat.Vob);
+            _lastInsertedItems.Remove(itemInstanceIndex);
+            RemoveWorldItem(found);
+            return true;
+        }
+
+        private static bool IsRemovableWorldItem(VobContainer container)
+        {
+            return container?.Go != null && !container.IsHeldByPlayer;
+        }
+
+        /// <summary>
         /// Wld_InsertObject(visual, point): a plain mob (oCMOB) with that visual at a waypoint or free point.
         /// </summary>
         public void ExtWldInsertObject(string visual, string spawnPoint)
@@ -824,7 +890,9 @@ namespace Gothic.Core.Services.Vobs
             switch (type)
             {
                 // case VirtualObjectType.oCMOB: // FIXME - Needed? e.g. IMovableObject
-                // oCMobDoor excluded: doors use VR hinge physics for interaction, not AI_UseMob (beds: above).
+                // Doors too, like the engine: NPCs open them with AI_UseMob(DOOR, 1) (B_MoveMob). The hero opens them
+                // by hand (VR hinge).
+                case VirtualObjectType.oCMobDoor:
                 case VirtualObjectType.oCMobFire:
                 case VirtualObjectType.oCMobInter:
                 case VirtualObjectType.oCMobBed:
@@ -866,6 +934,10 @@ namespace Gothic.Core.Services.Vobs
                 return;
             }
 
+            // Only the first message of a chain: the triggers it passes on follow from it on every machine.
+            if (_dispatchTriggerDepth == 0)
+                GlobalEventDispatcher.VobTriggerSent.Invoke(name, senderName, false);
+
             _dispatchTriggerDepth++;
             try
             {
@@ -879,6 +951,8 @@ namespace Gothic.Core.Services.Vobs
 
         private void DispatchTriggerInternal(string name, string senderName)
         {
+            var isCutsceneCamera = _cutsceneCameraService.Trigger(name);
+
             if (TryGetMovers(name, out var movers))
             {
                 Logger.Log($"[VobService] DispatchTrigger '{name}' -> mover(s) (OnTrigger)", LogCat.Vob);
@@ -920,7 +994,7 @@ namespace Gothic.Core.Services.Vobs
             }
 
             // TriggerScript, MessageFilter, TriggerZone and MoverController can share a name - all of them react.
-            var isDispatched = false;
+            var isDispatched = isCutsceneCamera;
 
             if (TryGetTriggerVob(_gameStateService.VobsTriggerScript, key, out var triggerScript))
             {
@@ -964,6 +1038,10 @@ namespace Gothic.Core.Services.Vobs
             if (string.IsNullOrEmpty(name))
                 return;
 
+            var isCutsceneCamera = _cutsceneCameraService.Untrigger(name);
+            if (_dispatchTriggerDepth == 0)
+                GlobalEventDispatcher.VobTriggerSent.Invoke(name, senderName, true);
+
             if (TryGetMovers(name, out var movers))
             {
                 Logger.Log($"[VobService] DispatchUntrigger '{name}' -> mover(s) (OnUntrigger)", LogCat.Vob);
@@ -992,7 +1070,8 @@ namespace Gothic.Core.Services.Vobs
                 return;
             }
 
-            Logger.LogWarning($"[VobService] DispatchUntrigger: '{name}' - no handler found", LogCat.Vob);
+            if (!isCutsceneCamera)
+                Logger.LogWarning($"[VobService] DispatchUntrigger: '{name}' - no handler found", LogCat.Vob);
         }
 
         /// <summary>
@@ -1246,8 +1325,16 @@ namespace Gothic.Core.Services.Vobs
             var zm = GetSlotParent(go);
             if (zm == null)
                 return new List<GameObject>();
-            return zm.gameObject.GetAllDirectChildren()
+            var slots = zm.gameObject.GetAllDirectChildren()
                 .Where(i => i.name.ContainsIgnoreCase("ZS"))
+                .ToList();
+            if (slots.Count > 0)
+                return slots;
+
+            // A model whose slots hang deeper (a door's ZS_POS0_FRONT/_BACK next to its leaf): any ZS_ node below it.
+            return go.GetComponentsInChildren<Transform>(true)
+                .Where(i => i.name.StartsWithIgnoreCase("ZS_"))
+                .Select(i => i.gameObject)
                 .ToList();
         }
 

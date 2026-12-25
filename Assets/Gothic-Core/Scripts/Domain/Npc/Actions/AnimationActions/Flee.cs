@@ -2,6 +2,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Npc;
 using UnityEngine;
 using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
@@ -82,6 +83,19 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         protected override Vector3 GetWalkDestination()
         {
             return _destination;
+        }
+
+        // Like the engine (GT_Flee): an obstacle is walked around, never climbed.
+        protected override NpcGoToHint GoToHint => NpcGoToHint.Flee;
+
+        /// <summary>
+        /// Can't get past a low obstacle (a crate, a rock below the wall ray): it stops, the next step looks for a way
+        /// again. (With the flee PR #592 it waits like a cornered one.)
+        /// </summary>
+        protected override void OnBlockedByObstacle()
+        {
+            StopWalk();
+            _startTime = Time.time;
         }
 
         public override void Tick()
