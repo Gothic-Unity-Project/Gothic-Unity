@@ -11,7 +11,7 @@ namespace Gothic.VR.Adapters.Player
     /// The VR hero body's legs and torso play the hero's Gothic animations (idle, walk, run, backwards, strafe,
     /// turn, fall) - sampled from the baked tracks of AnimationService on the main thread. No AnimationSystem: that one
     /// belongs to an NPC (root motion, events, physics capsule). The arms (clavicles down) are left out, they belong to
-    /// the IK; the head is hidden anyway. Simple crossfade: the newest track blends in over the older ones.
+    /// the IK - except while the body plays a scene (IsAnimatingArms); the head is hidden anyway. Simple crossfade: the newest track blends in over the older ones.
     /// </summary>
     public class VRHeroBodyAnimator
     {
@@ -20,9 +20,12 @@ namespace Gothic.VR.Adapters.Player
 
         private readonly AnimationService _animationService;
         private readonly string _mdsBase;
-        // mdh node index -> bone of the body (null = not animated: arms, missing bones).
+        // mdh node index -> bone of the body (null = missing).
         private readonly Transform[] _nodeBones;
         private readonly int _rootNodeIndex;
+        // The arms' nodes with their rest pose, where the IK starts from.
+        private readonly Dictionary<int, ArmRest> _armRests = new();
+        private bool _isAnimatingArms;
         private readonly List<Layer> _layers = new();
         private Layer _overlay;
         private float _overlayTargetWeight;
@@ -30,17 +33,62 @@ namespace Gothic.VR.Adapters.Player
 
         public bool IsValid => _nodeBones != null;
 
+        /// <summary>
+        /// How far the animations hold the whole body above (+) or below (-) its standing height right now, at model scale
+        /// 1 (m). The bones don't show it: the body placement decides the height.
+        /// </summary>
+        public float RootHeight { get; private set; }
+
         // The sound events (*eventSFX, *eventSFXGrnd) the body's animations pass -
         // its steps on the ground, the swim strokes. Only of the animation that leads (weight >= half): while two
         // animations crossfade (walk -> run) both passed their steps - double footsteps.
         public event Action<IEventSoundEffect> SoundEvent;
         private const float _soundEventMinWeight = 0.5f;
         public string MdsBase => _mdsBase;
-        public string MdsOverlay => OverlayOverride ?? ScriptOverlay;
-        // The hero's overlay from the scripts (NpcProperties.MdsNameOverlay) - they can change it at any time.
-        public string ScriptOverlay;
+        // The hero's overlays (NpcProperties.MdsOverlays: the scripts' and the fight talents') - they can change at any
+        // time, the newest one with an animation plays it.
+        public MdsOverlayStack Overlays;
         // A timed overlay of the hero (speed potion: HUMANS_SPRINT.MDS) - its animations come first while it's set.
         public string OverlayOverride;
+
+        /// <summary>
+        /// The scripts gave the hero an overlay of their own (a walk style), not only the fight talents'.
+        /// </summary>
+        public bool HasScriptOverlay => Overlays?.NewestScriptOverlay != null;
+
+        /// <summary>
+        /// The same for the same animations: OverlayOverride and Overlays.Version, e.g. as a cache key.
+        /// </summary>
+        public (string Override, int Version) OverlayKey => (OverlayOverride, Overlays?.Version ?? 0);
+
+        private struct ArmRest
+        {
+            public Transform Bone;
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public Vector3 Scale;
+        }
+
+        /// <summary>
+        /// The arms play the animation too, at their normal length (cutscenes: the body is seen from outside, or a script
+        /// moves it). Otherwise they belong to the IK, which gets them back in their rest pose.
+        /// </summary>
+        public bool IsAnimatingArms
+        {
+            get => _isAnimatingArms;
+            set
+            {
+                if (_isAnimatingArms == value)
+                    return;
+
+                _isAnimatingArms = value;
+                foreach (var rest in _armRests.Values)
+                {
+                    rest.Bone.SetLocalPositionAndRotation(rest.Position, rest.Rotation);
+                    rest.Bone.localScale = rest.Scale;
+                }
+            }
+        }
 
         private class Layer
         {
@@ -53,12 +101,12 @@ namespace Gothic.VR.Adapters.Player
         }
 
 
-        public VRHeroBodyAnimator(AnimationService animationService, string mdsBase, string mdsOverlay,
+        public VRHeroBodyAnimator(AnimationService animationService, string mdsBase, MdsOverlayStack overlays,
             Dictionary<string, Transform> bones)
         {
             _animationService = animationService;
             _mdsBase = mdsBase;
-            ScriptOverlay = mdsOverlay;
+            Overlays = overlays;
 
             var skeleton = animationService.GetSkeleton(mdsBase);
             if (skeleton == null)
@@ -70,9 +118,14 @@ namespace Gothic.VR.Adapters.Player
             {
                 var path = skeleton.Paths[node];
                 var boneName = path.Substring(path.LastIndexOf('/') + 1).ToUpperInvariant();
-                if (IsArmBone(boneName) || !bones.TryGetValue(boneName, out var bone))
+                if (!bones.TryGetValue(boneName, out var bone))
                     continue;
                 _nodeBones[node] = bone;
+                if (IsArmBone(boneName))
+                    _armRests[node] = new ArmRest
+                    {
+                        Bone = bone, Position = bone.localPosition, Rotation = bone.localRotation, Scale = bone.localScale
+                    };
             }
         }
 
@@ -108,18 +161,62 @@ namespace Gothic.VR.Adapters.Player
             return track != null && _layers.Count > 0 && _layers[^1].Track == track && _layers[^1].Weight >= 1f;
         }
 
-        private AnimationTrack GetTrack(string animationName) =>
-            animationName == null ? null : _animationService.GetTrack(animationName, _mdsBase, MdsOverlay);
+        /// <summary>
+        /// The hero's animation: OverlayOverride's first, then his overlays', then his model's.
+        /// </summary>
+        public AnimationTrack GetTrack(string animationName) =>
+            animationName == null ? null : _animationService.GetTrack(animationName, ResolveMds(animationName));
+
+        /// <summary>
+        /// When the animation's DEF_FIGHTMODE event comes (seconds from its start, at speed 1) - the drawn weapon
+        /// changes place from the body slot to the hand or back then. -1 without one.
+        /// </summary>
+        public float GetFightModeEventTime(string animationName)
+        {
+            var track = GetTrack(animationName);
+            if (track?.EventTags == null)
+                return -1f;
+            foreach (var eventTag in track.EventTags)
+            {
+                if (eventTag.Type == ZenKit.EventType.SetFightMode)
+                    return track.GetEventTime(eventTag.Frame);
+            }
+            return -1f;
+        }
+
+        /// <summary>
+        /// The animation played back to front (AnimationService.GetReversedAnimationName), null without it.
+        /// </summary>
+        public string GetReversedAnimationName(string animationName) =>
+            animationName == null
+                ? null
+                : _animationService.GetReversedAnimationName(animationName, ResolveMds(animationName));
+
+        private string ResolveMds(string animationName)
+        {
+            if (OverlayOverride != null && _animationService.GetTrack(animationName, OverlayOverride) != null)
+                return OverlayOverride;
+            return _animationService.ResolveMds(animationName, _mdsBase, Overlays);
+        }
 
         /// <summary>
         /// Crossfades to the animation (if not already the current one). Speed scales the playback, e.g. to the real
         /// walking speed so the feet don't slide.
         /// </summary>
+        /// <summary>
+        /// The last animation Play() started (or keeps), with its speed - co-op shows the same on the other side.
+        /// </summary>
+        public string CurrentAnimation { get; private set; }
+        public float CurrentSpeed { get; private set; } = 1f;
+
         public bool Play(string animationName, float speed = 1f, bool isForcedLoop = false)
         {
             var track = GetTrack(animationName);
             if (track == null)
                 return false;
+
+            CurrentAnimation = animationName;
+            CurrentSpeed = speed;
 
             if (_layers.Count > 0 && _layers[^1].Track == track)
             {
@@ -151,7 +248,7 @@ namespace Gothic.VR.Adapters.Player
         public bool IsFromOverlayOverride(string animationName)
         {
             return OverlayOverride != null && animationName != null &&
-                   _animationService.GetTrack(animationName, null, OverlayOverride) != null;
+                   _animationService.GetTrack(animationName, OverlayOverride) != null;
         }
 
         public void Update(float deltaTime)
@@ -201,10 +298,7 @@ namespace Gothic.VR.Adapters.Player
             var isWrapped = time < previousTime;
             foreach (var sfx in track.SoundEffects)
             {
-                var eventFrame = (float)Math.Round((sfx.Frame - track.FirstFrame) * (track.Fps / track.FpsSource));
-                if (track.Direction == AnimationDirection.Backward)
-                    eventFrame = track.FrameCount - 1 - eventFrame;
-                eventFrame = Mathf.Clamp(eventFrame, 0, track.FrameCount - 1);
+                var eventFrame = track.GetEventFrame(sfx.Frame);
                 var isCrossed = isWrapped
                     ? eventFrame > previousFrame || eventFrame <= frame
                     : eventFrame > previousFrame && eventFrame <= frame;
@@ -228,6 +322,15 @@ namespace Gothic.VR.Adapters.Player
                     _overlay.Track = track;
             }
             _overlayTargetWeight = track != null ? Mathf.Clamp01(weight) : 0f;
+        }
+
+        /// <summary>
+        /// Off at once: somebody else poses the body now. The crawl went on over the hero getting up on a beach.
+        /// </summary>
+        public void ClearOverlay()
+        {
+            _overlay = null;
+            _overlayTargetWeight = 0f;
         }
 
         private void UpdateOverlay(float deltaTime)
@@ -274,7 +377,7 @@ namespace Gothic.VR.Adapters.Player
                 if (node < 0 || node >= _nodeBones.Length)
                     continue;
                 var boneTransform = _nodeBones[node];
-                if (boneTransform == null)
+                if (boneTransform == null || (!_isAnimatingArms && _armRests.ContainsKey(node)))
                     continue;
 
                 var rotation = Quaternion.Slerp(track.Rotations[frameA * track.BoneCount + bone],
@@ -283,12 +386,16 @@ namespace Gothic.VR.Adapters.Player
                     ? rotation
                     : Quaternion.Slerp(boneTransform.localRotation, rotation, weight);
 
-                // The root's height is taken over by the body placement (neck under the goggles).
-                if (node == _rootNodeIndex)
-                    continue;
-
                 var position = Vector3.Lerp(track.Positions[frameA * track.BoneCount + bone],
                     track.Positions[frameB * track.BoneCount + bone], t);
+
+                // The root's height is taken over by the body placement (neck under the goggles).
+                if (node == _rootNodeIndex)
+                {
+                    RootHeight = Mathf.Lerp(RootHeight, position.y, weight);
+                    continue;
+                }
+
                 boneTransform.localPosition = weight >= 1f
                     ? position
                     : Vector3.Lerp(boneTransform.localPosition, position, weight);

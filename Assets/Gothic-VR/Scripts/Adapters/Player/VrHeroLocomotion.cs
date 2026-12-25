@@ -72,13 +72,13 @@ namespace Gothic.VR.Adapters.Player
 
         // A missing animation (and the animator's overlay) -> its forward loop played back to front, or null - asked
         // every frame while it's missing (e.g. no S_SNEAKBL). Per built body (Bind).
-        private readonly Dictionary<(string, string), string> _missingAnimationFallbacks = new();
+        private readonly Dictionary<(string, (string, int)), string> _missingAnimationFallbacks = new();
 
         // The speeds were last read for this overlay and scale (-1: read again). The scale follows the head height
         // every frame - only a change by more than this share (5 %) reads them again, so nodding or a physical duck
         // doesn't change the speeds mid-stride.
         private const float _speedsScaleTolerance = 0.05f;
-        private string _speedsOverlay;
+        private (string Override, int Version) _speedsOverlay;
         private float _speedsScale = -1f;
         private bool _isMissingSpeedLogged;
 
@@ -196,8 +196,8 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private void UpdateSpeeds(float scale)
         {
-            var overlay = _animator.MdsOverlay;
-            var isNewOverlay = !string.Equals(overlay, _speedsOverlay) || _speedsScale < 0f;
+            var overlay = _animator.OverlayKey;
+            var isNewOverlay = overlay != _speedsOverlay || _speedsScale < 0f;
             if (!isNewOverlay && Mathf.Abs(scale - _speedsScale) <= _speedsScale * _speedsScaleTolerance)
                 return;
             _speedsOverlay = overlay;
@@ -212,7 +212,7 @@ namespace Gothic.VR.Adapters.Player
                 {
                     _isMissingSpeedLogged = true;
                     Logger.LogWarning($"[VRHeroBody] No moving {_walkAnimation} ({walk:F2} m/s) or {_runAnimation} " +
-                                      $"({run:F2} m/s) in {_animator.MdsBase}/{overlay} - the rig keeps its own " +
+                                      $"({run:F2} m/s) in {_animator.MdsBase}/{_animator.Overlays} - the rig keeps its own " +
                                       "speeds.", LogCat.VR);
                 }
                 return;
@@ -229,7 +229,7 @@ namespace Gothic.VR.Adapters.Player
                 _animator.IsFromOverlayOverride(_runAnimation), runJump * factor);
             _heroSpeedService.HeroBodySpeeds = speeds;
             if (isNewOverlay)
-                Logger.Log($"[VRHeroBody] Speeds of {_animator.MdsBase}/{overlay} at scale {scale:F2}: {speeds}" +
+                Logger.Log($"[VRHeroBody] Speeds of {_animator.MdsBase}/{_animator.OverlayOverride ?? _animator.Overlays?.ToString()} at scale {scale:F2}: {speeds}" +
                            (speeds.IsSpeedOverlayRun ? " (the overlay's own run)" : ""), LogCat.VR);
         }
 
@@ -242,7 +242,7 @@ namespace Gothic.VR.Adapters.Player
             if (animation == null)
                 return null;
 
-            var key = (animation, _animator.MdsOverlay);
+            var key = (animation, _animator.OverlayKey);
             if (_missingAnimationFallbacks.TryGetValue(key, out var fallback))
                 return fallback;
 
@@ -408,7 +408,7 @@ namespace Gothic.VR.Adapters.Player
         /// </summary>
         private string GetReversedAnimationName(string animation)
         {
-            return _animationService.GetReversedAnimationName(animation, _animator.MdsBase, _animator.MdsOverlay);
+            return _animator.GetReversedAnimationName(animation);
         }
     }
 }

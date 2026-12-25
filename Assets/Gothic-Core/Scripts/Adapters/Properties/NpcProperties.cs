@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
+using Gothic.Core.Extensions;
+using Gothic.Core.Models.Animations;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
@@ -34,6 +36,8 @@ namespace Gothic.Core.Adapters.Properties
         // tells the listeners (NpcEquipmentChanged, e.g. the weapons on the VR hero body).
         public IReadOnlyList<ItemInstance> EquippedItems => WritableEquippedItems;
         internal readonly List<ItemInstance> WritableEquippedItems = new();
+        // The armor the instance constructor put on - its on_equip didn't run, its on_unequip won't (EquipDomain).
+        public int CreationArmor = -1;
         // The mesh of the used item in its slot (DEF_INSERT_ITEM: the food, the mob's item). Only this object goes when
         // the item is put away - never the rest of the slot, a drawn weapon in the same hand stays.
         public GameObject UsedItemGo;
@@ -56,18 +60,14 @@ namespace Gothic.Core.Adapters.Properties
         // Visual
         public string MdmName;
         public string MdsNameBase;
-        public string MdsNameOverlay;
-        // Stores the overlay set by Daedalus routines (Mdl_ApplyOverlayMds). DrawWeapon temporarily
-        // replaces MdsNameOverlay with a combat overlay; UndrawWeapon restores from this.
-        public string MdsNameRoutineOverlay;
-        // All overlays the scripts applied, newest last. Only the newest one's animations are used
-        // (MdsNameRoutineOverlay); the others come back when it's removed (Mdl_RemoveOverlayMDS).
-        public readonly List<string> MdsScriptOverlays = new();
-        public string[] MdsNames => new[] { MdsNameBase, MdsNameOverlay };
+        // The overlays, newest last: the scripts' (Mdl_ApplyOverlayMds) and the fight talents' (Npc_SetTalentSkill).
+        // The newest one with an animation plays it (AnimationService.GetTrack).
+        public readonly MdsOverlayStack MdsOverlays = new();
 
         // An MDS file has always an MDH file named identically
         public string MdhNameBase => MdsNameBase;
-        public string MdhNameOverlay => MdsNameOverlay;
+        // The newest overlay of the scripts builds the body (e.g. a skeleton's HUMANS_SKELETON.MDS).
+        public string MdhNameOverlay => MdsOverlays.NewestScriptOverlay;
 
         public ExtSetVisualBodyData BodyData;
 
@@ -83,6 +83,16 @@ namespace Gothic.Core.Adapters.Properties
         // Until when (Time.time) this NPC - the hero - counts as starting a
         // melee hit (the engine's isPrehit(): an attack animation before its hit frame).
         public float MeleePrehitUntil = float.MinValue;
+        // The VR hero has no animated body: the attack animation his swing or hit stands for (S_FISTATTACK,
+        // S_1HATTACK, S_2HATTACK) and until when (Time.time) it plays - scripts ask for it (AniIsActive).
+        public string HeroAttackAnimation;
+        public float HeroAttackAnimationUntil = float.MinValue;
+
+        public bool IsHeroAttackAnimationPlaying(string animationName)
+        {
+            return HeroAttackAnimation != null && UnityEngine.Time.time <= HeroAttackAnimationUntil &&
+                   HeroAttackAnimation.EqualsIgnoreCase(animationName);
+        }
         // Until when (Time.time) the hero's hit keeps this NPC stumbling (the engine's stumble) - no new fight move
         // starts before (AttackPlayAni).
         public float HitStumbleUntil = float.MinValue;
@@ -157,6 +167,11 @@ namespace Gothic.Core.Adapters.Properties
         // Starts as BS_STAND, not 0: BS_STAND carries flags (interruptable, free hands), so 0 is no body state and
         // C_BodyStateContains(npc, BS_STAND) was false for every NPC (and the hero) until a walk action ran.
         public VmGothicEnums.BodyState BodyState = VmGothicEnums.BodyState.BsStand;
+
+        /// <summary>
+        /// Time.time when his jump from the ship is over (PlayAni.CutsceneJump), see NpcAiService.ExtGetBodyState.
+        /// </summary>
+        public float CutsceneJumpEndTime = float.MinValue;
 
         /// <summary>
         /// The loop of somebody leaning on a wall or sitting on the ground (AI_PlayAniBS with BS_SIT, e.g. S_LEAN): as

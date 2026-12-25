@@ -298,7 +298,9 @@ namespace Gothic.Core.Services.Npc
 
             if (npcGo == null)
             {
-                Logger.LogWarning($"ExtNpcGetDistToWp: npcGo is null for npc={npc?.GetName(NpcNameSlot.Slot0)} waypoint={waypointName}", LogCat.Npc);
+                // Once each: mods ask every frame (Dolina Zombie's main loop).
+                Logger.LogWarningOnce($"DistToWp.Npc.{waypointName}", "ExtNpcGetDistToWp: npcGo is null for " +
+                    $"npc={npc?.GetName(NpcNameSlot.Slot0)} waypoint={waypointName}", LogCat.Npc);
                 return int.MaxValue;
             }
 
@@ -306,7 +308,8 @@ namespace Gothic.Core.Services.Npc
 
             if (waypoint == null)
             {
-                Logger.LogWarning($"ExtNpcGetDistToWp: waypoint '{waypointName}' not found for npc={npc?.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
+                Logger.LogWarningOnce($"DistToWp.Point.{waypointName}", "ExtNpcGetDistToWp: waypoint " +
+                    $"'{waypointName}' not found for npc={npc?.GetName(NpcNameSlot.Slot0)}", LogCat.Npc);
                 return int.MaxValue;
             }
 

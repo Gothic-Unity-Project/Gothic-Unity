@@ -57,6 +57,7 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly NpcRoutineService _npcRoutineService;
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly MobAnimationService _mobAnimationService;
+        [Inject] private readonly AnimationService _animationService;
 
         
         // Supporter class where the whole Init() logic is outsourced for better readability.
@@ -257,8 +258,12 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtMdlSetVisual(NpcInstance npc, string visual)
         {
-            var props = npc.GetUserData().Props;
+            var container = npc.GetUserData();
+            var props = container.Props;
+            var oldVisual = props.MdsNameBase;
             props.MdsNameBase = visual;
+            // Talents set before the visual (or for another model) get the overlays of this one.
+            _animationService.ChangeTalentOverlaysModel(container, oldVisual);
         }
 
         public void ExtSetVisualBody(ExtSetVisualBodyData data)
@@ -285,7 +290,10 @@ namespace Gothic.Core.Services.Npc
                 }
 
                 _npcInventoryService.EquipItemWithEffects(data.Npc, armorData, deferItemFunctions: true);
-                props.MdmName = armorData.VisualChange;
+                // A hood or helmet given as the armor changes no body (Dolina Zombie's executioner zombies never appeared).
+                props.MdmName = string.IsNullOrEmpty(armorData.VisualChange) || armorData.IsHelmet()
+                    ? data.Body
+                    : armorData.VisualChange;
             }
             else
             {
@@ -463,9 +471,9 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The one place where an NPC loses hit points outside of a melee hit (a script, drowning, a damage zone): at 0
-        /// it goes down - FightService decides how (HitPointsDepleted: death, ZS_Dead, experience).
-        /// Never below 0, never above the NPC's maximum.
+        /// The one place where an NPC loses hit points outside of a hit (a script, drowning, a damage zone): at 0 it
+        /// goes down - FightService decides how (HitPointsDepleted: death, ZS_Dead, experience). A script hook during a
+        /// hit goes through TakeOverScriptWrites. Never below 0, never above the NPC's maximum.
         /// </summary>
         public void ReduceHitPoints(NpcContainer npc, int amount)
         {
@@ -477,7 +485,50 @@ namespace Gothic.Core.Services.Npc
 
             SetAttribute(npc, NpcAttribute.HitPoints, hitPoints);
             if (hitPoints == 0)
-                GlobalEventDispatcher.HitPointsDepleted.Invoke(npc);
+                RaiseHitPointsDepleted(npc);
+        }
+
+        /// <summary>
+        /// The NPC's hit points are gone outside of a hit's own damage: FightService decides how it goes down. The one
+        /// raiser of HitPointsDepleted.
+        /// </summary>
+        private static void RaiseHitPointsDepleted(NpcContainer npc)
+        {
+            GlobalEventDispatcher.HitPointsDepleted.Invoke(npc);
+        }
+
+        /// <summary>
+        /// Scripts wrote into these NPCs' instances themselves, not through an external (a LeGo engine hook during a
+        /// hit: life steal heals the hero, a buff raises protection, a boss heals): what they changed since the
+        /// snapshot is copied to the vobs, which our damage and health bars read. Only that - other values may differ
+        /// on purpose. An NPC whose last hit points the scripts took goes down (HitPointsDepleted), not the hit's
+        /// victim: its hit decides (FightService.GoDown).
+        /// </summary>
+        public void TakeOverScriptWrites(IReadOnlyList<NpcStatsSnapshot> before, NpcContainer hitVictim)
+        {
+            foreach (var snapshot in before)
+            {
+                var npc = snapshot.Npc;
+                var hadHitPoints = npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) > 0;
+                for (var i = 0; i < snapshot.Attributes.Length; i++)
+                {
+                    var value = npc.Instance.GetAttribute((NpcAttribute)i);
+                    if (value != snapshot.Attributes[i])
+                        SetAttribute(npc, (NpcAttribute)i, value);
+                }
+                for (var i = 0; i < snapshot.Protections.Length; i++)
+                {
+                    var value = npc.Instance.GetProtection((DamageType)i);
+                    if (value != snapshot.Protections[i])
+                        npc.Vob.SetProtection(i, value);
+                }
+
+                if (npc == hitVictim || !hadHitPoints || npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) > 0)
+                    continue;
+                Logger.Log($"[NpcService] A script hook took the last hit points of " +
+                           $"{npc.Instance.GetName(NpcNameSlot.Slot0)}", LogCat.Fight);
+                RaiseHitPointsDepleted(npc);
+            }
         }
 
         /// <summary>
@@ -663,37 +714,42 @@ namespace Gothic.Core.Services.Npc
             _npcLookService.SetFatness(container, fatness);
         }
 
+        /// <summary>
+        /// The overlay becomes the newest: its animations win over all others (also the fight talents').
+        /// </summary>
         public void ExtApplyOverlayMds(NpcInstance npc, string overlayName)
         {
-            var props = npc.GetUserData().Props;
-            // Applied again, it's the newest one - not there twice: one removal ends it.
-            props.MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlayName));
-            props.MdsScriptOverlays.Add(overlayName);
-            props.MdsNameOverlay = overlayName;
-            props.MdsNameRoutineOverlay = overlayName;
+            var container = npc?.GetUserData();
+            if (container?.Props == null)
+                return;
+
+            container.Props.MdsOverlays.Apply(overlayName);
+            LogOverlays(npc, container, $"{overlayName} applied");
         }
 
         /// <summary>
-        /// The overlay applied before it - or the model's own animations - are used again. With a weapon drawn, its
-        /// combat overlay stays until it's put away (DrawWeapon, UndrawWeapon).
+        /// The overlay applied before it - or the model's own animations - are used again.
         /// </summary>
         public void ExtRemoveOverlayMds(NpcInstance npc, string overlayName)
         {
-            var props = npc?.GetUserData()?.Props;
+            var container = npc?.GetUserData();
             // Scripts remove overlays just in case (New Balance: every weapon on equip).
-            if (props == null || props.MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlayName)) == 0)
+            if (container?.Props == null || !container.Props.MdsOverlays.Remove(overlayName))
                 return;
 
-            var isCombatOverlay = !string.Equals(props.MdsNameOverlay, props.MdsNameRoutineOverlay,
-                StringComparison.OrdinalIgnoreCase);
-            props.MdsNameRoutineOverlay = props.MdsScriptOverlays.LastOrDefault();
-            if (!isCombatOverlay)
-                props.MdsNameOverlay = props.MdsNameRoutineOverlay;
+            LogOverlays(npc, container, $"{overlayName} removed");
+        }
 
-            // NPCs change them all the time (weapon skills) - of interest is how the player moves.
+        /// <summary>
+        /// NPCs change them all the time (on spawn, weapon skills) - of interest is how the player moves.
+        /// </summary>
+        private void LogOverlays(NpcInstance npc, NpcContainer container, string change)
+        {
+            var message = $"[NpcService] {container.Vob?.Name}: overlay {change}, now {container.Props.MdsOverlays}";
             if (npc.IsHero(_gameStateService.GothicVm))
-                Logger.Log($"[NpcService] Hero: overlay {overlayName} removed, now {props.MdsNameOverlay ?? "none"}",
-                    LogCat.Npc);
+                Logger.Log(message, LogCat.Npc);
+            else
+                Logger.LogEditor(message, LogCat.Npc);
         }
 
         public void ExtNpcSetToFistMode(NpcInstance npc)
@@ -1061,8 +1117,6 @@ namespace Gothic.Core.Services.Npc
             var prefabProps = npc?.PrefabProps;
             if (prefabProps == null)
                 return;
-
-            _mobAnimationService.Stop(prefabProps.CurrentInteractable, npc);
 
             var mob = prefabProps.CurrentInteractable;
             _mobAnimationService.Stop(mob, npc);

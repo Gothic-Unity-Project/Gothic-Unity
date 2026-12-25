@@ -35,6 +35,10 @@ namespace Gothic.Core.Services.Npc
         private const string _reversedSuffix = "_REVERSED";
         private readonly Dictionary<string, string> _reversedNames = new(StringComparer.OrdinalIgnoreCase);
 
+        // Per MDS name (any spelling): the animations its aniDisable hides (null: none), whether the file exists.
+        private readonly Dictionary<string, HashSet<string>> _disabledByMds = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, bool> _hasModelScript = new(StringComparer.OrdinalIgnoreCase);
+
         // Track cache, two levels: MDS name (as passed by callers, any casing/extension) -> animation name -> track.
         // Both levels ignore case, so the per-PlayAnimation hot path runs without any string normalization
         // allocations (ToLower/extension stripping) - important on mobile chipsets (GC pressure).
@@ -86,16 +90,153 @@ namespace Gothic.Core.Services.Npc
 
 
         /// <summary>
-        /// Try to load animation based on both MDS values: overlay + base.
+        /// The NPC's animation: from the newest overlay that has it, else from the base MDS (ResolveMds).
         /// </summary>
-        public AnimationTrack GetTrack(string animName, string mdsBase, string mdsOverlay)
+        public AnimationTrack GetTrack(string animName, string mdsBase, MdsOverlayStack overlays)
         {
-            var track = GetTrack(animName, mdsOverlay);
-            if (track == null)
+            return GetTrack(animName, ResolveMds(animName, mdsBase, overlays));
+        }
+
+        /// <summary>
+        /// The MDS an NPC plays the animation from, like the engine: the newest overlay that has it. An overlay's
+        /// aniDisable ("T_X") hides it from the older overlays and the base MDS - the model has none then. Null if no
+        /// MDS has it. Remembered per NPC (MdsOverlayStack) until its overlays change - no list walk per frame.
+        /// </summary>
+        [CanBeNull]
+        public string ResolveMds(string animName, string mdsBase, MdsOverlayStack overlays)
+        {
+            if (animName == null)
+                return null;
+            if (overlays == null || overlays.Count == 0)
+                return GetTrack(animName, mdsBase) != null ? mdsBase : null;
+            if (overlays.TryGetSource(animName, mdsBase, out var cached))
+                return cached;
+
+            string source = null;
+            var isDisabled = false;
+            for (var i = overlays.Count - 1; i >= 0; i--)
             {
-                track = GetTrack(animName, mdsBase);
+                var overlay = overlays[i];
+                if (GetTrack(animName, overlay) != null)
+                {
+                    source = overlay;
+                    break;
+                }
+                if (IsDisabled(animName, overlay))
+                {
+                    isDisabled = true;
+                    Logger.LogEditor($"[AnimationService] {animName} disabled by overlay {overlay} (aniDisable).",
+                        LogCat.Animation);
+                    break;
+                }
             }
-            return track;
+            if (source == null && !isDisabled && GetTrack(animName, mdsBase) != null)
+                source = mdsBase;
+
+            overlays.SetSource(animName, source);
+            return source;
+        }
+
+        /// <summary>
+        /// The overlay MDS hides the animation of the ones below (aniDisable). Read once per MDS.
+        /// </summary>
+        private bool IsDisabled(string animName, string mdsName)
+        {
+            if (!_disabledByMds.TryGetValue(mdsName, out var disabled))
+            {
+                var mds = _resourceCacheService.TryGetModelScript(mdsName, printNotFoundWarning: false);
+                if (mds != null && mds.DisabledAnimationsCount > 0)
+                    disabled = new HashSet<string>(mds.DisabledAnimations, StringComparer.OrdinalIgnoreCase);
+                _disabledByMds[mdsName] = disabled;
+            }
+            return disabled != null && disabled.Contains(animName);
+        }
+
+        /// <summary>
+        /// The model script exists (e.g. a fight talent's overlay, which monsters don't have). Asked once per name.
+        /// </summary>
+        public bool HasModelScript(string mdsName)
+        {
+            if (string.IsNullOrEmpty(mdsName))
+                return false;
+            if (!_hasModelScript.TryGetValue(mdsName, out var exists))
+            {
+                exists = _resourceCacheService.TryGetModelScript(mdsName, printNotFoundWarning: false) != null;
+                _hasModelScript[mdsName] = exists;
+            }
+            return exists;
+        }
+
+        /// <summary>
+        /// The fight talent's overlay of the NPC's model for the skill level (the engine's oCNpc::SetTalentSkill,
+        /// OpenGothic Npc::invalidateTalentOverlays): the other level's goes, a new one becomes the newest overlay - one
+        /// the scripts apply later (a fighting style) still wins over it. The same level keeps its place. Models
+        /// without one (monsters) get none. isMissingOldest: a missing one goes below all others (older saves).
+        /// </summary>
+        public bool UpdateTalentOverlay(NpcContainer npc, VmGothicEnums.Talent talent, int level,
+            bool isMissingOldest = false)
+        {
+            var props = npc?.Props;
+            if (props == null)
+                return false;
+
+            var overlays = props.MdsOverlays;
+            var wanted = MdsOverlayStack.GetTalentOverlayName(props.MdsNameBase, talent, level);
+            if (wanted != null && !HasModelScript(wanted))
+                wanted = null;
+
+            var isChanged = false;
+            foreach (var name in MdsOverlayStack.GetTalentOverlayNames(props.MdsNameBase, talent))
+            {
+                if (!name.EqualsIgnoreCase(wanted))
+                    isChanged |= overlays.Remove(name);
+            }
+
+            if (wanted != null && !overlays.Contains(wanted))
+            {
+                if (isMissingOldest)
+                    overlays.InsertOldest(wanted);
+                else
+                    overlays.Apply(wanted);
+                isChanged = true;
+            }
+
+            if (isChanged)
+                Logger.LogEditor($"[AnimationService] {npc.Vob?.Name}: {talent} skill {level} - overlays " +
+                                 $"{overlays}", LogCat.Animation);
+            return isChanged;
+        }
+
+        /// <summary>
+        /// UpdateTalentOverlay for all fight talents with the NPC's skills (VOB talents).
+        /// </summary>
+        public void UpdateTalentOverlays(NpcContainer npc, bool isMissingOldest = false)
+        {
+            if (npc?.Vob == null)
+                return;
+
+            foreach (var talent in MdsOverlayStack.TalentsWithOverlay)
+                UpdateTalentOverlay(npc, talent, npc.Vob.GetTalent((int)talent)?.Skill ?? 0, isMissingOldest);
+        }
+
+        /// <summary>
+        /// The model changed (Mdl_SetVisual): the old model's talent overlays go, the new model's come.
+        /// </summary>
+        public void ChangeTalentOverlaysModel(NpcContainer npc, string oldMdsBase)
+        {
+            var props = npc?.Props;
+            if (props == null)
+                return;
+
+            if (!string.IsNullOrEmpty(oldMdsBase) && !oldMdsBase.EqualsIgnoreCase(props.MdsNameBase))
+            {
+                foreach (var talent in MdsOverlayStack.TalentsWithOverlay)
+                {
+                    foreach (var name in MdsOverlayStack.GetTalentOverlayNames(oldMdsBase, talent))
+                        props.MdsOverlays.Remove(name);
+                }
+            }
+            UpdateTalentOverlays(npc);
         }
 
         /// <summary>
@@ -161,13 +302,16 @@ namespace Gothic.Core.Services.Npc
         /// walk). Registered next to the real tracks under "{animName}_REVERSED" - share the baked samples, root motion
         /// runs the other way. Returns the name to play, or null if the animation doesn't exist.
         /// </summary>
-        public string GetReversedAnimationName(string animName, string mdsBase, string mdsOverlay)
+        public string GetReversedAnimationName(string animName, string mdsBase, MdsOverlayStack overlays)
         {
-            // The overlay's track wins over the base's, like in GetTrack. No array/name allocation for a cached one.
-            return GetReversedAnimationName(animName, mdsOverlay) ?? GetReversedAnimationName(animName, mdsBase);
+            // Reversed from the MDS that plays the animation, like GetTrack. No name allocation for a cached one.
+            return GetReversedAnimationName(animName, ResolveMds(animName, mdsBase, overlays));
         }
 
-        private string GetReversedAnimationName(string animName, string mdsName)
+        /// <summary>
+        /// GetReversedAnimationName of one MDS.
+        /// </summary>
+        public string GetReversedAnimationName(string animName, string mdsName)
         {
             if (mdsName == null)
                 return null;
@@ -223,20 +367,27 @@ namespace Gothic.Core.Services.Npc
         /// How far the animation lifts the root bone from its first to its last frame (e.g. one ladder climb cycle).
         /// 0 if unknown.
         /// </summary>
-        public float GetRootHeightChange(string animName, string mdsBase, string mdsOverlay)
+        public float GetRootHeightChange(string animName, string mdsBase, MdsOverlayStack overlays)
         {
-            return TryGetRootHeightOffsets(animName, mdsBase, mdsOverlay, out var first, out var last) ? last - first : 0f;
+            return TryGetRootHeightOffsets(animName, mdsBase, overlays, out var first, out var last) ? last - first : 0f;
         }
 
         /// <summary>
         /// Root bone height offset (from the rest height) at the first and last played frame - the pose offset
         /// AnimationSystem applies on top of the NPC's position (reversed tracks start at their last baked frame).
         /// </summary>
-        public bool TryGetRootHeightOffsets(string animName, string mdsBase, string mdsOverlay, out float first,
+        public bool TryGetRootHeightOffsets(string animName, string mdsBase, MdsOverlayStack overlays, out float first,
             out float last)
         {
+            return TryGetRootHeightOffsets(GetTrack(animName, mdsBase, overlays), mdsBase, out first, out last);
+        }
+
+        /// <summary>
+        /// TryGetRootHeightOffsets of a track of the model (mdsBase: its skeleton).
+        /// </summary>
+        public bool TryGetRootHeightOffsets(AnimationTrack track, string mdsBase, out float first, out float last)
+        {
             first = last = 0f;
-            var track = GetTrack(animName, mdsBase, mdsOverlay);
             var skeleton = GetSkeleton(mdsBase);
             if (track == null || skeleton == null || track.BakedFrameCount < 2 || !track.Positions.IsCreated)
                 return false;
@@ -254,7 +405,10 @@ namespace Gothic.Core.Services.Npc
             return false;
         }
 
-        private AnimationTrack GetTrack(string animName, string mdsName)
+        /// <summary>
+        /// The animation of one MDS (no overlays). Null if the MDS doesn't have it.
+        /// </summary>
+        public AnimationTrack GetTrack(string animName, string mdsName)
         {
             if (mdsName == null)
             {
@@ -697,7 +851,7 @@ namespace Gothic.Core.Services.Npc
             for (var i = 0; i < _paradeNames.Length; i++)
             {
                 var name = $"t_{weaponStateString}{_paradeNames[(first + i) % _paradeNames.Length]}";
-                if (GetTrack(name, npc.Props.MdsNameBase, npc.Props.MdsNameOverlay) != null)
+                if (GetTrack(name, npc.Props.MdsNameBase, npc.Props.MdsOverlays) != null)
                     return name;
             }
 
@@ -781,18 +935,18 @@ namespace Gothic.Core.Services.Npc
             // Wading has no own idle animation in the assets (only the WalkW move/turn/strafe loops exist).
             // Stand with the on-land Walk idle instead.
             if (type == VmGothicEnums.AnimationType.Idle && walkMode == VmGothicEnums.WalkMode.Water &&
-                GetTrack(animationName, npc.Props.MdsNameBase, npc.Props.MdsNameOverlay) == null)
+                GetTrack(animationName, npc.Props.MdsNameBase, npc.Props.MdsOverlays) == null)
             {
                 animationName = GetIdleAnimationName(weaponStateString, "WALK");
             }
 
             // Some monsters like Gobbo are *W1H* with their Mace, but the animations are *Fist* only.
-            if (GetTrack(animationName, npc.Props.MdsNameBase, npc.Props.MdsNameOverlay) == null &&
+            if (GetTrack(animationName, npc.Props.MdsNameBase, npc.Props.MdsOverlays) == null &&
                 overrideWeaponState == null)
             {
                 Logger.LogWarning(
                     $"[AnimFallback] >{npc.Go.name}< anim >{animationName}< not found " +
-                    $"(base={npc.Props.MdsNameBase}, overlay={npc.Props.MdsNameOverlay}, fightMode={(VmGothicEnums.WeaponState)npc.Vob.FightMode}) → falling back to Fist",
+                    $"(base={npc.Props.MdsNameBase}, overlays={npc.Props.MdsOverlays}, fightMode={(VmGothicEnums.WeaponState)npc.Vob.FightMode}) → falling back to Fist",
                     LogCat.Animation);
                 return GetAnimationName(type, npc, VmGothicEnums.WeaponState.Fist);
             }
@@ -814,10 +968,10 @@ namespace Gothic.Core.Services.Npc
             {
                 case ZenGineConst.WaterLevel.Chest
                     when GetTrack(DaedalusConst.AniSwimForward, npc.Props.MdsNameBase,
-                        npc.Props.MdsNameOverlay) != null:
+                        npc.Props.MdsOverlays) != null:
                     return VmGothicEnums.WalkMode.Swim;
                 case ZenGineConst.WaterLevel.Knee
-                    when GetTrack($"S_{weaponStateString}WALKWL", npc.Props.MdsNameBase, npc.Props.MdsNameOverlay) != null:
+                    when GetTrack($"S_{weaponStateString}WALKWL", npc.Props.MdsNameBase, npc.Props.MdsOverlays) != null:
                     return VmGothicEnums.WalkMode.Water;
                 default:
                     return walkMode;

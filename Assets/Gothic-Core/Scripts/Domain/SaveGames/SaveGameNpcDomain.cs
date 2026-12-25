@@ -9,6 +9,7 @@ using Gothic.Core.Models.Vob;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Npc;
 using Reflex.Attributes;
 using ZenKit.Daedalus;
 using ZenKit.Vobs;
@@ -32,6 +33,7 @@ namespace Gothic.Core.Domain.SaveGames
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly VmCacheService _vmCacheService;
+        [Inject] private readonly AnimationService _animationService;
 
         private int AiVarCount => _contextGameVersionService.IsGothic1() ? _aiVarCountG1 : _aiVarCountG2;
 
@@ -47,6 +49,7 @@ namespace Gothic.Core.Domain.SaveGames
             npc.Vob.CopyStatsFromInstance(npc.Instance);
             FlushAiVars(npc);
             FlushEquipment(npc);
+            FlushOverlays(npc);
         }
 
         /// <summary>
@@ -68,6 +71,7 @@ namespace Gothic.Core.Domain.SaveGames
             var xp = vob.Xp;
             var xpNextLevel = vob.XpNextLevel;
             var lp = vob.Lp;
+            var overlays = vob.Overlays;
 
             initInstance();
 
@@ -87,6 +91,9 @@ namespace Gothic.Core.Domain.SaveGames
 
             // The constructor equipped its default items (EquipItem).
             RestoreEquipment(npc);
+            RestoreOverlays(npc, overlays);
+            // The saved talents came back without their overlays (older saves have none of them).
+            _animationService.UpdateTalentOverlays(npc, isMissingOldest: true);
 
             // Npc_IsDead() checks the body state, which isn't part of a save game.
             if (npc.Instance.GetAttribute(NpcAttribute.HitPoints) <= 0)
@@ -201,6 +208,35 @@ namespace Gothic.Core.Domain.SaveGames
             }
         }
 
+        /// <summary>
+        /// All overlays, oldest first - like the engine's oCNpc: the scripts' (Mdl_ApplyOverlayMds) and the fight
+        /// talents'. Many come later than the constructor: The Chronicles Of Myrtana's wounded Jorn gets
+        /// HUMANS_HURT.mds from his changed armor's script, which doesn't run again after loading.
+        /// </summary>
+        private static void FlushOverlays(NpcContainer npc)
+        {
+            npc.Vob.ClearOverlays();
+            var overlays = npc.Props.MdsOverlays;
+            for (var i = 0; i < overlays.Count; i++)
+                npc.Vob.AddOverlay(overlays[i]);
+        }
+
+        /// <summary>
+        /// The saved overlays replace the ones the constructor applied, in their order. None saved (older save games,
+        /// NPCs without any): the constructor's stay - also when the scripts had removed all of them, the save can't
+        /// tell.
+        /// </summary>
+        private static void RestoreOverlays(NpcContainer npc, List<string> overlays)
+        {
+            if (overlays == null || overlays.Count == 0)
+                return;
+
+            var stack = npc.Props.MdsOverlays;
+            stack.Clear();
+            overlays.ForEach(stack.Apply);
+            Logger.LogEditor($"[SaveGame] {npc.Vob.Name}: overlays {stack} restored.", LogCat.Loading);
+        }
+
         private void RestoreEquipment(NpcContainer npc)
         {
             var equipped = new List<ItemInstance>();
@@ -222,6 +258,33 @@ namespace Gothic.Core.Domain.SaveGames
 
             // One event per NPC for the whole list.
             npc.SetEquippedItems(equipped);
+            RestoreArmorVisual(npc);
+        }
+
+        /// <summary>
+        /// The constructor dressed the NPC in its first armor. An armor changed later (Greg in Lobart's clothes,
+        /// Npc_ChangeArmor) is the saved one - its body like EquipDomain.UpdateArmorVisual. An NPC's mesh isn't built
+        /// yet; the listeners (VR hero body) are told.
+        /// </summary>
+        private static void RestoreArmorVisual(NpcContainer npc)
+        {
+            var props = npc.Props;
+            if (string.IsNullOrEmpty(props.BodyData.Body))
+                return; // No Mdl_SetVisualBody: monsters
+
+            var armor = props.EquippedItems.FirstOrDefault(i => i.IsArmor() && !i.IsHelmet());
+            // The constructor's armor, changed later: a new on_unequip of it runs again.
+            if (props.CreationArmor != (armor?.Index ?? -1))
+                props.CreationArmor = -1;
+            var mdm = string.IsNullOrEmpty(armor?.VisualChange) ? props.BodyData.Body : armor.VisualChange;
+            props.BodyData.Armor = armor?.Index ?? -1;
+            if (mdm.EqualsIgnoreCase(props.MdmName))
+                return;
+
+            Logger.Log($"[SaveGame] {npc.Vob.Name}: body '{mdm}' of the saved armor instead of '{props.MdmName}'.",
+                LogCat.Loading);
+            props.MdmName = mdm;
+            GlobalEventDispatcher.NpcVisualBodyChanged.Invoke(npc);
         }
 
         /// <summary>
