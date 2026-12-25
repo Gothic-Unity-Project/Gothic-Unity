@@ -662,7 +662,7 @@ namespace Gothic.VR.Adapters.Player
             _tempIgnoreSocketing = false;
 
             var item = vobContainer.VobAs<IItem>();
-            _playerService.AddItem(item?.GetSymbolName() ?? vobContainer.Vob.Name, Mathf.Max(1, item?.Amount ?? 1));
+            _playerService.PutBackItem(item?.GetSymbolName() ?? vobContainer.Vob.Name, Mathf.Max(1, item?.Amount ?? 1));
             VRTradeGoods.RemoveFromWorld(vobContainer);
         }
 
@@ -721,8 +721,9 @@ namespace Gothic.VR.Adapters.Player
             _vobMeshCullingService.RemoveCullingEntry(vobContainer);
             _vobService.UntrackVobFromCache(vobContainer);
 
+            // Put in by a hand: the hand's grab gave it to the hero already if it was new (PlayerService.PickUpItem).
             var item = vobContainer.VobAs<IItem>();
-            Owner.Add(item.GetSymbolName(), Mathf.Max(1, item.Amount));
+            Owner.PutBack(item.GetSymbolName(), Mathf.Max(1, item.Amount));
 
             // An NPC owner fires NpcInventoryChanged, which refreshes us.
             if (!IsRefreshedByNpcEvent)
@@ -985,6 +986,9 @@ namespace Gothic.VR.Adapters.Player
             foreach (var item in items)
             {
                 var vobContainer = _vobService.CreateItem(item.Name, item.Amount);
+                // The hero's own, or a trader's unpaid goods: a hand taking it gives him no new item. A corpse's or
+                // chest's loot is new.
+                vobContainer.IsNewItemForHero = !Owner.IsHero && !IsTradeBackpack;
 
                 // Get rid of isKinematic warnings as the Grab is done "physically".
                 vobContainer.Go.GetComponentInChildren<Rigidbody>().isKinematic = false;

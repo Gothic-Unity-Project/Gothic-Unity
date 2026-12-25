@@ -178,7 +178,7 @@ namespace Gothic.Core.Services.Npc
 
             // Externals run inside a script: on_unequip runs next frame, like the script equips (ExtEquipItem).
             if (item.StaysEquippedOutsideBackpack())
-                _equipDomain.RemoveEquippedWeapon(container, item);
+                _equipDomain.RemoveEquippedWeapon(container, item, withEffects: true);
             else
                 _equipDomain.UnequipItemWithEffects(npc, item, deferItemFunctions: true);
         }
@@ -195,18 +195,40 @@ namespace Gothic.Core.Services.Npc
             return item != null && npc.GetUserData().Props.EquippedItems.Any(i => i.Index == item.Index);
         }
 
+        /// <summary>
+        /// The NPC gets new items (a script, a pickup, loot, a purchase). For the hero, like the engine's
+        /// oCNpcInventory::Insert: HeroItemsReceived - a mod's scripts hook it (B_OnItemTaken).
+        /// </summary>
         public void ExtCreateInvItems(NpcInstance npc, int itemIndex, int amount)
         {
+            if (AddInvItems(npc, itemIndex, amount) && amount > 0 && npc.IsHero(_gameStateService.GothicVm))
+                GlobalEventDispatcher.HeroItemsReceived.Invoke(itemIndex, amount);
+        }
+
+        /// <summary>
+        /// The NPC's own items go back into his inventory - the VR hero puts back what he took out (backpack, holster,
+        /// a hand), a trade's offer returns: no new items, HeroItemsReceived isn't raised.
+        /// </summary>
+        public void PutBackInvItems(NpcInstance npc, int itemIndex, int amount)
+        {
+            AddInvItems(npc, itemIndex, amount);
+        }
+
+        /// <returns>False if nothing was added (no NPC, no item).</returns>
+        private bool AddInvItems(NpcInstance npc, int itemIndex, int amount)
+        {
             // FIXME - Does it make sense? It would mean we never add an item if we loaded a SaveGame...
-            // We also initialize NPCs inside Daedalus when we load a save game. It's needed as some data isn't stored on save games.
+            // We also initialize NPCs inside Daedalus when we load a save game. It's needed as some data isn't stored
+            // on save games.
             // But e.g., inventory items will be skipped as they are stored inside save game VOBs.
             // if (!_saveGameService.IsWorldEnteredFirstTime)
             //     return;
 
             if (npc.GetUserData() == null)
             {
-                Logger.LogError($"NPC is not set for {nameof(ExtCreateInvItems)}. Is it an error on Daedalus or our end?", LogCat.Npc);
-                return;
+                Logger.LogError($"NPC is not set for {nameof(ExtCreateInvItems)}. Is it an error on Daedalus or our " +
+                                "end?", LogCat.Npc);
+                return false;
             }
 
             var itemInstance = _gameStateService.GothicVm.GetSymbolByIndex(itemIndex)!;
@@ -219,7 +241,7 @@ namespace Gothic.Core.Services.Npc
             {
                 Logger.LogWarning($"[CreateInvItems] {npc.GetName(NpcNameSlot.Slot0)}: '{itemInstance?.Name}' is no " +
                                   "item - skipped.", LogCat.Npc);
-                return;
+                return false;
             }
 
             var mainFlag = (VmGothicEnums.ItemFlags)itemData.MainFlag;
@@ -243,13 +265,15 @@ namespace Gothic.Core.Services.Npc
 
             vob.SetPacked((int)inventoryCat, items.PackItems());
             RaiseHeroItemsChanged(npc, itemIndex);
+            return true;
         }
 
         public void ExtRemoveInvItems(NpcInstance npc, int itemIndex, int amount)
         {
             if (npc.GetUserData() == null)
             {
-                Logger.LogError($"NPC is not set for {nameof(ExtRemoveInvItems)}. Is it an error on Daedalus or our end?", LogCat.Npc);
+                Logger.LogError($"NPC is not set for {nameof(ExtRemoveInvItems)}. Is it an error on Daedalus or our " +
+                                "end?", LogCat.Npc);
                 return;
             }
 
@@ -422,17 +446,19 @@ namespace Gothic.Core.Services.Npc
 
                 if (equipped == null)
                 {
-                    Logger.LogWarning($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: no melee weapon in inventory", LogCat.Npc);
+                    Logger.LogWarning($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: no melee weapon " +
+                                      "in inventory", LogCat.Npc);
                     return;
                 }
 
-                container.Props.EquippedItems.Add(equipped);
-                Logger.Log($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: equipped '{equipped.Name}' dmg={bestDamage}", LogCat.Npc);
+                container.AddEquippedItem(equipped);
+                Logger.Log($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: equipped '{equipped.Name}' " +
+                           $"dmg={bestDamage}", LogCat.Npc);
             }
 
             // Check if the weapon mesh GO exists in the stow slot or the hand slot.
             // The mesh can be lost after combat cycles; if missing, respawn it.
-            var stowSlotName = NpcWeaponMeshBuilder.GetHolsterSlotName(equipped);
+            var stowSlotName = equipped.GetHolsterSlotName();
 
             var stowGo = container.Go.FindChildRecursively(stowSlotName);
             var handGo = container.Go.FindChildRecursively(Constants.SlotRightHand);
@@ -442,8 +468,10 @@ namespace Gothic.Core.Services.Npc
 
             if (!meshExists)
             {
-                Logger.Log($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: mesh missing — respawning '{equipped.Name}'", LogCat.Npc);
-                _meshService.CreateNpcWeapon(container.Go, equipped, (ItemFlags)equipped.MainFlag, (ItemFlags)equipped.Flags);
+                Logger.Log($"[AI_EquipBestMeleeWeapon] {npc.GetName(NpcNameSlot.Slot0)}: mesh missing — respawning " +
+                           $"'{equipped.Name}'", LogCat.Npc);
+                _meshService.CreateNpcWeapon(container.Go, equipped, (ItemFlags)equipped.MainFlag,
+                    (ItemFlags)equipped.Flags);
             }
         }
 
@@ -475,16 +503,18 @@ namespace Gothic.Core.Services.Npc
 
                 if (equipped == null)
                 {
-                    Logger.LogWarning($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: no ranged weapon in inventory", LogCat.Npc);
+                    Logger.LogWarning($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: no ranged " +
+                                      "weapon in inventory", LogCat.Npc);
                     return;
                 }
 
-                container.Props.EquippedItems.Add(equipped);
-                Logger.Log($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: equipped '{equipped.Name}'", LogCat.Npc);
+                container.AddEquippedItem(equipped);
+                Logger.Log($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: equipped '{equipped.Name}'",
+                    LogCat.Npc);
             }
 
             // Ensure weapon mesh exists in the bow/crossbow stow slot.
-            var stowSlotName = NpcWeaponMeshBuilder.GetHolsterSlotName(equipped);
+            var stowSlotName = equipped.GetHolsterSlotName();
             var stowGo = container.Go.FindChildRecursively(stowSlotName);
             var handGo = container.Go.FindChildRecursively(Constants.SlotLeftHand);
 
@@ -493,8 +523,10 @@ namespace Gothic.Core.Services.Npc
 
             if (!meshExists)
             {
-                Logger.Log($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: mesh missing — respawning '{equipped.Name}'", LogCat.Npc);
-                _meshService.CreateNpcWeapon(container.Go, equipped, (ItemFlags)equipped.MainFlag, (ItemFlags)equipped.Flags);
+                Logger.Log($"[AI_EquipBestRangedWeapon] {npc.GetName(NpcNameSlot.Slot0)}: mesh missing — respawning " +
+                           $"'{equipped.Name}'", LogCat.Npc);
+                _meshService.CreateNpcWeapon(container.Go, equipped, (ItemFlags)equipped.MainFlag,
+                    (ItemFlags)equipped.Flags);
             }
         }
 
@@ -529,8 +561,7 @@ namespace Gothic.Core.Services.Npc
             if (container?.Props == null)
                 return;
 
-            container.Props.EquippedItems.RemoveAll(i =>
-                i.MainFlag is (int)ItemFlags.ItemKatNf or (int)ItemFlags.ItemKatFf);
+            container.RemoveEquippedItems(i => i.MainFlag is (int)ItemFlags.ItemKatNf or (int)ItemFlags.ItemKatFf);
 
             // Like after AI_RemoveWeapon, a drawn weapon is gone and follow-up animations are weaponless. Fists stay.
             var weaponState = (WeaponState)container.Vob.FightMode;
@@ -599,7 +630,7 @@ namespace Gothic.Core.Services.Npc
             return false;
         }
 
-        private static ItemInstance GetEquippedItemBySlot(List<ItemInstance> equippedItems, int invType,
+        private static ItemInstance GetEquippedItemBySlot(IReadOnlyList<ItemInstance> equippedItems, int invType,
             int slot)
         {
             if (equippedItems == null)

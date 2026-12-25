@@ -153,8 +153,25 @@ namespace Gothic.VR.Adapters.Player
             return track != null && _layers.Count > 0 && _layers[^1].Track == track && _layers[^1].Weight >= 1f;
         }
 
-        private AnimationTrack GetTrack(string animationName) =>
+        public AnimationTrack GetTrack(string animationName) =>
             animationName == null ? null : _animationService.GetTrack(animationName, _mdsBase, MdsOverlay);
+
+        /// <summary>
+        /// When the animation's DEF_FIGHTMODE event comes (seconds from its start, at speed 1) - the drawn weapon
+        /// changes place from the body slot to the hand or back then. -1 without one.
+        /// </summary>
+        public float GetFightModeEventTime(string animationName)
+        {
+            var track = GetTrack(animationName);
+            if (track?.EventTags == null)
+                return -1f;
+            foreach (var eventTag in track.EventTags)
+            {
+                if (eventTag.Type == ZenKit.EventType.SetFightMode)
+                    return track.GetEventTime(eventTag.Frame);
+            }
+            return -1f;
+        }
 
         /// <summary>
         /// Crossfades to the animation (if not already the current one). Speed scales the playback, e.g. to the real
@@ -246,10 +263,7 @@ namespace Gothic.VR.Adapters.Player
             var isWrapped = time < previousTime;
             foreach (var sfx in track.SoundEffects)
             {
-                var eventFrame = (float)Math.Round((sfx.Frame - track.FirstFrame) * (track.Fps / track.FpsSource));
-                if (track.Direction == AnimationDirection.Backward)
-                    eventFrame = track.FrameCount - 1 - eventFrame;
-                eventFrame = Mathf.Clamp(eventFrame, 0, track.FrameCount - 1);
+                var eventFrame = track.GetEventFrame(sfx.Frame);
                 var isCrossed = isWrapped
                     ? eventFrame > previousFrame || eventFrame <= frame
                     : eventFrame > previousFrame && eventFrame <= frame;

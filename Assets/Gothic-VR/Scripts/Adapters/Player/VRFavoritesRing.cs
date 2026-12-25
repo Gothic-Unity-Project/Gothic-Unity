@@ -704,6 +704,8 @@ namespace Gothic.VR.Adapters.Player
                 Logger.LogWarning($"[FavoritesRing] {slot.InstanceName}: no grabbable item created", LogCat.VR);
                 return;
             }
+            // From the hero's inventory: no new item for him.
+            container.IsNewItemForHero = false;
 
             // Invisible, not grabbable, no physics - it rides on the hand.
             grabbable.IsGrabEnabled = false;

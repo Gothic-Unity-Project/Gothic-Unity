@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Const;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vob;
 using ZenKit.Daedalus;
@@ -109,11 +110,61 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// A two-handed weapon (ITEM_2HD_SWD or ITEM_2HD_AXE, other flags may be set too - temple guards' swords):
+        /// carried on the back, drawn as W2H, swung with the 2H talent and animations.
+        /// </summary>
+        public static bool IsTwoHanded(this ItemInstance item)
+        {
+            return item != null && IsTwoHanded((ItemFlags)item.Flags);
+        }
+
+        /// <summary>
+        /// IsTwoHanded by C_ITEM.flags alone.
+        /// </summary>
+        public static bool IsTwoHanded(ItemFlags flags)
+        {
+            return (flags & (ItemFlags.Item2HdSwd | ItemFlags.Item2HdAxe)) != 0;
+        }
+
+        /// <summary>
         /// A crossbow (ITEM_CROSSBOW) - a ranged weapon that isn't one is a bow.
         /// </summary>
         public static bool IsCrossbow(this ItemInstance item)
         {
-            return item != null && ((ItemFlags)item.Flags & ItemFlags.ItemCrossbow) != 0;
+            return item != null && IsCrossbow((ItemFlags)item.Flags);
+        }
+
+        /// <summary>
+        /// IsCrossbow by C_ITEM.flags alone.
+        /// </summary>
+        public static bool IsCrossbow(ItemFlags flags)
+        {
+            return (flags & ItemFlags.ItemCrossbow) != 0;
+        }
+
+        /// <summary>
+        /// The body slot where a weapon that isn't drawn is carried - NPCs and the VR hero body alike: a one-handed
+        /// melee weapon at the belt (ZS_SWORD), a two-handed one on the back (ZS_LONGSWORD), a bow (ZS_BOW) or
+        /// crossbow (ZS_CROSSBOW) on the back. Null for an item that is no melee or ranged weapon.
+        /// </summary>
+        public static string GetHolsterSlotName(this ItemInstance item)
+        {
+            return item == null ? null : GetHolsterSlotName((ItemFlags)item.MainFlag, (ItemFlags)item.Flags);
+        }
+
+        /// <summary>
+        /// GetHolsterSlotName by C_ITEM.mainflag and flags. Any 2H flag, like AiDrawWeapon: a two-hander with any
+        /// other flag (temple guards' swords) hung at the belt and drawing it looked for it on the back - the guards
+        /// attacked empty-handed.
+        /// </summary>
+        public static string GetHolsterSlotName(ItemFlags mainFlag, ItemFlags flags)
+        {
+            return mainFlag switch
+            {
+                ItemFlags.ItemKatNf => IsTwoHanded(flags) ? Constants.SlotLongsword : Constants.SlotSword,
+                ItemFlags.ItemKatFf => IsCrossbow(flags) ? Constants.SlotCrossbow : Constants.SlotBow,
+                _ => null
+            };
         }
 
         /// <summary>
@@ -141,6 +192,42 @@ namespace Gothic.Core.Extensions
                 WeaponState.CBow => ItemColliderKind.Crossbow,
                 _ => item.IsMeleeWeapon() ? ItemColliderKind.Melee : ItemColliderKind.Default
             };
+        }
+
+        /// <summary>
+        /// The melee weapon among an NPC's equipped items (Npc_GetEquippedMeleeWeapon): the first melee weapon
+        /// (IsMeleeWeapon) without a ranged flag - a ranged flag wins (GetColliderKind). The one rule for NPCs' fights,
+        /// the scripts and the VR hero body. Null if none.
+        /// </summary>
+        public static ItemInstance GetEquippedMeleeWeapon(this IReadOnlyList<ItemInstance> equippedItems)
+        {
+            if (equippedItems == null)
+                return null;
+
+            for (var i = 0; i < equippedItems.Count; i++)
+            {
+                var item = equippedItems[i];
+                if (item.IsMeleeWeapon() && !item.IsRangedWeapon())
+                    return item;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The bow or crossbow among an NPC's equipped items (Npc_GetEquippedRangedWeapon): the first ranged weapon
+        /// (IsRangedWeapon). Null if none.
+        /// </summary>
+        public static ItemInstance GetEquippedRangedWeapon(this IReadOnlyList<ItemInstance> equippedItems)
+        {
+            if (equippedItems == null)
+                return null;
+
+            for (var i = 0; i < equippedItems.Count; i++)
+            {
+                if (equippedItems[i].IsRangedWeapon())
+                    return equippedItems[i];
+            }
+            return null;
         }
 
         public static bool IsArmor(this ItemInstance item)
@@ -186,7 +273,7 @@ namespace Gothic.Core.Extensions
         /// The equipped items that have to leave their slot before this item can be equipped.
         /// </summary>
         public static IEnumerable<ItemInstance> GetEquipConflicts(this ItemInstance item,
-            List<ItemInstance> equippedItems)
+            IEnumerable<ItemInstance> equippedItems)
         {
             // Helmets (WEAR_HEAD) and body armor (WEAR_TORSO) are separate slots.
             if (((ItemFlags)item.MainFlag & ItemFlags.ItemKatArmor) != 0)

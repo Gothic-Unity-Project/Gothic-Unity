@@ -8,6 +8,7 @@ using Gothic.Core.Models.Movement;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Trade;
 using Gothic.Core.Models.UI;
+using Gothic.Core.Models.Vm;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -109,6 +110,23 @@ namespace Gothic.Core
         public static readonly UnityEvent<string> HeroAnimationRequested = new();
         // AI_Wait on the hero (seconds) - between his animations above.
         public static readonly UnityEvent<float> HeroWaitRequested = new();
+
+        /// <summary>
+        /// A script draws the hero's weapon (AI_DrawWeapon, AI_ReadyMeleeWeapon, AI_ReadyRangedWeapon, AI_ReadySpell),
+        /// raised when it's its turn among the dialog lines (HeroScriptActionDomain). ItemInstance: the equipped weapon
+        /// to draw, null for fists and magic. WeaponState: the fight mode he ends in. VR: into the VR hand, or his
+        /// body draws it while a cutscene camera shows him.
+        /// </summary>
+        public static readonly UnityEvent<ItemInstance, VmGothicEnums.WeaponState> HeroWeaponDrawRequested = new();
+        // AI_RemoveWeapon / AI_UnreadySpell on the hero, at its turn like the draw above.
+        public static readonly UnityEvent HeroWeaponRemoveRequested = new();
+        /// <summary>
+        /// VR: a draw or remove above went to the hero's body, as a cutscene camera shows him (raised by
+        /// VrHeroScriptWeaponService, the one listener deciding hand or body). ItemInstance: the weapon drawn (null:
+        /// fists, magic, sheathed). WeaponStates: the fight mode of the body's draw before and now (NoWeapon: none).
+        /// </summary>
+        public static readonly UnityEvent<ItemInstance, VmGothicEnums.WeaponState, VmGothicEnums.WeaponState>
+            HeroSceneWeaponChanged = new();
         // The hero says a line (float = its seconds) / it ended or was cut off. One said on the side (AI_OutputSVM)
         // only has its seconds.
         public static readonly UnityEvent<float> HeroLineStarted = new();
@@ -153,7 +171,8 @@ namespace Gothic.Core
         /// <summary>
         /// The same write via NpcService.SetAttribute, with the amount it changed by (not 0) and why - hit numbers.
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcAttribute, int, AttributeChangeCause> NpcAttributeAmountChanged = new();
+        public static readonly UnityEvent<NpcContainer, NpcAttribute, int, AttributeChangeCause>
+            NpcAttributeAmountChanged = new();
 
         /// <summary>
         /// The hero's mana bar fades in (true) or out (false) - VR: while a rune or scroll is readied (VRRuneCaster).
@@ -234,7 +253,8 @@ namespace Gothic.Core
         /// (weapon, damageScale) - the ranged weapon (damage, damage type) + scale (VR bow: partly drawn string),
         ///                         1 = engine damage. A tuple: UnityEvent takes at most 4 arguments.
         /// </summary>
-        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3, (ZenKit.Daedalus.ItemInstance weapon, float damageScale)> RangedHit = new();
+        public static readonly UnityEvent<NpcContainer, NpcContainer, Vector3,
+            (ZenKit.Daedalus.ItemInstance weapon, float damageScale)> RangedHit = new();
 
         /// <summary>
         /// NpcContainer - who performs the finishing move (attacker)
@@ -305,6 +325,14 @@ namespace Gothic.Core
         /// The VR hero body rebuilds itself on it.
         /// </summary>
         public static readonly UnityEvent<NpcContainer> NpcVisualBodyChanged = new();
+
+        /// <summary>
+        /// What the NPC (or the hero) has equipped changed: an item was equipped or unequipped (EquipDomain), the
+        /// AI equipped its best weapon or took its weapons off (NpcInventoryService), it dropped its weapon
+        /// (FightService) or its equipment was loaded (SaveGameNpcDomain). The VR hero body shows his weapons on it.
+        /// NpcContainer - whose equipment changed
+        /// </summary>
+        public static readonly UnityEvent<NpcContainer> NpcEquipmentChanged = new();
 
 
         // LockPicking events
@@ -442,6 +470,13 @@ namespace Gothic.Core
         /// int = item instance symbol index.
         /// </summary>
         public static readonly UnityEvent<int> HeroItemsChanged = new();
+
+        /// <summary>
+        /// Items came into the hero's packed inventory - from scripts, pickups or the VR backpack
+        /// (NpcInventoryService.ExtCreateInvItems), after they are in. Like the engine's oCNpcInventory::Insert.
+        /// int = item instance symbol index, int = amount.
+        /// </summary>
+        public static readonly UnityEvent<int, int> HeroItemsReceived = new();
 
         // Script moments that may change story variables (Kapitel, MIS_*): raised after the script returned.
 
