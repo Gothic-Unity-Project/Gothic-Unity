@@ -87,3 +87,10 @@ MonoBehaviour:
   EnableDecalVisuals: 0
   EnableParticleEffects: 0
   EnableCutsceneCameras: 0
+  EnableLeGoFrameFunctions: 1
+  EnableHookEngineRegistry: 1
+  EnableIkarusFuncCalls: 1
+  EnableIkarusMemory: 1
+  EnableIkarusTeleportNpcToWp: 1
+  EnableKmLibMusic: 1
+  EnableWorldStartpoint: 1
