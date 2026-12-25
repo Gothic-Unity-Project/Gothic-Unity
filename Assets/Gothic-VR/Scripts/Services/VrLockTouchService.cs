@@ -51,6 +51,61 @@ namespace Gothic.VR.Services
                 _locks.Remove(lockableRoot);
         }
 
+        /// <summary>
+        /// The locked door or chest a spell aims at (VRRuneCaster: The Chronicles Of Myrtana's pick-lock): of those
+        /// within range (m) of the head and in its sight, the one closest to where the head looks or the hand points
+        /// (the smaller angle counts), at most maxAngle (degrees) off. Null if there is none. Once per cast.
+        /// </summary>
+        public VRContainerDoorPickingInteraction FindAimedLock(Ray head, Ray hand, float range, float maxAngle)
+        {
+            VRContainerDoorPickingInteraction aimed = null;
+            var aimedAngle = maxAngle;
+            foreach (var pair in _locks)
+            {
+                var lockableRoot = pair.Key;
+                var lockTouch = pair.Value;
+                if (lockableRoot == null || lockTouch == null)
+                    continue;
+
+                var center = GetCenter(lockableRoot);
+                var toLock = center - head.origin;
+                if (toLock.magnitude > range)
+                    continue;
+
+                var angle = Mathf.Min(Vector3.Angle(head.direction, toLock),
+                    Vector3.Angle(hand.direction, center - hand.origin));
+                if (angle > aimedAngle || !IsInSight(head.origin, center, lockableRoot))
+                    continue;
+
+                aimed = lockTouch;
+                aimedAngle = angle;
+            }
+            return aimed;
+        }
+
+        private static Vector3 GetCenter(Transform lockableRoot)
+        {
+            var colliders = lockableRoot.GetComponentsInChildren<Collider>();
+            if (colliders.Length == 0)
+                return lockableRoot.position;
+
+            var bounds = colliders[0].bounds;
+            for (var i = 1; i < colliders.Length; i++)
+                bounds.Encapsulate(colliders[i].bounds);
+            return bounds.center;
+        }
+
+        /// <summary>
+        /// No wall between the eyes and the door/chest: the first world collider on the way is its own.
+        /// </summary>
+        private static bool IsInSight(Vector3 eyes, Vector3 center, Transform lockableRoot)
+        {
+            var toLock = center - eyes;
+            return !Physics.Raycast(eyes, toLock.normalized, out var hit, toLock.magnitude,
+                       1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) ||
+                   hit.transform.IsChildOf(lockableRoot);
+        }
+
         private async void Run()
         {
             _isRunning = true;

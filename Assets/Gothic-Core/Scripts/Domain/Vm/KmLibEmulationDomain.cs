@@ -1,9 +1,15 @@
+using System;
 using System.Collections.Generic;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Services;
+using Gothic.Core.Services.Config;
 using Reflex.Attributes;
 using ZenKit;
+using ZenKit.Daedalus;
+using ZenKit.Vobs;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Vm
@@ -16,12 +22,19 @@ namespace Gothic.Core.Domain.Vm
     /// - the menu of the running game is MENU_GAME (MenuHandler asks through VmExternalService);
     /// - KmLib calls KM_PerFrame every frame, which runs the quest and random event managers -
     ///   VmLeGoFrameFunctionsDomain schedules them;
-    /// - its information manager: an open dialog sets ZSTALKBUGFIX2 (OnDialogOpened).
+    /// - its information manager: an open dialog sets ZSTALKBUGFIX2 (OnDialogOpened);
+    /// - its [GAME] options (MENU_OPT_GAME_PAGE2): defaults and the ones VR can't use (ApplyOptionDefaults);
+    /// - our option for its variables, around the global scripts (OnGlobalScriptsRunning);
+    /// - an item's description function (C_ITEM.magic) before it is shown (RefreshItemDescription);
+    /// - the telekinesis cast on a puzzle item (TryTelekinesisScriptTrigger).
     /// One per Gothic VM, owned by VmExternalService.
     /// </summary>
     public class KmLibEmulationDomain
     {
         [Inject] private readonly GameStateService _gameStateService;
+        [Inject] private readonly ConfigService _configService;
+        // Injected when the scripts are loaded (VmExternalService.RegisterIkarusLeGo): built by then, no DI cycle.
+        [Inject] private readonly AudioService _audioService;
 
         private const string _marker = "KMLIB_INITIALIZEGAMESTART";
         private static readonly string[] _nativeFunctions =
@@ -39,6 +52,36 @@ namespace Gothic.Core.Domain.Vm
         public const string MusicOverrideFunction = "MUSIC_OVERRIDETRACK";
         public const string MusicDisableOverrideFunction = "MUSIC_DISABLEOVERRIDE";
         private const string _musicCurrentOverride = "MUSIC_CURRENTOVERRIDE";
+
+        private const string _optionSection = "GAME";
+        // Written when Gothic.ini has no value yet (a player's choice stays): the hint on unread documents, the
+        // summon's health bar, vomiting after bad food and "(Niespróbowane)" on untasted dishes - on for immersion.
+        // The scripts set the first three to 1 themselves when missing (INIT_*_ALWAYS), the food one never
+        // (INIT_FOODBONUS_ALWAYS isn't called).
+        private static readonly string[] _defaultOnOptions =
+        {
+            "showUnreadDocsIndicator", "showSummonUI", "showEnableVomit", "showFoodBonus"
+        };
+        // Gothic 1 controls, Gothic 1 inventory categories and the inverted look-around camera: keyboard and engine
+        // inventory features VR doesn't have. The scripts always read them as off (MEM_GetGothOpt), the file keeps
+        // the value for the original game. Their menu items are disabled (VmService).
+        private static readonly Dictionary<string, string> _forcedOptions = new()
+        {
+            { "useGothic1Controls", "0" }, { "invCatG1Mode", "0" }, { "camLookaroundInverse", "0" }
+        };
+
+        /// <summary>
+        /// Our option (Gothic.ini [GAME], 1 = on, off by default): the mod's "advanced enemy behaviour"
+        /// (HARDCORE_RANDOMFAI) without its other Hardcore parts - every enemy changes its fight tactic each 10 % of
+        /// hit points it loses, humans get the special combos (kicks), monsters their own side attacks (the
+        /// *_NOTHARDCORE overlays stay off). Off: the mod's difficulty decides, like in the original game.
+        /// </summary>
+        public const string AdvancedEnemyBehaviourOption = "kmAdvancedEnemyBehaviour";
+        private const string _randomFaiVariable = "HARDCORE_RANDOMFAI";
+
+        // Its Spell_Logic_Telekinesis asks this function about the focused item. True: the item is a puzzle's switch
+        // (MG101's cart and brick, Q514's lever, ...) - the script removed it and fired the puzzle, nothing flies.
+        private const string _telekinesisTriggerFunction = "TELEKINESIS_ISTRIGGERITEM";
 
         private readonly List<int> _perFrameFunctions = new();
         // The flag is set at every dialog - its log once per game (one VM) is enough for a build log.
@@ -75,6 +118,9 @@ namespace Gothic.Core.Domain.Vm
                 LogCat.ZenKit);
             GlobalEventDispatcher.DialogOpened.AddListener(OnDialogOpened);
             GlobalEventDispatcher.DialogStartRefused.AddListener(OnDialogStartRefused);
+            GlobalEventDispatcher.StartupGlobalCalled.AddListener(OnGlobalScriptsRunning);
+            GlobalEventDispatcher.InitGlobalCalling.AddListener(OnGlobalScriptsRunning);
+            ApplyOptionDefaults();
 
             if (vm.GetSymbolByName(_perFrameFunction) == null)
                 return;
@@ -89,21 +135,134 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
+        /// The value MEM_GetGothOpt gives the scripts instead of Gothic.ini's, for options VR can't use.
+        /// </summary>
+        public bool TryGetForcedOption(string key, out string value)
+        {
+            value = null;
+            return IsKmLib && key != null && _forcedOptions.TryGetValue(key, out value);
+        }
+
+        /// <summary>
+        /// The mod's engine side calls an item's C_ITEM.magic - a description function (DESCP_*) - before its
+        /// inventory shows the item: it sets ITEM.description and text rows from game state, e.g. " (Niespróbowane)"
+        /// on a dish not tasted yet (showFoodBonus, MEAL_*_CHECKBONUS) or " (Poznany)" on a known recipe. Without it
+        /// the description stayed the one of the instance constructor.
+        /// </summary>
+        public void RefreshItemDescription(ItemInstance item)
+        {
+            if (!IsKmLib || item == null || item.Magic <= 0)
+                return;
+
+            var vm = _gameStateService.GothicVm;
+            var function = vm.GetSymbolByIndex(item.Magic);
+            if (function is not { Type: DaedalusDataType.Function, Size: 0 })
+                return;
+
+            var oldItem = vm.GlobalItem;
+            vm.GlobalItem = item;
+            try
+            {
+                vm.Call(function.Index);
+            }
+            finally
+            {
+                vm.GlobalItem = oldItem;
+            }
+        }
+
+        /// <summary>
+        /// Like the engine's cast with the item in focus: the mod's Spell_Logic_Telekinesis calls
+        /// TELEKINESIS_ISTRIGGERITEM with the focused item's instance. VR's pull skips Daedalus, so the item a hand
+        /// hovers goes there before it's pulled - Q514's lever had no other way to work. Decided by the function: a
+        /// game without it has no puzzle items.
+        /// </summary>
+        /// <returns>True if the script took the item as a puzzle switch (it removed the item and fired the puzzle).
+        /// </returns>
+        public bool TryTelekinesisScriptTrigger(VobContainer item)
+        {
+            var vm = _gameStateService.GothicVm;
+            var function = vm?.GetSymbolByName(_telekinesisTriggerFunction);
+            if (function is not { Type: DaedalusDataType.Function, Size: 1 })
+                return false;
+
+            var itemVob = item?.VobAs<IItem>();
+            var instance = itemVob != null ? vm.GetSymbolByName(itemVob.GetSymbolName()) : null;
+            if (instance == null)
+                return false;
+
+            int isTrigger;
+            try
+            {
+                using (new VmGlobalsScope(vm, vm.GlobalHero, vm.GlobalOther, vm.GlobalVictim))
+                    isTrigger = vm.Call<int, int>(function.Index, instance.Index);
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning($"[VRTelekinesisSpell] {_telekinesisTriggerFunction}({instance.Name}) failed: " +
+                                  $"{e.Message}", LogCat.VR);
+                return false;
+            }
+
+            if (isTrigger == 0)
+                return false;
+            Logger.Log($"[VRTelekinesisSpell] {instance.Name} is a script trigger - the script did the trick, " +
+                       "no pull", LogCat.VR);
+            return true;
+        }
+
+        /// <summary>
+        /// After STARTUP_GLOBAL (it sets the Hardcore parts of a new game from the chosen difficulty) and before
+        /// INIT_GLOBAL (a loaded game has the saved value): our options the scripts read from their variables. Before
+        /// the world's NPCs are made - their B_SetVisuals_* choose the monster overlays by HARDCORE_RANDOMFAI.
+        /// Sets it to 1 and never back to 0, on purpose: a game saved with the option keeps it
+        /// (Docs/adr/2026-12-22-km-engine-calls.md, round 2).
+        /// </summary>
+        private void OnGlobalScriptsRunning()
+        {
+            if (!IsKmLib || _configService.Gothic.GetInt(AdvancedEnemyBehaviourOption) != 1)
+                return;
+
+            var randomFai = _gameStateService.GothicVm.GetSymbolByName(_randomFaiVariable);
+            if (randomFai == null || randomFai.GetInt(0) == 1)
+                return;
+
+            randomFai.SetInt(1, 0);
+            Logger.Log($"[KmLib] Option {AdvancedEnemyBehaviourOption}: {_randomFaiVariable} = 1 (advanced enemy " +
+                       "behaviour without the other Hardcore parts).", LogCat.Fight);
+        }
+
+        private void ApplyOptionDefaults()
+        {
+            var ini = _configService.Gothic;
+            foreach (var key in _defaultOnOptions)
+            {
+                if (!string.IsNullOrEmpty(ini.GetString(key, null)))
+                    continue;
+
+                ini.SetString(_optionSection, key, "1");
+                Logger.Log($"[KmLib] Gothic.ini has no [{_optionSection}] {key} - set to 1 (on).", LogCat.ZenKit);
+            }
+        }
+
+        /// <summary>
         /// Before another Gothic VM replaces this one.
         /// </summary>
         public void Stop()
         {
             GlobalEventDispatcher.DialogOpened.RemoveListener(OnDialogOpened);
             GlobalEventDispatcher.DialogStartRefused.RemoveListener(OnDialogStartRefused);
+            GlobalEventDispatcher.StartupGlobalCalled.RemoveListener(OnGlobalScriptsRunning);
+            GlobalEventDispatcher.InitGlobalCalling.RemoveListener(OnGlobalScriptsRunning);
             _perFrameFunctions.Clear();
             IsKmLib = false;
         }
 
         /// <summary>
         /// The engine's oCInformationManager has the talking NPC set while a dialog is open. KM 2.0 reads it through
-        /// Ikarus in ZS_Talk_Loop and keeps the NPC talking until it saw one (ZSTALKBUGFIX2) - we have no engine object
-        /// behind MEM_InformationMan, the NPC stayed in ZS_Talk forever and no other dialog started. The flag stands for
-        /// "the information manager had an NPC" once our dialog is open.
+        /// Ikarus in ZS_Talk_Loop and keeps the NPC talking until it saw one (ZSTALKBUGFIX2) - we have no engine
+        /// object behind MEM_InformationMan, the NPC stayed in ZS_Talk forever and no other dialog started. The flag
+        /// stands for "the information manager had an NPC" once our dialog is open.
         /// </summary>
         private void OnDialogOpened()
         {
@@ -134,8 +293,7 @@ namespace Gothic.Core.Domain.Vm
             var trackName = vm.GetSymbolByIndex(track)?.Name;
             vm.GetSymbolByName(_musicCurrentOverride)?.SetInt(track, 0);
             Logger.Log($"[KmLib] Music_OverrideTrack({trackName ?? track.ToString()})", LogCat.Audio);
-            // Resolved when called: the audio service closes a DI cycle through VmExternalService.
-            ReflexProjectInstaller.DIContainer.Resolve<AudioService>().OverrideKmMusicTrack(trackName);
+            _audioService.OverrideKmMusicTrack(trackName);
         }
 
         /// <summary>
@@ -144,7 +302,7 @@ namespace Gothic.Core.Domain.Vm
         public void DisableMusicOverride()
         {
             _gameStateService.GothicVm.GetSymbolByName(_musicCurrentOverride)?.SetInt(0, 0);
-            ReflexProjectInstaller.DIContainer.Resolve<AudioService>().DisableKmMusicTrackOverride();
+            _audioService.DisableKmMusicTrackOverride();
         }
 
         private void SetInformationManagerFlag(string reason)

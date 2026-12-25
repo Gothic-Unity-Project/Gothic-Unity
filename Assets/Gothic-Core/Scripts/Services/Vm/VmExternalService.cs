@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using Gothic.Core.Domain.Vm;
 using Gothic.Core.Extensions;
+using ZenKit.Daedalus;
+using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 
 namespace Gothic.Core.Services.Vm
@@ -14,6 +16,7 @@ namespace Gothic.Core.Services.Vm
         private VmIkarusLeGoDomain _ikarusLeGoDomain;
         private KmLibEmulationDomain _kmLibDomain;
         private KmCraftingViewDomain _kmCraftingViewDomain;
+        private KmChoicePreviewDomain _kmChoicePreviewDomain;
 
         public void RegisterExternals()
         {
@@ -29,12 +32,34 @@ namespace Gothic.Core.Services.Vm
             // The Chronicles Of Myrtana 2.0's crafting panel, drawn with LeGo's screen functions.
             _kmCraftingViewDomain = new KmCraftingViewDomain().Inject();
             _kmCraftingViewDomain.Init();
+            // Its hover hooks on the dialog box the story needs (the Volfzacke puzzle).
+            _kmChoicePreviewDomain = new KmChoicePreviewDomain().Inject();
+            _kmChoicePreviewDomain.Init();
         }
 
         /// <summary>
         /// The menu of the running game KmLib.dll names (The Chronicles Of Myrtana), null for every other game.
         /// </summary>
         public string KmLibInGameMenuName => _kmLibDomain?.InGameMenuName;
+
+        /// <summary>
+        /// Before an item's description is shown: a mod's description function updates it (The Chronicles Of Myrtana:
+        /// untasted dishes, known recipes). Nothing for other games.
+        /// </summary>
+        public void RefreshItemDescription(ItemInstance item)
+        {
+            _kmLibDomain?.RefreshItemDescription(item);
+        }
+
+        /// <summary>
+        /// The telekinesis cast on a hovered item, before it's pulled: a mod's script may take it as a puzzle switch
+        /// (The Chronicles Of Myrtana's TELEKINESIS_ISTRIGGERITEM). False for other games.
+        /// </summary>
+        /// <returns>True if the script did the trick: the item doesn't fly, the cast is used up.</returns>
+        public bool TryTelekinesisScriptTrigger(VobContainer item)
+        {
+            return _kmLibDomain?.TryTelekinesisScriptTrigger(item) ?? false;
+        }
 
         /// <summary>
         /// A hit, before its damage is taken: a mod's oCNpc::OnDamage hooks (LeGo) may change its damage and whether
@@ -63,6 +88,8 @@ namespace Gothic.Core.Services.Vm
         {
             _kmCraftingViewDomain?.Stop();
             _kmCraftingViewDomain = null;
+            _kmChoicePreviewDomain?.Stop();
+            _kmChoicePreviewDomain = null;
             _ikarusLeGoDomain?.Stop();
             _ikarusLeGoDomain = null;
             _kmLibDomain?.Stop();

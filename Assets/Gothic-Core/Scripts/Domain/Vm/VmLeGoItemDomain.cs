@@ -17,7 +17,8 @@ namespace Gothic.Core.Domain.Vm
     /// a pointer to nothing. Here it is a block of our memory laid out as the engine's oCItem, with the item's script
     /// fields copied in: C_Item and Ikarus' oCItem read the same offsets there (oCItem.magic is C_Item.magic),
     /// so both work. ZenKit refuses oCItem's fields on the game's own item object ("unbound member").
-    /// One block per instance, refreshed on every call - LeGo's helper also has one item of each.
+    /// One block per instance, refreshed on every call - LeGo's helper also has one item of each. Like the engine's item it
+    /// knows its instance (oCItem.instanz, Hlp_GetInstanceID): The Chronicles Of Myrtana compare it with special items.
     /// Written fields stay in that block only, the game's items don't change.
     /// One per Gothic VM, owned by VmIkarusLeGoDomain.
     /// </summary>
@@ -28,6 +29,7 @@ namespace Gothic.Core.Domain.Vm
 
         private const string _itemClass = "C_ITEM";
         private const string _engineItemClass = "OCITEM";
+        private const string _engineInstanceField = "OCITEM.INSTANZ";
         private const int _stringSize = 20;
 
         private DaedalusVm _vm;
@@ -35,6 +37,7 @@ namespace Gothic.Core.Domain.Vm
         private readonly Dictionary<int, int> _itemAddresses = new();
         private readonly List<DaedalusSymbol> _itemFields = new();
         private int _blockSize;
+        private DaedalusSymbol _instanceField;
 
         public VmLeGoItemDomain()
         {
@@ -54,6 +57,7 @@ namespace Gothic.Core.Domain.Vm
         {
             _itemAddresses.Clear();
             _itemFields.Clear();
+            _instanceField = null;
         }
 
         private bool CollectItemFields()
@@ -80,6 +84,11 @@ namespace Gothic.Core.Domain.Vm
                 Logger.LogWarning($"[LeGo] Itm_GetPtr: oCItem ({engineSize} bytes) is smaller than C_Item's fields " +
                                   $"({end} bytes) - oCItem fields may read the wrong values.", LogCat.ZenKit);
             _blockSize = Math.Max(end, engineSize);
+            // Not inside the block: another layout, the field is left out.
+            _instanceField = _vm.GetSymbolByName(_engineInstanceField);
+            if (_instanceField is not { IsMember: true, Type: DaedalusDataType.Int } ||
+                _instanceField.OffsetAsMember + 4 > _blockSize)
+                _instanceField = null;
             return _itemFields.Count > 0;
         }
 
@@ -95,8 +104,13 @@ namespace Gothic.Core.Domain.Vm
             }
 
             if (!_itemAddresses.TryGetValue(instance, out var address))
+            {
                 _itemAddresses[instance] = address = _memory.Alloc(_blockSize);
+                _memory.SetInstanceId(address, instance);
+            }
             CopyFields(item, address);
+            if (_instanceField != null)
+                _memory.WriteInt(address + (int)_instanceField.OffsetAsMember, instance);
             return address;
         }
 
