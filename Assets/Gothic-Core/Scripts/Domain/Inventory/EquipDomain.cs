@@ -128,9 +128,7 @@ namespace Gothic.Core.Domain.Inventory
             if (string.IsNullOrEmpty(props.BodyData.Body))
                 return; // Mdl_SetVisualBody not called yet - it sets the visual itself.
 
-            var newMdm = !string.IsNullOrEmpty(armorOrNull?.VisualChange)
-                ? armorOrNull.VisualChange
-                : props.BodyData.Body;
+            var newMdm = armorOrNull.GetBodyMdm(props.BodyData.Body);
             props.BodyData.Armor = armorOrNull?.Index ?? -1;
             if (newMdm.EqualsIgnoreCase(props.MdmName))
                 return;
