@@ -192,18 +192,6 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The scripts are replaced (another game start, a save, a mod): nothing of them may go on.
-        /// </summary>
-        public void Stop()
-        {
-            foreach (var coroutine in _coroutines)
-                _unityMonoService.StopCoroutine(coroutine);
-            _coroutines.Clear();
-
-            _frameFunctions?.Stop();
-        }
-
-        /// <summary>
         /// The compiled loops count their rounds (IkarusLoopCompiler). Start again every frame: only a loop that never ends
         /// gets to the limit.
         /// </summary>
