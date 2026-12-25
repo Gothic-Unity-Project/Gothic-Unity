@@ -308,7 +308,7 @@ namespace Gothic.Core.Services.Npc
                 }
 
                 _npcInventoryService.EquipItemWithEffects(data.Npc, armorData, deferItemFunctions: true);
-                props.MdmName = armorData.VisualChange;
+                props.MdmName = armorData.GetBodyMdm(data.Body);
             }
             else
             {

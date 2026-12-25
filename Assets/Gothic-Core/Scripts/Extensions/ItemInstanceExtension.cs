@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vob;
+using JetBrains.Annotations;
 using ZenKit.Daedalus;
 using static Gothic.Core.Models.Vm.VmGothicEnums;
 
@@ -169,6 +170,19 @@ namespace Gothic.Core.Extensions
         public static bool IsTorsoArmor(this ItemInstance item)
         {
             return item.IsArmor() && (item.Wear & _wearHead) == 0;
+        }
+
+        /// <summary>
+        /// The body mesh an NPC wears with this armor - the one rule for an NPC spawned with it (Mdl_SetVisualBody)
+        /// and one equipping it later (EquipDomain): its visual_change, else the body itself. A helmet or hood given as
+        /// the armor, or one without visual_change, keeps the body (Dolina Zombie's executioner zombies never
+        /// appeared). Null armor: the body.
+        /// </summary>
+        public static string GetBodyMdm([CanBeNull] this ItemInstance armor, string body)
+        {
+            return armor == null || armor.IsHelmet() || string.IsNullOrEmpty(armor.VisualChange)
+                ? body
+                : armor.VisualChange;
         }
 
         /// <summary>

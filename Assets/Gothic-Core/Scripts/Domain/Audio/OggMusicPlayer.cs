@@ -8,7 +8,8 @@ namespace Gothic.Core.Domain.Audio
     /// Streams Ogg Vorbis music into Unity's audio callback (stereo, 44.1 kHz): the current track, the previous one
     /// fading out, loops from the track's loop offset. Play()/Stop() come from the main thread, Render() runs on the
     /// audio thread - requests are handed over through one volatile field.
-    /// Used for The Chronicles Of Myrtana, whose KmLib.dll played its OGG soundtrack with BASS (not DirectMusic).
+    /// Used for the mods that play OGG files themselves instead of DirectMusic: The Chronicles Of Myrtana (its
+    /// KmLib.dll played the soundtrack with BASS) and Dolina Zombie (its scripts call CMusic.dll).
     /// </summary>
     public class OggMusicPlayer
     {
@@ -43,8 +44,18 @@ namespace Gothic.Core.Domain.Audio
         private volatile Request _pending;
         private Voice _current;
         private Voice _fadingOut;
+        private volatile float _volume = 1f;
 
         public string CurrentName { get; private set; }
+
+        /// <summary>
+        /// 0..1 on top of the music volume, e.g. quieter while somebody talks.
+        /// </summary>
+        public float Volume
+        {
+            get => _volume;
+            set => _volume = Math.Clamp(value, 0f, 1f);
+        }
 
         public void Play(byte[] ogg, string name, int loopOffsetMs, int fadeInMs, int fadeOutMs)
         {
@@ -74,8 +85,8 @@ namespace Gothic.Core.Domain.Audio
             }
 
             Array.Clear(data, 0, data.Length);
-            Mix(_current, data);
-            Mix(_fadingOut, data);
+            Mix(_current, data, _volume);
+            Mix(_fadingOut, data, _volume);
             if (_fadingOut is { IsFinished: true })
             {
                 _fadingOut.Reader?.Dispose();
@@ -119,7 +130,7 @@ namespace Gothic.Core.Domain.Audio
             return (int)((long)ms * _outputRate / 1000);
         }
 
-        private static void Mix(Voice voice, float[] data)
+        private static void Mix(Voice voice, float[] data, float volume)
         {
             if (voice == null || voice.IsFinished)
                 return;
@@ -139,8 +150,8 @@ namespace Gothic.Core.Domain.Audio
                     return;
                 }
 
-                data[i] += left * voice.Gain;
-                data[i + 1] += right * voice.Gain;
+                data[i] += left * voice.Gain * volume;
+                data[i + 1] += right * voice.Gain * volume;
                 voice.Position += voice.Step;
             }
         }

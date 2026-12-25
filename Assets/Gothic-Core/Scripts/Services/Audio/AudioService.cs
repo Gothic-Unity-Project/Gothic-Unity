@@ -92,6 +92,7 @@ namespace Gothic.Core.Manager
             GlobalEventDispatcher.MainMenuSceneLoaded.AddListener(OnMainMenuLoaded);
             GlobalEventDispatcher.LoadingSceneLoaded.AddListener(OnLoadingSceneLoaded);
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldLoaded);
+            GlobalEventDispatcher.LoadGameStart.AddListener(_musicDomain.OnGameStart);
 
             GlobalEventDispatcher.MusicZoneEntered.AddListener(_musicDomain.MusicZoneEntered);
             GlobalEventDispatcher.MusicZoneExited.AddListener(_musicDomain.MusicZoneExited);
@@ -175,6 +176,21 @@ namespace Gothic.Core.Manager
         public void PlayMusic(string musicInstanceName)
         {
             _musicDomain.Play(musicInstanceName);
+        }
+
+        public void PlayScriptMusic(string fileName, bool isInstant)
+        {
+            _musicDomain.PlayScriptTrack(fileName, isInstant);
+        }
+
+        public void SetScriptMusicVolume(float volume)
+        {
+            _musicDomain.SetScriptMusicVolume(volume);
+        }
+
+        public (int Zone, int Situation) GetScriptMusicState()
+        {
+            return _musicDomain.GetScriptMusicState();
         }
 
         private void OnMainMenuLoaded()

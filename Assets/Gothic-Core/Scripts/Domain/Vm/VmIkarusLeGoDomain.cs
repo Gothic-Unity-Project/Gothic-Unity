@@ -14,6 +14,7 @@ using Gothic.Core.Creator;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Vobs;
+using Gothic.Core.Services.World;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.UI;
 using Gothic.Core.Models.Vm;
@@ -54,6 +55,8 @@ namespace Gothic.Core.Domain.Vm
         private readonly VmEngineCallDomain _engineCalls = new();
         private readonly VmLeGoScreenDomain _screen = new();
         private readonly VmLeGoItemDomain _items = new();
+        // Dolina Zombie's CMusic.dll (a Gothic 1 mod): its own OGG music, zone and situation in memory.
+        private readonly VmCMusicExternalDomain _cMusic = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits, the ApplySomeSettings ones when the
         // options menu closes.
@@ -124,6 +127,9 @@ namespace Gothic.Core.Domain.Vm
             SetupTrialogeFunctions(isSearchingMovers);
             SetupFrameFunctions();
             SetupKmLibFunctions();
+            _cMusic.Init(_guard, _memory);
+            SafeOverride<int, int, int, int>("SETSKYSTATEPRESETLIGHT", (state, red, green, blue) =>
+                ReflexProjectInstaller.DIContainer.Resolve<SkyService>().SetStateLight(state, red, green, blue));
             StartLoopGuard();
         }
 
@@ -219,6 +225,7 @@ namespace Gothic.Core.Domain.Vm
             _frameFunctions?.Stop();
             _screen.Stop();
             _items.Stop();
+            _cMusic.Stop();
             _hookEngine.Stop();
             _movers.Stop();
             _engineCalls.Stop();
@@ -1305,6 +1312,13 @@ namespace Gothic.Core.Domain.Vm
             if (!_gameStateService.GothicVm.HasSignature(name, null, typeof(TP0), typeof(TP1), typeof(TP2)))
                 return;
             _guard.OverrideFunction<TP0, TP1, TP2>(name, (p0, p1, p2) => handler(p0, p1, p2));
+        }
+
+        private void SafeOverride<TP0, TP1, TP2, TP3>(string name, Action<TP0, TP1, TP2, TP3> handler)
+        {
+            if (!_gameStateService.GothicVm.HasSignature(name, null, typeof(TP0), typeof(TP1), typeof(TP2), typeof(TP3)))
+                return;
+            _guard.OverrideFunction<TP0, TP1, TP2, TP3>(name, (p0, p1, p2, p3) => handler(p0, p1, p2, p3));
         }
 
         private void SafeOverride<TR>(string name, Func<TR> handler)
