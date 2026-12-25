@@ -55,8 +55,15 @@ namespace Gothic.VR.Interaction.Components
         private IVrHinge _hinge;
         private bool _isOpen;
         private readonly List<ContentItem> _contentNotInSlots = new();
+        // IContainer.Contents as the slots know it. If it differs, a script added items (Mob_CreateItems).
+        private string _knownContents;
 
         public bool IsOpen => _isOpen;
+
+        /// <summary>
+        /// The content is being put into the slots right now (first open) - IContainer.Contents isn't final yet.
+        /// </summary>
+        public bool IsSpawning => _isSpawning;
 
         /// <summary>
         /// Slots of the chest. Null until it's opened for the first time.
@@ -94,12 +101,60 @@ namespace Gothic.VR.Interaction.Components
             _inventoryGo.SetActive(true);
 
             if (_isContentSpawned)
+            {
+                SpawnAddedContent();
                 return;
+            }
 
             _isContentSpawned = true;
             AlignSlots();
             TrackContentChanges();
-            StartCoroutine(SpawnContent());
+            var contentItems = GetVobContainer()?.UnpackContainerContents() ?? new List<ContentItem>();
+            _knownContents = contentItems.PackItems();
+            StartCoroutine(SpawnContent(contentItems));
+        }
+
+        /// <summary>
+        /// Opened again: items a script put in since then (Mob_CreateItems) get their slots now.
+        /// </summary>
+        private void SpawnAddedContent()
+        {
+            var vobContainer = GetVobContainer();
+            if (_isSpawning || vobContainer == null)
+                return;
+
+            var added = TakeAddedItems(vobContainer);
+            if (added.Count == 0)
+                return;
+
+            Logger.Log($"[Chest] {name}: {added.PackItems()} added by a script.", LogCat.VR);
+            StartCoroutine(SpawnContent(added));
+        }
+
+        private static List<ContentItem> Merge(IEnumerable<ContentItem> items)
+        {
+            return items.GroupBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(i => new ContentItem(i.Key, i.Sum(item => item.Amount)))
+                .ToList();
+        }
+
+        private List<ContentItem> TakeAddedItems(IContainer vobContainer)
+        {
+            if (vobContainer.Contents == _knownContents)
+                return new List<ContentItem>();
+
+            var known = Merge(_knownContents.UnpackItems());
+            _knownContents = vobContainer.Contents;
+            return Merge(vobContainer.UnpackContainerContents())
+                .Select(i => new ContentItem(i.Name,
+                    i.Amount - (known.FirstOrDefault(k => k.Name.EqualsIgnoreCase(i.Name))?.Amount ?? 0)))
+                .Where(i => i.Amount > 0)
+                .ToList();
+        }
+
+        private IContainer GetVobContainer()
+        {
+            return GetComponentInParent<VobLoader>()?.Container?.VobAs<IContainer>();
         }
 
         /// <summary>
@@ -123,9 +178,12 @@ namespace Gothic.VR.Interaction.Components
             if (_isSpawning)
                 return;
 
-            var vobContainer = GetComponentInParent<VobLoader>()?.Container?.VobAs<IContainer>();
+            var vobContainer = GetVobContainer();
             if (vobContainer == null)
                 return;
+
+            // A script added items while the chest is open: kept in its contents.
+            _contentNotInSlots.AddRange(TakeAddedItems(vobContainer));
 
             var items = _container.Sockets
                 .Select(i => i.Held == null ? null : i.Held.GetComponentInParent<VobLoader>()?.Container)
@@ -135,6 +193,46 @@ namespace Gothic.VR.Interaction.Components
                 .Concat(_contentNotInSlots);
 
             vobContainer.PackContainerContents(items);
+            _knownContents = vobContainer.Contents;
+        }
+
+        /// <summary>
+        /// A quick loot took IContainer.Contents into the hero's inventory: the items still lying in the slots are gone
+        /// too (without socket sounds and without counting as taken out by hand). What the quick loot left in the
+        /// contents (unknown items) stays inside the chest.
+        /// </summary>
+        public void RemoveTakenContent()
+        {
+            var vobContainer = GetVobContainer();
+            if (_container == null || !_isContentSpawned || _isSpawning || vobContainer == null)
+                return;
+
+            // UpdateContents skips while spawning - the slots' Released must not write the old items back.
+            _isSpawning = true;
+            _container.SetSilent(true);
+            var removedCount = 0;
+            foreach (var socket in _container.Sockets)
+            {
+                var held = socket.Held;
+                if (held == null)
+                    continue;
+
+                var itemContainer = held.GetComponentInParent<VobLoader>()?.Container;
+                var heldRoot = socket.HeldRoot;
+                socket.ForceRelease();
+                if (itemContainer?.Go != null)
+                    _vobService.RemoveWorldItem(itemContainer);
+                else if (heldRoot != null)
+                    Destroy(heldRoot);
+                removedCount++;
+            }
+
+            _contentNotInSlots.Clear();
+            _contentNotInSlots.AddRange(vobContainer.UnpackContainerContents());
+            _knownContents = vobContainer.Contents;
+            _container.SetSilent(false);
+            _isSpawning = false;
+            Logger.Log($"[Chest] {name}: {removedCount} slot item(s) removed after a quick loot.", LogCat.VR);
         }
 
         public void Close()
@@ -259,27 +357,25 @@ namespace Gothic.VR.Interaction.Components
             }
         }
 
-        private IEnumerator SpawnContent()
+        private IEnumerator SpawnContent(List<ContentItem> contentItems)
         {
-            var vobContainer = GetComponentInParent<VobLoader>()?.Container?.VobAs<IContainer>();
-            var contentItems = vobContainer?.UnpackContainerContents() ?? new List<ContentItem>();
             if (contentItems.Count == 0)
                 yield break;
 
             _isSpawning = true;
             _container.SetSilent(true);
 
-            var sockets = _container.Sockets;
-            if (contentItems.Count > sockets.Count)
+            var freeSlots = _container.Sockets.Count(i => i.Held == null);
+            if (contentItems.Count > freeSlots)
             {
                 Logger.LogError("There are more items in a container than slots available. Please implement " +
                                 "pagination to ensure everything is visible and can be grabbed!", LogCat.VR);
             }
 
             // Content without a free slot stays inside the chest.
-            _contentNotInSlots.AddRange(contentItems.Skip(sockets.Count));
+            _contentNotInSlots.AddRange(contentItems.Skip(freeSlots));
 
-            for (var i = 0; i < Math.Min(contentItems.Count, sockets.Count); i++)
+            for (var i = 0; i < Math.Min(contentItems.Count, freeSlots); i++)
             {
                 var item = SpawnItem(contentItems[i]);
 

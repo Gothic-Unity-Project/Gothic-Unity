@@ -10,6 +10,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
     /// Target filter of the Near-Far interactors: an object can only be hovered and grabbed if nothing is between
     /// the hand and the object (no distance grab through fences, walls or chests).
     /// A ray from the hand to the closest point of the target must not hit any collider other than the target's own.
+    /// Grates, nets and other cutout polygons don't count (XriSeeThrough).
     /// Targets touching the hand are always allowed, targets beyond the max distance never (the far ray is longer, as
     /// it also points at UI).
     /// </summary>
@@ -59,14 +60,17 @@ namespace Gothic.VR.Interaction.Backends.Xri
             if (distance <= _minCheckDistance)
                 return true;
 
-            var hitCount = Physics.RaycastNonAlloc(origin, toTarget / distance, _hits, distance - _surfaceTolerance,
+            var direction = toTarget / distance;
+            var hitCount = Physics.RaycastNonAlloc(origin, direction, _hits, distance - _surfaceTolerance,
                 _blockingLayers, QueryTriggerInteraction.Ignore);
 
             var targetColliders = (target as XRBaseInteractable)?.colliders;
             for (var i = 0; i < hitCount; i++)
             {
                 var hitCollider = _hits[i].collider;
-                if (targetColliders == null || !targetColliders.Contains(hitCollider))
+                if (targetColliders != null && targetColliders.Contains(hitCollider))
+                    continue;
+                if (XriSeeThrough.IsBlocking(_hits[i], direction, distance - _surfaceTolerance))
                     return false;
             }
 

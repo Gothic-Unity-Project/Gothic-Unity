@@ -1,3 +1,4 @@
+using System;
 using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
@@ -58,6 +59,8 @@ namespace Gothic.VR.Adapters
         private float _hoverBrightness;
         private bool IsHighlighted => _isHovered || _isLocked;
         private Renderer _cachedObjectRenderer;
+        // The objects whose renderers get brighter: this one, or the meshes next to it (FindHighlightTargets).
+        private GameObject[] _highlightTargets = Array.Empty<GameObject>();
         // The name's size at a hand's reach - a locked target's name grows with the distance (LateUpdate).
         private Vector3 _nameCanvasScale;
         private RectTransform _nameCanvasRect;
@@ -182,8 +185,11 @@ namespace Gothic.VR.Adapters
             if (IsHighlighted)
             {
                 if (_featureBrightenUp)
-                    _dynamicMaterialService.SetDynamicValue(gameObject, Constants.ShaderPropertyFocusBrightness,
-                        _isLocked ? VRConstants.Magic.LockFocusBrightness : _hoverBrightness);
+                {
+                    foreach (var target in _highlightTargets)
+                        _dynamicMaterialService.SetDynamicValue(target, Constants.ShaderPropertyFocusBrightness,
+                            _isLocked ? VRConstants.Magic.LockFocusBrightness : _hoverBrightness);
+                }
 
                 if (_featureShowName)
                     SetFocusName();
@@ -192,8 +198,9 @@ namespace Gothic.VR.Adapters
 
             if (_featureBrightenUp)
             {
-                _dynamicMaterialService.ResetDynamicValue(gameObject, Constants.ShaderPropertyFocusBrightness,
-                    Constants.ShaderPropertyFocusBrightnessDefault);
+                foreach (var target in _highlightTargets)
+                    _dynamicMaterialService.ResetDynamicValue(target, Constants.ShaderPropertyFocusBrightness,
+                        Constants.ShaderPropertyFocusBrightnessDefault);
             }
 
             _nameCanvas.SetActive(false);
@@ -221,7 +228,33 @@ namespace Gothic.VR.Adapters
             }
 
             if (_cachedObjectRenderer == null)
-                _cachedObjectRenderer = GetComponentInChildren<Renderer>();
+                FindHighlightTargets();
+        }
+
+        /// <summary>
+        /// Normally the meshes are on or below this object. A skinned mob (barrels) has its meshes next to the bone this
+        /// sits on, under the VOB's root - those of another VOB nested there aren't its own.
+        /// </summary>
+        private void FindHighlightTargets()
+        {
+            _cachedObjectRenderer = GetComponentInChildren<Renderer>();
+            if (_cachedObjectRenderer != null)
+            {
+                _highlightTargets = new[] { gameObject };
+                return;
+            }
+
+            var vobLoader = GetComponentInParent<VobLoader>();
+            if (vobLoader == null)
+                return;
+
+            var renderers = Array.FindAll(vobLoader.GetComponentsInChildren<Renderer>(),
+                i => i.GetComponentInParent<VobLoader>() == vobLoader);
+            if (renderers.Length == 0)
+                return;
+
+            _cachedObjectRenderer = renderers[0];
+            _highlightTargets = Array.ConvertAll(renderers, i => i.gameObject);
         }
 
         private void LateUpdate()
@@ -235,10 +268,14 @@ namespace Gothic.VR.Adapters
 
             var cameraPosition = _mainCamera.transform.position;
             var canvasTransform = _nameCanvas.transform;
-            var bounds = _cachedObjectRenderer.bounds;
 
             // Position canvas at the top of bounds
-            var namePosition = new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
+            var namePosition = transform.position;
+            if (_cachedObjectRenderer != null)
+            {
+                var bounds = _cachedObjectRenderer.bounds;
+                namePosition = new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
+            }
 
             // Locked from afar: the name keeps the size it has at LockNameFullSizeDistance and stays above the head.
             if (_isLocked)
@@ -262,7 +299,8 @@ namespace Gothic.VR.Adapters
         /// </summary>
         private void OnDisable()
         {
-            _dynamicMaterialService.ResetAllDynamicValues(gameObject);
+            foreach (var target in _highlightTargets)
+                _dynamicMaterialService.ResetAllDynamicValues(target);
 
             _isHovered = false;
             _isLocked = false;

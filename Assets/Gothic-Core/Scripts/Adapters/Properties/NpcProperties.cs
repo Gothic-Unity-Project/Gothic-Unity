@@ -148,6 +148,12 @@ namespace Gothic.Core.Adapters.Properties
         public VmGothicEnums.BodyState BodyState = VmGothicEnums.BodyState.BsStand;
 
         /// <summary>
+        /// The loop of somebody leaning on a wall or sitting on the ground (AI_PlayAniBS with BS_SIT, e.g. S_LEAN): as
+        /// long as BodyState is BsSit, it is his idle animation.
+        /// </summary>
+        public string SeatedPoseAnimation;
+
+        /// <summary>
         /// Npc_IsDead(). Like Gothic, it's the death transition (FightService, loading a dead NPC), not HP <= 0:
         /// scripts set HP directly and prepare NPCs with HP 0.
         /// </summary>

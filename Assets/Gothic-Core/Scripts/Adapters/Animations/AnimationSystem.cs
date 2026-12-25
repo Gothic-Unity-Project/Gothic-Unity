@@ -87,7 +87,9 @@ namespace Gothic.Core.Adapters.Animations
         private float _walkCapsuleBaseRadius;
         private float _restRootHeight;
         // Height of the root bone above the feet in the rest pose (NpcGo sits at feet + this).
-        public float RestRootHeight => _restRootHeight;
+        // In world units: scripts shrink and grow NPCs (Mdl_SetModelScale). The Chronicles' rats are a fifth of their size
+        // - placed on the full height they dropped through the ship's thin floor.
+        public float RestRootHeight => _restRootHeight * Go.transform.lossyScale.y;
         private Transform _rootBone;
         private float _appliedRootHeightOffset;
         // Re-size only on real pose changes (kneeling, flying, jumps) - not for the few-cm bob of walk cycles.
@@ -260,7 +262,7 @@ namespace Gothic.Core.Adapters.Animations
             }
 
             var beforeY = Go.transform.position.y;
-            var targetY = hit.point.y + _restRootHeight;
+            var targetY = hit.point.y + RestRootHeight;
             Logger.LogEditor($"[SnapDiag] {Go.name} SnapToGround HIT: collider='{hit.collider.name}' " +
                 $"layer={hit.collider.gameObject.layer} hitY={hit.point.y:F3} restH={_restRootHeight:F3} " +
                 $"targetY={targetY:F3} currentY={beforeY:F3} delta={targetY - beforeY:F3}", LogCat.Animation);
@@ -657,6 +659,11 @@ namespace Gothic.Core.Adapters.Animations
 
         public bool PlayIdleAnimation()
         {
+            // Leaning on a wall, sitting on the ground: the talk's gestures and walk mode end in that pose again.
+            if (Properties.BodyState == VmGothicEnums.BodyState.BsSit && !NpcData.IsUsingMob() &&
+                !string.IsNullOrEmpty(Properties.SeatedPoseAnimation))
+                return PlayAnimation(Properties.SeatedPoseAnimation);
+
             return PlayAnimation(_animationService.GetAnimationName(VmGothicEnums.AnimationType.Idle, NpcData));
         }
 
@@ -824,7 +831,7 @@ namespace Gothic.Core.Adapters.Animations
             worldMove = SlideAlongWalls(worldMove);
 
             // Deep water stops non-swimmers, swimmers float at the surface.
-            worldMove = _npcWaterService.ApplyWater(NpcData, worldMove, _restRootHeight,
+            worldMove = _npcWaterService.ApplyWater(NpcData, worldMove, RestRootHeight,
                 _rootBone != null ? _rootBone.localPosition.y : 0f);
 
             // Log if anything has Y — rate-limited to once per second.
@@ -858,7 +865,7 @@ namespace Gothic.Core.Adapters.Animations
             if (distance < 0.0001f)
                 return worldMove;
 
-            var radius = Mathf.Min(_wallProbeRadius, _restRootHeight * 0.5f);
+            var radius = Mathf.Min(_wallProbeRadius, RestRootHeight * 0.5f);
             if (!Physics.SphereCast(Go.transform.position, radius, horizontal / distance, out var hit, distance + 0.05f,
                     1 << Constants.DefaultLayer, QueryTriggerInteraction.Ignore) || hit.normal.y >= _wallMinNormalY)
                 return worldMove;

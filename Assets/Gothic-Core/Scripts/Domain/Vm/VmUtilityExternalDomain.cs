@@ -60,6 +60,8 @@ namespace Gothic.Core.Domain.Vm
             vm.RegisterExternal<NpcInstance, int>("Hlp_GetNpc", Hlp_GetNpc);
             vm.RegisterExternal<int, DaedalusInstance>("Hlp_GetInstanceID", Hlp_GetInstanceID);
             vm.RegisterExternal<int, string, int>("Mob_HasItems", Mob_HasItems);
+            VmExternalSupport.RegisterIfDeclared(vm, "Mob_CreateItems",
+                () => vm.RegisterExternal<string, int, int>("Mob_CreateItems", Mob_CreateItems));
             vm.RegisterExternal<string>("Snd_Play", Snd_Play);
             vm.RegisterExternal<int, int>("Perc_SetRange", Perc_SetRange);
             // Its result is the one external string that carries game text (names with umlauts, Cyrillic, ...).
@@ -174,6 +176,11 @@ namespace Gothic.Core.Domain.Vm
         {
             var count = _vobService.ExtMobHasItems(mobName, itemInstance);
             return _support.LogInstantExternal(nameof(Mob_HasItems), count, mobName, itemInstance);
+        }
+
+        public void Mob_CreateItems(string mobName, int itemInstance, int amount)
+        {
+            _vobService.ExtMobCreateItems(mobName, itemInstance, amount);
         }
 
         public void Perc_SetRange(int perceptionId, int rangeInCm)

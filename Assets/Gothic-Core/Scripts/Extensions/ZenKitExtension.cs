@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Gothic.Core.Const;
@@ -20,6 +21,12 @@ namespace Gothic.Core.Extensions
 {
     public static class ZenKitExtension
     {
+        // Visuals of animated containers (.MDS) whose model has no hinged lid node.
+        private static readonly string[] _containersWithoutLidNode =
+        {
+            "BARRELCONTAINER_", "WOODCHEST_", "GRAVEBIG_"
+        };
+
 
         /// <summary>
         /// The item's instance symbol (e.g. ITMW_1H_SWORD) - a world item's vob name isn't always its symbol (mods, items
@@ -118,11 +125,21 @@ namespace Gothic.Core.Extensions
 
         /// <summary>
         /// An oCMobContainer without a lid to swing open: its visual isn't an .MDS (G1's orc mummies,
-        /// CHESTBIG_ORCMUMMY.ASC). It's used like other mobs and looted like a body.
+        /// CHESTBIG_ORCMUMMY.ASC) or its model has no "BIP01 CHEST_*_1" node, the one our chest prefab hinges (the
+        /// barrels, wooden chests and graves of The Chronicles Of Myrtana, a Gothic 2 mod).
+        /// It's used like other mobs and looted like a body.
         /// </summary>
         public static bool IsLidlessContainer([CanBeNull] this IVirtualObject vob)
         {
-            return vob is IContainer && !string.IsNullOrEmpty(vob.Visual?.Name) && !vob.HasModelScriptVisual();
+            if (vob is not IContainer)
+                return false;
+
+            var visualName = vob.Visual?.Name;
+            if (string.IsNullOrEmpty(visualName))
+                return false;
+
+            return !vob.HasModelScriptVisual() || _containersWithoutLidNode.Any(i =>
+                visualName.StartsWith(i, StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>
