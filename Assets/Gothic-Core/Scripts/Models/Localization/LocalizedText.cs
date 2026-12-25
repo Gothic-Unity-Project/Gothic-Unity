@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Gothic.Core.Models.Localization
 {
     /// <summary>
-    /// A text in every language a data file brings ("en", "de", ...), e.g. achievements and the Chronicle.
+    /// A text in every language a data file brings ("en", "de", ...), e.g. achievements and the Changelog.
     /// Missing language: English.
     /// </summary>
     public class LocalizedText

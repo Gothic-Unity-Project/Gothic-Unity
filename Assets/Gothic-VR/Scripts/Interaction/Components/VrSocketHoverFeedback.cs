@@ -35,18 +35,41 @@ namespace Gothic.VR.Interaction.Components
         [SerializeField] private bool _isHiddenWhileIdle;
 
         private Vector3 _originalScale;
+        private bool _isScaleKnown;
         private bool _isSubscribed;
 
         private Transform ScaleTarget => _scaleTarget != null
             ? _scaleTarget
             : _ringRenderer != null ? _ringRenderer.transform : null;
 
+        /// <summary>
+        /// The ring as it is while nothing hovers the slot, in its own parent's space: where it is, how it's turned and how
+        /// wide its mesh (in its local XY plane) is. false: no ring with a mesh.
+        /// </summary>
+        public bool TryGetRestingRing(out Pose localPose, out float diameter)
+        {
+            localPose = default;
+            diameter = 0f;
+            if (_ringRenderer == null || !_ringRenderer.TryGetComponent(out MeshFilter meshFilter) ||
+                meshFilter.sharedMesh == null)
+                return false;
+
+            var ring = _ringRenderer.transform;
+            var scale = _isScaleKnown && ScaleTarget == ring ? _originalScale : ring.localScale;
+            localPose = new Pose(ring.localPosition, ring.localRotation);
+            diameter = meshFilter.sharedMesh.bounds.size.x * scale.x;
+            return true;
+        }
+
         private void Awake()
         {
             if (_slot == null)
                 _slot = GetComponentInParent<VrSocketSlot>(true);
             if (ScaleTarget != null)
+            {
                 _originalScale = ScaleTarget.localScale;
+                _isScaleKnown = true;
+            }
             if (_normalMaterial == null && _ringRenderer != null)
                 _normalMaterial = _ringRenderer.sharedMaterial;
 

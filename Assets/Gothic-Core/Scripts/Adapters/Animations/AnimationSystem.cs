@@ -552,6 +552,7 @@ namespace Gothic.Core.Adapters.Animations
                 if (_missingAnimationsLogged.Add(animationName))
                     Logger.LogWarning($"Animation {animationName} not found and therefore can't be played.",
                         LogCat.Animation);
+                PlayIdleIfNothingPlays(animationName);
                 return false;
             }
 
@@ -597,6 +598,20 @@ namespace Gothic.Core.Adapters.Animations
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// A missing animation after everything stopped (StopAllAnimations) must not leave the NPC in its rest pose
+        /// (T-pose).
+        /// </summary>
+        private void PlayIdleIfNothingPlays(string missingAnimationName)
+        {
+            if (_trackInstances.Count > 0 || Properties.IsDead)
+                return;
+
+            var idleName = _animationService.GetAnimationName(VmGothicEnums.AnimationType.Idle, NpcData);
+            if (!idleName.EqualsIgnoreCase(missingAnimationName))
+                PlayAnimation(idleName);
         }
 
         private bool IsAlreadyPlaying(AnimationTrack newTrack)
@@ -1001,6 +1016,18 @@ namespace Gothic.Core.Adapters.Animations
         public void StopAllAnimations()
         {
             DisableObject();
+        }
+
+        /// <summary>
+        /// Everything ends and the NPC stands: for a move or state that ends before the next one is known. With
+        /// StopAllAnimations() alone nothing played until the next animation - during an AI_Wait or a fight move that
+        /// only waits he stood in his rest pose (T-pose). Culling, death and falls want exactly that empty state.
+        /// </summary>
+        public void StopAllAndStand()
+        {
+            StopAllAnimations();
+            if (!Properties.IsDead)
+                PlayIdleAnimation();
         }
 
         /// <summary>

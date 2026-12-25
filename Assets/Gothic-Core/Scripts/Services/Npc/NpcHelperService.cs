@@ -292,8 +292,8 @@ namespace Gothic.Core.Services.Npc
                 // (inside a closed VR chest or backpack).
                 if (container.Go == null || !container.Go.activeInHierarchy) continue;
 
-                // The player's item - NPCs must not detect (and later AI_TakeItem) it out of their hand.
-                if (container.IsHeldByPlayer) continue;
+                // The player's item - NPCs must not detect (and later AI_TakeItem) it out of his hand or holster.
+                if (container.IsOwnedByPlayer) continue;
 
                 // Use actual GO position (physics may have moved it)
                 var dist = Vector3.Distance(container.Go.transform.position, npcPos);
