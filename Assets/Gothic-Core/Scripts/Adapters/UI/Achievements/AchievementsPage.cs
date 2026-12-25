@@ -57,6 +57,7 @@ namespace Gothic.Core.Adapters.UI.Achievements
         [Inject] private readonly LocalizationService _localizationService;
         [Inject] private readonly TextureCacheService _textureCacheService;
         [Inject] private readonly ItemIconService _itemIconService;
+        [Inject] private readonly ImageFileCacheService _imageFileCacheService;
         [Inject] private readonly TextureService _textureService;
 
         private readonly List<AchievementsPageEntry> _entries = new();
@@ -145,6 +146,11 @@ namespace Gothic.Core.Adapters.UI.Achievements
             _tierLegendText.text = string.Format(_localizationService.GetText(_tierLegendKey),
                 AchievementTierStyle.GetColoredName(AchievementTier.Adanos),
                 AchievementTierStyle.GetColoredName(AchievementTier.Beliar));
+            // Who made the list (a mod team's titles, texts and icons, used with their permission): below the legend,
+            // smaller. No own text field in the prefab yet.
+            var credit = _achievementService.GetCredit();
+            if (credit != null)
+                _tierLegendText.text += $"\n<size=80%><i>{credit}</i></size>";
 
             var entries = _achievementService.GetEntries();
             var linesPerPage = Mathf.Max(1, _linesPerPage);
@@ -216,14 +222,16 @@ namespace Gothic.Core.Adapters.UI.Achievements
         }
 
         /// <summary>
-        /// An item not drawn yet shows its texture or the placeholder until ItemIconReady.
+        /// A picture file wins. An item not drawn yet shows its texture or the placeholder until ItemIconReady.
         /// </summary>
         private void ShowIcon(AchievementsPageEntry line, AchievementEntry entry)
         {
-            if (entry.IconItem != null && _itemIconService.TryGetIcon(entry.IconItem) == null)
+            var isItemMissing = entry.IconItem != null && _itemIconService.TryGetIcon(entry.IconItem) == null;
+            if (entry.IconImage == null && isItemMissing)
                 _itemIconService.Request(entry.IconItem);
 
-            if (!line.ShowIcon(entry.IconItem, entry.IconTexture, _itemIconService, _textureCacheService))
+            if (!line.ShowIcon(entry.IconItem, entry.IconTexture, entry.IconImage, _itemIconService,
+                    _textureCacheService, _imageFileCacheService))
                 Logger.LogWarning($"[AchievementsPage] Icon texture >{entry.IconTexture}< of >{entry.Id}< not found.",
                     LogCat.Achievements);
         }

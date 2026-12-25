@@ -6,19 +6,24 @@ using UnityEngine.UI;
 namespace Gothic.Core.Adapters.UI.Icons
 {
     /// <summary>
-    /// One rule for an icon drawn from the player's installation (achievement toast and page line, Changelog
-    /// categories): the item's picture first, then the texture, else the placeholder. It only draws what it's given -
-    /// which item or texture is the caller's (service's) decision. Item pictures are drawn upright, Gothic textures
-    /// need the flip.
+    /// One rule for an icon (achievement toast and page line, Changelog categories): a picture file shipped with a
+    /// data file first (e.g. a mod team's icons), then the item's picture, then the texture of the installation, else
+    /// the placeholder. It only draws what it's given - which picture, item or texture is the caller's (service's)
+    /// decision. Picture files and item pictures are drawn upright, Gothic textures need the flip.
     /// </summary>
     public static class GameIconView
     {
         /// <param name="placeholder">Optional: shown when there is no picture.</param>
+        /// <param name="imageFile">Optional: full path of a picture file (ImageFileCacheService logs a missing one).
+        /// </param>
         /// <returns>False: a texture was named but isn't in the installation (the caller logs it).</returns>
         public static bool Show(RawImage image, GameObject placeholder, string item, string texture,
-            ItemIconService itemIconService, TextureCacheService textureCacheService)
+            ItemIconService itemIconService, TextureCacheService textureCacheService, string imageFile = null,
+            ImageFileCacheService imageFileCacheService = null)
         {
-            Texture icon = itemIconService.TryGetIcon(item);
+            Texture icon = imageFileCacheService?.TryGetImage(imageFile);
+            if (icon == null)
+                icon = itemIconService.TryGetIcon(item);
             var isGothicTexture = icon == null && !string.IsNullOrEmpty(texture);
             if (isGothicTexture)
                 icon = textureCacheService.TryGetTexture(texture);

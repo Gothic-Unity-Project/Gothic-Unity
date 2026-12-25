@@ -42,6 +42,7 @@ namespace Gothic.Core.Adapters.UI.Achievements
         [Inject] private readonly LocalizationService _localizationService;
         [Inject] private readonly TextureCacheService _textureCacheService;
         [Inject] private readonly ItemIconService _itemIconService;
+        [Inject] private readonly ImageFileCacheService _imageFileCacheService;
 
         private readonly Queue<(AchievementDefinition Definition, AchievementTier Tier)> _queue = new();
         private AchievementDefinition _shown;
@@ -118,10 +119,12 @@ namespace Gothic.Core.Adapters.UI.Achievements
         {
             var item = definition.IconItem;
             var texture = definition.Icon.Texture;
-            if (!string.IsNullOrEmpty(item) && _itemIconService.TryGetIcon(item) == null)
+            var image = definition.Icon.Image;
+            if (image == null && !string.IsNullOrEmpty(item) && _itemIconService.TryGetIcon(item) == null)
                 _itemIconService.Request(item);
 
-            if (!GameIconView.Show(_icon, _iconPlaceholder, item, texture, _itemIconService, _textureCacheService))
+            if (!GameIconView.Show(_icon, _iconPlaceholder, item, texture, _itemIconService, _textureCacheService,
+                    image, _imageFileCacheService))
                 Logger.LogWarning($"[AchievementToast] Icon texture >{texture}< not found.", LogCat.Achievements);
         }
     }

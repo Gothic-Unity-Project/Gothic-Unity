@@ -18,9 +18,9 @@ namespace Gothic.Core.Models.Achievements
             return id != null && Counters.TryGetValue(id, out var value) ? value : 0;
         }
 
-        public int Increment(string id)
+        public int Increment(string id, int amount = 1)
         {
-            var value = GetCounter(id) + 1;
+            var value = GetCounter(id) + amount;
             Counters[id] = value;
             return value;
         }

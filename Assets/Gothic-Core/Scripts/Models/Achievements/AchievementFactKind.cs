@@ -22,6 +22,9 @@ namespace Gothic.Core.Models.Achievements
 
         /// <summary>A counter or distinct counter rose. Key = counter id.</summary>
         Counter,
+        /// <summary>A mod's scripts unlocked one of their own achievements (AchievementScriptCalls.Unlock). Key = its
+        /// name in the scripts, upper case (e.g. ACHIEVEMENT_30).</summary>
+        ScriptUnlock,
 
         /// <summary>A script moment that may have changed story variables: pure variable conditions are re-checked.
         /// </summary>

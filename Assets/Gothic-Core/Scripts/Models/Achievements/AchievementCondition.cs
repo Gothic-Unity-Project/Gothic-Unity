@@ -16,6 +16,7 @@ namespace Gothic.Core.Models.Achievements
     /// NpcAivar  { "npcAivar": "GRD_251_Kirgo", "aivar": "AIV_WASDEFEATEDBYSC", "value": 1 }
     /// Counter   { "counter": "lockpick.success", "count": 20 }
     /// Distinct  { "distinct": "document.shown", "count": 10 }
+    /// ScriptUnlock { "scriptUnlock": "ACHIEVEMENT_30" } (the mod's scripts unlock it themselves)
     /// All/Any   { "all": [ ... ] } / { "any": [ ... ] }
     /// </summary>
     public class AchievementCondition
@@ -23,7 +24,8 @@ namespace Gothic.Core.Models.Achievements
         public AchievementConditionKind Kind;
 
         /// <summary>
-        /// Script symbol (log topic constant, variable, info, item, NPC instance) or counter id.
+        /// Script symbol (log topic constant, variable, info, item, NPC instance), counter id or the scripts' own
+        /// achievement name (ScriptUnlock, upper case).
         /// </summary>
         public string Name;
 

@@ -23,7 +23,10 @@ namespace Gothic.Core.Services.Achievements
     ///
     /// Usage:
     /// * Increment(counterId) / AddDistinct(counterId, key) -> counters of Core and modules (AchievementCounterIds).
-    /// * GetEntries() / GetCompletion() -> read model for the UI. AchievementUnlocked tells when it changed.
+    /// * GetEntries() / GetCompletion() / GetCredit() -> read model for the UI. AchievementUnlocked tells when it
+    ///   changed.
+    /// A mod's scripts that unlock their own achievements (definition file "scriptCalls") are hooked on every Gothic
+    /// VM (AchievementScriptCallDomain).
     /// </summary>
     public class AchievementService
     {
@@ -40,6 +43,7 @@ namespace Gothic.Core.Services.Achievements
         private readonly AchievementRunDomain _runDomain = new();
         private readonly AchievementReadModelDomain _readModelDomain = new();
         private readonly AchievementVariableWatchDomain _variableWatch = new AchievementVariableWatchDomain().Inject();
+        private readonly AchievementScriptCallDomain _scriptCallDomain = new AchievementScriptCallDomain().Inject();
 
         /// <summary>
         /// GameSettings.json "AchievementsEnabled". Off: nothing is recorded, no events.
@@ -211,6 +215,26 @@ namespace Gothic.Core.Services.Achievements
             if (_definitionDomain.EnsureResolved(_gameStateService.GothicVm))
                 Logger.Log($"[Achievements] {_definitionDomain.Definitions.Count} definitions for profile " +
                            $"{_profileKey}.", LogCat.Achievements);
+
+            // A new game or a loaded save has a fresh VM: hooked again (once per VM).
+            _scriptCallDomain.EnsureHooked(_definitionDomain.ScriptCalls, OnScriptUnlock, Increment, GetRunCounter);
+        }
+
+        /// <summary>
+        /// The mod's scripts unlocked one of their own achievements.
+        /// </summary>
+        private void OnScriptUnlock(string achievement)
+        {
+            if (IsEnabled)
+                Check(new AchievementFact(AchievementFactKind.ScriptUnlock, stringKey: achievement));
+        }
+
+        /// <summary>
+        /// 0 outside a run (the scripts read their stat before raising it).
+        /// </summary>
+        private int GetRunCounter(string counterId)
+        {
+            return Run?.GetCounter(counterId) ?? 0;
         }
 
         private bool CanRecord()
@@ -233,10 +257,19 @@ namespace Gothic.Core.Services.Achievements
         /// </summary>
         public void Increment(string counterId)
         {
-            if (!IsEnabled || string.IsNullOrEmpty(counterId) || !CanRecord())
+            Increment(counterId, 1);
+        }
+
+        /// <summary>
+        /// A counter rose by amount (a mod's own stat: a crafted stack counts every piece). Amounts below 1 are
+        /// ignored.
+        /// </summary>
+        public void Increment(string counterId, int amount)
+        {
+            if (!IsEnabled || string.IsNullOrEmpty(counterId) || amount < 1 || !CanRecord())
                 return;
 
-            Run.Increment(counterId);
+            Run.Increment(counterId, amount);
             Check(new AchievementFact(AchievementFactKind.Counter, stringKey: counterId));
         }
 
@@ -369,6 +402,19 @@ namespace Gothic.Core.Services.Achievements
 
             return _readModelDomain.CreateEntries(_definitionDomain.Definitions, _profile, Run,
                 _isWorldReady ? _reader : null, _gameStateService.Language);
+        }
+
+        /// <summary>
+        /// Who made the list's titles, texts or icons (the definition file's "credit") in the current language, or
+        /// null. Shown on the achievements page.
+        /// </summary>
+        public string GetCredit()
+        {
+            if (IsEnabled)
+                EnsureLoaded();
+
+            var credit = _definitionDomain.Credit?.Get(_gameStateService.Language);
+            return string.IsNullOrEmpty(credit) ? null : credit;
         }
 
         /// <summary>
