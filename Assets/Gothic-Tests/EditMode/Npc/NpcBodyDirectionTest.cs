@@ -40,7 +40,8 @@ namespace Gothic.Tests.EditMode.Npc
 
             var forward = NpcBodyDirection.GetForward(_root, seated, _rest);
 
-            Assert.Greater(Vector3.Angle(_root * Vector3.forward, forward), 170f);
+            // A 190 degree turn leaves the body 170 degrees from the root's forward (an angle is at most 180).
+            Assert.AreEqual(170f, Vector3.Angle(_root * Vector3.forward, forward), 1f);
         }
 
         [Test]
