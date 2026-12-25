@@ -79,7 +79,6 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
             StartCoroutine(StartDelayed());
         }
 
-
         private void OnEnable()
         {
             // The first OnEnable runs before Start, which registers then.
