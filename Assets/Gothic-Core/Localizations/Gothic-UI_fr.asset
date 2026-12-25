@@ -463,18 +463,6 @@ MonoBehaviour:
     m_Localized: avec le corps|fondu
     m_Metadata:
       m_Items: []
-  - m_Id: 199062989374627840
-    m_Localized: "Vue apr\xE8s chute"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570880
-    m_Localized: "\xE0 c\xF4t\xE9|avec le corps"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570881
-    m_Localized: "Apr\xE8s une chute profonde le h\xE9ros reste \xE0 terre et se
-      rel\xE8ve : la vue reste \xE0 c\xF4t\xE9 (elle ne descend pas) ou descend et
-      remonte avec le corps"
   - m_Id: 196002124818051072
     m_Localized: "Succ\xE8s"
     m_Metadata:
@@ -508,11 +496,59 @@ MonoBehaviour:
       (mode Marvin) utilis\xE9es"
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645421264896
+  - m_Id: 196582312301436928
+    m_Localized: Ombres
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: "Ombres dynamiques du soleil, de la lune et des lumi\xE8res. Dures
+      ou d\xE9sactiv\xE9es pour les PC plus lents"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: Non|Dures|Moyennes|Douces
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647115460608
+    m_Localized: "Port\xE9e des ombres"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647161597952
+    m_Localized: "Combien de lampes et de feux projettent des ombres, et jusqu'o\xF9.
+      \xC0 r\xE9duire sur les PC plus lents"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: "Vue apr\xE8s chute"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: "\xE0 c\xF4t\xE9|avec le corps"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: "Apr\xE8s une chute profonde le h\xE9ros reste \xE0 terre et se
+      rel\xE8ve : la vue reste \xE0 c\xF4t\xE9 (elle ne descend pas) ou descend et
+      remonte avec le corps"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152800149504
+    m_Localized: Saisir en chute
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481152
+    m_Localized: non|oui
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481153
+    m_Localized: 'Saisir les rebords en tombant. Non : comme dans Gothic.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698445656064
     m_Localized: "Coup pr\xE9cipit\xE9"
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645492568064
+  - m_Id: 200963698475016192
     m_Localized: "Un coup avant que l'arme soit pr\xEAte frappe faiblement (d\xE9sact.
       : rien)"
     m_Metadata:
@@ -542,18 +578,6 @@ MonoBehaviour:
   - m_Id: 204996457744965636
     m_Localized: "Les armes lourdes tirent vers le bas, moins avec plus de force
       (d\xE9sact. : sans poids)"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245615902720
-    m_Localized: Saisir en chute
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651456
-    m_Localized: non|oui
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651457
-    m_Localized: 'Saisir les rebords en tombant. Non : comme dans Gothic.'
     m_Metadata:
       m_Items: []
   references:

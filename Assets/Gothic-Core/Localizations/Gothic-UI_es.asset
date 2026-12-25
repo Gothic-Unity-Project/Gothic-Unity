@@ -458,17 +458,6 @@ MonoBehaviour:
     m_Localized: con el cuerpo|fundido
     m_Metadata:
       m_Items: []
-  - m_Id: 199062989374627840
-    m_Localized: "Vista tras ca\xEDda"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570880
-    m_Localized: a un lado|con el cuerpo
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570881
-    m_Localized: "Tras una ca\xEDda profunda el h\xE9roe queda tendido y se levanta:
-      la vista se queda a un lado (no baja) o baja y sube con el cuerpo"
   - m_Id: 196002124818051072
     m_Localized: Logros
     m_Metadata:
@@ -504,11 +493,58 @@ MonoBehaviour:
       trucos (modo Marvin)'
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645421264896
+  - m_Id: 196582312301436928
+    m_Localized: Sombras
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: "Sombras din\xE1micas del sol, la luna y las luces. Duras o desactivadas
+      para PC m\xE1s lentos"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: No|Duras|Medias|Suaves
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647115460608
+    m_Localized: Alcance de sombras
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647161597952
+    m_Localized: "Cu\xE1ntas l\xE1mparas y fuegos proyectan sombras y hasta d\xF3nde.
+      Red\xFAcelo en PC m\xE1s lentos"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: "Vista tras ca\xEDda"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: a un lado|con el cuerpo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: "Tras una ca\xEDda profunda el h\xE9roe queda tendido y se levanta:
+      la vista se queda a un lado (no baja) o baja y sube con el cuerpo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152800149504
+    m_Localized: Agarrar al caer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481152
+    m_Localized: "no|s\xED"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481153
+    m_Localized: 'Agarrar bordes al caer. No: como en Gothic, sin agarre.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698445656064
     m_Localized: Golpe apresurado
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645492568064
+  - m_Id: 200963698475016192
     m_Localized: "Un golpe antes de que el arma est\xE9 lista da d\xE9bil (desact.:
       nada)"
     m_Metadata:
@@ -536,18 +572,6 @@ MonoBehaviour:
   - m_Id: 204996457744965636
     m_Localized: "Las armas pesadas tiran hacia abajo, menos con m\xE1s fuerza (desact.:
       sin peso)"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245615902720
-    m_Localized: Agarrar al caer
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651456
-    m_Localized: "no|s\xED"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651457
-    m_Localized: 'Agarrar bordes al caer. No: como en Gothic, sin agarre.'
     m_Metadata:
       m_Items: []
   references:

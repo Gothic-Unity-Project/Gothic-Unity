@@ -459,17 +459,6 @@ MonoBehaviour:
     m_Localized: col corpo|dissolvenza
     m_Metadata:
       m_Items: []
-  - m_Id: 199062989374627840
-    m_Localized: Visuale dopo caduta
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570880
-    m_Localized: a lato|col corpo
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570881
-    m_Localized: 'Dopo una caduta profonda l''eroe resta a terra e si rialza: la
-      visuale resta a lato (non scende) o scende e risale col corpo'
   - m_Id: 196002124818051072
     m_Localized: Obiettivi
     m_Metadata:
@@ -503,11 +492,58 @@ MonoBehaviour:
       Marvin) usati"
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645421264896
+  - m_Id: 196582312301436928
+    m_Localized: Ombre
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: "Ombre dinamiche di sole, luna e luci. Nette o disattivate per PC
+      pi\xF9 lenti"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: No|Nette|Medie|Morbide
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647115460608
+    m_Localized: Portata ombre
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647161597952
+    m_Localized: "Quante lampade e fuochi proiettano ombre e fin dove. Riducila sui
+      PC pi\xF9 lenti"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: Visuale dopo caduta
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: a lato|col corpo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: 'Dopo una caduta profonda l''eroe resta a terra e si rialza: la
+      visuale resta a lato (non scende) o scende e risale col corpo'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152800149504
+    m_Localized: Presa in caduta
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481152
+    m_Localized: "no|s\xEC"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481153
+    m_Localized: 'Afferrare sporgenze cadendo. No: come in Gothic, nessuna presa.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698445656064
     m_Localized: Colpo affrettato
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645492568064
+  - m_Id: 200963698475016192
     m_Localized: 'Un colpo prima che l''arma sia pronta colpisce debole (disatt.:
       niente)'
     m_Metadata:
@@ -535,18 +571,6 @@ MonoBehaviour:
   - m_Id: 204996457744965636
     m_Localized: "Le armi pesanti tirano verso il basso, meno con pi\xF9 forza (disatt.:
       senza peso)"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245615902720
-    m_Localized: Presa in caduta
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651456
-    m_Localized: "no|s\xEC"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651457
-    m_Localized: 'Afferrare sporgenze cadendo. No: come in Gothic, nessuna presa.'
     m_Metadata:
       m_Items: []
   references:

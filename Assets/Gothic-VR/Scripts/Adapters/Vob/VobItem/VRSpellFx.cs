@@ -526,7 +526,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             stationaryLight.Range = _lightRange;
             stationaryLight.Intensity = _lightIntensity;
             stationaryLight.Index = _stationaryLightsService.HeroLightIndex;
-            _stationaryLightsService.ClaimHeroLight(lightGo);
+            // Its Unity light casts the Light spell's shadow (Shadows option).
+            _stationaryLightsService.ClaimHeroLight(lightGo, stationaryLight.GetComponent<Light>());
             stationaryLight.Init();
 
             // The light's glow moves with the hero - in the world it trailed behind him.

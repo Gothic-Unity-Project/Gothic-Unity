@@ -465,17 +465,6 @@ MonoBehaviour:
       dr\u0105\u017Cek, gdy jest otwarty)"
     m_Metadata:
       m_Items: []
-  - m_Id: 199062989374627840
-    m_Localized: Widok po upadku
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570880
-    m_Localized: "z boku|z cia\u0142em"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570881
-    m_Localized: "Po g\u0142\u0119bokim upadku bohater le\u017Cy i wstaje: widok
-      zostaje z boku (nie opada) albo opada i wstaje razem z cia\u0142em"
   - m_Id: 196002124818051072
     m_Localized: "Osi\u0105gni\u0119cia"
     m_Metadata:
@@ -509,11 +498,58 @@ MonoBehaviour:
       kod\xF3w (tryb Marvina)"
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645421264896
+  - m_Id: 196582312301436928
+    m_Localized: Cienie
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: "Dynamiczne cienie s\u0142o\u0144ca, ksi\u0119\u017Cyca i \u015Bwiate\u0142.
+      Twarde lub wy\u0142\u0105czone na s\u0142absze komputery"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: "Wy\u0142.|Twarde|\u015Arednie|Mi\u0119kkie"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647115460608
+    m_Localized: "Zasi\u0119g cieni"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647161597952
+    m_Localized: "Ile lamp i ognisk rzuca cienie i jak daleko. Zmniejsz na s\u0142abszych
+      komputerach"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: Widok po upadku
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: "z boku|z cia\u0142em"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: "Po g\u0142\u0119bokim upadku bohater le\u017Cy i wstaje: widok
+      zostaje z boku (nie opada) albo opada i wstaje razem z cia\u0142em"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152800149504
+    m_Localized: Chwyt przy spadaniu
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481152
+    m_Localized: nie|tak
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481153
+    m_Localized: "\u0141apanie kraw\u0119dzi podczas spadania. Nie: jak w Gothicu."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698445656064
     m_Localized: Pospieszny cios
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645492568064
+  - m_Id: 200963698475016192
     m_Localized: "Cios, zanim bro\u0144 odpocznie, trafia s\u0142abo (wy\u0142.:
       nic)"
     m_Metadata:
@@ -542,18 +578,6 @@ MonoBehaviour:
   - m_Id: 204996457744965636
     m_Localized: "Ci\u0119\u017Cka bro\u0144 ci\u0105gnie w d\xF3\u0142, z si\u0142\u0105
       coraz mniej (wy\u0142.: nic nie wa\u017Cy)"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245615902720
-    m_Localized: Chwyt przy spadaniu
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651456
-    m_Localized: nie|tak
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651457
-    m_Localized: "\u0141apanie kraw\u0119dzi podczas spadania. Nie: jak w Gothicu."
     m_Metadata:
       m_Items: []
   references:

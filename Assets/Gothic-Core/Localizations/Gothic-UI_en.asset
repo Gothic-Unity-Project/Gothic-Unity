@@ -607,17 +607,6 @@ MonoBehaviour:
       it off in Immersion: "Favorites ring".'
     m_Metadata:
       m_Items: []
-  - m_Id: 199062989374627840
-    m_Localized: Deep Fall View
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570880
-    m_Localized: aside|with body
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570881
-    m_Localized: 'After a deep fall the hero lies down and gets up: the view stays
-      aside (it doesn''t go down) or goes down and up with the body'
   - m_Id: 196002124818051072
     m_Localized: Achievements
     m_Metadata:
@@ -653,11 +642,58 @@ MonoBehaviour:
       (Marvin mode) were used'
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645421264896
+  - m_Id: 196582312301436928
+    m_Localized: Shadows
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: Dynamic shadows of the sun, moon and lights. Hard or off for slower
+      PCs
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: Off|Hard|Medium|Soft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647115460608
+    m_Localized: Shadow range
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647161597952
+    m_Localized: How many lamps and fires cast shadows, and how far. Lower it on
+      slower PCs
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: Deep Fall View
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: aside|with body
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: 'After a deep fall the hero lies down and gets up: the view stays
+      aside (it doesn''t go down) or goes down and up with the body'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152800149504
+    m_Localized: Grab While Falling
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481152
+    m_Localized: off|on
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481153
+    m_Localized: 'Catch ledges while falling. Off: like Gothic, no grab.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698445656064
     m_Localized: Hasty swing
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645492568064
+  - m_Id: 200963698475016192
     m_Localized: 'A swing before the weapon recovered hits weakly (off: nothing)'
     m_Metadata:
       m_Items: []
@@ -700,18 +736,6 @@ MonoBehaviour:
   - m_Id: 204996457744965636
     m_Localized: 'Heavy weapons pull down and swing on, less with more strength (off:
       weightless)'
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245615902720
-    m_Localized: Grab While Falling
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651456
-    m_Localized: off|on
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651457
-    m_Localized: 'Catch ledges while falling. Off: like Gothic, no grab.'
     m_Metadata:
       m_Items: []
   references:

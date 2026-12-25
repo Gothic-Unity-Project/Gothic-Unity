@@ -595,17 +595,6 @@ MonoBehaviour:
       \"Favoriten-Ring\"."
     m_Metadata:
       m_Items: []
-  - m_Id: 199062989374627840
-    m_Localized: Sicht nach Sturz
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570880
-    m_Localized: "daneben|mit K\xF6rper"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570881
-    m_Localized: "Nach einem tiefen Sturz liegt der Held und steht auf: die Sicht
-      bleibt daneben (sie sinkt nicht) oder geht mit dem K\xF6rper runter und hoch"
   - m_Id: 196002124818051072
     m_Localized: Errungenschaften
     m_Metadata:
@@ -641,11 +630,58 @@ MonoBehaviour:
       Cheats (Marvin-Modus) benutzt'
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645421264896
+  - m_Id: 196582312301436928
+    m_Localized: Schatten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: "Dynamische Schatten von Sonne, Mond und Lichtern. Hart oder aus
+      f\xFCr langsamere PCs"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: Aus|Hart|Mittel|Weich
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647115460608
+    m_Localized: Schattenreichweite
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647161597952
+    m_Localized: Wie viele Lampen und Feuer Schatten werfen und wie weit. Auf langsameren
+      PCs verringern
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: Sicht nach Sturz
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: "daneben|mit K\xF6rper"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: "Nach einem tiefen Sturz liegt der Held und steht auf: die Sicht
+      bleibt daneben (sie sinkt nicht) oder geht mit dem K\xF6rper runter und hoch"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152800149504
+    m_Localized: Greifen im Fall
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481152
+    m_Localized: aus|an
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481153
+    m_Localized: 'Kanten im Fallen greifen. Aus: wie in Gothic, kein Griff.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698445656064
     m_Localized: Hastiger Schlag
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645492568064
+  - m_Id: 200963698475016192
     m_Localized: 'Ein Schlag, bevor die Waffe bereit ist, trifft schwach (aus: nichts)'
     m_Metadata:
       m_Items: []
@@ -688,18 +724,6 @@ MonoBehaviour:
   - m_Id: 204996457744965636
     m_Localized: "Schwere Waffen ziehen nach unten, mit mehr St\xE4rke weniger (aus:
       schwerelos)"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245615902720
-    m_Localized: Greifen im Fall
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651456
-    m_Localized: aus|an
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651457
-    m_Localized: 'Kanten im Fallen greifen. Aus: wie in Gothic, kein Griff.'
     m_Metadata:
       m_Items: []
   references:

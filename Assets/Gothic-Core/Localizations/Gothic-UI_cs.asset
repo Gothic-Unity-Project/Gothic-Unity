@@ -469,17 +469,6 @@ MonoBehaviour:
     m_Localized: "s t\u011Blem|prolnut\xED"
     m_Metadata:
       m_Items: []
-  - m_Id: 199062989374627840
-    m_Localized: "Pohled po p\xE1du"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570880
-    m_Localized: "stranou|s t\u011Blem"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199062989416570881
-    m_Localized: "Po hlubok\xE9m p\xE1du hrdina le\u017E\xED a vst\xE1v\xE1: pohled
-      z\u016Fstane stranou (nekles\xE1) nebo klesne a vstane s t\u011Blem"
   - m_Id: 196002124818051072
     m_Localized: "\xDAsp\u011Bchy"
     m_Metadata:
@@ -513,11 +502,59 @@ MonoBehaviour:
       dle libosti\n{1}: pou\u017Eity cheaty (re\u017Eim Marvin)"
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645421264896
+  - m_Id: 196582312301436928
+    m_Localized: "St\xEDny"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962880
+    m_Localized: "Dynamick\xE9 st\xEDny slunce, m\u011Bs\xEDce a sv\u011Btel. Ostr\xE9
+      nebo vypnut\xE9 pro slab\u0161\xED PC"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196582312355962881
+    m_Localized: "Vyp.|Ostr\xE9|St\u0159edn\xED|M\u011Bkk\xE9"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647115460608
+    m_Localized: "Dosah st\xEDn\u016F"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196653647161597952
+    m_Localized: "Kolik lamp a oh\u0148\u016F vrh\xE1 st\xEDny a jak daleko. Na slab\u0161\xEDch
+      PC sni\u017Ete"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951059558400
+    m_Localized: "Pohled po p\xE1du"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084352
+    m_Localized: "stranou|s t\u011Blem"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198879951114084353
+    m_Localized: "Po hlubok\xE9m p\xE1du hrdina le\u017E\xED a vst\xE1v\xE1: pohled
+      z\u016Fstane stranou (nekles\xE1) nebo klesne a vstane s t\u011Blem"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152800149504
+    m_Localized: "\xDAchop p\u0159i p\xE1du"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481152
+    m_Localized: vyp|zap
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199086152850481153
+    m_Localized: "Chyt\xE1n\xED \u0159\xEDmsy p\u0159i p\xE1du. Vyp: jako v Gothicu,
+      bez \xFAchopu."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 200963698445656064
     m_Localized: "Ukvapen\xFD \xFAder"
     m_Metadata:
       m_Items: []
-  - m_Id: 200963645492568064
+  - m_Id: 200963698475016192
     m_Localized: "\xDAder d\u0159\xEDv, ne\u017E je zbra\u0148 p\u0159ipraven\xE1,
       zas\xE1hne slab\u011B (vyp.: nic)"
     m_Metadata:
@@ -547,19 +584,6 @@ MonoBehaviour:
   - m_Id: 204996457744965636
     m_Localized: "T\u011B\u017Ek\xE9 zbran\u011B t\xE1hnou dol\u016F, s v\u011Bt\u0161\xED
       silou m\xE9n\u011B (vyp.: nic nev\xE1\u017E\xED)"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245615902720
-    m_Localized: "\xDAchop p\u0159i p\xE1du"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651456
-    m_Localized: vyp|zap
-    m_Metadata:
-      m_Items: []
-  - m_Id: 199086245653651457
-    m_Localized: "Chyt\xE1n\xED \u0159\xEDmsy p\u0159i p\xE1du. Vyp: jako v Gothicu,
-      bez \xFAchopu."
     m_Metadata:
       m_Items: []
   references:
