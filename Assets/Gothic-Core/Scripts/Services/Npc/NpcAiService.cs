@@ -29,6 +29,7 @@ namespace Gothic.Core.Services.Npc
 {
     public class NpcAiService
     {
+        private const float _cutsceneJumpSwimSeconds = 10f;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly NpcHelperService _npcHelperService;
         [Inject] private readonly WayNetService _wayNetService;
@@ -1150,7 +1151,14 @@ namespace Gothic.Core.Services.Npc
 
         public VmGothicEnums.BodyState ExtGetBodyState(NpcInstance npc)
         {
-            return npc.GetUserData().Props.BodyState;
+            var props = npc.GetUserData().Props;
+            // The script of the ship's last scene goes on once he swims. Where the animation leaves him - above the water,
+            // at the hull - must not stop it.
+            var sinceJump = Time.time - props.CutsceneJumpEndTime;
+            if (sinceJump >= 0f && sinceJump < _cutsceneJumpSwimSeconds && !props.IsDead)
+                return VmGothicEnums.BodyState.BsSwim;
+
+            return props.BodyState;
         }
 
         /// <summary>
