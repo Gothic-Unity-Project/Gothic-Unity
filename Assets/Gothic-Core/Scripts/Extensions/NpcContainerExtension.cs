@@ -69,6 +69,22 @@ namespace Gothic.Core.Extensions
             return state != null && state.StartsWith(DaedalusConst.ZsMagicFreeze, StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// Fights right now, like the engine's check (OpenGothic WorldObjects::isTargetedBy): a weapon (or fists)
+        /// drawn and in its attack state (ZS_Attack, monsters ZS_MM_Attack), not down. Whom it attacks:
+        /// Props.TargetNpc.
+        /// </summary>
+        public static bool IsInAttackState(this NpcContainer npc)
+        {
+            if (npc?.Vob == null || npc.Props == null || npc.IsDown() ||
+                npc.Vob.FightMode == (int)VmGothicEnums.WeaponState.NoWeapon)
+                return false;
+
+            var state = npc.Vob.CurrentStateName;
+            return state != null && (state.Equals(DaedalusConst.ZsAttack, StringComparison.OrdinalIgnoreCase) ||
+                                     state.Equals(DaedalusConst.ZsMmAttack, StringComparison.OrdinalIgnoreCase));
+        }
+
         private static readonly string[] _sleepStates = { "ZS_SLEEP", "ZS_MAGICSLEEP", "ZS_BABE_SLEEP", "ZS_SLEEPER" };
         private static GameStateService _gameStateService;
 

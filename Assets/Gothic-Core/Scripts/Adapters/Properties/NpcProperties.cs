@@ -79,6 +79,9 @@ namespace Gothic.Core.Adapters.Properties
         // starts before (AttackPlayAni).
         public float HitStumbleUntil = float.MinValue;
         public bool IsStumbling => HitStumbleUntil > UnityEngine.Time.time;
+        // The NPC took a hit since its last fight move: the next one comes from FA_MY_W_STRAFE first (the engine's
+        // FightAlgo hitFlg, Attack). Not saved - after a load the NPC decides like before the hit.
+        public bool HasTakenFightHit;
         // The hero parries (VR: both hands on a melee weapon, both triggers held) -
         // the held weapon's material and the direction he faces (head) while he does.
         public bool IsBlocking;

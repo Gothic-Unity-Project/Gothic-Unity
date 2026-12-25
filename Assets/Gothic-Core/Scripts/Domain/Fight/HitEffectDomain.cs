@@ -33,10 +33,11 @@ namespace Gothic.Core.Domain.Fight
         /// A melee hit landed (OpenGothic World::addWeaponHitEffect): the attacker's weapon material against the
         /// receiver's armor - vanilla has sounds for metal and wood armor only, everything else is flesh (FL). Without
         /// a weapon a fist (FI) or a monster's jaws (JA). heroWeapon: the weapon the hero hit with (VR: in his hand,
-        /// not equipped). contactPoint: where the hero's weapon touched (VR), else the middle between both.
+        /// not equipped). contactPoint: where the hero's weapon touched (VR), else the middle between both. volume: on
+        /// top of the sound's own (a spared hit's bump is quieter).
         /// </summary>
         public void PlayWeaponHit(NpcContainer attacker, NpcContainer target, ItemInstance heroWeapon,
-            Vector3? contactPoint)
+            Vector3? contactPoint, float volume = 1f)
         {
             if (attacker.Go == null || target.Go == null)
                 return;
@@ -53,9 +54,9 @@ namespace Gothic.Core.Domain.Fight
                            Vector3.up * FightConst.NpcCenterHeight;
 
             if (weapon != null)
-                Play("IAM", GetMaterialTag(weapon.Material), to, position);
+                Play("IAM", GetMaterialTag(weapon.Material), to, position, volume: volume);
             else
-                Play("MAM", attacker.IsHuman() ? "FI" : "JA", to, position);
+                Play("MAM", attacker.IsHuman() ? "FI" : "JA", to, position, volume: volume);
         }
 
         /// <summary>

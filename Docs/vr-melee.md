@@ -3,7 +3,7 @@
 How the hero fights with his real hands in VR: sword swings, fists, parrying and the stab finish. Gothic's rules
 (damage, finishing moves, who reacts) stay in Core; VR only turns hand movement into Gothic's events.
 Why it's built this way: Docs/adr/2026-11-02-vr-melee.md, Docs/adr/2026-12-04-vr-melee-swings.md,
-Docs/adr/2026-12-05-vr-melee-feel.md. The NPC side of
+Docs/adr/2026-12-05-vr-melee-feel.md, Docs/adr/2026-12-22-vr-friendly-fire.md. The NPC side of
 fights is in `Docs/npc-ai.md`.
 
 ## Who owns what
@@ -21,6 +21,7 @@ fights is in `Docs/npc-ai.md`.
 | `VrHeroJumpBackDomain` | the jump back: in a fight, jump with the move stick pulled straight back (`IVrJumpBackHandler`, asked by the rig before every jump); slides the rig back |
 | `VRContextHeroBlockService` (VR) | the block rule: blocked if the attacker is within `Melee.BlockConeHalfAngle` (60 degrees) of where the head looks; from the sides and behind it hits |
 | `FightService` (Core) | decides what a hit does: damage, finishing move, block (`HeroBlockDomain`), the NPCs' reaction to the hero's prehit; owns `HitEffectDomain` |
+| `FriendlyFireDomain` (Core) | owned by `FightService`: whether the hero's melee hit on his companion or summon in a fight is spared (a bump); the rules in the static `FriendlyFireRule` - see "Friendly fire" |
 | `HitEffectDomain` (Core) | the engine's hit and clash effects: `CS_IAM_<weapon>_<armor>` / `CS_MAM_FI|JA_<armor>` on a landed melee hit, `CS_IAI_*` for a parry, `CS_IHL_<item>_<surface>` for an item hitting the world, with their `CPFX_*` particles. Stateless: `FightService` and `ItemImpactService` each own one |
 | `ItemImpactService` (Core) | an item hits the world (`VobItemImpactAdapter` next to its Rigidbody, on the VR item prefab): from which speed it sounds, how loud, and how many at once; the surface comes from `GroundSoundService.GetSurfaceMaterial`, shared with the footsteps |
 | `VrHapticsService` (VR, scene scope) | listens to fact events and maps them to haptic presets and hands; the domains never pick a preset |
@@ -46,7 +47,8 @@ fitting changes).
    attack. `VRWeaponService` raises `FightHit(attacker, target, position, MeleeStrike)`: the held weapon
    (null for a fist) and whether it is a weak attack. `MeleeHitLanded` passes it on (`MeleeHit`), so haptics and the
    hit-stop find the hand that hit.
-3. `FightService` takes the hit. It checks blocks (the NPC's parry/jump back, the hero's block via
+3. `FightService` takes the hit. A hero's hit on his companion in a fight is only a bump (`FriendlyFireDomain`, see
+   "Friendly fire") and ends there. Then it checks blocks (the NPC's parry/jump back, the hero's block via
    `VRContextHeroBlockService`), then the finishing-move rule, then `MeleeDamageDomain` with the weapon's damage:
    Gothic's roll (weapon skill), Gothic's weak hit for a weak attack (`MeleeStrike.IsForcedWeak`).
    `HeroWeaponAttackStarted` / `HeroWeaponRecovered` carry the weapon: its trail and the swing haptic.
@@ -55,8 +57,9 @@ fitting changes).
 4. The hero's weapon stops where it hit for `Melee.HitStopSeconds` (a weak hit `WeakHitStopSeconds`) and blends back
    into the hand (`VRWeaponService` on `MeleeHitLanded` -> `VrWeaponAttackDomain.HoldStillAfterHit` ->
    `VrHeldItemWeight.HoldStill`: XRI doesn't track the hand meanwhile, `VrHeldItemVisual` shows it where it stopped).
-5. `VrHapticsService` hears the fact events (`FistSwung`, `FistPunchLanded`, `HeroBlockStarted`, `HeroBlockedHit`,
-   `StabStuck`, `StabHeld`, `StabFinished`) and vibrates the hand.
+5. `VrHapticsService` hears the fact events (`FistSwung`, `MeleeHitLanded` / `MeleeHitSpared` - the weapon's hand, or
+   the fist's from `MeleeStrike.FistHand` -, `HeroBlockStarted`, `HeroBlockedHit`, `StabStuck`, `StabHeld`,
+   `StabFinished`) and vibrates the hand. A punch vibrates when it lands, like a weapon hit (not when it is parried).
 
 ## When a swing counts
 
@@ -98,6 +101,48 @@ A block: `VrHeroBlockDomain` sets the hero's block props every frame (blocking, 
 head's direction); an NPC's hit then asks `VRContextHeroBlockService` whether it is blocked: the attacker within
 `Melee.BlockConeHalfAngle` of where the hero looks, seen from above. With the option `directionalBlock` off a block
 covers every side.
+
+## Friendly fire
+
+The engine hits only its focus; a VR blade hits whatever it touches. So the hero's melee hits (weapons, fists, the
+spell puppet's attacks - all `FightHit` with the hero as attacker and no damage override) spare his party in a fight.
+Arrows and spells aren't asked. Always on. Decisions: `Docs/adr/2026-12-22-vr-friendly-fire-companions-only.md`
+(replaces decisions 1, 2 and 4 of `2026-12-22-vr-friendly-fire.md`).
+
+- **Spared** (`FriendlyFireDomain.GetSparedKind` gathers the facts, `FriendlyFireRule.GetSparedKind` decides): only
+  an NPC on the hero's side (`NpcHelperService.IsOnHeroSide`: his summon by `SummonedBy`, his companion by
+  `IsHeroCompanion`: escort state either way - `ZS_GUIDE*` leads him, `ZS_FOLLOW*` follows him -, `AIV_PARTYMEMBER`,
+  `AIV_MM_PARTYMEMBER` on monsters only: on a G1 human that aivar is `AIV_MOVINGMOB`), not one hostile to him or
+  attacking him (its attack state with the hero as `TargetNpc`), and only while a fight goes on. Friendly NPCs,
+  guards, `NPCTYPE_FRIEND` and monsters are never spared: a full hit at once. The fight is only looked for when the
+  NPC hit is a companion.
+- **A fight goes on** (`IsFightGoingOn`): the hero's side (hero, companions, summons) traded a non-spared hit of any
+  kind with an NPC not on it within `FightConst.FriendlyFireFightMemorySeconds` (10 s, `RememberFight` on every hit),
+  or the hit NPC is in its attack state itself, or an awake NPC within
+  `FriendlyFireFightRadiusMeters` (15 m) of the hero is in its attack state (`NpcContainerExtension.IsInAttackState`:
+  weapon drawn, `ZS_ATTACK`/`ZS_MM_ATTACK` - the engine's isTargetedBy, also the fight music's rule) with exactly
+  one of it and its target on the hero's side. Only computed for a hit: a loop over the awake NPCs, no per-frame work.
+- **A bump** (`TryBump`, before the knocked out and block checks): 1 damage (`FriendlyFireBumpDamage`; never the last
+  hit point, none on a knocked out or immortal NPC - so no finishing move either), the weapon's hit sound at
+  `FriendlyFireBumpVolume`, `MeleeHitSpared` (VR: `Contact` at `Melee.SparedHitAmplitude` in the weapon's hand) - no
+  stumble, no interrupt, no perceptions, no `MeleeHitLanded` (no blood, no hit-stop).
+- **Deliberate**: the third hit on the same companion within `FriendlyFireDeliberateSeconds` (5 s,
+  `FriendlyFireRule.IsDeliberate`) is a full hit, and so is every hit outside a fight; the scripts react as to any hit
+  (`[FriendlyFire]` log on each bump and escalation).
+- **Enemies first** (VR, `VrSparedContactHold`): `VrWeaponAttackDomain.QueueHit` asks
+  `FightService.IsFriendInHeroFight` (a companion or summon in a fight, a bump or a deliberate hit alike - nobody
+  else, never outside a fight). The companion's contact waits `Melee.SparedContactHoldSeconds` (0.15 s) or until the
+  attack ends; an enemy hit by the same attack drops it, and companions touched after an enemy hit are dropped at
+  once. A dropped contact is no hit: it doesn't count for the
+  deliberate three. `VrFistDomain` holds one punch per hand the same way without starting the cooldown, so the same
+  punch can still reach the enemy. The transformed hero's attack (`VRSpellTransformPuppet`) picks its target with
+  `FightService.GetHeroMeleeTarget`: the closest in front, an enemy before a companion.
+- Save/load: nothing is saved. The fight memory and hit counts live seconds and are reset on `LoadGameStart` and
+  `WorldSceneLoaded`.
+
+`DamagePerceptionDomain` takes the hero's side from the same rule for a bystander who lost sight of the hero, but sends
+only monster party members (`AIV_MM_PARTYMEMBER`, the summons) into `ZS_MM_Attack`: human companions react through
+their own perceptions (it would end their escort routine).
 
 ## Weapon weight
 
@@ -149,5 +194,6 @@ gives the plain `T_JUMPB` without a weapon (`AI_Dodge`); the NPCs' fight jump ba
 | change the hit-stop | `VRConstants.Melee` (`HitStop*`), `VrWeaponWeightDomain`; Gothic.ini `hitStop` |
 | change how heavy weapons feel | how strong the hand is: `VRConstants.Melee` (`RefSwingAcceleration`, `SwingMargin`, `SwingBlendStartShare`, `TwoHandsHoldFactor`, `TwoHandedInOneHandShare`, `MinStrengthShare`); how far it hangs and the hand follows: `VrHeldItemWeight`; how it swings: `VrItemWeightSimulation`, `Melee.Weight.WeakHandDamping`; Gothic.ini `weaponWeight` |
 | change damage or finish decisions | `FightService`, `MeleeDamageDomain` (Core, not VR) |
+| change who is spared from the hero's hits, what a fight is, the bump | `FriendlyFireDomain`, `FightConst.FriendlyFire*` (Core); the hold before an enemy: `VrWeaponAttackDomain`, `VrFistDomain`, `Melee.SparedContactHoldSeconds` |
 | change which hit vibrates how | `VrHapticsService` |
 | change a weapon's hitboxes | `VobItemFittedColliderCacheCreatorDomain` (then bump the cache version) |

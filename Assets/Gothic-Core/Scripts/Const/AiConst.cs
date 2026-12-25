@@ -7,7 +7,6 @@ namespace Gothic.Core.Const
     public static class AiConst
     {
         // Senses
-        public const float HearRangeFactor = 0.5f; // Hearing reaches half the senses range (tuned in play)
         public const float SmellRangeMeters = 3f; // Smell reaches 3 m (tuned in play)
 
         // Perceptions
