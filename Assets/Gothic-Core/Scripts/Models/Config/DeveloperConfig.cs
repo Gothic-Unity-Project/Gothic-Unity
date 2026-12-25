@@ -349,7 +349,8 @@ namespace Gothic.Core.Models.Config
         public bool EnableLeGoFrameFunctions = true;
 
         [Tooltip("V1: LeGo's HookEngine*/ReplaceEngineFunc*/DisableEngineFunc register the hook instead of failing. The " +
-                 "failure ended the whole INIT_GLOBAL of The Chronicles Of Myrtana. The hooked functions don't run.")]
+                 "failure ended the whole INIT_GLOBAL of The Chronicles Of Myrtana. The hooked functions don't run, " +
+                 "except CGameManager::ApplySomeSettings' when the menu closes (options read again).")]
         public bool EnableHookEngineRegistry = true;
 
         [Tooltip("V1: Ikarus' MEM_Call/MEM_GetFuncID/MEM_GetFuncPtr/MEM_CallByString/MEM_FindParserSymbol in C# - a " +

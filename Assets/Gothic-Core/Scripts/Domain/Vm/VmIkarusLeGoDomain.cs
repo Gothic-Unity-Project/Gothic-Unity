@@ -34,8 +34,12 @@ namespace Gothic.Core.Domain.Vm
     /// common Ikarus patterns (alloc → ptr-to-inst → field access, math, string ops,
     /// config reads, dynamic calls) work without modification.
     ///
-    /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>,
-    /// MEM_SearchVobByName for movers <see cref="VmIkarusMoverDomain"/>.
+    /// The memory itself is <see cref="VmVirtualMemory"/>, the loops are <see cref="IkarusLoopCompiler"/>, LeGo's
+    /// screen (views, texts, item renders) is <see cref="VmLeGoScreenDomain"/>, Itm_GetPtr
+    /// <see cref="VmLeGoItemDomain"/>, MEM_SearchVobByName for movers <see cref="VmIkarusMoverDomain"/>,
+    /// The Chronicles Of Myrtana's quest log pages <see cref="KmLogPagesDomain"/>,
+    /// its maps <see cref="KmSpriteMapDomain"/>,
+    /// script helpers around engine calls and the inventory hook <see cref="VmEngineCallDomain"/>.
     ///
     /// Known limitations:
     ///   - MEM_Goto (labels as numbers): not implemented
@@ -51,12 +55,12 @@ namespace Gothic.Core.Domain.Vm
         private VmVirtualMemory _memory;
         private VmLeGoFrameFunctionsDomain _frameFunctions;
         private KmLibEmulationDomain _kmLib;
-        private readonly VmIkarusMoverDomain _movers = new();
-        private readonly VmEngineCallDomain _engineCalls = new();
         private readonly VmLeGoScreenDomain _screen = new();
         private readonly VmLeGoItemDomain _items = new();
+        private readonly VmIkarusMoverDomain _movers = new();
         private readonly KmLogPagesDomain _logPages = new();
         private readonly KmSpriteMapDomain _spriteMap = new();
+        private readonly VmEngineCallDomain _engineCalls = new();
 
         // HookEngine*: the hooks scripts registered, the OnDamage ones run on hits, the ApplySomeSettings ones when the
         // options menu closes.
@@ -92,6 +96,9 @@ namespace Gothic.Core.Domain.Vm
         // The Chronicles Of Myrtana's AIV_ArmorRefresh: the armor Npc_ChangeArmor put on.
         private const int _armorRefreshAiVar = 48;
 
+        // The oCMobInter block behind the player's focus_vob (SeedPlayerFocusMob), 0 if there is none.
+        private int _playerFocusMobAddress;
+
 
         public VmIkarusLeGoDomain()
         {
@@ -109,6 +116,8 @@ namespace Gothic.Core.Domain.Vm
                 VmSymbolTable.Create(_gameStateService.GothicVm, _memory);
                 SeedEngineTimer();
                 SeedEngineMemory();
+                if (_kmLib.IsKmLib)
+                    SeedPlayerFocusMob();
             }
 
             SetupCoreFunctions();
@@ -120,13 +129,15 @@ namespace Gothic.Core.Domain.Vm
             SetupDiagnosticFunctions();
             SetupHookEngineFunctions();
             SetupVisualFunctions();
+            if (_playerFocusMobAddress != 0)
+                SafeOverride<int, int>("HLP_IS_OCMOBINTER", address => IsMobInter(address));
             _screen.Init(_guard, _memory);
             _items.Init(_guard, _memory);
-            _logPages.Init(_guard, _memory);
             // Before the Trialoge functions: without an Ikarus zCMover their MEM_SearchVobByName stub stays.
             var isSearchingMovers = _movers.Init(_guard, _memory);
+            _logPages.Init(_guard, _memory);
             _spriteMap.Init(_guard);
-            _engineCalls.Init(_guard, _hookEngine.IsRegistered);
+            _engineCalls.Init(_guard, _memory, _hookEngine.IsRegistered, _hookEngine.RunHooks);
             SetupTrialogeFunctions(isSearchingMovers);
             SetupFrameFunctions();
             SetupKmLibFunctions();
@@ -182,6 +193,53 @@ namespace Gothic.Core.Domain.Vm
             _memory.WriteInt(timer.GetInt(0) + (int)factorMotion.OffsetAsMember, BitConverter.SingleToInt32Bits(1f));
         }
 
+        /// <summary>
+        /// The player's oCNpc with its focus_vob, the mob he uses (HeroPerceptionService.HeroDetectedMob). The engine
+        /// calls PLAYER_MOB_MISSING_ITEM when the hero lacks a mob's useWithItem: The Chronicles Of Myrtana's version
+        /// reads the item from there (oCNpc::player -> focus_vob -> useWithItem) to print "Brak mi odpowiedniego
+        /// przedmiotu: Wędka" and say "$MISSINGITEM" ("Czym?"). Read as 0, it said nothing at a fishing spot without a
+        /// rod. Only for KmLib's mod: no other script reads the player pointer, and a zero-filled oCNpc there could
+        /// change what other mods' scripts do with it.
+        /// </summary>
+        private void SeedPlayerFocusMob()
+        {
+            var player = AllocEngineObject("OCNPC");
+            var focusMob = AllocEngineObject("OCMOBINTER");
+            var focusVob = _gameStateService.GothicVm.GetSymbolByName("OCNPC.FOCUS_VOB");
+            if (player == 0 || focusMob == 0 || focusVob == null)
+            {
+                Logger.LogWarning("[Ikarus] No oCNpc/oCMobInter classes in the scripts - the player's focus mob " +
+                                  "stays unknown to them (PLAYER_MOB_MISSING_ITEM says nothing).", LogCat.ZenKit);
+                return;
+            }
+
+            _playerFocusMobAddress = focusMob;
+            _memory.WriteInt(ZenGineAddresses.PlayerPointer, player);
+            _memory.WriteInt(player + (int)focusVob.OffsetAsMember, focusMob);
+            Logger.Log("[Ikarus] The player's oCNpc and focus mob are in the scripts' memory.", LogCat.ZenKit);
+        }
+
+        /// <summary>
+        /// Hlp_Is_oCMobInter(ptr): Ikarus asks the engine object for its class (MEM_GetClassDef, machine code that
+        /// never runs here - false for every pointer). The player's focus mob is one while he uses a mob. The engine
+        /// keeps its fields up to date, here they are copied when a script checks it: KM reads its useWithItem next.
+        /// </summary>
+        private int IsMobInter(int address)
+        {
+            if (address == 0 || address != _playerFocusMobAddress)
+                return 0;
+
+            // Resolved when called - injected, the NPC services closed a DI cycle through VmExternalService.
+            var mob = ReflexProjectInstaller.DIContainer.Resolve<HeroPerceptionService>().HeroDetectedMob;
+            if (mob == null)
+                return 0;
+
+            var useWithItem = _gameStateService.GothicVm.GetSymbolByName("OCMOBINTER.USEWITHITEM");
+            if (useWithItem != null)
+                _memory.WriteString(address + (int)useWithItem.OffsetAsMember, mob.Item ?? string.Empty);
+            return 1;
+        }
+
         private int AllocEngineObject(string className)
         {
             var symbol = _gameStateService.GothicVm.GetSymbolByName(className);
@@ -223,11 +281,11 @@ namespace Gothic.Core.Domain.Vm
             _coroutines.Clear();
 
             _frameFunctions?.Stop();
+            _hookEngine.Stop();
             _screen.Stop();
             _items.Stop();
-            _logPages.Stop();
-            _hookEngine.Stop();
             _movers.Stop();
+            _logPages.Stop();
             _spriteMap.Stop();
             _engineCalls.Stop();
             GlobalEventDispatcher.ScriptFadeChanged.Invoke(0f);
@@ -715,9 +773,12 @@ namespace Gothic.Core.Domain.Vm
         {
             var vm = _guard;
 
-            // Section is ignored since our config is a flat key→value dictionary
+            // Section is ignored since our config is a flat key→value dictionary. Options VR can't use are off for
+            // the scripts (KmLibEmulationDomain).
             vm.OverrideFunction<string, string, string>("MEM_GetGothOpt", (_, key) =>
-                _configService.Gothic.GetString(key, string.Empty));
+                _kmLib.TryGetForcedOption(key, out var forced)
+                    ? forced
+                    : _configService.Gothic.GetString(key, string.Empty));
 
             // Ikarus: MEM_SetGothOpt(var string sectionname, var string optionname, var string value).
             // Stored as given (like zCOption) and written into Gothic.ini, a missing key is created there.
@@ -878,7 +939,6 @@ namespace Gothic.Core.Domain.Vm
             _messageLine = (_messageLine + 1) % _maxMessageLines;
             Logger.Log($"[LeGo] Message: {text}", LogCat.Dialog);
         }
-
 
         /// <summary>
         /// The address behind an instance variable: the memory it was made from. NPCs, items, ... of the game have none
@@ -1049,17 +1109,11 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            var array = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.ARRAY").OffsetAsMember);
-            var count = _memory.ReadInt(stream + (int)vm.GetSymbolByName("ZCARRAY.NUMINARRAY").OffsetAsMember);
-            var elements = new int[Math.Max(0, count)];
-            for (var i = 0; i < elements.Length; i++)
-                elements[i] = _memory.ReadInt(array + i * 4);
+            var elements = _memory.ReadZCArray(stream);
 
             // The script body: a call by index doesn't run overrides, and fnc is the mod's own function.
             var order = Comparer<int>.Create((a, b) => Math.Sign(vm.Call<int, int, int>(function.Index, a, b)));
-            var sorted = elements.OrderBy(element => element, order).ToArray();
-            for (var i = 0; i < sorted.Length; i++)
-                _memory.WriteInt(array + i * 4, sorted[i]);
+            _memory.WriteZCArray(stream, elements.OrderBy(element => element, order).ToArray());
         }
 
         private void CallFunction(int symbolIndex)
