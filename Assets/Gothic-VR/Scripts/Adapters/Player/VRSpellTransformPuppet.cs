@@ -11,6 +11,7 @@ using Gothic.Core.Services.Config;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Gothic.VR.Interaction.Ports;
+using Gothic.VR.Models;
 using Gothic.VR.Services;
 using Gothic.VR.Interaction.Models;
 using Reflex.Attributes;
@@ -33,6 +34,7 @@ namespace Gothic.VR.Adapters.Player
     public class VRSpellTransformPuppet : MonoBehaviour
     {
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly VRHeroSpeedService _heroSpeedService;
         [Inject] private readonly IVrInput _vrInput;
         [Inject] private readonly AnimationService _animationService;
         [Inject] private readonly ContextInteractionService _contextInteractionService;
@@ -94,13 +96,7 @@ namespace Gothic.VR.Adapters.Player
 
         private IVrRig _rig;
         private float _originalCameraYOffset;
-        // The player's speeds before, the human run loop to compare with.
-        private float _originalMoveSpeed;
-        private float _originalRunSpeed;
-        private bool _hasSpeedScale;
-        // The monster's speeds, set again after the water changed them.
-        private float _monsterMoveSpeed;
-        private float _monsterRunSpeed;
+        // The human run loop to compare with.
         private const string _humanRunAnimation = "S_RUNL";
         private const float _waterRayAboveEyes = 1f;
         // Sprinting as a monster, times its run loop's speed.
@@ -168,11 +164,8 @@ namespace Gothic.VR.Adapters.Player
             _isReleased = true;
             if (_hasCameraOffset && _rig != null)
                 _rig.CameraYOffset = _originalCameraYOffset;
-            if (_hasSpeedScale && _rig != null)
-            {
-                _rig.MoveSpeed = _originalMoveSpeed;
-                _rig.RunSpeed = _originalRunSpeed;
-            }
+            // The hero's land speeds again (VRHeroMovement).
+            _heroSpeedService.ClearHeroSpeedOverride(VrHeroSpeedSource.Transformation);
             if (_isReady)
                 _rig?.SetGrabbingEnabled(true);
 
@@ -215,7 +208,6 @@ namespace Gothic.VR.Adapters.Player
                 aiHandler.enabled = false;
             _monster.Props.AnimationQueue.Clear();
 
-            KeepMonsterSpeed();
             UpdateAnimation();
             UpdateAttack();
             UpdateTransformBackInput();
@@ -724,13 +716,11 @@ namespace Gothic.VR.Adapters.Player
         /// <summary>
         /// The player moves as fast as the monster runs - its run loop's
         /// root motion against the human one (HUMANS S_RUNL). A wolf is faster than a human, a meatbug slower; with the
-        /// camera at its eyes the human speed felt like crawling.
+        /// camera at its eyes the human speed felt like crawling. Handed to VRHeroMovement (the rig speeds' only
+        /// writer) until Release; water still goes first (VRSwimDive).
         /// </summary>
         private void ScaleSpeedToMonster()
         {
-            if (_rig == null)
-                return;
-
             var walkMode = _monster.Vob.AiHuman.WalkMode;
             _monster.Vob.AiHuman.WalkMode = (int)VmGothicEnums.WalkMode.Run;
             var run = _animationService.GetAnimationName(VmGothicEnums.AnimationType.Move, _monster);
@@ -748,37 +738,13 @@ namespace Gothic.VR.Adapters.Player
                 return;
             }
 
-            _originalMoveSpeed = _rig.MoveSpeed;
-            _originalRunSpeed = _rig.RunSpeed;
-            _hasSpeedScale = true;
-
-            // The monster's own speeds - moving is its run loop (Gothic's default walk mode, a wolf 4.6 m/s), sprinting half again; a light stick is its walk. Scaling the VR speeds
-            // (1.5 m/s moving) left a wolf at 2.1 m/s.
-            _rig.MoveSpeed = monsterSpeed;
-            _rig.RunSpeed = monsterSpeed * _monsterSprintFactor;
-            Logger.Log($"[VRTransform] Speed {monsterSpeed:F2} m/s, sprint {_rig.RunSpeed:F2} m/s " +
-                       $"({run}).", LogCat.VR);
-            _monsterMoveSpeed = _rig.MoveSpeed;
-            _monsterRunSpeed = _rig.RunSpeed;
-        }
-
-        /// <summary>
-        /// Water sets the player's speeds (swimming, wading) and back on
-        /// land the human ones it saved at the start - a meatbug left the water faster than it should, a shadowbeast
-        /// slower. On land the monster's speeds are set again.
-        /// </summary>
-        private void KeepMonsterSpeed()
-        {
-            if (!_hasSpeedScale || _rig == null ||
-                IsInWater() || _waterDepth > 0f)
-                return;
-            if (Mathf.Approximately(_rig.MoveSpeed, _monsterMoveSpeed) &&
-                Mathf.Approximately(_rig.RunSpeed, _monsterRunSpeed))
-                return;
-
-            _rig.MoveSpeed = _monsterMoveSpeed;
-            _rig.RunSpeed = _monsterRunSpeed;
-            Logger.Log($"[VRTransform] Back on land - speed {_monsterMoveSpeed:F2} m/s again.", LogCat.VR);
+            // The monster's own speeds - moving is its run loop (Gothic's default walk mode, a wolf 4.6 m/s),
+            // sprinting half again; a light stick is its walk. Scaling the VR speeds (1.5 m/s moving) left a wolf at
+            // 2.1 m/s. No speed potion: its overlay is a human MDS.
+            var sprintSpeed = monsterSpeed * _monsterSprintFactor;
+            _heroSpeedService.SetHeroSpeedOverride(VrHeroSpeedOverride.Fixed(VrHeroSpeedSource.Transformation,
+                monsterSpeed, sprintSpeed));
+            Logger.Log($"[VRTransform] Speed {monsterSpeed:F2} m/s, sprint {sprintSpeed:F2} m/s ({run}).", LogCat.VR);
         }
 
         /// <summary>

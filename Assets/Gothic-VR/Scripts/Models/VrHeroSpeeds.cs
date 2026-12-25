@@ -1,0 +1,47 @@
+namespace Gothic.VR.Models
+{
+    /// <summary>
+    /// The VR hero's speeds on land in m/s: Gothic's walk, run and sneak loops (S_WALKL, S_RUNL, S_SNEAKL) at the VR
+    /// hero body's scale, so the body's feet match the ground - or the rig's own speeds without an animated body.
+    /// All 0 (default) before the VR rig exists.
+    /// </summary>
+    public readonly struct VrHeroSpeeds
+    {
+        public readonly float Walk;
+        public readonly float Run;
+        public readonly float Sneak;
+
+        /// <summary>
+        /// Run is the speed potion overlay's own run loop (HUMANS_SPRINT's s_RunL) - the potion needs no factor then.
+        /// </summary>
+        public readonly bool IsSpeedOverlayRun;
+
+        public VrHeroSpeeds(float walk, float run, float sneak, bool isSpeedOverlayRun = false)
+        {
+            Walk = walk;
+            Run = run;
+            Sneak = sneak;
+            IsSpeedOverlayRun = isSpeedOverlayRun;
+        }
+
+        /// <summary>
+        /// From this speed on the hero runs - BS_RUN for the scripts and the body's run animation: halfway between
+        /// walking and running, so the stick walks and the sprint runs.
+        /// </summary>
+        public float RunThreshold => (Walk + Run) * 0.5f;
+
+        /// <summary>
+        /// The speed potion without a run loop of its own: walking and running half again as fast, sneaking not.
+        /// </summary>
+        public VrHeroSpeeds WithSpeedPotion()
+        {
+            var factor = VRConstants.Movement.SpeedPotionFactor;
+            return new VrHeroSpeeds(Walk * factor, Run * factor, Sneak, IsSpeedOverlayRun);
+        }
+
+        public override string ToString()
+        {
+            return $"walk {Walk:F2}, run {Run:F2}, sneak {Sneak:F2} m/s";
+        }
+    }
+}
