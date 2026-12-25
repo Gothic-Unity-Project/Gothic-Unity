@@ -37,6 +37,11 @@ namespace Gothic.Core.Domain.Movement
         /// </summary>
         private const float _wallSearchBack = 0.4f;
 
+        /// <summary>
+        /// With a reach (ProbeEdge), the top is searched with one ray down per this many m further along the approach.
+        /// </summary>
+        private const float _reachStep = 0.15f;
+
         private const float _edgeSearchStep = 0.1f;
         private const float _edgeSearchMax = 2f;
         private const float _clearance = 0.05f;
@@ -117,25 +122,25 @@ namespace Gothic.Core.Domain.Movement
         /// <summary>
         /// A point near a lip (e.g. a hand), approached along approach. The ledge counts from baseFeetY (the floor
         /// the climb starts from) or, without one, from the floor at the wall's foot.
+        /// reach (m, 0 = right at the point): the top is also searched this much higher, lower and further along the
+        /// approach - a hand jumping below a lip finds it from further away. The other rules stay the same.
         /// </summary>
         public LedgeInfo ProbeEdge(Vector3 nearPoint, Vector3 approach, float? baseFeetY, LedgeBody body,
-            LedgeRules rules)
+            LedgeRules rules, float reach = 0f)
         {
             var direction = Flatten(approach);
             if (direction == Vector3.zero)
                 return LedgeInfo.NoLedge;
 
-            // The top right behind the point.
-            var topStart = nearPoint + direction * _topInward + Vector3.up * _topSearchRange;
-            if (!Physics.Raycast(topStart, Vector3.down, out var topHit, _topSearchRange * 2f, body.SurfaceLayerMask,
-                    QueryTriggerInteraction.Ignore) || !IsWalkable(topHit.normal, rules))
+            // The top right behind the point (with a reach: the walkable top nearest to it).
+            if (!TryFindTop(nearPoint, direction, Mathf.Max(0f, reach), body, rules, out var topHit, out var inward))
                 return LedgeInfo.NoLedge;
 
             var topY = topHit.point.y;
 
             // A wall below the top: without one, the point is above a slope or open floor, not at a lip.
             var wallStart = new Vector3(nearPoint.x, topY - _lipDepth, nearPoint.z) - direction * _wallSearchBack;
-            if (!Physics.Raycast(wallStart, direction, out var wallHit, _wallSearchBack + _topInward * 2f,
+            if (!Physics.Raycast(wallStart, direction, out var wallHit, _wallSearchBack + inward + _topInward,
                     body.SurfaceLayerMask, QueryTriggerInteraction.Ignore) || IsWalkable(wallHit.normal, rules))
                 return LedgeInfo.NoLedge;
 
@@ -261,6 +266,40 @@ namespace Gothic.Core.Domain.Movement
                 EdgeDirection = Vector3.Cross(Vector3.up, -direction),
                 Height = height
             };
+        }
+
+        /// <summary>
+        /// ProbeEdge's top: a ray down _topInward behind the point, from _topSearchRange above it to as far below.
+        /// With a reach, one more ray every _reachStep up to reach further along direction, each reach higher and
+        /// lower: the walkable hit nearest to the point wins (a crate below the hand doesn't hide the lip above it).
+        /// inward: how far along direction the winning ray went down.
+        /// </summary>
+        private static bool TryFindTop(Vector3 nearPoint, Vector3 direction, float reach, LedgeBody body,
+            LedgeRules rules, out RaycastHit topHit, out float inward)
+        {
+            topHit = default;
+            inward = _topInward;
+            var range = _topSearchRange + reach;
+            var bestDistanceSqr = float.MaxValue;
+            var steps = Mathf.CeilToInt(reach / _reachStep);
+            for (var i = 0; i <= steps; i++)
+            {
+                var rayInward = _topInward + Mathf.Min(i * _reachStep, reach);
+                var start = nearPoint + direction * rayInward + Vector3.up * range;
+                if (!Physics.Raycast(start, Vector3.down, out var hit, range * 2f, body.SurfaceLayerMask,
+                        QueryTriggerInteraction.Ignore) || !IsWalkable(hit.normal, rules))
+                    continue;
+
+                var distanceSqr = (hit.point - nearPoint).sqrMagnitude;
+                if (distanceSqr >= bestDistanceSqr)
+                    continue;
+
+                bestDistanceSqr = distanceSqr;
+                topHit = hit;
+                inward = rayInward;
+            }
+
+            return bestDistanceSqr < float.MaxValue;
         }
 
         private static LedgeBand Classify(float height, LedgeRules rules)
