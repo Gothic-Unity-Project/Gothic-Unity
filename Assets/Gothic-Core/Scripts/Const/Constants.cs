@@ -223,7 +223,9 @@ namespace Gothic.Core.Const
             VirtualObjectType.oCMobWheel,
             VirtualObjectType.zCVob,
             VirtualObjectType.zCVobAnimate,
-            VirtualObjectType.zCVobStair
+            VirtualObjectType.zCVobStair,
+            // Movers with a visual used nowhere else got no bounds (never shown): The Chronicles Of Myrtana's intro ship.
+            VirtualObjectType.zCMover
         };
 
         /*
@@ -317,7 +319,7 @@ namespace Gothic.Core.Const
 
 
         // Alter this value to enforce game to recreate cache during next start.
-        public const string StaticCacheVersion = "7";
+        public const string StaticCacheVersion = "8";
 
         /// <summary>
         /// Used during pre-caching to calculate world chunks to merge.

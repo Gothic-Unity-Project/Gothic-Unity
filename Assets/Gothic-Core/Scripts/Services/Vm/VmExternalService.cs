@@ -5,9 +5,10 @@ namespace Gothic.Core.Services.Vm
     public class VmExternalService
     {
         private VmExternalDomain _domain = new();
-        private VmIkarusLeGoDomain _ikarusLeGoDomain = new();
 
-        
+        // One per Gothic VM, null while its scripts have no Ikarus.
+        private VmIkarusLeGoDomain _ikarusLeGoDomain;
+
         public void RegisterExternals()
         {
             _domain.RegisterExternals();
@@ -15,7 +16,17 @@ namespace Gothic.Core.Services.Vm
 
         public void RegisterIkarusLeGo()
         {
+            _ikarusLeGoDomain = new VmIkarusLeGoDomain();
             _ikarusLeGoDomain.Init();
+        }
+
+        /// <summary>
+        /// Before another Gothic VM replaces the running one.
+        /// </summary>
+        public void StopIkarusLeGo()
+        {
+            _ikarusLeGoDomain?.Stop();
+            _ikarusLeGoDomain = null;
         }
 
         /// <summary>
