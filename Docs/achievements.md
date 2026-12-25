@@ -2,13 +2,18 @@
 
 Local achievements for Gothic 1 and Gothic 2, in VR and Flat. No Steam, no server: unlocks are a file on the
 player's machine. Decision record: `Docs/adr/2026-11-20-achievements.md`. Official lists (G1 Classic, G2 Complete
-Classic) for reference: wiki page "Achievements". We don't use their titles, texts or icons.
+Classic) for reference: wiki page "Achievements". We don't use their titles, texts or icons. A mod team may allow
+theirs: The Chronicles of Myrtana's list is the team's own, used with permission (ADR
+`Docs/adr/2026-12-25-mod-team-achievements.md`).
 
 ## How it works
 
 1. **Definitions** are a JSON file per game: `StreamingAssets/Achievements/g1.json`, `g2.json`. With a mod active
    these are off; a mod may ship `Achievements.json` in its folder, or `system/<ini>.achievements.json` next to its
-   ini (same format), and gets its own profile. Gothic 2 means Night of the Raven (`GothicGame.ini`). Gothic 2
+   ini (same format), and gets its own profile. Without either, Gothic-Unity's own list for it is used:
+   `StreamingAssets/Achievements/Mods/<ini name>/Achievements.json` (folder = the mod's ini name without `.ini`, as
+   it is - StreamingAssets can't be listed on Android). Shipped: The Chronicles of Myrtana (see "Mods with their own
+   Steam achievements"). Gothic 2 means Night of the Raven (`GothicGame.ini`). Gothic 2
    Classic (`g2_classic.ini`) runs as a mod profile, so the base list is off and it has no achievements; several
    G2 entries exist only in the addon (Jharkendar, Greg's crew, Raven).
 2. **Facts** are announced once, where they happen (`GlobalEventDispatcher`): log topic status set
@@ -84,11 +89,18 @@ Condition kinds (one per definition, `all`/`any` combine):
 | Counter | `{ "counter": "lockpick.success", "count": 20 }` | `AchievementService.Increment(counterId)` |
 | Distinct | `{ "distinct": "document.shown", "count": 10 }` (N different X) | `AchievementService.AddDistinct(counterId, key)` |
 | NPC aivar | `{ "npcAivar": "GRD_251_Kirgo", "aivar": "AIV_WASDEFEATEDBYSC", "value": 1 }` | never alone: read at the moment of the other fact in its `all` |
+| Script unlock | `{ "scriptUnlock": "ACHIEVEMENT_30" }` (the mod's scripts unlock it themselves, name upper case) | the file's `scriptCalls.unlock` function is called with that name |
 
 Texts are in the file (not in the Unity string table), so a mod can bring its own. Missing language: English.
+Optional file fields next to `"achievements"`: `"credit"` (a text per language, shown below the tier legend on the
+achievements page - who made the list's titles, texts or icons) and `"scriptCalls"` (see "Mods with their own Steam
+achievements").
 Icons name an item instance (`"item": "ItMi_InnosEye_MIS"`), or several for G1 and G2 (`"items": ["ItMiHammer",
 "ItMi_Hammer"]`, the first the scripts have wins), or a texture from the installation (`"texture":
-"Map_OldCamp.tga"`), or both (the texture is the fallback). Same format as the Changelog (`Models/Icons/GameIcon`,
+"Map_OldCamp.tga"`), or both (the texture is the fallback). A list that ships its own pictures names PNG/JPG files
+relative to its definition file: `"image": "Icons/ACHIEVEMENT_2.jpg"`, optionally `"lockedImage"` for the
+not-yet-earned state (the toast always shows `image`). A picture file wins over item and texture; it is loaded on
+request, once per session (`ImageFileCacheService`, GPU only), a missing one logs once and falls back. Same format as the Changelog (`Models/Icons/GameIcon`,
 `Domain/Icons/GameIconParser`). Items are drawn once per session, on
 request, never at world load: the achievements page asks for the items of the shown page, a toast for its own item
 (`ItemIconService.Request` -> `ItemIconRenderDomain`: the item's own mesh via `VobService.CreateItemMesh`, its own
@@ -128,6 +140,44 @@ moments only serves definitions that are a pure variable condition.
 
 A definition whose script symbols don't exist (renamed variable, missing constant, missing info) loads as
 unavailable and logs one warning (`LogCat.Achievements`) - it never throws.
+
+## Mods with their own Steam achievements
+
+The Chronicles of Myrtana (KM, a Gothic 2 mod, Steam app 1467450) has 40 Steam achievements (39 live, `ACHIEVEMENT_1`
+is archived). Its scripts report them to Steam through script functions that call its native library:
+`GameServices_UnlockAchievement(var string)`, `GameServices_GetStat(var string)` and
+`GameServices_IncrementStat(var string, var int)`. The definition file names them:
+
+```json
+"scriptCalls": { "unlock": "GameServices_UnlockAchievement", "getStat": "GameServices_GetStat",
+                 "incrementStat": "GameServices_IncrementStat" }
+```
+
+`AchievementScriptCallDomain` replaces these functions on every Gothic VM (a new game or a loaded save has a fresh one;
+hooked when the definitions are ensured, once per VM): `unlock` raises the `ScriptUnlock` fact, `incrementStat` raises
+the run counter `script.<stat>` by the value (`AchievementService.Increment(counterId, amount)`), `getStat` returns
+it - so the scripts' own `GameServices_IncrementStatAndCheckAchievement` works too. A missing function logs once and
+isn't hooked. The facts follow the usual gate: nothing counts while loading.
+
+`StreamingAssets/Achievements/Mods/TheChroniclesOfMyrtana/`: `Achievements.json`, `Icons/` (Steam's unlocked and
+grey icon per achievement, unchanged) and `CREDITS.txt`. Titles, descriptions and icons are the KM team's, from their
+Steam page, in English, German and Polish, used with their permission under the GothicMOD licence (`CREDITS.txt`
+names which parts and carries their licence notice; the page shows the file's `credit`). Only the conditions are ours.
+
+How the 39 unlock, from the compiled scripts (`GOTHIC.DAT` of KM 2.0):
+
+- **Script unlock (22):** 4, 10-13, 15, 17, 24, 26, 27, 29-40 - the call sites are dialogs, `ZS_Dead`, item equip
+  functions, `G_PickLock`, spell and quest functions. They unlock when our engine runs that script. `15` (three
+  time potions at once) is only unlocked by `AchievementsManager`, a LeGo frame function (every 10 s) that reads the
+  LeGo buff list - not run by our engine, so it stays locked.
+- **Own conditions (17):** the rest of `AchievementsManager`'s checks (it doesn't run here), mirrored as variables:
+  2, 8, 9, 19 (`MIS_KQ401`, `MIS_QM401`, `MIS_QA401`, `MIS_SQ503` == `LOG_SUCCESS`; KM's `Log_GetStatus` returns its
+  argument), 3 (`ACH_3_COUNTER` == 3, `SHIPTALK` == 9), 5 / 21 (`PEON_SECONDTIME` == 2 / 1), 6, 7, 14, 16 (all
+  `ACH_<n>_*` flags set), 22 (`MIS_Q514` success, none of the 14 `Q514_VOLFZACKWARRIOR_ISDEAD_WOLFSONISDEAD_*` set),
+  25 (`MIS_SQ403` + `MIS_SQ417` success), 23 (`ItMi_Gold` x 10000); and the stats 18, 20, 28 as counters
+  (`script.STAT_ACHIEVEMENT_18` x 5 scrolls, `_20` x 50 arrows/bolts, `_28` x 6 bounties) with a progress bar.
+- **Not imported:** `ACHIEVEMENT_1` (archived on Steam, no script uses it) and the scripts' `ACH_41`..`ACH_51` (no
+  Steam entry, so no title, text or icon).
 
 ## Tiers: Adanos, Beliar
 
@@ -311,7 +361,7 @@ loaded at runtime.
 | Part | Place |
 |---|---|
 | definitions, run state, profile data, the read model VR and Flat UI share (entry, best tier) | `Gothic-Core/Scripts/Models/Achievements/` |
-| loading, condition checks, profile file | `Gothic-Core/Scripts/Domain/Achievements/`: `AchievementDefinitionDomain` (files, symbols, index), `AchievementFactDomain` (game events -> facts), `AchievementRunDomain` (tiers, run between load and world), `AchievementProfileDomain` (profile file) |
+| loading, condition checks, profile file | `Gothic-Core/Scripts/Domain/Achievements/`: `AchievementDefinitionDomain` (files, symbols, index), `AchievementFactDomain` (game events -> facts), `AchievementScriptCallDomain` (a mod's own achievement script functions -> facts, counters), `AchievementRunDomain` (tiers, run between load and world), `AchievementProfileDomain` (profile file) |
 | save section `core.achievements` | `Gothic-Core/Scripts/Domain/SaveGames/` |
 | `AchievementService` | `Gothic-Core/Scripts/Services/Achievements/`, ProjectScope |
 | read model for the UI | `AchievementService.GetEntries()` (`AchievementEntry` list), `GetCompletion()`, `CurrentTier`; built by `AchievementReadModelDomain` |
@@ -321,4 +371,5 @@ loaded at runtime.
 | shared with the Changelog (`Docs/changelog.md`) | texts `Models/Localization/LocalizedText` (parsed by `Domain/Localization/LocalizedTextParser`), icons `Models/Icons/GameIcon` (parsed by `Domain/Icons/GameIconParser`, item resolved by `ZenKitVmExtension.FirstExistingInstance`, drawn by `Adapters/UI/Icons/GameIconView`), file reading/writing `Domain/Files/` (`StreamingAssetReader`, `PlayerFileWriter`), page arrows `Adapters/UI/UiPageArrow` |
 | UI texts | string table `Gothic-UI`, keys `achievements.*` (all locales; titles and descriptions come from the definition files) |
 | `LogCat.Achievements` | `Gothic-Core/Scripts/Logging/LogCat.cs` |
-| definition files | `Assets/StreamingAssets/Achievements/` |
+| definition files | `Assets/StreamingAssets/Achievements/`, lists for mods in `Mods/<ini name>/` (with their icons) |
+| picture files (a list's own icons) | `Services/Caches/ImageFileCacheService`, read by `Domain/Files/StreamingAssetReader.ReadBytes` |
