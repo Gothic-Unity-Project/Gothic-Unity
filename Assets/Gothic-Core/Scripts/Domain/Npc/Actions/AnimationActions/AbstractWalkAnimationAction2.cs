@@ -175,8 +175,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                     return true;
                 case NpcWalkObstacleDomain.Step.Door:
                     // The scripts may take over (B_MoveMob clears the queue and opens the door): this walk is over.
-                    _npcAiService.PerceiveDoorInTheWay(NpcContainer, block.StopDoor);
-                    if (Props.CurrentAction != this)
+                    if (_npcAiService.PerceiveDoorInTheWay(NpcContainer, block.StopDoor))
                         return true;
                     OnBlockedByObstacle();
                     return true;

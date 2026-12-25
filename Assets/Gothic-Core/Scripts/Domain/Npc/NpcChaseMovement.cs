@@ -26,7 +26,9 @@ namespace Gothic.Core.Domain.Npc
             // NpcJumpFall took over (climb/ladder) - the attack action ends.
             JumpFallStarted,
             // The target can't be reached and the NPC stands at the closest point - stop running.
-            Unreachable
+            Unreachable,
+            // The scripts replaced the attack action (B_MoveMob at a door: Npc_ClearAIQueue) - it touches nothing.
+            Replaced
         }
 
         [Inject] private readonly GameStateService _gameStateService;
@@ -83,8 +85,9 @@ namespace Gothic.Core.Domain.Npc
                 case NpcWalkObstacleDomain.Step.Climbing:
                     return Step.JumpFallStarted;
                 case NpcWalkObstacleDomain.Step.Door:
-                    _npcAiService.PerceiveDoorInTheWay(_npc, _npc.Props.WalkBlock.StopDoor);
-                    return Step.Unreachable;
+                    return _npcAiService.PerceiveDoorInTheWay(_npc, _npc.Props.WalkBlock.StopDoor)
+                        ? Step.Replaced
+                        : Step.Unreachable;
                 case NpcWalkObstacleDomain.Step.Stopped:
                     return Step.Unreachable;
                 case NpcWalkObstacleDomain.Step.Sliding:
