@@ -53,6 +53,11 @@ namespace Gothic.Core.Manager
         /// </summary>
         public bool IsBusy => _gameStateService.Dialogs.IsInDialog || _isHeroQueueRunning;
 
+        /// <summary>
+        /// The hero's AI queue is played right now (RunHeroQueue). Else nothing plays it - the player moves the VR hero.
+        /// </summary>
+        public bool IsHeroQueueRunning => _isHeroQueueRunning;
+
         private readonly DialogHeroHoldDomain _heroHoldDomain = new DialogHeroHoldDomain().Inject();
         private readonly HeroMonologueDomain _heroMonologueDomain = new HeroMonologueDomain().Inject();
         private readonly DialogHighlightDomain _highlightDomain = new();
