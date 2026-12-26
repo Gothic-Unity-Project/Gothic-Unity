@@ -72,7 +72,7 @@ namespace Gothic.Core.Manager
         // Set by its events: CutsceneCameraService -> DialogService is a DI cycle.
         private bool _isCutsceneCameraPlaying;
         private bool _hasLoggedTalkRefused;
-        private bool _hasLoggedSmalltalkSilenced;
+        private bool _hasLoggedSmalltalkSubtitleHidden;
 
         /// <summary>
         /// A dialog with more than one NPC (LeGo).
@@ -96,27 +96,28 @@ namespace Gothic.Core.Manager
         }
 
         /// <summary>
-        /// An NPC's ambient smalltalk ($SMALLTALKxx) is silent while the hero is in a scene the NPC isn't part of: it
-        /// talked over the scene's lines (The Chronicles Of Myrtana, a Gothic 2 mod, Silbach Q108: a farmer's wife
-        /// over Kurt and Jorn). Warnings, alarms and fight shouts stay. Logged once per scene.
+        /// An NPC's ambient smalltalk ($SMALLTALKxx) is still heard but shows no subtitle while the hero is in a scene
+        /// the NPC isn't part of: its subtitle covered the scene's lines (The Chronicles Of Myrtana, a Gothic 2 mod,
+        /// Silbach Q108: a farmer's wife over Kurt and Jorn). Warnings, alarms and fight shouts keep theirs. Logged
+        /// once per scene.
         /// </summary>
-        public bool IsSmalltalkSilenced(NpcContainer speaker, string svmKey)
+        public bool IsSmalltalkSubtitleHidden(NpcContainer speaker, string svmKey)
         {
             if (string.IsNullOrEmpty(svmKey) || !svmKey.TrimStart('$').StartsWithIgnoreCase(_smalltalkSvmPrefix))
                 return false;
             if (!IsSceneRunning)
             {
-                _hasLoggedSmalltalkSilenced = false;
+                _hasLoggedSmalltalkSubtitleHidden = false;
                 return false;
             }
             if (IsInScene(speaker))
                 return false;
 
-            if (!_hasLoggedSmalltalkSilenced)
+            if (!_hasLoggedSmalltalkSubtitleHidden)
             {
-                _hasLoggedSmalltalkSilenced = true;
+                _hasLoggedSmalltalkSubtitleHidden = true;
                 Logger.Log($"[Dialog] {speaker?.Instance.GetName(NpcNameSlot.Slot0)}'s smalltalk ({svmKey}) is " +
-                           "silent - the hero is in a scene. Logged once per scene.", LogCat.Dialog);
+                           "heard without a subtitle - the hero is in a scene. Logged once per scene.", LogCat.Dialog);
             }
             return true;
         }

@@ -35,6 +35,9 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         protected DialogService DialogService => _dialogService;
 
+        // The line is heard but its subtitle isn't shown (OutputSvm: ambient smalltalk while the hero is in a scene).
+        protected bool IsSubtitleHidden;
+
         /// <summary>
         /// The hero says it - his lines play on the NPC he talks to.
         /// </summary>
@@ -170,6 +173,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         private void PrintDialog(ICutsceneBlock block)
         {
+            if (IsSubtitleHidden)
+                return;
             if (block == null)
             {
                 Logger.LogWarning($"Dialog block '{OutputName}' not found in CutsceneLibrary.", LogCat.Dialog);

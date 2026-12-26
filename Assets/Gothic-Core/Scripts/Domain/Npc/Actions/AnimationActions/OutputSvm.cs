@@ -6,9 +6,6 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 {
     public class OutputSvm : Output
     {
-        // About as long as a smalltalk line.
-        private const float _silentSmalltalkSeconds = 2f;
-
         private string _preparedSvmFileName;
 
         // Overwriting this lookup as it let's us reuse the inherited Output class.
@@ -39,15 +36,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return;
             }
 
-            // Nothing is heard or shown, the NPC waits as long as he would talk: his smalltalk loop keeps its pace.
-            if (Action.Int0 != 0 && DialogService.IsSmalltalkSilenced(NpcContainer, key))
-            {
-                if (Action.Bool0)
-                    IsFinishedFlag = true;
-                else
-                    _audioPlaySeconds = _silentSmalltalkSeconds;
-                return;
-            }
+            // He still talks (heard, gestures), only his subtitle doesn't show over the scene's lines.
+            IsSubtitleHidden = Action.Int0 != 0 && DialogService.IsSmalltalkSubtitleHidden(NpcContainer, key);
 
             base.Start();
 
