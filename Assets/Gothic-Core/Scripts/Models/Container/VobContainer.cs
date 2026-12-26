@@ -34,9 +34,17 @@ namespace Gothic.Core.Models.Container
 
         /// <summary>
         /// In the player's hand or on his body: his inventory, not an item lying in the world - in Gothic it isn't in
-        /// the world at all. NPCs neither detect nor take it (Wld_DetectItem, AI_TakeItem).
+        /// the world at all. NPCs neither detect nor take it (Wld_DetectItem, AI_TakeItem:
+        /// VobService.IsItemLyingInWorld).
         /// </summary>
         public bool IsOwnedByPlayer => IsHeldByPlayer || IsCarriedByPlayer;
+
+        /// <summary>
+        /// Made from an inventory (VobService.CreateItem: VR backpack page, holster, favorites ring, a chest's,
+        /// corpse's or trader's page), not loaded with the world. NPCs neither detect nor take it until it is dropped
+        /// into the world's VOB list (VobService.IsItemLyingInWorld).
+        /// </summary>
+        public bool IsMadeFromInventory;
 
         public IVirtualObject Vob;
 

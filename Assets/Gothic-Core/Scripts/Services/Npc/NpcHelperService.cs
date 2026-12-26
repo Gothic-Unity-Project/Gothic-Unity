@@ -358,16 +358,16 @@ namespace Gothic.Core.Services.Npc
             foreach (var container in _multiTypeCacheService.VobCache)
             {
                 if (container.Vob is not IItem vobItem) continue;
-                // Skip items whose GO was destroyed (player already picked them up via loot menu) or that are hidden
-                // (inside a closed VR chest or backpack).
-                if (container.Go == null || !container.Go.activeInHierarchy) continue;
-
-                // The player's item - NPCs must not detect (and later AI_TakeItem) it out of his hand or holster.
-                if (container.IsOwnedByPlayer) continue;
+                // Skip items whose GO was destroyed (player already picked them up via loot menu).
+                if (container.Go == null) continue;
 
                 // Use actual GO position (physics may have moved it)
                 var dist = Vector3.Distance(container.Go.transform.position, npcPos);
                 if (dist > AiConst.DetectItemRadiusMeters || dist >= nearestDist) continue;
+
+                // Same rule as AI_TakeItem's final check: not the hero's (hand, holster, backpack, favorites ring) and
+                // not an item shown on a chest's or corpse's page.
+                if (!_vobService.IsItemLyingInWorld(container)) continue;
 
                 if (string.IsNullOrEmpty(vobItem.Instance) && string.IsNullOrEmpty(vobItem.Name)) continue;
                 var itemData = container.GetItemInstance();
