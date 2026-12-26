@@ -238,8 +238,8 @@ namespace Gothic.Core.Services.Vobs
             {
                 case SkipTarget.Line:
                     var talker = DialogService.GetTalking();
-                    Logger.Log("[CutsceneCamera] Skip: the line of " +
-                               $"{talker.Instance?.GetName(ZenKit.Daedalus.NpcNameSlot.Slot0)}", LogCat.Vob);
+                    Logger.Log($"[CutsceneCamera] Skip: the line of {DialogService.GetSpeakerName(talker)}",
+                        LogCat.Vob);
                     DialogService.SkipCurrentDialogLine(talker.Props);
                     return true;
                 case SkipTarget.Camera:

@@ -45,6 +45,16 @@ namespace Gothic.Core.Domain.Npc
 
         public bool IsRunning => _session != null;
 
+        /// <summary>
+        /// Its lines are being said - also after TRIA_Finish, until the last one is over.
+        /// </summary>
+        public bool IsPlaying => _playing != null;
+
+        public bool IsMember(NpcContainer npc)
+        {
+            return _playing != null && _playing.Members.Contains(npc);
+        }
+
         public void Invite(NpcInstance npc)
         {
             var container = npc?.GetUserData();
