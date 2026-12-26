@@ -46,6 +46,8 @@ namespace Gothic.Core.Manager
         public GameObject MobDialogAnchor { get; private set; }
 
         private const float _heroQueueActionTimeout = 30f;
+        // The ambient lines NPCs say to each other (ZS_Smalltalk: $SMALLTALK01...).
+        private const string _smalltalkSvmPrefix = "SMALLTALK";
         private bool _isHeroQueueRunning;
         // Counts the hero queue's runs: a run that isn't the last one stops (a new mob dialog started meanwhile).
         private int _heroQueueRun;
@@ -70,6 +72,7 @@ namespace Gothic.Core.Manager
         // Set by its events: CutsceneCameraService -> DialogService is a DI cycle.
         private bool _isCutsceneCameraPlaying;
         private bool _hasLoggedTalkRefused;
+        private bool _hasLoggedSmalltalkSilenced;
 
         /// <summary>
         /// A dialog with more than one NPC (LeGo).
@@ -82,6 +85,41 @@ namespace Gothic.Core.Manager
         /// </summary>
         public bool IsSceneRunning => _gameStateService.Dialogs.IsInDialog || Trialogue.IsPlaying ||
                                       _isCutsceneCameraPlaying || _sceneLines.IsRunning;
+
+        /// <summary>
+        /// This NPC is part of the scene that runs: the dialog partner, in the trialogue or one who says its lines.
+        /// </summary>
+        public bool IsInScene(NpcContainer npc)
+        {
+            return npc != null && (npc == _gameStateService.Dialogs.CurrentDialogNpc || Trialogue.IsMember(npc) ||
+                                   _sceneLines.IsSpeaker(npc));
+        }
+
+        /// <summary>
+        /// An NPC's ambient smalltalk ($SMALLTALKxx) is silent while the hero is in a scene the NPC isn't part of: it
+        /// talked over the scene's lines (The Chronicles Of Myrtana, a Gothic 2 mod, Silbach Q108: a farmer's wife
+        /// over Kurt and Jorn). Warnings, alarms and fight shouts stay. Logged once per scene.
+        /// </summary>
+        public bool IsSmalltalkSilenced(NpcContainer speaker, string svmKey)
+        {
+            if (string.IsNullOrEmpty(svmKey) || !svmKey.TrimStart('$').StartsWithIgnoreCase(_smalltalkSvmPrefix))
+                return false;
+            if (!IsSceneRunning)
+            {
+                _hasLoggedSmalltalkSilenced = false;
+                return false;
+            }
+            if (IsInScene(speaker))
+                return false;
+
+            if (!_hasLoggedSmalltalkSilenced)
+            {
+                _hasLoggedSmalltalkSilenced = true;
+                Logger.Log($"[Dialog] {speaker?.Instance.GetName(NpcNameSlot.Slot0)}'s smalltalk ({svmKey}) is " +
+                           "silent - the hero is in a scene. Logged once per scene.", LogCat.Dialog);
+            }
+            return true;
+        }
 
         /// <summary>
         /// The player wants to talk to an NPC (his hand) - not while the hero is in a scene: a dialog started in it

@@ -33,6 +33,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
         private bool _isHeroSpeaking => Action.Int0 == 0;
 
+        protected DialogService DialogService => _dialogService;
+
         /// <summary>
         /// The hero says it - his lines play on the NPC he talks to.
         /// </summary>

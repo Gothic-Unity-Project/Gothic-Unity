@@ -45,6 +45,12 @@ namespace Gothic.Core.Domain.Dialog
             }
         }
 
+        public bool IsSpeaker(NpcContainer npc)
+        {
+            Prune();
+            return _speakers.Contains(npc);
+        }
+
         /// <summary>
         /// The one whose line plays right now (the hero's lines play on the NPC he talks to). Null if none does.
         /// </summary>

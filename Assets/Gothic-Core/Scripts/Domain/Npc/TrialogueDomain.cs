@@ -50,6 +50,11 @@ namespace Gothic.Core.Domain.Npc
         /// </summary>
         public bool IsPlaying => _playing != null;
 
+        public bool IsMember(NpcContainer npc)
+        {
+            return _playing != null && _playing.Members.Contains(npc);
+        }
+
         public void Invite(NpcInstance npc)
         {
             var container = npc?.GetUserData();
