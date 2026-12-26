@@ -113,10 +113,11 @@ namespace Gothic.Core.Services.Npc
 
         /// <summary>
         /// Shoots an arrow/bolt. The visual (from CreateAmmoVisual) flies with it, or a new one is created.
-        /// damageScale: VR bows hit weaker when only partly drawn.
+        /// damageScale: VR bows hit weaker when only partly drawn. allowAutoAim: the shot may turn to a hit-reactive
+        /// VOB in its way (Projectile auto-aim) - for the hero's free shots, not for an aimed one (ShootAtTarget).
         /// </summary>
         public void Shoot(NpcContainer shooter, ItemInstance weapon, ItemInstance munition, Vector3 position,
-            Vector3 direction, float speed, float damageScale, GameObject visual = null)
+            Vector3 direction, float speed, float damageScale, GameObject visual = null, bool allowAutoAim = true)
         {
             var projectileGo = new GameObject($"Projectile ({munition.Name})");
             projectileGo.transform.SetPositionAndRotation(position, Quaternion.LookRotation(direction));
@@ -136,6 +137,7 @@ namespace Gothic.Core.Services.Npc
             projectile.Velocity = direction * speed;
             projectile.UseGravity = true;
             projectile.MaxDistance = _maxDistance;
+            projectile.AllowAutoAim = allowAutoAim;
 
             projectile.OnNpcHit = (npc, hitPosition, _) =>
             {
@@ -235,7 +237,9 @@ namespace Gothic.Core.Services.Npc
             Logger.Log($"[Projectile] {shooter.Instance.GetName(NpcNameSlot.Slot0)} shoots {munition.Name} at " +
                        $"{target.Instance.GetName(NpcNameSlot.Slot0)}: {distance:F1} m, chance {hitChance:P0} -> " +
                        $"{(isHit ? "on target" : "miss")}", LogCat.Fight);
-            Shoot(shooter, weapon, munition, origin, velocity.normalized, velocity.magnitude, 1f);
+            // Aimed at its target (or past it, a miss): not drawn to a hit-reactive VOB on the way. The Chronicles of
+            // Myrtana's traveller shot the hero, the arrow turned to a trigger zone next to him and flew past him.
+            Shoot(shooter, weapon, munition, origin, velocity.normalized, velocity.magnitude, 1f, allowAutoAim: false);
             return true;
         }
 

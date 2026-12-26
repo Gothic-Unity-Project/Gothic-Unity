@@ -29,7 +29,9 @@ namespace Gothic.G2.Services.Fight
             var isCrossbow = weapon.IsCrossbow();
             var talentName = isCrossbow ? "NPC_TALENT_CROSSBOW" : "NPC_TALENT_BOW";
             var talent = _gameStateService.GothicVm.GetSymbolByName(talentName)?.GetInt(0) ?? (isCrossbow ? 4 : 3);
-            return shooter.Vob.GetHitChance(talent) / 100f;
+            // The script instance, like the melee rule (G2MeleeDamageRule): scripts write C_NPC.hitchance there
+            // (B_AddFightSkill, The Chronicles of Myrtana's cutscene archer: 100) - the VOB keeps the spawn's value.
+            return shooter.Instance.GetHitChance((NpcTalent)talent) / 100f;
         }
     }
 }

@@ -1,7 +1,10 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
+using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
 using Gothic.Core.Models.Vm;
@@ -24,6 +27,10 @@ namespace Gothic.Core.Domain.Npc
     ///   while a cutscene camera shows him.
     /// - The weapon is chosen when the script says it (after its AI_EquipBestMeleeWeapon, which equips right away):
     ///   the equipped one (WeaponDrawRules.ChooseDrawnState).
+    /// - Outside a dialog his AI_Wait and AI_WaitTillEnd hold back the script calls queued behind them (AI_Function,
+    ///   AI_Snd_Play, AI_SetNpcsToState: RunInHeroOrder), like his queue in Gothic. The Chronicles of Myrtana's
+    ///   reflecting amulet: the hero waits for the traveller's shot and 2 s more, then his AI_Function ends the scene
+    ///   (TRAP90_TESTSHOOT_END). It ran at once - the scene ended before the shot, the shot's camera stayed on.
     /// Owned by NpcAiService.
     /// </summary>
     public class HeroScriptActionDomain
@@ -31,14 +38,111 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly UnityMonoService _unityMonoService;
 
         // The hero's item state for AI_UseItemToState: -1 standing, 0.. the item's states (T_POTION_STAND_2_S0).
         // Back to standing when a game is unloaded.
         private int _itemState = -1;
 
+        // The hero's queue outside dialogs as far as it holds back what follows: a wait (seconds or an AI_WaitTillEnd)
+        // or a call. Played by one coroutine while it isn't empty; a new run (Clear) stops the old one.
+        private readonly Queue<(float Seconds, WaitTillEnd WaitTillEnd, Action Call, string What)> _heroSteps = new();
+        private bool _isPlayingHeroSteps;
+        private int _heroStepsRun;
+
         public HeroScriptActionDomain()
         {
-            GlobalEventDispatcher.UnloadGameStart.AddListener(() => _itemState = -1);
+            GlobalEventDispatcher.UnloadGameStart.AddListener(() =>
+            {
+                _itemState = -1;
+                ClearHeroSteps();
+            });
+        }
+
+        /// <summary>
+        /// AI_WaitTillEnd(hero, other) outside a dialog: the calls queued on him behind it wait until other did what
+        /// he had been given up to now (the WaitTillEnd's own rule).
+        /// </summary>
+        public void AddWaitTillEnd(WaitTillEnd wait)
+        {
+            if (wait != null && !_gameStateService.Dialogs.IsInDialog)
+                AddHeroStep((0f, wait, null, null));
+        }
+
+        /// <summary>
+        /// A script call queued on the hero (AI_Function, AI_Snd_Play, AI_SetNpcsToState): at once, or behind his
+        /// waits that still run.
+        /// </summary>
+        public void RunInHeroOrder(string what, Action call)
+        {
+            if (!_isPlayingHeroSteps)
+            {
+                call();
+                return;
+            }
+
+            Logger.Log($"[HeroScript] {what ?? "A call"} waits behind the hero's {_heroSteps.Count} queued wait(s)",
+                LogCat.Ai);
+            _heroSteps.Enqueue((0f, null, call, what));
+        }
+
+        /// <summary>
+        /// Npc_ClearAIQueue(hero), a game unloaded: his waits and the calls behind them are dropped, like the engine.
+        /// </summary>
+        public void ClearHeroSteps()
+        {
+            if (_heroSteps.Count > 0)
+                Logger.Log($"[HeroScript] {_heroSteps.Count} queued wait(s)/call(s) of the hero dropped", LogCat.Ai);
+            _heroSteps.Clear();
+            _heroStepsRun++;
+            _isPlayingHeroSteps = false;
+        }
+
+        private void AddHeroStep((float Seconds, WaitTillEnd WaitTillEnd, Action Call, string What) step)
+        {
+            _heroSteps.Enqueue(step);
+            if (_isPlayingHeroSteps)
+                return;
+
+            _isPlayingHeroSteps = true;
+            _unityMonoService.StartCoroutine(PlayHeroSteps(++_heroStepsRun));
+        }
+
+        private IEnumerator PlayHeroSteps(int run)
+        {
+            while (run == _heroStepsRun && _heroSteps.Count > 0)
+            {
+                var step = _heroSteps.Peek();
+                if (step.Call != null)
+                {
+                    // Dequeued first: the call may clear the queue or queue more.
+                    _heroSteps.Dequeue();
+                    Logger.Log($"[HeroScript] {step.What ?? "A call"} runs at its turn in the hero's queue", LogCat.Ai);
+                    try
+                    {
+                        step.Call();
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.LogError($"[HeroScript] {step.What ?? "A call"} of the hero failed: {e}", LogCat.Ai);
+                    }
+                    continue;
+                }
+
+                var waited = 0f;
+                while (run == _heroStepsRun &&
+                       (step.WaitTillEnd != null ? !step.WaitTillEnd.IsFinished() : waited < step.Seconds))
+                {
+                    yield return null;
+                    waited += UnityEngine.Time.deltaTime;
+                }
+
+                if (run == _heroStepsRun)
+                    _heroSteps.Dequeue();
+            }
+
+            if (run == _heroStepsRun)
+                _isPlayingHeroSteps = false;
         }
 
         /// <summary>
@@ -123,9 +227,14 @@ namespace Gothic.Core.Domain.Npc
             RunInScriptOrder(hero, null, () => GlobalEventDispatcher.HeroAnimationRequested.Invoke(animationName));
         }
 
+        /// <summary>
+        /// AI_Wait on the hero: his body waits (VRHeroBody), and outside a dialog the calls queued behind it too.
+        /// </summary>
         public void Wait(NpcContainer hero, float seconds)
         {
             RunInScriptOrder(hero, null, () => GlobalEventDispatcher.HeroWaitRequested.Invoke(seconds));
+            if (seconds > 0f && !_gameStateService.Dialogs.IsInDialog)
+                AddHeroStep((seconds, null, null, null));
         }
 
         /// <summary>
