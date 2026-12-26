@@ -46,6 +46,8 @@ namespace Gothic.Core.Manager
         public GameObject MobDialogAnchor { get; private set; }
 
         private const float _heroQueueActionTimeout = 30f;
+        // The ambient lines NPCs say to each other (ZS_Smalltalk: $SMALLTALK01...).
+        private const string _smalltalkSvmPrefix = "SMALLTALK";
         private bool _isHeroQueueRunning;
         // Counts the hero queue's runs: a run that isn't the last one stops (a new mob dialog started meanwhile).
         private int _heroQueueRun;
@@ -65,11 +67,83 @@ namespace Gothic.Core.Manager
         private readonly DialogHeroHoldDomain _heroHoldDomain = new DialogHeroHoldDomain().Inject();
         private readonly HeroMonologueDomain _heroMonologueDomain = new HeroMonologueDomain().Inject();
         private readonly DialogHighlightDomain _highlightDomain = new();
+        private readonly SceneLinesDomain _sceneLines = new SceneLinesDomain().Inject();
+
+        // Set by its events: CutsceneCameraService -> DialogService is a DI cycle.
+        private bool _isCutsceneCameraPlaying;
+        private bool _hasLoggedTalkRefused;
+        private bool _hasLoggedSmalltalkSilenced;
 
         /// <summary>
         /// A dialog with more than one NPC (LeGo).
         /// </summary>
         public TrialogueDomain Trialogue { get; } = new TrialogueDomain().Inject();
+
+        /// <summary>
+        /// The hero is in a scene: a dialog, a trialogue, a cutscene camera or a script's lines said around him
+        /// outside a dialog (SceneLinesDomain).
+        /// </summary>
+        public bool IsSceneRunning => _gameStateService.Dialogs.IsInDialog || Trialogue.IsPlaying ||
+                                      _isCutsceneCameraPlaying || _sceneLines.IsRunning;
+
+        /// <summary>
+        /// This NPC is part of the scene that runs: the dialog partner, in the trialogue or one who says its lines.
+        /// </summary>
+        public bool IsInScene(NpcContainer npc)
+        {
+            return npc != null && (npc == _gameStateService.Dialogs.CurrentDialogNpc || Trialogue.IsMember(npc) ||
+                                   _sceneLines.IsSpeaker(npc));
+        }
+
+        /// <summary>
+        /// An NPC's ambient smalltalk ($SMALLTALKxx) is silent while the hero is in a scene the NPC isn't part of: it
+        /// talked over the scene's lines (The Chronicles Of Myrtana, a Gothic 2 mod, Silbach Q108: a farmer's wife
+        /// over Kurt and Jorn). Warnings, alarms and fight shouts stay. Logged once per scene.
+        /// </summary>
+        public bool IsSmalltalkSilenced(NpcContainer speaker, string svmKey)
+        {
+            if (string.IsNullOrEmpty(svmKey) || !svmKey.TrimStart('$').StartsWithIgnoreCase(_smalltalkSvmPrefix))
+                return false;
+            if (!IsSceneRunning)
+            {
+                _hasLoggedSmalltalkSilenced = false;
+                return false;
+            }
+            if (IsInScene(speaker))
+                return false;
+
+            if (!_hasLoggedSmalltalkSilenced)
+            {
+                _hasLoggedSmalltalkSilenced = true;
+                Logger.Log($"[Dialog] {speaker?.Instance.GetName(NpcNameSlot.Slot0)}'s smalltalk ({svmKey}) is " +
+                           "silent - the hero is in a scene. Logged once per scene.", LogCat.Dialog);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The player wants to talk to an NPC (his hand) - not while the hero is in a scene: a dialog started in it
+        /// broke it. The Chronicles Of Myrtana (a Gothic 2 mod), Silbach (Q108): a click at Jorn while he and Kurt
+        /// talked to the hero, the scene never ended and the player stayed held. Logged once per scene.
+        /// </summary>
+        public bool IsTalkRefused(NpcContainer npc)
+        {
+            if (!IsSceneRunning)
+            {
+                _hasLoggedTalkRefused = false;
+                return false;
+            }
+
+            if (!_hasLoggedTalkRefused)
+            {
+                _hasLoggedTalkRefused = true;
+                Logger.Log($"[Dialog] No talk with {npc?.Instance.GetName(NpcNameSlot.Slot0)} - a scene runs " +
+                           $"(dialog: {_gameStateService.Dialogs.IsInDialog}, trialogue: {Trialogue.IsPlaying}, " +
+                           $"camera: {_isCutsceneCameraPlaying}, lines: {_sceneLines.IsRunning}). " +
+                           "Logged once per scene.", LogCat.Dialog);
+            }
+            return true;
+        }
 
         /// <summary>
         /// TextToSpeech toggle. So that the hero isn't repeating what we said already.
@@ -80,6 +154,8 @@ namespace Gothic.Core.Manager
         {
             GlobalEventDispatcher.UnloadGameStart.AddListener(StopDialogOnUnloadGame);
             GlobalEventDispatcher.LoadGameStart.AddListener(_heroMonologueDomain.Stop);
+            GlobalEventDispatcher.CutsceneCameraStarted.AddListener(_ => _isCutsceneCameraPlaying = true);
+            GlobalEventDispatcher.CutsceneCameraEnded.AddListener(_ => _isCutsceneCameraPlaying = false);
         }
 
         /// <summary>
@@ -91,6 +167,7 @@ namespace Gothic.Core.Manager
             // The hero queue's coroutine stops with the scene without its finally - the flag would block mobs (IsBusy).
             _isHeroQueueRunning = false;
             _heroQueueRun++;
+            _sceneLines.Clear();
             var dialogNpc = _gameStateService.Dialogs.CurrentDialogNpc;
             if (!_gameStateService.Dialogs.IsInDialog || dialogNpc == null)
                 return;
@@ -316,6 +393,7 @@ namespace Gothic.Core.Manager
             npcTalkingTo.GetUserData().Props.AnimationQueue.Enqueue(new Output(
                 new AnimationAction(int0: speakerId, string0: outputName),
                 npcTalkingTo.GetUserData()));
+            _sceneLines.OnLineQueued(npcTalkingTo.GetUserData());
             if (isHero)
                 _gameStateService.Dialogs.HeroLineQueueNpc = npcTalkingTo.GetUserData();
         }
@@ -781,14 +859,34 @@ namespace Gothic.Core.Manager
         }
 
         /// <summary>
-        /// Who says a line of the dialog right now, null if nobody does.
+        /// Who says a line of the dialog or of the scene right now (the hero's lines play on the NPC he talks to), null
+        /// if nobody does. Not only the dialog partner: The Chronicles Of Myrtana's (a Gothic 2 mod) scenes talk with no
+        /// dialog open (Silbach, Q108: Kurt and Jorn), or the other NPC talks in the partner's dialog - their lines
+        /// couldn't be skipped.
         /// </summary>
         public NpcContainer GetTalking()
         {
             if (!_gameStateService.Dialogs.IsInDialog)
-                return null;
+                return _sceneLines.GetTalking();
+
+            var talking = Trialogue.GetTalking();
+            if (talking != null)
+                return talking;
+
             var partner = _gameStateService.Dialogs.CurrentDialogNpc;
-            return Trialogue.GetTalking() ?? (partner?.Props.CurrentAction is Output ? partner : null);
+            if (partner != null && SceneLinesDomain.IsSaying(partner))
+                return partner;
+            return _sceneLines.GetTalking() ?? (partner?.Props.CurrentAction is Output ? partner : null);
+        }
+
+        /// <summary>
+        /// The name of who says the line this NPC plays: the hero's lines play on the NPC he talks to.
+        /// </summary>
+        public static string GetSpeakerName(NpcContainer talking)
+        {
+            return talking?.Props.CurrentAction is Output { IsHeroSpeaking: true }
+                ? "the hero"
+                : talking?.Instance?.GetName(NpcNameSlot.Slot0);
         }
 
         /// <summary>

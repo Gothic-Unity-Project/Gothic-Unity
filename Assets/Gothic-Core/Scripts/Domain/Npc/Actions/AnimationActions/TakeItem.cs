@@ -47,7 +47,8 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
         {
             var npcPos = NpcGo != null ? NpcGo.transform.position : UnityEngine.Vector3.zero;
 
-            // Re-verify item is still a world VOB near the NPC (player may have carried it away since Wld_DetectItem ran)
+            // Re-verify item is still a world VOB near the NPC (player may have carried it away since Wld_DetectItem
+            // ran). Same rule as Wld_DetectItem (VobService.IsItemLyingInWorld): never one of the hero's items.
             var container = VobService.FindNearbyWorldItemContainer(_itemSymbolName, npcPos, maxDist: 5f);
             if (container == null)
             {

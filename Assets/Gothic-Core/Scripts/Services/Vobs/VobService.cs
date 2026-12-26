@@ -56,6 +56,8 @@ namespace Gothic.Core.Services.Vobs
         public Dictionary<string, List<(int hour, int minute, int status)>> ObjectRoutines = new();
         
         private const float _interactableLookupDistance = 10f; // meter
+        private const float _itemNotInWorldLogInterval = 5f; // seconds
+        private float _nextItemNotInWorldLogTime;
         
 
 
@@ -525,7 +527,9 @@ namespace Gothic.Core.Services.Vobs
         public VobContainer CreateItem(IItem item)
         {
             var container = CreateContainerWithLoader(item);
-            
+            // Not a world item until it is dropped into the world's VOB list (IsItemLyingInWorld).
+            container.IsMadeFromInventory = true;
+
             CreateVobNow(container);
 
             return container;
@@ -1233,8 +1237,8 @@ namespace Gothic.Core.Services.Vobs
         }
 
         /// <summary>
-        /// Finds the nearest world VobContainer for a given item symbol within maxDist meters.
-        /// Uses actual GO position and skips kinematic (VR-grabbed) items.
+        /// Finds the nearest item lying in the world (IsItemLyingInWorld) for a given item symbol within maxDist
+        /// meters. Uses the actual GO position (physics may have moved it).
         /// </summary>
         public VobContainer FindNearbyWorldItemContainer(string instanceName, Vector3 nearPosition, float maxDist = 5f)
         {
@@ -1245,22 +1249,49 @@ namespace Gothic.Core.Services.Vobs
             {
                 if (container.Vob is not IItem vobItem) continue;
                 if (container.Go == null) continue;
-                if (container.IsOwnedByPlayer) continue;
-
-                var rb = container.Go.GetComponent<Rigidbody>();
-                if (rb != null && rb.isKinematic) continue;
 
                 var itemSym = !string.IsNullOrEmpty(vobItem.Instance) ? vobItem.Instance : vobItem.Name;
                 if (!string.Equals(itemSym, instanceName, StringComparison.OrdinalIgnoreCase)) continue;
 
                 var dist = Vector3.Distance(container.Go.transform.position, nearPosition);
                 if (dist >= minDist) continue;
+                if (!IsItemLyingInWorld(container)) continue;
 
                 minDist = dist;
                 nearest = container;
             }
 
             return nearest;
+        }
+
+        /// <summary>
+        /// The one rule which items NPCs may detect and take (Wld_DetectItem, AI_TakeItem): an item lying in the world.
+        /// Not the hero's - in his hand or holster (IsOwnedByPlayer) - and not one made from an inventory
+        /// (IsMadeFromInventory: VR backpack page, favorites ring, a chest's, corpse's or trader's page) unless it was
+        /// dropped into the world's VOB list since. In Gothic, an inventory item isn't in the world at all.
+        /// Check it after the cheap distance filter: it searches the world list and logs skipped items.
+        /// </summary>
+        public bool IsItemLyingInWorld(VobContainer container)
+        {
+            if (container?.Go == null || container.Vob is not IItem)
+                return false;
+
+            string reason = null;
+            if (container.IsOwnedByPlayer)
+                reason = "the hero holds or carries it";
+            else if (container.IsMadeFromInventory && !_saveGameService.CurrentWorldData.Vobs.Contains(container.Vob))
+                reason = "made from an inventory (hero's backpack, favorites ring, chest, loot, trade), not dropped";
+
+            if (reason == null)
+                return true;
+
+            // Rate-limited: a page of the hero's backpack next to an NPC would log on every Wld_DetectItem.
+            if (Time.time >= _nextItemNotInWorldLogTime)
+            {
+                _nextItemNotInWorldLogTime = Time.time + _itemNotInWorldLogInterval;
+                Logger.Log($"[VobService] NPCs skip '{container.Vob.Name}': {reason}.", LogCat.Npc);
+            }
+            return false;
         }
 
         /// <summary>
