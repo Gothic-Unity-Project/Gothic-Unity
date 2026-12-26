@@ -48,6 +48,10 @@ namespace Gothic.Core.Services.Vobs
 
         // Cameras that wait for an untrigger (G2 Irdorath, 3-10 s) must not hold the player forever if it never comes.
         private const float _maxSecondsWithoutUntrigger = 60f;
+        // A camera that waits for an untrigger and whose scene is over (IsSceneOver) ends after this long quiet.
+        private const float _sceneOverQuietSeconds = 10f;
+        // Ambient lines (smalltalk of NPCs nearby) aren't the scene's.
+        private const string _ambientLinePrefix = "SVM_";
 
         // From here on the hero is out of the picture: his effects belong to the shot (see GetHeroEffectOrigin).
         private const float _heroEffectMinDistance = 15f;
@@ -65,8 +69,21 @@ namespace Gothic.Core.Services.Vobs
         private Transform _effectOrigin;
         // The view's fallback, looked up again when the scene's camera is gone (loading -> world).
         private Camera _mainCamera;
+        // The playing camera's scene (IsSceneOver): a dialog was open under it, how long nothing went on.
+        private bool _hadDialog;
+        private float _quietSeconds;
 
         public bool IsPlaying => _shot != null;
+
+        public CutsceneCameraService()
+        {
+            // A line of the scene (in a dialog or not) - it goes on.
+            GlobalEventDispatcher.NpcLineStarted.AddListener((_, line, _) =>
+            {
+                if (line == null || !line.StartsWith(_ambientLinePrefix, System.StringComparison.OrdinalIgnoreCase))
+                    _quietSeconds = 0f;
+            });
+        }
 
         /// <summary>
         /// The camera's picture may be skipped: Skip only ends the picture, the script, its speech and its next cameras
@@ -75,8 +92,11 @@ namespace Gothic.Core.Services.Vobs
         /// </summary>
         public bool CanSkip => _shot != null && (_shot.IsEndingItself || !_hasSceneScript);
 
-        // Resolved when used: DialogService -> NpcService -> VobService -> this service is a DI cycle.
-        private static DialogService DialogService => ReflexProjectInstaller.DIContainer.Resolve<DialogService>();
+        // Resolved when first used: DialogService -> NpcService -> VobService -> this service is a DI cycle. Kept, the
+        // softlock safety asks it every frame of a camera.
+        private DialogService _dialogService;
+        private DialogService DialogService =>
+            _dialogService ??= ReflexProjectInstaller.DIContainer.Resolve<DialogService>();
 
         public IEnumerable<string> CameraNames => _cameras.Keys;
 
@@ -193,6 +213,8 @@ namespace Gothic.Core.Services.Vobs
             _shot = shot;
             _hasSceneScript = _gameStateService.GothicVm?.GetSymbolByName(DaedalusConst.CutsceneStartFunc) != null;
             _time = 0f;
+            _hadDialog = false;
+            _quietSeconds = 0f;
             Logger.Log($"[CutsceneCamera] '{shot.Name}' starts: {shot.Duration:F1} s, " +
                        $"{shot.PositionKeys.Length} keys, {shot.TargetKeys.Length} targets, " +
                        $"focus '{camera.AutoFocusVob}', " +
@@ -310,7 +332,35 @@ namespace Gothic.Core.Services.Vobs
                     End("finished");
                 else if (_time >= shot.Duration + shot.EndDelay + _maxSecondsWithoutUntrigger)
                     End("no untrigger came");
+                else if (!shot.IsEndingItself && IsSceneOver(shot, Time.deltaTime))
+                    End($"its scene is over: {(_hadDialog ? "the dialog under it ended" : "its key frames ran out")}" +
+                        $", nothing went on for {_sceneOverQuietSeconds:F0} s - no untrigger came (softlock safety)");
             }
+        }
+
+        /// <summary>
+        /// Softlock safety for a camera that waits for an untrigger - in Gothic only the scene's script ends it, and
+        /// one that stays holds the hero (The Chronicles of Myrtana's reflecting amulet: TRAP90_SHOOT_05 stayed when
+        /// the scene's end ran too early). Its scene is over when its key frames ran out (the picture only stands) or a
+        /// dialog was open under it and closed, and then for _sceneOverQuietSeconds no dialog is open, the hero says
+        /// nothing and nobody starts a line of the scene (ambient smalltalk doesn't count). A scene that goes on keeps
+        /// it: a dialog, its lines, the next camera (Trigger starts the count again) - trialogue cameras
+        /// (Q108_MEETING_*, KM_TRIALOG_*) play in a dialog and chain that way.
+        /// </summary>
+        private bool IsSceneOver(CutsceneCameraShot shot, float deltaTime)
+        {
+            if (_gameStateService.Dialogs.IsInDialog || DialogService.IsHeroInMonologue)
+            {
+                _hadDialog |= _gameStateService.Dialogs.IsInDialog;
+                _quietSeconds = 0f;
+                return false;
+            }
+
+            if (!_hadDialog && _time < shot.Duration + shot.EndDelay)
+                return false;
+
+            _quietSeconds += deltaTime;
+            return _quietSeconds >= _sceneOverQuietSeconds;
         }
 
         private void End(string reason)
