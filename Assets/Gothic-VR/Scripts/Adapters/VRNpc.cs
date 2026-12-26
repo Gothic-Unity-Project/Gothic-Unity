@@ -140,7 +140,8 @@ namespace Gothic.VR.Adapters
             {
                 _dialogService.SkipCurrentDialogLine(_npcData.Props);
             }
-            else
+            // Not in a trialogue, a cutscene or a script's lines around the hero: a talk would break it (logged there).
+            else if (!_dialogService.IsTalkRefused(_npcData))
             {
                 _gameStateService.Dialogs.WasPlayerInitiated = true;
                 _npcAiService.ExecutePerception(VmGothicEnums.PerceptionType.AssessTalk, _npcData.Props, _npcData.Instance, null, (NpcInstance)_gameStateService.GothicVm.GlobalHero);

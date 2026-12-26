@@ -65,11 +65,47 @@ namespace Gothic.Core.Manager
         private readonly DialogHeroHoldDomain _heroHoldDomain = new DialogHeroHoldDomain().Inject();
         private readonly HeroMonologueDomain _heroMonologueDomain = new HeroMonologueDomain().Inject();
         private readonly DialogHighlightDomain _highlightDomain = new();
+        private readonly SceneLinesDomain _sceneLines = new SceneLinesDomain().Inject();
+
+        // Set by its events: CutsceneCameraService -> DialogService is a DI cycle.
+        private bool _isCutsceneCameraPlaying;
+        private bool _hasLoggedTalkRefused;
 
         /// <summary>
         /// A dialog with more than one NPC (LeGo).
         /// </summary>
         public TrialogueDomain Trialogue { get; } = new TrialogueDomain().Inject();
+
+        /// <summary>
+        /// The hero is in a scene: a dialog, a trialogue, a cutscene camera or a script's lines said around him
+        /// outside a dialog (SceneLinesDomain).
+        /// </summary>
+        public bool IsSceneRunning => _gameStateService.Dialogs.IsInDialog || Trialogue.IsPlaying ||
+                                      _isCutsceneCameraPlaying || _sceneLines.IsRunning;
+
+        /// <summary>
+        /// The player wants to talk to an NPC (his hand) - not while the hero is in a scene: a dialog started in it
+        /// broke it. The Chronicles Of Myrtana (a Gothic 2 mod), Silbach (Q108): a click at Jorn while he and Kurt
+        /// talked to the hero, the scene never ended and the player stayed held. Logged once per scene.
+        /// </summary>
+        public bool IsTalkRefused(NpcContainer npc)
+        {
+            if (!IsSceneRunning)
+            {
+                _hasLoggedTalkRefused = false;
+                return false;
+            }
+
+            if (!_hasLoggedTalkRefused)
+            {
+                _hasLoggedTalkRefused = true;
+                Logger.Log($"[Dialog] No talk with {npc?.Instance.GetName(NpcNameSlot.Slot0)} - a scene runs " +
+                           $"(dialog: {_gameStateService.Dialogs.IsInDialog}, trialogue: {Trialogue.IsPlaying}, " +
+                           $"camera: {_isCutsceneCameraPlaying}, lines: {_sceneLines.IsRunning}). " +
+                           "Logged once per scene.", LogCat.Dialog);
+            }
+            return true;
+        }
 
         /// <summary>
         /// TextToSpeech toggle. So that the hero isn't repeating what we said already.
@@ -80,6 +116,8 @@ namespace Gothic.Core.Manager
         {
             GlobalEventDispatcher.UnloadGameStart.AddListener(StopDialogOnUnloadGame);
             GlobalEventDispatcher.LoadGameStart.AddListener(_heroMonologueDomain.Stop);
+            GlobalEventDispatcher.CutsceneCameraStarted.AddListener(_ => _isCutsceneCameraPlaying = true);
+            GlobalEventDispatcher.CutsceneCameraEnded.AddListener(_ => _isCutsceneCameraPlaying = false);
         }
 
         /// <summary>
@@ -91,6 +129,7 @@ namespace Gothic.Core.Manager
             // The hero queue's coroutine stops with the scene without its finally - the flag would block mobs (IsBusy).
             _isHeroQueueRunning = false;
             _heroQueueRun++;
+            _sceneLines.Clear();
             var dialogNpc = _gameStateService.Dialogs.CurrentDialogNpc;
             if (!_gameStateService.Dialogs.IsInDialog || dialogNpc == null)
                 return;
@@ -316,6 +355,7 @@ namespace Gothic.Core.Manager
             npcTalkingTo.GetUserData().Props.AnimationQueue.Enqueue(new Output(
                 new AnimationAction(int0: speakerId, string0: outputName),
                 npcTalkingTo.GetUserData()));
+            _sceneLines.OnLineQueued(npcTalkingTo.GetUserData());
             if (isHero)
                 _gameStateService.Dialogs.HeroLineQueueNpc = npcTalkingTo.GetUserData();
         }
