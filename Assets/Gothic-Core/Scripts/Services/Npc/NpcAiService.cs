@@ -326,6 +326,9 @@ namespace Gothic.Core.Services.Npc
             if (container?.Props == null)
                 return;
 
+            if (npc.IsHero(_gameStateService.GothicVm))
+                _heroScriptActions.ClearHeroSteps();
+
             // The scripts' look-at ends with the queue, like the engine.
             container.Props.LookAtTarget = null;
             container.PrefabProps?.AnimationHeadHandler?.StopLookAt();
@@ -555,7 +558,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// LeGo's AI_Function (see LeGoScriptCall). Nobody runs the VR hero's queue - his calls run right away.
+        /// LeGo's AI_Function (see LeGoScriptCall). Nobody runs the VR hero's queue - his calls run right away, or
+        /// behind his waits (RunOrQueue).
         /// </summary>
         private void QueueScriptCall(NpcInstance npc, string call)
         {
@@ -579,7 +583,7 @@ namespace Gothic.Core.Services.Npc
             if (isHeroJump)
                 _heroShipJumpDomain.WaitForJump(container, action.Start);
             else
-                RunOrQueue(npc, action);
+                RunOrQueue(npc, action, $"AI_Function {call}");
         }
 
         /// <summary>
@@ -587,7 +591,8 @@ namespace Gothic.Core.Services.Npc
         /// </summary>
         public void ExtAiSndPlay(NpcInstance npc, string soundName)
         {
-            RunOrQueue(npc, new RunCallback(npc.GetUserData(), () => _audioService.PlaySound2D(soundName)));
+            RunOrQueue(npc, new RunCallback(npc.GetUserData(), () => _audioService.PlaySound2D(soundName)),
+                $"AI_Snd_Play {soundName}");
         }
 
         /// <summary>
@@ -673,11 +678,14 @@ namespace Gothic.Core.Services.Npc
             container.Props.AnimationQueue.Enqueue(new ShootAt(new AnimationAction(instance0: target), container));
         }
 
-        // Nobody runs the VR hero's queue - his callbacks run right away.
-        private void RunOrQueue(NpcInstance npc, RunCallback action)
+        /// <summary>
+        /// A call in the NPC's queue. The VR hero's queue isn't played: at once, or behind his AI_Wait/AI_WaitTillEnd
+        /// outside dialogs (HeroScriptActionDomain.RunInHeroOrder).
+        /// </summary>
+        private void RunOrQueue(NpcInstance npc, RunCallback action, string what = null)
         {
             if (npc.IsHero(_gameStateService.GothicVm))
-                action.Start();
+                _heroScriptActions.RunInHeroOrder(what, action.Start);
             else
                 npc.GetUserData().Props.AnimationQueue.Enqueue(action);
         }
@@ -1114,8 +1122,11 @@ namespace Gothic.Core.Services.Npc
                 return;
             }
 
-            self.Props.AnimationQueue.Enqueue(new WaitTillEnd(new AnimationAction(instance0: other), self,
-                otherContainer));
+            var wait = new WaitTillEnd(new AnimationAction(instance0: other), self, otherContainer);
+            self.Props.AnimationQueue.Enqueue(wait);
+            // Nobody plays the VR hero's queue: what is queued on him behind it waits there (RunInHeroOrder).
+            if (npc.IsHero(_gameStateService.GothicVm))
+                _heroScriptActions.AddWaitTillEnd(wait);
         }
 
         /// <summary>
