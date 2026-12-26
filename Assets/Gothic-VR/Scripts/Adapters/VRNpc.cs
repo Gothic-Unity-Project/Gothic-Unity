@@ -136,12 +136,13 @@ namespace Gothic.VR.Adapters
                 return;
             }
 
-            if (_gameStateService.Dialogs.IsInDialog)
+            // In a dialog or a scene (a trialogue, a cutscene, a script's lines around the hero: a talk would break it,
+            // logged there) a click skips the line being said - whoever says it.
+            if (_gameStateService.Dialogs.IsInDialog || _dialogService.IsTalkRefused(_npcData))
             {
-                _dialogService.SkipCurrentDialogLine(_npcData.Props);
+                _dialogService.SkipCurrentDialogLine((_dialogService.GetTalking() ?? _npcData).Props);
             }
-            // Not in a trialogue, a cutscene or a script's lines around the hero: a talk would break it (logged there).
-            else if (!_dialogService.IsTalkRefused(_npcData))
+            else
             {
                 _gameStateService.Dialogs.WasPlayerInitiated = true;
                 _npcAiService.ExecutePerception(VmGothicEnums.PerceptionType.AssessTalk, _npcData.Props, _npcData.Instance, null, (NpcInstance)_gameStateService.GothicVm.GlobalHero);

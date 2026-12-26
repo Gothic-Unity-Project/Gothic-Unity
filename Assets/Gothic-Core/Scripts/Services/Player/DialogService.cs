@@ -821,14 +821,34 @@ namespace Gothic.Core.Manager
         }
 
         /// <summary>
-        /// Who says a line of the dialog right now, null if nobody does.
+        /// Who says a line of the dialog or of the scene right now (the hero's lines play on the NPC he talks to), null
+        /// if nobody does. Not only the dialog partner: The Chronicles Of Myrtana's (a Gothic 2 mod) scenes talk with no
+        /// dialog open (Silbach, Q108: Kurt and Jorn), or the other NPC talks in the partner's dialog - their lines
+        /// couldn't be skipped.
         /// </summary>
         public NpcContainer GetTalking()
         {
             if (!_gameStateService.Dialogs.IsInDialog)
-                return null;
+                return _sceneLines.GetTalking();
+
+            var talking = Trialogue.GetTalking();
+            if (talking != null)
+                return talking;
+
             var partner = _gameStateService.Dialogs.CurrentDialogNpc;
-            return Trialogue.GetTalking() ?? (partner?.Props.CurrentAction is Output ? partner : null);
+            if (partner != null && SceneLinesDomain.IsSaying(partner))
+                return partner;
+            return _sceneLines.GetTalking() ?? (partner?.Props.CurrentAction is Output ? partner : null);
+        }
+
+        /// <summary>
+        /// The name of who says the line this NPC plays: the hero's lines play on the NPC he talks to.
+        /// </summary>
+        public static string GetSpeakerName(NpcContainer talking)
+        {
+            return talking?.Props.CurrentAction is Output { IsHeroSpeaking: true }
+                ? "the hero"
+                : talking?.Instance?.GetName(NpcNameSlot.Slot0);
         }
 
         /// <summary>

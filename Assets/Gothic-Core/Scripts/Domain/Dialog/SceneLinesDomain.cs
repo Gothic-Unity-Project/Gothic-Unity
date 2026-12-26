@@ -11,7 +11,8 @@ namespace Gothic.Core.Domain.Dialog
     /// The NPCs who say a script's lines (AI_Output) - the dialog partner's and the hero's, and those of the others in
     /// the scene. The Chronicles Of Myrtana (a Gothic 2 mod) starts scenes from a frame function: in Silbach (Q108) Kurt
     /// and Jorn talk to the hero with no dialog open, and between two of its dialogs they go on talking. While one of
-    /// them still has a line to say near the hero, a scene runs (IsRunning).
+    /// them still has a line to say near the hero, a scene runs (IsRunning); who says one right now can be skipped
+    /// (GetTalking).
     /// Owned by DialogService (new().Inject()). Not saved: the queued lines aren't either.
     /// </summary>
     public class SceneLinesDomain
@@ -42,6 +43,15 @@ namespace Gothic.Core.Domain.Dialog
                 Prune();
                 return _speakers.Count > 0;
             }
+        }
+
+        /// <summary>
+        /// The one whose line plays right now (the hero's lines play on the NPC he talks to). Null if none does.
+        /// </summary>
+        public NpcContainer GetTalking()
+        {
+            Prune();
+            return _speakers.Find(IsSaying);
         }
 
         /// <summary>
