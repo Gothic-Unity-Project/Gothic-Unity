@@ -33,6 +33,7 @@ Everything Gothic's format can hold is stored in it (loading original saves stay
 | AiVars | oCNpc VOB (`ZenKitNpcExtension.TrySetAiVars()`) |
 | Inventory | oCNpc `packed` strings, items separated by `,` like Gothic (see "Gothic's save layout") |
 | Equipped items | oCNpc item list: one item object each (script flags + `ITEM_ACTIVE`), weapons also in their holster slot (`ZS_SWORD`, `ZS_LONGSWORD`, `ZS_BOW`, `ZS_CROSSBOW`, `inInv`), armor in `ZS_TORSO` (helmets `ZS_HELMET`): Gothic.exe dresses NPCs from that slot |
+| Weapon a goblin/skeleton only holds (`Npc_SetToFightMode`; `fightMode` 1) | slot `ZS_RIGHTHAND`, `inInv`. G1: item object with `ITEM_ACTIVE`, not in `packed`. G2: stays in `packed`, the slot has its own object with `ITEM_NFOCUS`. At runtime the same slot and object (filled by the constructor, `NpcInventoryService.HoldFistModeWeapon()`), not equipped; only G1's move from `packed` into the item list is done when saving |
 | Routine, waypoint | oCNpc `CurrentRoutine` (`NpcRoutineService`), `ScriptWaypoint` (`AiHandler`) |
 | AI state started by `AI_StartState` (attack, flee, unconscious, ...) | oCNpc `curState` with `isRtnState` = false. Loading makes it the next state, it restarts from its start function like in Gothic (`SaveGameNpcDomain.ContinueSavedState()`). Not `ZS_Talk` |
 | NPC target (`Npc_SetTarget`) | oCNpc `enemy` reference (`SaveGameWorldDomain.StoreTargets()`): NPCs of the same save and the hero (while saving) |
@@ -87,7 +88,6 @@ world is read from a save file:
 | Item VOBs: `vobFarClipZScale` G1 2, G2 1 | ZenKit's `new Item()` has 2 | `IContextGameVersionService.ItemFarClipScale`, set when saving |
 | `nextOnTimer` = FLT_MAX on every VOB (no timer) | `ZenKitExtension.IsTimerPending()`: 0 < t < `NoTimer`; we write `NoTimer` | `TriggerListHandler`; `SaveGameVobDomain` sets `NoTimer` on every idle VOB until ZenKit fix A2 |
 | Far NPCs at position 0 (never placed; always written into the far list, also without a waypoint) | routine waypoint | `NpcInitializerDomain`, `SaveGameWorldDomain.StoreNpcs()` |
-| `fightMode` with a dagger: 0 none, 1 fist, 2 dagger, 3 1H, 4 2H, 5 bow, 6 crossbow, 7 magic | `WeaponState` without a dagger (2 = 1H, ...); a dagger is read as 1H | `SaveGameNpcDomain` (`ToGothicWeaponMode()`, `InitInstanceFromSave()`) |
 | Guild table as [other][self] | the same: only `GameStateService.GetGuildAttitude()`/`SetGuildAttitude()` know the order | `SaveGameDaedalusDomain` (1:1 copy) |
 | Info list with every C_INFO (G1 ~1.5k, G2 ~4k) | the same: we fill the missing ones once per SaveGame. `Npc_KnowsInfo` looks the name up in `InfoStateIndex` (O(1)); a non-info symbol is unknown and never added | `SaveGameDaedalusDomain`, `SaveGameService.IsInfoKnown()`/`SetInfoTold()` |
 | Rain window in the world's sky controller | `SkyService` rain window | `ZenKitExtension.TryGetRainWindow()` |

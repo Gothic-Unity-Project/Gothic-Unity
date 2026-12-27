@@ -618,9 +618,8 @@ namespace Gothic.Core.Services.Npc
             {
                 _vm.InitInstance(heroInstance);
                 vobNpc.CopyFromInstanceData(heroInstance);
-                // ZenKit initialises FightMode to 6 (its None enum), which we would otherwise
-                // misinterpret as WeaponState.Mage. Hero in VR never uses the AI draw-weapon flow,
-                // so force NoWeapon (0) so C_NpcIsInFightMode and AssessFighter checks are correct.
+                // Hero in VR never uses the AI draw-weapon flow: force NoWeapon, whatever his constructor set, so that
+                // C_NpcIsInFightMode and AssessFighter checks are correct.
                 vobNpc.FightMode = (int)VmGothicEnums.WeaponState.NoWeapon;
             }
 
@@ -705,6 +704,9 @@ namespace Gothic.Core.Services.Npc
         /// <summary>
         /// Method is called, when a NPCInstance from Daedalus is initialized.
         /// As it's before any mesh is created, we do not spawn the item now.
+        /// Like the engine, a monster (goblin, skeleton) stays in fist mode and only holds the weapon: Gothic's saves
+        /// have fightMode 1 and the weapon in ZS_RIGHTHAND, the scripts say "Waffe ist nur Optik". A human (G2
+        /// B_FinishingMove) fights with it.
         /// </summary>
         public void ExtNpcSetToFightMode(NpcInstance npc, int itemIndex)
         {
@@ -713,7 +715,17 @@ namespace Gothic.Core.Services.Npc
             // VR hero never draws weapons via Gothic's fight-mode system — physical VR hands handle combat.
             // Only update FightMode for non-hero NPCs so Daedalus fmode stays 0 for the hero.
             if (container?.PrefabProps?.IsHero() != true)
-                container!.Vob.FightMode = (int)VmGothicEnums.WeaponState.W1H;
+            {
+                if (container!.IsHuman())
+                {
+                    container.Vob.FightMode = (int)item.GetMeleeWeaponState();
+                }
+                else
+                {
+                    container.Vob.FightMode = (int)VmGothicEnums.WeaponState.Fist;
+                    _npcInventoryService.HoldFistModeWeapon(container, itemIndex);
+                }
+            }
             container!.Props.CurrentItem = itemIndex;
             
             // Also add item into Inventory (G1; e.g., Gobbo NailMace).

@@ -85,6 +85,16 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// A monster which fights with its fists (fight mode Fist) but holds a weapon: goblins and skeletons after
+        /// Npc_SetToFightMode. The weapon is only for the looks, it's in the inventory but not equipped. Like in Gothic
+        /// it's in the VOB's ZS_RIGHTHAND slot - at runtime we put nothing else in there.
+        /// </summary>
+        public static bool HasFistModeWeapon(this NpcContainer npc)
+        {
+            return npc?.Vob?.FindSlot(Constants.SlotRightHand) is { Used: true };
+        }
+
+        /// <summary>
         /// Asleep in bed (ZS_Sleep, G1's ZS_Babe_Sleep/ZS_Sleeper) or by the sleep spell (ZS_MagicSleep).
         /// </summary>
         public static bool IsAsleep(this NpcContainer npc)

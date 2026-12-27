@@ -22,12 +22,13 @@ namespace Gothic.Core.Domain.SaveGames
     /// NPC inventories between Gothic's save layout and our runtime layout.
     ///
     /// Runtime: every item is inside the packed strings (one per category, VmGothicEnums.InvCats), equipped ones too.
-    /// The equipped items are NpcProperties.EquippedItems, the oCNpc item list is empty.
+    /// The equipped items are NpcProperties.EquippedItems, the oCNpc item list is empty. The slots are too, except for
+    /// the weapon a goblin or skeleton holds: it's in ZS_RIGHTHAND like in Gothic (Npc_SetToFightMode).
     ///
     /// Gothic (every save, also of a world we left): a part of the inventory is packed (G1: per category, G2: one
     /// string), the rest are item objects with amount and the item's script flags (main flag | flags). Equipped ones
     /// have ITEM_ACTIVE on top and are in their slot too (weapons ZS_SWORD, ..., armor ZS_TORSO). An item object
-    /// never is in packed as well.
+    /// never is in packed as well. Only the object of a held weapon is an extra one in G2: the item stays in packed.
     /// </summary>
     public class SaveGameInventoryDomain
     {
@@ -41,11 +42,15 @@ namespace Gothic.Core.Domain.SaveGames
 
 
         /// <summary>
-        /// An NPC VOB from a save or a revisited world becomes runtime layout: every item object is moved into packed.
+        /// An NPC VOB from a save or a revisited world becomes runtime layout: every item object is moved into packed
+        /// and leaves its slot. The instance constructor (Npc_SetToFightMode) fills ZS_RIGHTHAND again.
         /// Returns the instance names of the equipped ones (ITEM_ACTIVE).
         /// </summary>
         public List<string> ToRuntimeLayout(INpc vob)
         {
+            for (var i = 0; i < vob.SlotCount; i++)
+                vob.GetSlot(i).Release();
+
             SplitPackedInventoryAfterLoad(vob);
             return MoveItemObjectsIntoPacked(vob);
         }
@@ -62,7 +67,6 @@ namespace Gothic.Core.Domain.SaveGames
             var slots = new NpcSlotsSnapshot(vob);
 
             vob.ClearItems();
-            slots.ReleaseAll();
 
             var categories = packed.Select(i => i.UnpackItems()).ToList();
             foreach (var itemData in npc.Props.EquippedItems)
@@ -80,7 +84,15 @@ namespace Gothic.Core.Domain.SaveGames
 
                 var slotName = GetSaveSlotName(itemData);
                 if (slotName != null)
-                    slots.Put(slotName, item);
+                    vob.PutIntoSlot(slotName, item);
+            }
+
+            // G1 has the held weapon's object in the item list too, instead of in packed.
+            if (!_contextGameVersionService.IsGothic2() && npc.HasFistModeWeapon())
+            {
+                var heldWeapon = vob.FindSlot(Constants.SlotRightHand).Item;
+                TryTakeOne(categories, heldWeapon.Instance);
+                vob.AddItem(heldWeapon);
             }
 
             for (var i = 0; i < categories.Count; i++)

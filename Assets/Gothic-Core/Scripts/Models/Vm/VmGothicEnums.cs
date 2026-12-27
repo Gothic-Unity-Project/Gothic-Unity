@@ -286,17 +286,19 @@ namespace Gothic.Core.Models.Vm
         }
 
         /// <summary>
-        /// Used for INpc.FightMode
+        /// Used for INpc.FightMode. Gothic's own numbers, as in its saves (fightMode). Dagger is unused: no G1/G2 item
+        /// has ITEM_DAG, daggers are one-handed swords.
         /// </summary>
         public enum WeaponState
         {
-            NoWeapon,
-            Fist,
-            W1H,
-            W2H,
-            Bow,
-            CBow,
-            Mage
+            NoWeapon = 0,
+            Fist = 1,
+            Dagger = 2,
+            W1H = 3,
+            W2H = 4,
+            Bow = 5,
+            CBow = 6,
+            Mage = 7
         }
 
         /// <summary>

@@ -139,6 +139,16 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// The state of a drawn melee weapon: W2H (ITEM_2HD_SWD, ITEM_2HD_AXE) or W1H.
+        /// </summary>
+        public static WeaponState GetMeleeWeaponState(this ItemInstance item)
+        {
+            return item != null && ((ItemFlags)item.Flags & (ItemFlags.Item2HdSwd | ItemFlags.Item2HdAxe)) != 0
+                ? WeaponState.W2H
+                : WeaponState.W1H;
+        }
+
+        /// <summary>
         /// Bows and crossbows get colliders fitted to their parts, melee weapons (IsMeleeWeapon) too while
         /// pre-caching, everything else (arrows and bolts too) sliced ones. A ranged flag wins over a melee one.
         /// </summary>

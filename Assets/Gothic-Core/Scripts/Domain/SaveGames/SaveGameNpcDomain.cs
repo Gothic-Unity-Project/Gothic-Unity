@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -28,9 +29,6 @@ namespace Gothic.Core.Domain.SaveGames
         // Original Gothic stores a fixed amount of AiVars: G1=50, G2=100.
         private const int _aiVarCountG1 = 50;
         private const int _aiVarCountG2 = 100;
-
-        // Everything from here on is one higher in Gothic's saves than in our WeaponState (W1H = 2).
-        private const int _gothicDaggerMode = 2;
 
         // States which don't continue after loading (upper case).
         private static readonly HashSet<string> _notContinuedStates = new() { "ZS_TALK" };
@@ -88,32 +86,7 @@ namespace Gothic.Core.Domain.SaveGames
             {
                 _inventoryDomain.ToGothicLayout(npc);
                 AddTalentOverlays(npc);
-                ToGothicWeaponMode(npc);
             }
-        }
-
-        /// <summary>
-        /// Gothic's weapon mode has a dagger (0 none, 1 fist, 2 dagger, 3 1H, 4 2H, 5 bow, 6 crossbow, 7 magic), our
-        /// WeaponState doesn't. Returns the undo step. Not undone for an NPC whose world we leave: its next visit
-        /// converts it back (InitInstanceFromSave()).
-        /// </summary>
-        public Action ToGothicWeaponMode(NpcContainer npc)
-        {
-            var vob = npc.Vob;
-            var weaponState = vob.FightMode;
-            if (weaponState >= _gothicDaggerMode)
-                vob.FightMode = weaponState + 1;
-
-            return () => vob.FightMode = weaponState;
-        }
-
-        /// <summary>
-        /// Counterpart of ToGothicWeaponMode(). A dagger is a one-handed weapon for us.
-        /// </summary>
-        private static void ToRuntimeWeaponMode(INpc vob)
-        {
-            if (vob.FightMode > _gothicDaggerMode)
-                vob.FightMode--;
         }
 
         /// <summary>
@@ -344,7 +317,6 @@ namespace Gothic.Core.Domain.SaveGames
         {
             var vob = npc.Vob;
             var equippedNames = _inventoryDomain.ToRuntimeLayout(vob);
-            ToRuntimeWeaponMode(vob);
 
             var packed = vob.Packed.ToArray();
             var talents = ReadTalentsByType(vob);
@@ -362,6 +334,7 @@ namespace Gothic.Core.Domain.SaveGames
 
             for (var i = 0; i < packed.Length; i++)
                 vob.SetPacked(i, packed[i]);
+            ReleaseLootedFistModeWeapon(npc);
             vob.SetTalentsByType(talents);
             for (var i = 0; i < attributes.Length; i++)
                 vob.SetAttribute(i, attributes[i]);
@@ -519,6 +492,23 @@ namespace Gothic.Core.Domain.SaveGames
             npc.Props.MdsNameRoutineOverlay = npc.Props.MdsNameOverlay;
         }
 
+        /// <summary>
+        /// The constructor put a goblin's weapon into its hand again, but the saved inventory doesn't have it anymore.
+        /// </summary>
+        private void ReleaseLootedFistModeWeapon(NpcContainer npc)
+        {
+            if (!npc.HasFistModeWeapon())
+                return;
+
+            var slot = npc.Vob.FindSlot(Constants.SlotRightHand);
+            var itemName = slot.Item.Instance;
+            if (npc.Vob.Packed.Any(i => i.UnpackItems().Any(j => j.Name.EqualsIgnoreCase(itemName))))
+                return;
+
+            slot.Release();
+            npc.Props.CurrentItem = -1;
+        }
+
         private void RestoreEquipment(NpcContainer npc, List<string> equippedNames)
         {
             npc.Props.EquippedItems.Clear();
@@ -531,6 +521,11 @@ namespace Gothic.Core.Domain.SaveGames
                                       "scripts. Skipping.", LogCat.Loading);
                     continue;
                 }
+
+                // A goblin only holds its weapon (Npc_SetToFightMode ran in the constructor). Gothic 1 marks it as
+                // active too, our older saves had it equipped.
+                if (npc.HasFistModeWeapon() && npc.Props.CurrentItem == itemData.Index)
+                    continue;
 
                 npc.Props.EquippedItems.Add(itemData);
             }

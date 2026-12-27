@@ -856,7 +856,9 @@ namespace Gothic.Core.Adapters.Npc
 
             // CurrentItem handling
             _npcService.RemoveUsedItemFromHand(NpcData);
-            if (Properties.CurrentItem != -1)
+            // A goblin's or skeleton's weapon isn't put away, it's part of its looks.
+            var hasFistModeWeapon = NpcData.HasFistModeWeapon();
+            if (Properties.CurrentItem != -1 && !hasFistModeWeapon)
             {
                 // If NPC had an item in its hands, we need to remove the mesh.
                 var leftHand = gameObject.FindChildRecursively("ZS_LEFTHAND");
@@ -878,7 +880,8 @@ namespace Gothic.Core.Adapters.Npc
                     }
                 }
             }
-            Properties.CurrentItem = -1;
+            if (!hasFistModeWeapon)
+                Properties.CurrentItem = -1;
 
             // Reset "currently" used item
 

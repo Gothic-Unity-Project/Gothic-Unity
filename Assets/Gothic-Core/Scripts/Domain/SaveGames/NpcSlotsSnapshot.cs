@@ -1,12 +1,12 @@
 using System.Collections.Generic;
-using Gothic.Core.Extensions;
 using ZenKit.Vobs;
 
 namespace Gothic.Core.Domain.SaveGames
 {
     /// <summary>
     /// The oCNpc slots (ZS_SWORD, ZS_BOW, ...) of an NPC VOB before Gothic's save layout was written into them, to
-    /// restore them afterward. Slots are filled for saving only, at runtime the meshes hold the weapons.
+    /// restore them afterward. At runtime only the held weapon of a goblin or skeleton is in a slot
+    /// (NpcContainerExtension.HasFistModeWeapon()), equipped items are put into theirs for saving.
     /// </summary>
     public class NpcSlotsSnapshot
     {
@@ -28,29 +28,6 @@ namespace Gothic.Core.Domain.SaveGames
             }
         }
 
-        /// <summary>
-        /// Empties every slot. A slot of a loaded save can still point to an item object which isn't in the
-        /// inventory anymore: Gothic would load it once more.
-        /// </summary>
-        public void ReleaseAll()
-        {
-            for (var i = 0; i < _slotCount; i++)
-                Release(_vob.GetSlot(i));
-        }
-
-        /// <summary>
-        /// Puts an item object of the inventory into the named slot (inInv: it's part of the item list too). A missing
-        /// slot is added.
-        /// </summary>
-        public void Put(string slotName, IItem item)
-        {
-            var slot = FindSlot(slotName) ?? _vob.AddSlot();
-            slot.Name = slotName;
-            slot.Used = true;
-            slot.Item = item;
-            slot.InInventory = true;
-        }
-
         public void Restore()
         {
             for (var i = _vob.SlotCount - 1; i >= _slotCount; i--)
@@ -64,25 +41,6 @@ namespace Gothic.Core.Domain.SaveGames
                 slot.Item = item;
                 slot.InInventory = isInInventory;
             }
-        }
-
-        private ISlot FindSlot(string slotName)
-        {
-            for (var i = 0; i < _vob.SlotCount; i++)
-            {
-                var slot = _vob.GetSlot(i);
-                if (slot.Name.EqualsIgnoreCase(slotName))
-                    return slot;
-            }
-
-            return null;
-        }
-
-        private static void Release(ISlot slot)
-        {
-            slot.Used = false;
-            slot.Item = null;
-            slot.InInventory = false;
         }
     }
 }
