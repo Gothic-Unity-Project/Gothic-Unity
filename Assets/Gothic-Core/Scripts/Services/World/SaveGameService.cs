@@ -119,7 +119,12 @@ namespace Gothic.Core.Services.World
             Slot12 = 12,
             Slot13 = 13,
             Slot14 = 14,
-            Slot15 = 15
+            Slot15 = 15,
+            Slot16 = 16,
+            Slot17 = 17,
+            Slot18 = 18,
+            Slot19 = 19,
+            Slot20 = 20
         }
 
 
@@ -250,8 +255,8 @@ namespace Gothic.Core.Services.World
             // LoadGameStart created a fresh VM. Script globals, time and guild attitudes come from SAVEDAT.SAV.
             _daedalusDomain.Restore(save);
 
-            _loadedUnitySave = _unitySaveDomain.Read(GetSaveGamePath(saveGameId));
-            _logDomain.RestoreLog(GetSaveGamePath(saveGameId));
+            _loadedUnitySave = _unitySaveDomain.Read(GetSlotPath(saveGameId));
+            _logDomain.RestoreLog(GetSlotPath(saveGameId));
             ResetSections();
             _unitySaveDomain.Restore(_loadedUnitySave, _sections);
             return true;
@@ -399,7 +404,7 @@ namespace Gothic.Core.Services.World
         {
             // Load metadata
             var save = new SaveGame(_contextGameVersionService.Version);
-            var saveGamePath = GetSaveGamePath(folderSaveId);
+            var saveGamePath = GetSlotPath(folderSaveId);
 
             if (!Directory.Exists(saveGamePath))
             {
@@ -443,8 +448,8 @@ namespace Gothic.Core.Services.World
                 return false;
             }
 
-            var slotPath = _slotFolderDomain.GetSlotPath((int)saveGameId);
-            var tmpPath = slotPath + ".tmp";
+            var slotPath = GetSlotPath(saveGameId);
+            var tmpPath = _slotFolderDomain.GetTemporaryPath(slotPath);
             var isSaved = false;
             try
             {
@@ -470,8 +475,8 @@ namespace Gothic.Core.Services.World
                 if (Directory.Exists(tmpPath))
                     Directory.Delete(tmpPath, true);
 
-                // ZenKit copies a loaded save (e.g. Gothic's own from Saves/) into tmpPath, which needs our saves
-                // folder. It doesn't exist before the first save of an installation.
+                // ZenKit copies a loaded save into tmpPath, which needs the saves folder. It doesn't exist before the
+                // first save of an installation or mod.
                 Directory.CreateDirectory(SavesFolderPath);
 
                 // The current world is saved last: SAVEHDR.SAV names the world of the last Save() call.
@@ -488,10 +493,11 @@ namespace Gothic.Core.Services.World
 
                 if (areWorldsSaved)
                 {
-                    _unitySaveDomain.Write(tmpPath, _loadedUnitySave, _sections);
                     if (_contextGameVersionService.WritesSaveLog)
                         _logDomain.Write(tmpPath);
-                    _slotFolderDomain.ReplaceSlotFolder(tmpPath, slotPath);
+                    // Last: its fingerprint covers all of Gothic's files.
+                    _unitySaveDomain.Write(tmpPath, _loadedUnitySave, _sections);
+                    SaveSlotFolderDomain.ReplaceSlotFolder(tmpPath, slotPath);
                     isSaved = true;
                 }
             }
@@ -650,21 +656,18 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// Our saves never share the folder with original Gothic (Saves/) or a mod's GothicStarter saves.
+        /// Gothic's own saves folder (a mod: GothicStarter's), shared with the original game.
         /// </summary>
         public string SavesFolderPath => _slotFolderDomain.SavesFolderPath;
 
         /// <summary>
-        /// Slots to show in the load/save menu: ours and (read only) Gothic's own ones.
+        /// Slots with a save (ours or Gothic's) for the load/save menu.
         /// </summary>
         public SortedSet<int> GetExistingSlots() => _slotFolderDomain.GetExistingSlots();
 
-        /// <summary>
-        /// The slot to read: ours, otherwise Gothic's own one. Writing always goes into ours (GetSlotPath()).
-        /// </summary>
-        private string GetSaveGamePath(SlotId folderSaveId)
+        private string GetSlotPath(SlotId slot)
         {
-            return _slotFolderDomain.GetReadableSlotPath((int)folderSaveId);
+            return _slotFolderDomain.GetSlotPath((int)slot);
         }
 
         private bool IsCurrentWorld(string worldName)

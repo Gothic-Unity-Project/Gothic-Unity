@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using Gothic.Core.Domain.Config;
+using Gothic.Core.Domain.SaveGames;
 using Gothic.Core.Extensions;
 using Gothic.Core.Models.Vm;
 using NUnit.Framework;
@@ -13,7 +14,8 @@ using ZenKit.Vobs;
 namespace Gothic.Tests.PlayMode
 {
     /// <summary>
-    /// Checks every Gothic-Unity save of the local installations (Saves_GothicUnity*, slots with UNITYSAVE.json)
+    /// Checks every Gothic-Unity save of the local installations (Saves/ and the mods' saves_*/, slots whose
+    /// UNITYSAVE.json belongs to them; not those Gothic.exe saved again)
     /// against Gothic's own save layout (Docs/save-game.md). Write a save in the game first (e.g. load an original
     /// slot and save it again). Without an installation or such a save the tests are ignored: test saves stay local.
     /// </summary>
@@ -208,11 +210,13 @@ namespace Gothic.Tests.PlayMode
             if (root == null)
                 return new List<string>();
 
-            return Directory.GetDirectories(root, "Saves_GothicUnity*")
-                .Where(i => !Path.GetFileName(i).Contains(".old"))
-                .SelectMany(Directory.GetDirectories)
-                .Where(i => File.Exists(Path.Combine(i, UnitySaveFile)))
-                .OrderBy(i => i)
+            return Directory.GetDirectories(root)
+                .Where(i => Path.GetFileName(i).EqualsIgnoreCase("Saves") ||
+                            Path.GetFileName(i).StartsWith("saves_", StringComparison.OrdinalIgnoreCase))
+                // Folders of earlier builds.
+                .Where(i => !Path.GetFileName(i).StartsWith("Saves_GothicUnity", StringComparison.OrdinalIgnoreCase))
+                .SelectMany(i => SaveSlotFolderDomain.GetExistingSlots(i).Select(j => Path.Combine(i, $"savegame{j}")))
+                .Where(i => File.Exists(Path.Combine(i, UnitySaveFile)) && new UnitySaveDomain().Read(i) != null)
                 .ToList();
         }
 

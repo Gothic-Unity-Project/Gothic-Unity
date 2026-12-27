@@ -6,9 +6,13 @@ Why it's built this way: Docs/adr/2026-10-26-save-games.md.
 
 ## Folder layout
 
-`<Gothic>/Saves_GothicUnity/savegameN/` (a mod: `Saves_GothicUnity_mod_<ini>/`). We never write into Gothic's own
-`Saves/` folder or a mod's GothicStarter saves. The load menu also lists Gothic's own `Saves/savegameN/` (base game
-only, read only): a slot number without our save shows and loads Gothic's (`SaveSlotFolderDomain`).
+Gothic's own folder and slots, shared with the original game: `<Gothic>/Saves/savegameN/`. A mod started by its own
+game ini has GothicStarter's folder: `g2_classic.ini` -> `saves_g2_classic/`. A mod with its own game folder keeps its
+saves in there. Folders are found in any case (`SaveSlotFolderDomain`). The load/save menu shows as many slots as the
+scripts' `MENU.DAT` has (G1 15, G2 20). `Saves_GothicUnity*` of earlier builds isn't read anymore.
+
+We only touch `savegameN` folders. `current/`, the quicksave, Steam's cloud file and a player's own copies stay as they
+are.
 
 | File | Content | Written by |
 |------|---------|------------|
@@ -19,9 +23,15 @@ only, read only): a slot number without our save shows and loads Gothic's (`Save
 | `<WORLD>.SAV` | One per visited world: VOB tree (incl. NPCs near the hero, hero itself), far NPC list, waynet | ZenKit |
 | `UNITYSAVE.json` | Header + sections for state Gothic doesn't store | `UnitySaveDomain` |
 
-A save is written into `savegameN.tmp` first and replaces the slot afterward (`ReplaceSlotFolder()`): a failed save
-keeps the old slot and the save menu says so. A crash between the two folder moves leaves `savegameN.bak`: the save
-menu restores it and removes leftover `.tmp` folders (`RecoverInterruptedSaves()`).
+A save is written into `savegameN.gothic-unity-tmp` first and replaces the whole slot afterward
+(`ReplaceSlotFolder()`): a failed save keeps the old slot and the save menu says so. A crash between the two folder
+moves leaves `savegameN.gothic-unity-bak`: the save menu restores it and removes leftover temporary folders
+(`RecoverInterruptedSaves()`).
+
+`UNITYSAVE.json` is written last and holds a fingerprint of the slot (`SaveSlotFingerprint`: names and sizes of all
+`.SAV` files, content of `SAVEDAT.SAV` and `SAVEINFO.SAV`). Gothic.exe copies our file into the slots it saves itself:
+the fingerprint doesn't match there, and the file is ignored with a warning. So is one of another schema version. It's
+checked when a slot is loaded, not when the menu lists the slots.
 
 ## What is stored where
 
@@ -76,9 +86,9 @@ Like Gothic, saving is refused while the hero is dead, during a dialog or withou
 
 ## Gothic's save layout
 
-Original Gothic saves and ours are one format with one reading path. `UNITYSAVE.json` is optional: without it every
-section keeps its `Reset()` state. What Gothic stores differently is converted into our runtime layout once, when a
-world is read from a save file:
+Original Gothic saves and ours are one format with one reading path. `UNITYSAVE.json` is optional: without a valid one
+every section keeps its `Reset()` state. What Gothic stores differently is converted into our runtime layout once,
+when a world is read from a save file:
 
 | Gothic | Runtime | Where |
 |--------|---------|-------|
@@ -147,7 +157,7 @@ saveGameService.RegisterSection(new MyFeatureSaveSection());
 | `Npc.AiVars` setter copies bytes instead of ints (13 of 50 values) | `ZenKitNpcExtension.TrySetAiVars()` writes the native array |
 | G2 packed inventory: only the first item of category 0 survives | `FlattenPackedInventoryForSave()` / `SplitPackedInventoryAfterLoad()` |
 | Empty `THUMB.SAV` makes `Load()` fail | `SaveGameThumbnailDomain` always writes a thumbnail |
-| `SaveGame.Save()` deletes the target folder if the SaveGame was loaded from elsewhere; it copies the old folder first | We save through the loaded SaveGame into `.tmp`, then swap |
+| `SaveGame.Save()` deletes the target folder if the SaveGame was loaded from elsewhere; it copies the old folder first | We save through the loaded SaveGame into a temporary folder, then swap |
 | World lookup inside a save is case-sensitive | Worlds are saved and looked up upper case without extension |
 | G1 `SAVEDAT.SAV` stores one value per variable | Section `core.scriptArrays` |
 | `IVirtualObject.Children` creates new wrappers on every call | The world list keeps the wrappers it creates the world with; children are found by values |
@@ -162,12 +172,14 @@ saveGameService.RegisterSection(new MyFeatureSaveSection());
 Tests:
 - `Assets/Gothic-Tests/PlayMode/SaveGameZenKitTest.cs`: the ZenKit pitfalls (world round trips need a configured
   Gothic installation).
-- `Assets/Gothic-Tests/EditMode/SaveGames/`: `UNITYSAVE.json` (sections kept, restored, failing) and world names.
+- `Assets/Gothic-Tests/EditMode/SaveGames/`: `UNITYSAVE.json` (sections kept, restored, failing; ignored
+  without a matching fingerprint), slot folders and world names.
+- `Assets/Gothic-Tests/PlayMode/SaveGameGothicLayoutTest.cs`: every save of ours in the local installations has Gothic's
+  layout.
 
 ## Known limitations
 
-- Gothic's own saves of a mod (GothicStarter's folder) aren't listed yet, only the base game's `Saves/`.
-- Gothic can't load our saves yet (NPC fields, archive format: PR C/A of `feature/savegame-classic-compat`).
+- No quicksave: Gothic's own is neither listed nor written.
 - Hand items are inside the backpack after loading (a VR hand needs the grip pressed).
 - Like in Gothic, an AI state restarts from its start function: queued AI actions and state timers aren't saved
   (OpenGothic saves them). Saves of older builds marked almost every state as a routine state: their NPCs start the

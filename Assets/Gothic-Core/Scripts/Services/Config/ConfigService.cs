@@ -43,7 +43,7 @@ namespace Gothic.Core.Services.Config
         }
 
         // The vanilla game's own ini; every other game ini in system/ is a mod installed into the game.
-        private const string _vanillaGameIni = "GothicGame.ini";
+        public const string VanillaGameIni = "GothicGame.ini";
 
         /// <summary>
         /// The profile picked or auto-selected in GameVersionScene - its game ini wins over DeveloperConfig's mod.
@@ -75,7 +75,7 @@ namespace Gothic.Core.Services.Config
             get
             {
                 if (SelectedGameProfile != null)
-                    return SelectedGameProfile.IniFileName.EqualsIgnoreCase(_vanillaGameIni)
+                    return SelectedGameProfile.IniFileName.EqualsIgnoreCase(VanillaGameIni)
                         ? null
                         : SelectedGameProfile.IniFileName;
 
@@ -103,19 +103,19 @@ namespace Gothic.Core.Services.Config
                 if (inis.Count == 0)
                 {
                     Logger.LogWarning($"No game ini found in {rootPath}/system - offering {version} with " +
-                                      $"{_vanillaGameIni}.", LogCat.Loading);
-                    inis.Add(new ModIniScanner.ModIni { FileName = _vanillaGameIni, Title = version.ToString() });
+                                      $"{VanillaGameIni}.", LogCat.Loading);
+                    inis.Add(new ModIniScanner.ModIni { FileName = VanillaGameIni, Title = version.ToString() });
                 }
 
                 // Vanilla game on top, then its mods by title (the scanner returns them in file system order).
                 var sortedInis = inis
-                    .OrderByDescending(i => i.FileName.EqualsIgnoreCase(_vanillaGameIni))
+                    .OrderByDescending(i => i.FileName.EqualsIgnoreCase(VanillaGameIni))
                     .ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(i => i.FileName, StringComparer.OrdinalIgnoreCase);
 
                 foreach (var ini in sortedInis)
                 {
-                    var isVanilla = ini.FileName.EqualsIgnoreCase(_vanillaGameIni);
+                    var isVanilla = ini.FileName.EqualsIgnoreCase(VanillaGameIni);
                     profiles.Add(new GameProfile
                     {
                         Name = isVanilla ? ini.Title : $"{ini.Title} ({ini.FileName})",
@@ -183,7 +183,7 @@ namespace Gothic.Core.Services.Config
         /// EffectiveModIni with the same "GothicGame.ini" fallback LoadGothicInis applies — a mod
         /// (e.g. New Balance) can be active with no ModIni set at all, relying purely on the default.
         /// </summary>
-        public string EffectiveModIniFileName => EffectiveModIni.IsNullOrEmpty() ? _vanillaGameIni : EffectiveModIni;
+        public string EffectiveModIniFileName => EffectiveModIni.IsNullOrEmpty() ? VanillaGameIni : EffectiveModIni;
 
         /// <summary>
         /// Whether a mod is active right now, i.e. ModPath (mod in its own game root) or ModIni (mod installed

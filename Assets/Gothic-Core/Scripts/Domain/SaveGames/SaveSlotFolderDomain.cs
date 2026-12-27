@@ -12,110 +12,101 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.Core.Domain.SaveGames
 {
     /// <summary>
-    /// Where save slots live on disk.
+    /// Where save slots live on disk: in Gothic's own folder, shared with the original game. Saves/ for the base game,
+    /// saves_&lt;ini name&gt;/ for a mod started by its own game ini (like GothicStarter).
     ///
-    /// Gothic-Unity writes into its own folder (Saves_GothicUnity, a mod: Saves_GothicUnity_mod_ini). Gothic's own
-    /// slots (Saves/ of the installation) are read only: a slot number without our save shows and loads Gothic's.
+    /// We only touch savegameN folders and our own working folders next to them. Everything else in there (current/,
+    /// quicksave/, Steam's cloud file, a player's own copies) belongs to others.
     /// </summary>
     public class SaveSlotFolderDomain
     {
-        private const string _savesFolderName = "Saves_GothicUnity";
-        private const string _gothicSavesFolderName = "Saves";
+        private const string _savesFolderName = "Saves";
+        private const string _modSavesFolderPrefix = "saves_";
         private const string _slotFolderPrefix = "savegame";
+
+        // Unmistakably ours: leftovers with these endings are moved or deleted by RecoverInterruptedSaves().
+        private const string _temporarySuffix = ".gothic-unity-tmp";
+        private const string _backupSuffix = ".gothic-unity-bak";
 
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly ConfigService _configService;
 
 
         /// <summary>
-        /// Our saves never go into Gothic's own folder (Saves/) or a mod's GothicStarter saves.
-        /// Each mod gets its own folder: e.g. Saves_GothicUnity_mod_DM_E/
+        /// The existing folder (any case), otherwise the path to create.
         /// </summary>
-        public string SavesFolderPath => Path.GetFullPath(Path.Join(_contextGameVersionService.RootPath,
-            $"{_savesFolderName}{_configService.ModCacheSuffix}"));
+        public string SavesFolderPath => FindOrJoin(_contextGameVersionService.RootPath,
+            GetSavesFolderName(_configService.EffectiveModIniFileName));
 
         /// <summary>
-        /// Gothic's own Saves/ folder (any case), null if it doesn't exist. Not for mods yet: GothicStarter keeps a
-        /// mod's saves in another folder.
+        /// GothicStarter: g2_classic.ini -> saves_g2_classic. GothicGame.ini -> Saves.
         /// </summary>
-        [CanBeNull]
-        public string GothicSavesFolderPath => _configService.IsModActive
-            ? null
-            : PathExtension.FindIgnoringCase(_contextGameVersionService.RootPath, _gothicSavesFolderName);
+        public static string GetSavesFolderName(string gameIniFileName)
+        {
+            return gameIniFileName.EqualsIgnoreCase(ConfigService.VanillaGameIni)
+                ? _savesFolderName
+                : $"{_modSavesFolderPrefix}{Path.GetFileNameWithoutExtension(gameIniFileName)}";
+        }
 
         /// <summary>
-        /// The slot we write into.
+        /// The slot's existing folder (any case), otherwise the path to create.
         /// </summary>
         public string GetSlotPath(int slot)
         {
-            return Path.GetFullPath(Path.Join(SavesFolderPath, $"{_slotFolderPrefix}{slot}"));
+            return FindOrJoin(SavesFolderPath, $"{_slotFolderPrefix}{slot}");
         }
 
         /// <summary>
-        /// The slot to read: ours, otherwise Gothic's own one (if it exists).
+        /// A save is written here first. ReplaceSlotFolder() makes it the slot.
         /// </summary>
-        public string GetReadableSlotPath(int slot)
+        public string GetTemporaryPath(string slotPath)
         {
-            var slotPath = GetSlotPath(slot);
-            if (Directory.Exists(slotPath))
-                return slotPath;
-
-            var gothicSlotPath = GetGothicSlotPath(slot);
-            return gothicSlotPath != null && Directory.Exists(gothicSlotPath) ? gothicSlotPath : slotPath;
+            return slotPath + _temporarySuffix;
         }
 
         /// <summary>
-        /// Slot numbers with a save folder in our or Gothic's folder (ascending, no duplicates).
+        /// Slot numbers with a save folder (ascending).
         /// </summary>
         public SortedSet<int> GetExistingSlots()
         {
+            return GetExistingSlots(SavesFolderPath);
+        }
+
+        public static SortedSet<int> GetExistingSlots(string savesFolderPath)
+        {
             var slots = new SortedSet<int>();
-            AddSlots(slots, SavesFolderPath);
-            AddSlots(slots, GothicSavesFolderPath);
+            if (!Directory.Exists(savesFolderPath))
+                return slots;
+
+            foreach (var path in Directory.EnumerateDirectories(savesFolderPath))
+            {
+                if (TryGetSlot(Path.GetFileName(path), out var slot))
+                    slots.Add(slot);
+            }
+
             return slots;
         }
 
-        [CanBeNull]
-        private string GetGothicSlotPath(int slot)
-        {
-            var gothicSavesPath = GothicSavesFolderPath;
-            return gothicSavesPath == null
-                ? null
-                : PathExtension.FindIgnoringCase(gothicSavesPath, $"{_slotFolderPrefix}{slot}");
-        }
-
-        private static void AddSlots(SortedSet<int> slots, [CanBeNull] string folderPath)
-        {
-            if (folderPath == null || !Directory.Exists(folderPath))
-                return;
-
-            foreach (var path in Directory.EnumerateDirectories(folderPath))
-            {
-                var name = Path.GetFileName(path);
-                if (!name.StartsWith(_slotFolderPrefix, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                // G1 save games start with ID 1. Leftovers (savegame1.tmp, .bak) don't parse.
-                if (int.TryParse(name[_slotFolderPrefix.Length..], out var slot) && slot > 0)
-                    slots.Add(slot);
-            }
-        }
-
         /// <summary>
-        /// A save interrupted between the two moves of ReplaceSlotFolder() (crash, power loss) left savegameN.bak
-        /// without savegameN: the old slot comes back. Leftover .tmp folders (half-written saves) are removed.
+        /// A save interrupted between the two moves of ReplaceSlotFolder() (crash, power loss) left its backup
+        /// without a slot: the old slot comes back. Half-written saves are removed.
         /// </summary>
         public void RecoverInterruptedSaves()
         {
-            if (!Directory.Exists(SavesFolderPath))
+            RecoverInterruptedSaves(SavesFolderPath);
+        }
+
+        public static void RecoverInterruptedSaves(string savesFolderPath)
+        {
+            if (!Directory.Exists(savesFolderPath))
                 return;
 
             try
             {
-                foreach (var backupPath in Directory.GetDirectories(SavesFolderPath, "savegame*.bak"))
+                foreach (var backupPath in FindWorkingFolders(savesFolderPath, _backupSuffix))
                 {
-                    var slotPath = backupPath[..^".bak".Length];
-                    if (Directory.Exists(slotPath))
+                    var slotPath = backupPath[..^_backupSuffix.Length];
+                    if (PathExtension.FindIgnoringCase(savesFolderPath, Path.GetFileName(slotPath)) != null)
                         Directory.Delete(backupPath, true);
                     else
                     {
@@ -124,8 +115,8 @@ namespace Gothic.Core.Domain.SaveGames
                     }
                 }
 
-                foreach (var tmpPath in Directory.GetDirectories(SavesFolderPath, "savegame*.tmp"))
-                    Directory.Delete(tmpPath, true);
+                foreach (var temporaryPath in FindWorkingFolders(savesFolderPath, _temporarySuffix))
+                    Directory.Delete(temporaryPath, true);
             }
             catch (Exception e)
             {
@@ -134,12 +125,13 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
+        /// The new save replaces the whole slot: files of the old one (also of other tools) belong to another game.
         /// The old slot is removed only once the new one is in place. If moving fails, the old slot comes back.
         /// A crash in between is recovered by RecoverInterruptedSaves().
         /// </summary>
-        public void ReplaceSlotFolder(string newSlotPath, string slotPath)
+        public static void ReplaceSlotFolder(string newSlotPath, string slotPath)
         {
-            var backupPath = slotPath + ".bak";
+            var backupPath = slotPath + _backupSuffix;
             if (Directory.Exists(backupPath))
                 Directory.Delete(backupPath, true);
 
@@ -159,6 +151,35 @@ namespace Gothic.Core.Domain.SaveGames
 
             if (Directory.Exists(backupPath))
                 Directory.Delete(backupPath, true);
+        }
+
+        private static List<string> FindWorkingFolders(string savesFolderPath, string suffix)
+        {
+            var result = new List<string>();
+            foreach (var path in Directory.EnumerateDirectories(savesFolderPath))
+            {
+                var name = Path.GetFileName(path);
+                if (name.EndsWith(suffix, StringComparison.Ordinal) && TryGetSlot(name[..^suffix.Length], out _))
+                    result.Add(path);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// G1 and G2 slots start with 1. savegame01 or savegame1.bak are no slots.
+        /// </summary>
+        private static bool TryGetSlot([NotNull] string folderName, out int slot)
+        {
+            slot = 0;
+            return folderName.StartsWith(_slotFolderPrefix, StringComparison.OrdinalIgnoreCase) &&
+                   int.TryParse(folderName[_slotFolderPrefix.Length..], out slot) && slot > 0 &&
+                   folderName.Length == _slotFolderPrefix.Length + slot.ToString().Length;
+        }
+
+        private static string FindOrJoin(string folderPath, string name)
+        {
+            return Path.GetFullPath(PathExtension.FindIgnoringCase(folderPath, name) ?? Path.Join(folderPath, name));
         }
     }
 }

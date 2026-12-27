@@ -67,9 +67,7 @@ namespace Gothic.Tests.EditMode.SaveGames
         [Test]
         public void ReadReturnsWrittenData()
         {
-            var data = UnitySaveDomain.CreateData(new UnitySaveHeader { Game = "G1" }, null,
-                Register(new TestSection("core.test", 4) { Value = "value" }));
-            File.WriteAllText(Path.Combine(_folder, UnitySaveDomain.FileName), JsonConvert.SerializeObject(data));
+            WriteSlot();
 
             var read = new UnitySaveDomain().Read(_folder);
 
@@ -82,6 +80,70 @@ namespace Gothic.Tests.EditMode.SaveGames
         public void ReadWithoutFileReturnsNull()
         {
             Assert.IsNull(new UnitySaveDomain().Read(_folder));
+        }
+
+        /// <summary>
+        /// Gothic.exe copies UNITYSAVE.json into the slot it saves itself.
+        /// </summary>
+        [TestCase("SAVEINFO.SAV", "infO")]
+        [TestCase("SAVEDAT.SAV", "datA")]
+        [TestCase("WORLD.SAV", "a longer world")]
+        [TestCase("OLDMINE.SAV", "another world")]
+        public void ReadIgnoresDataOfAnotherSave(string changedFile, string content)
+        {
+            WriteSlot();
+            File.WriteAllText(Path.Combine(_folder, changedFile), content);
+
+            LogAssert.Expect(LogType.Warning, new Regex("isn't from this save"));
+            Assert.IsNull(new UnitySaveDomain().Read(_folder));
+        }
+
+        [Test]
+        public void ReadAcceptsOtherFileNameCaseAndForeignFiles()
+        {
+            WriteSlot();
+            File.Move(Path.Combine(_folder, "SAVEDAT.SAV"), Path.Combine(_folder, "savedat.tmp"));
+            File.Move(Path.Combine(_folder, "savedat.tmp"), Path.Combine(_folder, "savedat.sav"));
+            File.WriteAllText(Path.Combine(_folder, "tool.txt"), "not Gothic's");
+
+            Assert.IsNotNull(new UnitySaveDomain().Read(_folder));
+        }
+
+        [TestCase(1)]
+        [TestCase(UnitySaveHeader.CurrentSchemaVersion + 1)]
+        public void ReadIgnoresOtherSchemaVersions(int schemaVersion)
+        {
+            WriteSlot(schemaVersion);
+
+            LogAssert.Expect(LogType.Warning, new Regex("isn't from this save"));
+            Assert.IsNull(new UnitySaveDomain().Read(_folder));
+        }
+
+        [Test]
+        public void ReadIgnoresDataWithoutFingerprint()
+        {
+            File.WriteAllText(Path.Combine(_folder, UnitySaveDomain.FileName),
+                JsonConvert.SerializeObject(new UnitySaveData()));
+
+            LogAssert.Expect(LogType.Warning, new Regex("isn't from this save"));
+            Assert.IsNull(new UnitySaveDomain().Read(_folder));
+        }
+
+        private void WriteSlot(int schemaVersion = UnitySaveHeader.CurrentSchemaVersion)
+        {
+            File.WriteAllText(Path.Combine(_folder, "SAVEINFO.SAV"), "info");
+            File.WriteAllText(Path.Combine(_folder, "SAVEDAT.SAV"), "data");
+            File.WriteAllText(Path.Combine(_folder, "WORLD.SAV"), "world");
+
+            var header = new UnitySaveHeader
+            {
+                SchemaVersion = schemaVersion,
+                Game = "G1",
+                Fingerprint = SaveSlotFingerprint.Create(_folder)
+            };
+            var data = UnitySaveDomain.CreateData(header, null,
+                Register(new TestSection("core.test", 4) { Value = "value" }));
+            File.WriteAllText(Path.Combine(_folder, UnitySaveDomain.FileName), JsonConvert.SerializeObject(data));
         }
 
         [Test]
