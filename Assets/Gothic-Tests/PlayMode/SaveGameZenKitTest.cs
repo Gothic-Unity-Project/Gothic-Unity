@@ -116,22 +116,23 @@ namespace Gothic.Tests.PlayMode
         }
 
         /// <summary>
-        /// G2's packed inventory reader only keeps the first item of the first category. Everything comma separated
-        /// inside category 0 survives (SaveGameNpcDomain.FlattenPackedInventoryForSave()).
+        /// G2 has one packed string: ZenKit joins our categories with ',' like Gothic and loads them into category 0.
         /// </summary>
         [Test]
         public void G2PackedInventoryRoundTrip()
         {
             var world = LoadWorld(GameVersion.Gothic2, "NEWWORLD.ZEN");
             var npc = new Npc { Name = "PC_HERO", NpcInstance = "PC_HERO", PhysicsEnabled = false };
-            npc.SetPacked(0, "ITMW_1H_BAU_MACE:1,ITFO_APPLE:3,ITPO_HEALTH_01:2");
+            npc.SetPacked(1, "ITMW_1H_BAU_MACE:1");
+            npc.SetPacked(5, "ITFO_APPLE:3,ITPO_HEALTH_01:2");
             world.RootObjects = new List<IVirtualObject> { npc };
             world.Npcs = new List<Npc>();
 
             var loadedWorld = SaveAndLoad(GameVersion.Gothic2, world, "NEWWORLD");
 
             var loadedNpc = loadedWorld.RootObjects.OfType<INpc>().Single();
-            Assert.AreEqual(3, loadedNpc.GetPacked(0).UnpackItems().Count);
+            Assert.AreEqual("ITMW_1H_BAU_MACE:1,ITFO_APPLE:3,ITPO_HEALTH_01:2", loadedNpc.GetPacked(0));
+            Assert.AreEqual(ZenKitExtension.NoTimer, loadedNpc.NextOnTimer, "Gothic's value for no timer.");
         }
 
         private World SaveAndLoad(GameVersion version, World world, string worldName)

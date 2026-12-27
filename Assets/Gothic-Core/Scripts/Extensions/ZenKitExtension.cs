@@ -231,7 +231,7 @@ namespace Gothic.Core.Extensions
 
         /// <summary>
         /// A VOB's timer (e.g. a zCTriggerList's next target) is pending: 0 &lt; NextOnTimer &lt; NoTimer.
-        /// 0 is what ZenKit sets for VOBs from a .zen, NoTimer what Gothic writes into saves: both mean "none".
+        /// NoTimer is Gothic's value and ZenKit's default. 0 means "none" too, Gothic never writes it.
         /// </summary>
         public static bool IsTimerPending(this IVirtualObject vob)
         {

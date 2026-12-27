@@ -67,7 +67,7 @@ Items in the VR hands are inventory (`VRPlayerService.SetGrab()`). They're insid
 
 The runtime layout (below) is converted into Gothic's layout right before ZenKit writes a world, and undone afterward
 by `GothicSaveLayoutScope` (`Dispose()`, also when writing fails): NPC inventories (`SaveGameInventoryDomain`), world
-items, chests and timers (`SaveGameVobDomain`). An NPC whose world we leave stays in Gothic's layout until its next
+items and chests (`SaveGameVobDomain`). An NPC whose world we leave stays in Gothic's layout until its next
 visit converts it back.
 
 Like Gothic, saving is refused while the hero is dead, during a dialog or without a running world (`SaveGameService.CanSave()`; the save menu shows the reason).
@@ -96,7 +96,7 @@ when a world is read from a save file:
 | NPC inventory: partly `packed` (G1 per category, G2 one string), the rest as item objects with amount and script flags; equipped ones have `ITEM_ACTIVE` too | every item in `packed` per category, equipped ones too (`NpcProperties.EquippedItems`); the item list is empty | `SaveGameInventoryDomain.ToRuntimeLayout()`, per NPC when it's created (needs the VM for the categories) |
 | World items: `amount` 1+, `flags` = script flags (mainflag \| flags) | `.zen` VOBs have 0: every reader treats 0 as 1 | written by `SaveGameVobDomain` |
 | Item VOBs: `vobFarClipZScale` G1 2, G2 1 | ZenKit's `new Item()` has 2 | `IContextGameVersionService.ItemFarClipScale`, set when saving |
-| `nextOnTimer` = FLT_MAX on every VOB (no timer) | `ZenKitExtension.IsTimerPending()`: 0 < t < `NoTimer`; we write `NoTimer` | `TriggerListHandler`; `SaveGameVobDomain` sets `NoTimer` on every idle VOB until ZenKit fix A2 |
+| `nextOnTimer` = FLT_MAX on every VOB (no timer) | `ZenKitExtension.IsTimerPending()`: 0 < t < `NoTimer`; ZenKit's default is `NoTimer` | `TriggerListHandler` |
 | Far NPCs at position 0 (never placed; always written into the far list, also without a waypoint) | routine waypoint | `NpcInitializerDomain`, `SaveGameWorldDomain.StoreNpcs()` |
 | Guild table as [other][self] | the same: only `GameStateService.GetGuildAttitude()`/`SetGuildAttitude()` know the order | `SaveGameDaedalusDomain` (1:1 copy) |
 | Info list with every C_INFO (G1 ~1.5k, G2 ~4k) | the same: we fill the missing ones once per SaveGame. `Npc_KnowsInfo` looks the name up in `InfoStateIndex` (O(1)); a non-info symbol is unknown and never added | `SaveGameDaedalusDomain`, `SaveGameService.IsInfoKnown()`/`SetInfoTold()` |
@@ -155,7 +155,7 @@ saveGameService.RegisterSection(new MyFeatureSaveSection());
 |---------|------------|
 | `new Npc()` has `PhysicsEnabled=true`. In G1, ZenKit then reads a rigid body which wasn't written: the world save is unreadable and loading allocates memory endlessly | `SaveGameNpcDomain.ClearPhysicsFlag()` before saving |
 | `Npc.AiVars` setter copies bytes instead of ints (13 of 50 values) | `ZenKitNpcExtension.TrySetAiVars()` writes the native array |
-| G2 packed inventory: only the first item of category 0 survives | `FlattenPackedInventoryForSave()` / `SplitPackedInventoryAfterLoad()` |
+| G2 has one packed inventory string without categories | ZenKit joins ours when writing; `SplitPackedInventoryAfterLoad()` sorts the items back |
 | Empty `THUMB.SAV` makes `Load()` fail | `SaveGameThumbnailDomain` always writes a thumbnail |
 | `SaveGame.Save()` deletes the target folder if the SaveGame was loaded from elsewhere; it copies the old folder first | We save through the loaded SaveGame into a temporary folder, then swap |
 | World lookup inside a save is case-sensitive | Worlds are saved and looked up upper case without extension |

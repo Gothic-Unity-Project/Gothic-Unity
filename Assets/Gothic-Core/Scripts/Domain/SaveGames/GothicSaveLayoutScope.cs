@@ -51,7 +51,7 @@ namespace Gothic.Core.Domain.SaveGames
         /// </summary>
         public void ConvertWorld(IReadOnlyCollection<IVirtualObject> rootVobs, IReadOnlyCollection<INpc> farNpcs)
         {
-            _undoSteps.Push(_vobDomain.ToGothicLayout(rootVobs, farNpcs));
+            _undoSteps.Push(_vobDomain.ToGothicLayout(rootVobs));
 
             // The hero of the current world is in its VOB tree. Other worlds: NPC attitudes towards the hero of now.
             var hero = rootVobs.OfType<INpc>().FirstOrDefault(i => i.Player) ??
@@ -60,13 +60,6 @@ namespace Gothic.Core.Domain.SaveGames
                 _undoSteps.Push(_npcDomain.ToGothicLayout(npc, true, hero));
             foreach (var npc in farNpcs)
                 _undoSteps.Push(_npcDomain.ToGothicLayout(npc, false, hero));
-
-            foreach (var npc in rootVobs.OfType<INpc>().Concat(farNpcs))
-            {
-                var undo = _inventoryDomain.FlattenPackedInventoryForSave(npc);
-                if (undo != null)
-                    _undoSteps.Push(undo);
-            }
         }
 
         public void Dispose()

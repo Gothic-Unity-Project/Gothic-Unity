@@ -31,7 +31,7 @@
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "b37c34ea4cf52ecd907e634216dc978636295abc"
+      "hash": "8d50b667a608c88035732b27393cbe3a4917fef3"
     },
     "com.gustavopsantos.reflex": {
       "version": "https://github.com/gustavopsantos/reflex.git?path=/Assets/Reflex/#12.0.1",

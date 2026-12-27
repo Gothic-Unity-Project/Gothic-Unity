@@ -51,18 +51,16 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
-        /// Gothic's layout for every VOB of a world about to be written: world items, chests, timers. Returns the
-        /// step which brings the runtime layout back (GothicSaveLayoutScope).
+        /// Gothic's layout for every VOB of a world about to be written: world items, chests. Returns the step which
+        /// brings the runtime layout back (GothicSaveLayoutScope).
         /// </summary>
-        public Action ToGothicLayout(IEnumerable<IVirtualObject> rootVobs, IEnumerable<IVirtualObject> npcs)
+        public Action ToGothicLayout(IEnumerable<IVirtualObject> rootVobs)
         {
             var items = new List<(IItem Item, int Amount, int Flags, float FarClipScale)>();
             var chests = new List<(IContainer Chest, string Contents, int ItemCount)>();
 
             foreach (var vob in rootVobs)
                 ToGothicLayout(vob, items, chests);
-            foreach (var npc in npcs)
-                SetNoTimerIfIdle(npc);
 
             return () =>
             {
@@ -101,8 +99,7 @@ namespace Gothic.Core.Domain.SaveGames
                 Amount = Math.Max(1, amount),
                 Flags = (itemData?.GetScriptFlags() ?? 0) | extraFlags,
                 PhysicsEnabled = false,
-                FarClipScale = _contextGameVersionService.ItemFarClipScale,
-                NextOnTimer = ZenKitExtension.NoTimer
+                FarClipScale = _contextGameVersionService.ItemFarClipScale
             };
         }
 
@@ -112,7 +109,6 @@ namespace Gothic.Core.Domain.SaveGames
             if (vob == null)
                 return;
 
-            SetNoTimerIfIdle(vob);
             if (vob is IItem item)
                 WorldItemToGothicLayout(item, items);
             else if (vob is IContainer chest)
@@ -121,16 +117,6 @@ namespace Gothic.Core.Domain.SaveGames
             // Children are new wrappers of the same native VOBs.
             foreach (var child in vob.Children)
                 ToGothicLayout(child, items, chests);
-        }
-
-        /// <summary>
-        /// Remove with ZenKit fix A2: ZenKit sets 0 for VOBs from a .zen, Gothic FLT_MAX (= no timer). Both mean
-        /// "no timer" at runtime (IsTimerPending(), TriggerListHandler), so it isn't undone.
-        /// </summary>
-        private static void SetNoTimerIfIdle(IVirtualObject vob)
-        {
-            if (!vob.IsTimerPending())
-                vob.NextOnTimer = ZenKitExtension.NoTimer;
         }
 
         private void WorldItemToGothicLayout(IItem item, List<(IItem, int, int, float)> items)

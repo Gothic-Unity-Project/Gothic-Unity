@@ -207,30 +207,8 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
-        /// G2's packed inventory reader only keeps the first item of the first category (it doesn't skip the ';'
-        /// between categories). Comma separated items in category 0 survive. Returns the step which restores the
-        /// runtime layout after saving, null for G1.
-        /// </summary>
-        public Action FlattenPackedInventoryForSave(INpc vob)
-        {
-            if (!_contextGameVersionService.IsGothic2())
-                return null;
-
-            var original = vob.Packed.ToArray();
-            vob.SetPacked(0, original.SelectMany(i => i.UnpackItems()).PackItems());
-            for (var i = 1; i < original.Length; i++)
-                vob.SetPacked(i, string.Empty);
-
-            return () =>
-            {
-                for (var i = 0; i < original.Length; i++)
-                    vob.SetPacked(i, original[i]);
-            };
-        }
-
-        /// <summary>
-        /// G2 saves (Gothic's and FlattenPackedInventoryForSave()) have one packed string: sort every item of a loaded
-        /// G2 NPC back into its category.
+        /// G2 saves have one packed string (ZenKit joins our categories when writing and loads it into the first one):
+        /// sort every item of a loaded G2 NPC back into its category.
         /// </summary>
         private void SplitPackedInventoryAfterLoad(INpc vob)
         {
