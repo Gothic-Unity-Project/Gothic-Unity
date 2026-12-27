@@ -112,7 +112,8 @@ namespace Gothic.Tests.PlayMode
 
             foreach (var container in vobs.OfType<IContainer>())
             {
-                Assert.IsTrue(string.IsNullOrEmpty(container.Contents),
+                // Gothic keeps the .zen's `contains` next to the items (worlds we didn't visit are Gothic's own files).
+                Assert.IsTrue(string.IsNullOrEmpty(container.Contents) || container.ItemCount > 0,
                     $"{name}: chest >{container.Name}< keeps its content in >contains< instead of item objects.");
                 foreach (var item in container.Items)
                     Assert.GreaterOrEqual(item.Amount, 1, $"{name}: chest item >{item.Instance}< amount");
@@ -120,6 +121,10 @@ namespace Gothic.Tests.PlayMode
 
             foreach (var npc in vobs.OfType<INpc>().Concat(world.Npcs))
                 CheckNpcInventory(name, npc);
+
+            // Gothic.exe would show an NPC which was never placed at the world's origin.
+            foreach (var npc in vobs.OfType<INpc>().Where(i => !i.Player))
+                Assert.AreNotEqual(Vector3.Zero, npc.Position, $"{name}: near NPC >{npc.Name}< has no position.");
 
             if (hero == null)
                 return;

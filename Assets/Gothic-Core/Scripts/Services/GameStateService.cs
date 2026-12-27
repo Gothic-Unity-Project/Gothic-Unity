@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Text;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
@@ -66,7 +67,7 @@ namespace Gothic.Core.Services
         public readonly Dictionary<string, VobContainer> VobsContainer = new();
 
         public int GuildHumanCount;
-        public int GuildCount;
+        public int GuildCount { get; private set; }
 
         /// <summary>
         /// The scripts' GIL_SEPERATOR_HUM / GIL_SEPERATOR_ORC (G1 and G2 number their guilds differently): humans are
@@ -78,7 +79,13 @@ namespace Gothic.Core.Services
 
         public bool IsMonsterGuild(int guild) => guild > GuildSeparatorHuman && guild <= GuildSeparatorOrc;
         public bool IsOrcGuild(int guild) => guild > GuildSeparatorOrc;
-        public int[] GuildAttitudes;
+
+        /// <summary>
+        /// Gothic's layout, like in its saves: [other][self]. Its guildTable equals the scripts' GIL_ATTITUDES
+        /// ([self][other]) transposed (G1 and G2, no difference). Only GetGuildAttitude() and SetGuildAttitude() know
+        /// the order.
+        /// </summary>
+        private int[] _guildAttitudes = Array.Empty<int>();
 
         public readonly DialogModel Dialogs = new();
 
@@ -92,6 +99,55 @@ namespace Gothic.Core.Services
         /// False in the main menu before any game. Written only by HeroEntersGame() and HeroDies().
         /// </summary>
         public bool IsHeroAlive { get; private set; }
+
+        /// <summary>
+        /// Creates an empty table (0 = hostile) for the scripts' guilds.
+        /// </summary>
+        public void InitGuildAttitudes(int guildCount)
+        {
+            GuildCount = guildCount;
+            _guildAttitudes = new int[guildCount * guildCount];
+        }
+
+        public bool HasGuildAttitudes(int guild) => guild >= 0 && guild < GuildCount;
+
+        /// <summary>
+        /// Attitude of guild self towards guild other. 0 (hostile) for unknown guilds.
+        /// </summary>
+        public int GetGuildAttitude(int self, int other)
+        {
+            return HasGuildAttitudes(self) && HasGuildAttitudes(other)
+                ? _guildAttitudes[other * GuildCount + self]
+                : 0;
+        }
+
+        public void SetGuildAttitude(int self, int other, int attitude)
+        {
+            if (HasGuildAttitudes(self) && HasGuildAttitudes(other))
+                _guildAttitudes[other * GuildCount + self] = attitude;
+        }
+
+        /// <summary>
+        /// Copies into a save game's table, which has the same layout. Its cells outside our guilds stay as they are.
+        /// </summary>
+        public void CopyGuildAttitudesTo(byte[,] table)
+        {
+            var size = Math.Min(GuildCount, table.GetLength(0));
+            for (var i = 0; i < size; i++)
+            for (var j = 0; j < size; j++)
+                table[i, j] = (byte)_guildAttitudes[i * GuildCount + j];
+        }
+
+        /// <summary>
+        /// Counterpart of CopyGuildAttitudesTo(). Our guilds outside a smaller table keep their attitudes.
+        /// </summary>
+        public void CopyGuildAttitudesFrom(byte[,] table)
+        {
+            var size = Math.Min(GuildCount, table.GetLength(0));
+            for (var i = 0; i < size; i++)
+            for (var j = 0; j < size; j++)
+                _guildAttitudes[i * GuildCount + j] = table[i, j];
+        }
 
         /// <summary>
         /// New game or loaded game: the hero lives again.

@@ -86,7 +86,9 @@ world is read from a save file:
 | World items: `amount` 1+, `flags` = script flags (mainflag \| flags) | `.zen` VOBs have 0: every reader treats 0 as 1 | written by `SaveGameVobDomain` |
 | Item VOBs: `vobFarClipZScale` G1 2, G2 1 | ZenKit's `new Item()` has 2 | `IContextGameVersionService.ItemFarClipScale`, set when saving |
 | `nextOnTimer` = FLT_MAX on every VOB (no timer) | `ZenKitExtension.IsTimerPending()`: 0 < t < `NoTimer`; we write `NoTimer` | `TriggerListHandler`; `SaveGameVobDomain` sets `NoTimer` on every idle VOB until ZenKit fix A2 |
-| Far NPCs at position 0 | routine waypoint | `NpcInitializerDomain` |
+| Far NPCs at position 0 (never placed; always written into the far list, also without a waypoint) | routine waypoint | `NpcInitializerDomain`, `SaveGameWorldDomain.StoreNpcs()` |
+| `fightMode` with a dagger: 0 none, 1 fist, 2 dagger, 3 1H, 4 2H, 5 bow, 6 crossbow, 7 magic | `WeaponState` without a dagger (2 = 1H, ...); a dagger is read as 1H | `SaveGameNpcDomain` (`ToGothicWeaponMode()`, `InitInstanceFromSave()`) |
+| Guild table as [other][self] | the same: only `GameStateService.GetGuildAttitude()`/`SetGuildAttitude()` know the order | `SaveGameDaedalusDomain` (1:1 copy) |
 | Info list with every C_INFO (G1 ~1.5k, G2 ~4k) | the same: we fill the missing ones once per SaveGame. `Npc_KnowsInfo` looks the name up in `InfoStateIndex` (O(1)); a non-info symbol is unknown and never added | `SaveGameDaedalusDomain`, `SaveGameService.IsInfoKnown()`/`SetInfoTold()` |
 | Rain window in the world's sky controller | `SkyService` rain window | `ZenKitExtension.TryGetRainWindow()` |
 

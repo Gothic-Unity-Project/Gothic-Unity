@@ -223,6 +223,7 @@ namespace Gothic.Core.Domain.SaveGames
         /// - NPCs within its range around the hero -> into the VOB tree
         /// - all other NPCs -> into the world's NPC list. Those whose body was never built are written like Gothic's
         ///   never inserted NPCs (no position, placed at their routine's waypoint when loaded).
+        /// An NPC at position 0 was never placed: it's far, also when the hero is close to the world's origin.
         ///
         /// The hero isn't stored, as it moves with us into the next world.
         /// </summary>
@@ -250,10 +251,11 @@ namespace Gothic.Core.Domain.SaveGames
                 npc.Vob.MarkAsRestored();
                 storedNpcs.Add(npc);
 
-                var isNear = heroCentre.HasValue
+                var isPlaced = npc.Vob.Position != System.Numerics.Vector3.Zero;
+                var isNear = isPlaced && (heroCentre.HasValue
                     ? Vector3.Distance(npc.Vob.Position.ToUnityVector(), heroCentre.Value) <
                       ZenGineConst.SpawnRemoveRange
-                    : visibleNpcs!.Contains(npc);
+                    : visibleNpcs!.Contains(npc));
                 if (isNear)
                 {
                     nearNpcs.Add(npc.Vob);

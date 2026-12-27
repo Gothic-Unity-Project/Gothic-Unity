@@ -402,7 +402,7 @@ namespace Gothic.Core.Services.Npc
 
         private VmGothicEnums.Attitude GetGuildAttitude(int selfGuild, int otherGuild)
         {
-            return (VmGothicEnums.Attitude)_gameStateService.GuildAttitudes[selfGuild * _gameStateService.GuildCount + otherGuild];
+            return (VmGothicEnums.Attitude)_gameStateService.GetGuildAttitude(selfGuild, otherGuild);
         }
 
         private static bool IsHero(NpcContainer npc)

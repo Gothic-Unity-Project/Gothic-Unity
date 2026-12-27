@@ -29,6 +29,9 @@ namespace Gothic.Core.Domain.SaveGames
         private const int _aiVarCountG1 = 50;
         private const int _aiVarCountG2 = 100;
 
+        // Everything from here on is one higher in Gothic's saves than in our WeaponState (W1H = 2).
+        private const int _gothicDaggerMode = 2;
+
         // States which don't continue after loading (upper case).
         private static readonly HashSet<string> _notContinuedStates = new() { "ZS_TALK" };
 
@@ -85,7 +88,32 @@ namespace Gothic.Core.Domain.SaveGames
             {
                 _inventoryDomain.ToGothicLayout(npc);
                 AddTalentOverlays(npc);
+                ToGothicWeaponMode(npc);
             }
+        }
+
+        /// <summary>
+        /// Gothic's weapon mode has a dagger (0 none, 1 fist, 2 dagger, 3 1H, 4 2H, 5 bow, 6 crossbow, 7 magic), our
+        /// WeaponState doesn't. Returns the undo step. Not undone for an NPC whose world we leave: its next visit
+        /// converts it back (InitInstanceFromSave()).
+        /// </summary>
+        public Action ToGothicWeaponMode(NpcContainer npc)
+        {
+            var vob = npc.Vob;
+            var weaponState = vob.FightMode;
+            if (weaponState >= _gothicDaggerMode)
+                vob.FightMode = weaponState + 1;
+
+            return () => vob.FightMode = weaponState;
+        }
+
+        /// <summary>
+        /// Counterpart of ToGothicWeaponMode(). A dagger is a one-handed weapon for us.
+        /// </summary>
+        private static void ToRuntimeWeaponMode(INpc vob)
+        {
+            if (vob.FightMode > _gothicDaggerMode)
+                vob.FightMode--;
         }
 
         /// <summary>
@@ -169,7 +197,8 @@ namespace Gothic.Core.Domain.SaveGames
         /// A far NPC which was never inserted into the world around the hero (Gothic's spawn manager) is written
         /// without a position: loading places it at its routine's waypoint, like Gothic does. For us, that's an NPC
         /// whose body was never built. One we couldn't place when loading (or a corpse) keeps its position, it would
-        /// be lost otherwise.
+        /// be lost otherwise. One which has none is written like the others, with or without a waypoint (e.g. a
+        /// skeleton in Gothic's own OLDWORLD saves).
         /// Like Gothic's never inserted NPCs (SaveCompare dumps, G1 and G2): no AI object, no current state, the next
         /// state (routine or start state) valid. Returns the undo step, null if nothing changed.
         /// </summary>
@@ -177,7 +206,10 @@ namespace Gothic.Core.Domain.SaveGames
         public Action ToNeverInsertedLayout(NpcContainer npc)
         {
             var vob = npc.Vob;
-            if (npc.Go != null || npc.Props == null || npc.Props.IsDead || !HasSpawnPoint(npc))
+            if (npc.Go != null || npc.Props == null || npc.Props.IsDead)
+                return null;
+
+            if (vob.Position != System.Numerics.Vector3.Zero && !HasSpawnPoint(npc))
                 return null;
 
             var position = vob.Position;
@@ -296,13 +328,11 @@ namespace Gothic.Core.Domain.SaveGames
             if (vob.Attitude != (int)VmGothicEnums.Attitude.Null)
                 return vob.Attitude;
 
-            var attitudes = _gameStateService.GuildAttitudes;
-            var guildCount = _gameStateService.GuildCount;
-            if (vob.Player || hero == null || attitudes == null || vob.Guild < 0 || hero.Guild < 0 ||
-                vob.Guild >= guildCount || hero.Guild >= guildCount)
+            if (vob.Player || hero == null || !_gameStateService.HasGuildAttitudes(vob.Guild) ||
+                !_gameStateService.HasGuildAttitudes(hero.Guild))
                 return (int)VmGothicEnums.Attitude.Neutral;
 
-            return attitudes[vob.Guild * guildCount + hero.Guild];
+            return _gameStateService.GetGuildAttitude(vob.Guild, hero.Guild);
         }
 
         /// <summary>
@@ -314,6 +344,7 @@ namespace Gothic.Core.Domain.SaveGames
         {
             var vob = npc.Vob;
             var equippedNames = _inventoryDomain.ToRuntimeLayout(vob);
+            ToRuntimeWeaponMode(vob);
 
             var packed = vob.Packed.ToArray();
             var talents = ReadTalentsByType(vob);

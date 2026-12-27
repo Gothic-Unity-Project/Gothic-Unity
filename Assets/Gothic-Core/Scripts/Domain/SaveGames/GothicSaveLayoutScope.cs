@@ -33,6 +33,7 @@ namespace Gothic.Core.Domain.SaveGames
         {
             _undoSteps.Push(_inventoryDomain.ToGothicLayout(npc));
             _undoSteps.Push(_npcDomain.AddTalentOverlays(npc));
+            _undoSteps.Push(_npcDomain.ToGothicWeaponMode(npc));
         }
 
         /// <summary>

@@ -181,36 +181,18 @@ namespace Gothic.Core.Domain.SaveGames
 
         private void FlushGuildAttitudes(SaveGame save)
         {
-            var attitudes = _gameStateService.GuildAttitudes;
-            var guildCount = _gameStateService.GuildCount;
-            if (attitudes == null || guildCount == 0)
-                return;
-
             // The table size comes from native ZenKit (G1 42x42, G2 66x66). Cells outside the scripts' guilds keep
             // the native default.
             var table = save.State.GuildAttitudes;
-            var size = System.Math.Min(guildCount, table.GetLength(0));
-            for (var i = 0; i < size; i++)
-            for (var j = 0; j < size; j++)
-                table[i, j] = (byte)attitudes[i * guildCount + j];
-
+            _gameStateService.CopyGuildAttitudesTo(table);
             save.State.GuildAttitudes = table;
         }
 
         private void RestoreGuildAttitudes(SaveGame save)
         {
-            var attitudes = _gameStateService.GuildAttitudes;
-            var guildCount = _gameStateService.GuildCount;
-            if (attitudes == null || guildCount == 0)
-                return;
-
             // Older G2 saves can hold a smaller table (42x42): only its cells are overwritten, the other guilds keep
             // their script start values.
-            var table = save.State.GuildAttitudes;
-            var size = System.Math.Min(guildCount, table.GetLength(0));
-            for (var i = 0; i < size; i++)
-            for (var j = 0; j < size; j++)
-                attitudes[i * guildCount + j] = table[i, j];
+            _gameStateService.CopyGuildAttitudesFrom(save.State.GuildAttitudes);
         }
     }
 }
