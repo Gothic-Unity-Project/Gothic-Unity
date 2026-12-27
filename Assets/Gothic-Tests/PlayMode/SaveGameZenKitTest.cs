@@ -61,19 +61,14 @@ namespace Gothic.Tests.PlayMode
         }
 
         /// <summary>
-        /// ZenKitCAPI's AiVars setter copies bytes instead of ints. If this test fails for the setter part, ZenKit is
-        /// fixed and ZenKitNpcExtension.TrySetAiVars() can be removed.
+        /// ZenKitCAPI's AiVars setter copied bytes instead of ints (fixed in binaries 1.8.2).
         /// </summary>
         [Test]
         public void AiVarsAreWrittenCompletely()
         {
             var values = Enumerable.Range(1, 50).ToArray();
 
-            var setterNpc = new Npc { AiVars = values };
-            Assert.AreNotEqual(50, setterNpc.AiVars[49], "ZenKit's AiVars setter works now. Remove the workaround.");
-
-            var npc = new Npc();
-            Assert.IsTrue(npc.TrySetAiVars(values));
+            var npc = new Npc { AiVars = values };
             CollectionAssert.AreEqual(values, npc.AiVars.Take(50));
         }
 
@@ -98,7 +93,7 @@ namespace Gothic.Tests.PlayMode
                 Flags = (int)VmGothicEnums.ItemFlags.ItemActive,
                 PhysicsEnabled = false
             });
-            Assert.IsTrue(npc.TrySetAiVars(Enumerable.Range(1, 50).ToArray()));
+            npc.AiVars = Enumerable.Range(1, 50).ToArray();
 
             world.RootObjects = new List<IVirtualObject> { npc, item };
             world.Npcs = new List<Npc>();

@@ -460,8 +460,7 @@ namespace Gothic.Core.Domain.SaveGames
             for (var i = 0; i < aiVars.Length; i++)
                 aiVars[i] = npc.Instance.GetAiVar(i);
 
-            if (!npc.Vob.TrySetAiVars(aiVars))
-                Logger.LogWarning($"[SaveGame] AiVars of {npc.Vob.Name} couldn't be written.", LogCat.Loading);
+            npc.Vob.AiVars = aiVars;
         }
 
         private void RestoreAiVars(NpcContainer npc)
