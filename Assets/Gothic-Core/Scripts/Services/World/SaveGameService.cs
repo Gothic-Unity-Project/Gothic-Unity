@@ -497,8 +497,18 @@ namespace Gothic.Core.Services.World
                         _logDomain.Write(tmpPath);
                     // Last: its fingerprint covers all of Gothic's files.
                     _unitySaveDomain.Write(tmpPath, _loadedUnitySave, _sections);
-                    SaveSlotFolderDomain.ReplaceSlotFolder(tmpPath, slotPath);
-                    isSaved = true;
+
+                    // A save ZenKit can't read back doesn't replace the slot. Otherwise our SaveGame would stay on
+                    // the moved .tmp folder (GetSaveGame() below fails), and the next save into this slot would write
+                    // no file: ZenKit's Save() only creates the target folder if it isn't its source folder.
+                    if (new SaveGame(_contextGameVersionService.Version).Load(tmpPath))
+                    {
+                        SaveSlotFolderDomain.ReplaceSlotFolder(tmpPath, slotPath);
+                        isSaved = true;
+                    }
+                    else
+                        Logger.LogError($"[SaveGame] ZenKit can't read the new save in {tmpPath}. {slotPath} stays " +
+                                        "as it was.", LogCat.Loading);
                 }
             }
             catch (Exception e)
