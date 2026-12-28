@@ -45,11 +45,20 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
-        /// The NPC is the hero (GlobalHero) - never by Id == 0, monsters have it too.
+        /// The NPC is the hero (GlobalHero) - never by Id == 0: a script can set it for any NPC.
         /// </summary>
         public static bool IsHero([CanBeNull] this NpcInstance npc, DaedalusVm vm)
         {
             return npc != null && vm?.GlobalHero is NpcInstance hero && hero.Index == npc.Index;
+        }
+
+        /// <summary>
+        /// The instance script set an id (NPCs like GRD_282_Nek). Monsters don't: they keep the engine's default, their
+        /// instance number (NpcInitializerDomain). The hero's script sets 0.
+        /// </summary>
+        public static bool HasScriptId(this NpcInstance npc)
+        {
+            return npc.Id != 0 && npc.Id != npc.Index;
         }
 
         /// <summary>

@@ -12,5 +12,7 @@ namespace Gothic.Core.Models.Config
         // Gothic1 or Gothic2.
         public string GameVersion;
         public string Path;
+        // Optional: its name in the game selection, to tell two copies of one mod apart. Empty = the ini's title.
+        public string Name;
     }
 }

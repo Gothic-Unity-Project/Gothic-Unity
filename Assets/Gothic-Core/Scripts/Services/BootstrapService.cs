@@ -18,6 +18,7 @@ using Gothic.Core.Services.Meshes;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Player;
 using Gothic.Core.Services.StaticCache;
+using Gothic.Core.Services.Vm;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
 using Gothic.Core.Extensions;
@@ -65,6 +66,7 @@ namespace Gothic.Core.Services
         [Inject] private readonly MobAnimationService _mobAnimationService;
         [Inject] private readonly DialogService _dialogService;
         [Inject] private readonly GameEndingService _gameEndingService;
+        [Inject] private readonly PluginClockService _pluginClockService;
         
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
         [Inject] private readonly StaticCacheService _staticCacheService;
@@ -125,6 +127,7 @@ namespace Gothic.Core.Services
             _dialogService.Init();
             _saveGameService.Init();
             _gameEndingService.Init();
+            _pluginClockService.Init();
             _achievementService.Init();
             _changelogService.Init();
         }

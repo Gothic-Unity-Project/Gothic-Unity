@@ -26,6 +26,13 @@ namespace Gothic.Core.Services.Config
         public GothicModIniConfig GothicMod { get; private set; }
 
         /// <summary>
+        /// The Gothic.ini a mod's scripts read and write their own settings in (New Balance's Menu_ReadInt/WriteInt:
+        /// the difficulty): the mod folder's (EffectiveModPath, where the mod keeps them, e.g. [AST] bMainDiff), else
+        /// the game's (Gothic). Our own options stay in Gothic.
+        /// </summary>
+        public GothicIniConfig ModScriptGothic { get; private set; }
+
+        /// <summary>
         /// A Gothic.ini switch (1 = on). Null-safe: before Gothic.ini is loaded (a scene can run before the game
         /// started) the default counts.
         /// </summary>
@@ -132,8 +139,8 @@ namespace Gothic.Core.Services.Config
 
         /// <summary>
         /// GameSettings.json ModFolders of this game: each game ini of a mod folder's system/ folder, by title. The
-        /// game's own inis copied along with the game (GothicGame.ini, g2_classic.ini) are left out - unless they are
-        /// all the folder has (a mod that changed GothicGame.ini).
+        /// game's own inis copied along with the game (GothicGame.ini, g2_classic.ini) are left out. If they are all
+        /// the folder has, the mod changed GothicGame.ini: only that one is offered.
         /// </summary>
         private void AddModFolderProfiles(GameVersion version, List<ModIniScanner.ModIni> gameInis,
             List<GameProfile> profiles)
@@ -155,14 +162,20 @@ namespace Gothic.Core.Services.Config
                 }
 
                 var modInis = inis.Where(i => !gameInis.Any(g => g.FileName.EqualsIgnoreCase(i.FileName))).ToList();
+                // New Balance (Gothic 2 mod) has only the game's inis, it changed GothicGame.ini: its other one
+                // (g2_classic.ini) starts the folder without the mod.
+                if (modInis.Count == 0)
+                    modInis = inis.Where(i => i.FileName.EqualsIgnoreCase(_vanillaGameIni)).ToList();
                 if (modInis.Count > 0)
                     inis = modInis;
 
                 foreach (var ini in inis.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase))
                 {
+                    var iniName = $"{ini.Title} ({ini.FileName})";
                     profiles.Add(new GameProfile
                     {
-                        Name = $"{ini.Title} ({ini.FileName})",
+                        Name = folder.Name.IsNullOrEmpty() ? iniName
+                            : inis.Count == 1 ? folder.Name : $"{folder.Name}: {iniName}",
                         Version = version,
                         IniFileName = ini.FileName,
                         ModPath = folder.Path
@@ -260,11 +273,28 @@ namespace Gothic.Core.Services.Config
 
             Gothic = new GothicIniConfig(IniLoader.LoadFile(gothicIniPath), gothicIniPath);
             GothicMod = new GothicModIniConfig(IniLoader.LoadFile(gothicModIniPath), gothicModIniPath);
+            ModScriptGothic = LoadModFolderGothicIni() ?? Gothic;
             
             if (!GothicMod.IsLoaded)
                 throw new ArgumentException($"GothicMod Ini file not found: {gothicModIniPath}");
             
             GlobalEventDispatcher.GothicInisInitialized.Invoke();
+        }
+
+        /// <summary>
+        /// The mod folder's own system/Gothic.ini, null without a mod folder or without one there.
+        /// </summary>
+        private GothicIniConfig LoadModFolderGothicIni()
+        {
+            if (EffectiveModPath.IsNullOrEmpty())
+                return null;
+
+            var path = PathExtension.FindIgnoringCase(EffectiveModPath, "system/Gothic.ini");
+            if (path == null)
+                return null;
+
+            Logger.Log($"[Config] The mod's scripts keep their settings in {path}", LogCat.Misc);
+            return new GothicIniConfig(IniLoader.LoadFile(path), path);
         }
 
         public bool CheckIfGothicInstallationExists(GameVersion version)

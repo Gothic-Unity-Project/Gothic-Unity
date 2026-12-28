@@ -129,18 +129,18 @@ namespace Gothic.Core.Services.Npc
                     if (npcElement == null)
                         continue;
 
-                    var npcId = npcElement.Npc.Id;
+                    var hasScriptId = npcElement.Npc.HasScriptId();
                     var monsterId = npcElement.Npc.GetAiVar(_vmService.AIVMMRealId);
 
                     // Do not load NPCs we don't want to have via Debug flags.
-                    if (npcId != 0 && _configService.Dev.SpawnNpcInstances.Value.Any() &&
+                    if (hasScriptId && _configService.Dev.SpawnNpcInstances.Value.Any() &&
                         !_configService.Dev.SpawnNpcInstances.Value.Contains(npcElement.Npc.Id))
                     {
                         continue;
                     }
 
                     // Do not load Monsters we don't want to have via Debug flags.
-                    if (npcId == 0 && monsterId != 0 && _configService.Dev.SpawnMonsterInstances.Value.Any() &&
+                    if (!hasScriptId && monsterId != 0 && _configService.Dev.SpawnMonsterInstances.Value.Any() &&
                         !_configService.Dev.SpawnMonsterInstances.Value.Contains(
                             (DeveloperConfigEnums.MonsterId)monsterId))
                     {
@@ -312,7 +312,11 @@ namespace Gothic.Core.Services.Npc
             }
             else
             {
-                props.MdmName = data.Body;
+                // No armor (NO_ARMOR) = don't put one on - like the engine, the one he wears stays. New Balance sets the
+                // hero's head this way after the intro: he wore his rags, but stood there naked.
+                var wornArmor = props.EquippedItems.FirstOrDefault(i => i.IsArmor() && !i.IsHelmet());
+                data.Armor = wornArmor?.Index ?? data.Armor;
+                props.MdmName = string.IsNullOrEmpty(wornArmor?.VisualChange) ? data.Body : wornArmor.VisualChange;
             }
 
             GlobalEventDispatcher.NpcVisualBodyChanged.Invoke(data.Npc.GetUserData());
@@ -659,8 +663,34 @@ namespace Gothic.Core.Services.Npc
         public void ExtApplyOverlayMds(NpcInstance npc, string overlayName)
         {
             var props = npc.GetUserData().Props;
+            // Applied again, it's the newest one - not there twice: one removal ends it.
+            props.MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlayName));
+            props.MdsScriptOverlays.Add(overlayName);
             props.MdsNameOverlay = overlayName;
             props.MdsNameRoutineOverlay = overlayName;
+        }
+
+        /// <summary>
+        /// The overlay applied before it - or the model's own animations - are used again. With a weapon drawn, its
+        /// combat overlay stays until it's put away (DrawWeapon, UndrawWeapon).
+        /// </summary>
+        public void ExtRemoveOverlayMds(NpcInstance npc, string overlayName)
+        {
+            var props = npc?.GetUserData()?.Props;
+            // Scripts remove overlays just in case (New Balance: every weapon on equip).
+            if (props == null || props.MdsScriptOverlays.RemoveAll(i => i.EqualsIgnoreCase(overlayName)) == 0)
+                return;
+
+            var isCombatOverlay = !string.Equals(props.MdsNameOverlay, props.MdsNameRoutineOverlay,
+                StringComparison.OrdinalIgnoreCase);
+            props.MdsNameRoutineOverlay = props.MdsScriptOverlays.LastOrDefault();
+            if (!isCombatOverlay)
+                props.MdsNameOverlay = props.MdsNameRoutineOverlay;
+
+            // NPCs change them all the time (weapon skills) - of interest is how the player moves.
+            if (npc.IsHero(_gameStateService.GothicVm))
+                Logger.Log($"[NpcService] Hero: overlay {overlayName} removed, now {props.MdsNameOverlay ?? "none"}",
+                    LogCat.Npc);
         }
 
         public void ExtNpcSetToFistMode(NpcInstance npc)

@@ -52,6 +52,9 @@ namespace Gothic.Core.Adapters.Properties
         // Stores the overlay set by Daedalus routines (Mdl_ApplyOverlayMds). DrawWeapon temporarily
         // replaces MdsNameOverlay with a combat overlay; UndrawWeapon restores from this.
         public string MdsNameRoutineOverlay;
+        // All overlays the scripts applied, newest last. Only the newest one's animations are used
+        // (MdsNameRoutineOverlay); the others come back when it's removed (Mdl_RemoveOverlayMDS).
+        public readonly List<string> MdsScriptOverlays = new();
         public string[] MdsNames => new[] { MdsNameBase, MdsNameOverlay };
 
         // An MDS file has always an MDH file named identically
