@@ -124,9 +124,10 @@ namespace Gothic.Core.Models.Proxy
             for (var i = 0; i < Enum.GetNames(typeof(NpcMissionSlot)).Length; i++)
                 SetMission(i, instance.GetMission((NpcMissionSlot)i));
 
-            // Hit chances are only stored in G2 save games.
+            // Hit chances are only stored in G2 save games. They start with 1H there, the scripts' array has the unused
+            // NPC_TALENT_UNKNOWN in front.
             for (var i = 0; i < HitChance.Count; i++)
-                SetHitChance(i, instance.GetHitChance((NpcTalent)i));
+                SetHitChance(i, instance.GetHitChance(NpcTalent.OneHanded + i));
 
             // Monsters have a start AI state instead of a routine. 0 means none.
             StartAiState = instance.StartAiState > 0
@@ -159,7 +160,7 @@ namespace Gothic.Core.Models.Proxy
                 instance.SetMission((NpcMissionSlot)i, GetMission(i));
 
             for (var i = 0; i < HitChance.Count; i++)
-                instance.SetHitChance((NpcTalent)i, GetHitChance(i));
+                instance.SetHitChance(NpcTalent.OneHanded + i, GetHitChance(i));
 
             var startAiState = _gameStateService.GothicVm.GetSymbolByName(StartAiState);
             if (startAiState != null)

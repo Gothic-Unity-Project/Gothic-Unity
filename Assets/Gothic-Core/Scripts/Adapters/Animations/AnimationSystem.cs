@@ -902,11 +902,11 @@ namespace Gothic.Core.Adapters.Animations
                         break;
                     case EventType.ItemDestroy:
                         // Only the item meshes we put in go - a drawn weapon in the same hand stays. The items the
-                        // model script created leave the NPC's inventory too.
+                        // model script put into the hands leave the NPC's inventory too (created or a mob's item).
                         _npcService.DestroyUsedItemMesh(NpcData);
                         break;
                     case EventType.ItemRemove:
-                        // Like ItemDestroy, but the created items stay in the NPC's inventory.
+                        // Like ItemDestroy, but the items stay in the NPC's inventory.
                         _npcService.DestroyUsedItemMesh(NpcData, isInventoryKept: true);
                         break;
                     case EventType.TorchInventory:

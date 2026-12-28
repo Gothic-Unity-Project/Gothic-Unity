@@ -59,8 +59,8 @@ namespace Gothic.Core.Domain.SaveGames
 
         /// <summary>
         /// The NPC's inventory in Gothic's layout: each equipped item leaves packed and becomes an item object (in its
-        /// holster slot for a weapon, in the hand for the drawn one). Returns the step which brings the runtime layout
-        /// back (GothicSaveLayoutScope).
+        /// holster slot for a weapon, in the hand for the drawn one). Items a model script added for the hand are left
+        /// out. Returns the step which brings the runtime layout back (GothicSaveLayoutScope).
         /// Not undone for an NPC whose world we leave: its next visit converts it back (ToRuntimeLayout()).
         /// </summary>
         public Action ToGothicLayout(NpcContainer npc)
@@ -108,6 +108,8 @@ namespace Gothic.Core.Domain.SaveGames
                 TryTakeOne(categories, heldWeapon.Instance);
                 vob.AddItem(heldWeapon);
             }
+
+            TakeAnimationItems(npc, categories);
 
             for (var i = 0; i < categories.Count; i++)
                 vob.SetPacked(i, categories[i].PackItems());
@@ -199,6 +201,25 @@ namespace Gothic.Core.Domain.SaveGames
             }
 
             return item;
+        }
+
+        /// <summary>
+        /// Items a model script added for the hand (the smith's hammer, the hot blade) aren't saved: the hand is empty
+        /// after loading and the animation adds them again, each save and load at the forge left one more blade.
+        /// Gothic's saves don't have the hammer of a smith at the anvil either. Items the NPC had before are saved.
+        /// </summary>
+        private void TakeAnimationItems(NpcContainer npc, List<List<ContentItem>> categories)
+        {
+            foreach (var (_, itemIndex, isOwn) in npc.Props.SlotItems)
+            {
+                if (isOwn || itemIndex < 0)
+                    continue;
+
+                var itemName = _gameStateService.GothicVm.GetSymbolByIndex(itemIndex)?.Name;
+                if (itemName == null || !TryTakeOne(categories, itemName))
+                    Logger.Log($"[SaveGame] {itemName} in the hand of {npc.Vob.Name} isn't in its inventory any more " +
+                               "(sold or stolen). Nothing to leave out.", LogCat.Loading);
+            }
         }
 
         private static bool TryTakeOne(List<List<ContentItem>> categories, string itemName)

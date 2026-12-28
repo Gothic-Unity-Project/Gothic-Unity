@@ -1,9 +1,6 @@
 using Gothic.Core.Extensions;
 using Gothic.Core.Models.Container;
-using Gothic.Core.Models.Vm;
-using Gothic.Core.Services;
 using Gothic.Core.Services.Context;
-using Reflex.Attributes;
 using ZenKit.Daedalus;
 
 namespace Gothic.G2.Services.Fight
@@ -14,9 +11,6 @@ namespace Gothic.G2.Services.Fight
     /// </summary>
     public class G2RangedCombatService : IContextRangedCombatService
     {
-        [Inject] private readonly GameStateService _gameStateService;
-
-
         public float HitChanceReferenceRange => 15f;
 
         public int GetRangedDamage(NpcContainer shooter, ItemInstance weapon)
@@ -26,10 +20,8 @@ namespace Gothic.G2.Services.Fight
 
         public float GetHitChance(NpcContainer shooter, ItemInstance weapon)
         {
-            var isCrossbow = weapon.IsCrossbow();
-            var talentName = isCrossbow ? "NPC_TALENT_CROSSBOW" : "NPC_TALENT_BOW";
-            var talent = _gameStateService.GothicVm.GetSymbolByName(talentName)?.GetInt(0) ?? (isCrossbow ? 4 : 3);
-            return shooter.Vob.GetHitChance(talent) / 100f;
+            var talent = weapon.IsCrossbow() ? NpcTalent.Crossbow : NpcTalent.Bow;
+            return shooter.Instance.GetHitChance(talent) / 100f;
         }
     }
 }

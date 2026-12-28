@@ -698,7 +698,7 @@ namespace Gothic.Core.Services.Npc
             npc.GetUserData()!.Vob.FightMode = (int)VmGothicEnums.WeaponState.Fist;
 
             // if npc has item in hand remove it and set weapon to fist
-            DestroyUsedItemMesh(npc.GetUserData());
+            DestroyUsedItemMesh(npc.GetUserData(), isOwnItemKept: true);
         }
         
         /// <summary>
@@ -1047,15 +1047,15 @@ namespace Gothic.Core.Services.Npc
         /// An item the NPC holds from AI_UseItemToState (food, a torch, ...) is put away: its mesh in the slot goes,
         /// the item state resets. Like the engine's clearState/AI_StandUp - an NPC interrupted while eating (aggro)
         /// kept the apple, and the next AI_UseItemToState put a second one into its hand.
-        /// The items a model script created go like with DEF_DESTROY_ITEM, out of the inventory too - a smith
-        /// interrupted at the anvil would collect a hammer each time.
+        /// The items a model script put into the hand go like with DEF_DESTROY_ITEM, out of the inventory too - a smith
+        /// interrupted at the anvil would collect a hammer each time. Only an item he owned before stays his.
         /// </summary>
         public void RemoveUsedItemFromHand(NpcContainer npcContainer)
         {
             var props = npcContainer?.Props;
             if (props == null)
                 return;
-            if (props.UsedItemGo == null && props.CreatedItems.Count == 0 && !props.HasItemEquipped &&
+            if (props.UsedItemGo == null && props.SlotItems.Count == 0 && !props.HasItemEquipped &&
                 props.ItemAnimationState < 0)
                 return;
 
@@ -1065,7 +1065,7 @@ namespace Gothic.Core.Services.Npc
             Logger.Log($"[NpcService] {npcContainer.Instance.GetName(NpcNameSlot.Slot0)} puts away the item in " +
                        $"'{slotName}' (state {props.ItemAnimationState})", LogCat.Npc);
 
-            DestroyUsedItemMesh(npcContainer);
+            DestroyUsedItemMesh(npcContainer, isOwnItemKept: true);
             props.ItemAnimationState = -1;
 
             // CurrentItem is also the drawn weapon - only reset it when it is the used item.
@@ -1077,13 +1077,15 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Only the used item's mesh goes (an ItemRemove/ItemDestroy animation event), and the items a model script
-        /// created (the smith's hammer); the item state stays. Only these objects - a drawn weapon in the same slot
-        /// stays. Like the engine's clearSlot, the created items also leave the NPC's inventory (DEF_DESTROY_ITEM,
-        /// put away) unless isInventoryKept (DEF_REMOVE_ITEM). The used item's inventory never changes here.
-        /// Returns whether a mesh was destroyed.
+        /// Only the used item's mesh goes (an ItemRemove/ItemDestroy animation event), and the items a model script put
+        /// into the hands (the smith's hammer and blade); the item state stays. Only these objects - a drawn weapon in
+        /// the same slot stays. Like the engine's clearSlot, the model script's items also leave the NPC's inventory
+        /// (DEF_DESTROY_ITEM, put away) unless isInventoryKept (DEF_REMOVE_ITEM). isOwnItemKept: the work was
+        /// interrupted, an item the NPC owned before stays in the inventory. The inventory of an item used with
+        /// AI_UseItemToState (food) never changes here. Returns whether a mesh was destroyed.
         /// </summary>
-        public bool DestroyUsedItemMesh(NpcContainer npcContainer, bool isInventoryKept = false)
+        public bool DestroyUsedItemMesh(NpcContainer npcContainer, bool isInventoryKept = false,
+            bool isOwnItemKept = false)
         {
             var props = npcContainer?.Props;
             if (props == null)
@@ -1092,24 +1094,24 @@ namespace Gothic.Core.Services.Npc
             var destroyed = DestroyItemGo(props.UsedItemGo);
             props.UsedItemGo = null;
 
-            foreach (var createdItem in props.CreatedItems)
+            foreach (var slotItem in props.SlotItems)
             {
-                destroyed |= DestroyItemGo(createdItem.Go);
-                if (!isInventoryKept)
-                    RemoveCreatedItemFromInventory(npcContainer, createdItem.ItemIndex);
+                destroyed |= DestroyItemGo(slotItem.Go);
+                if (!isInventoryKept && !(isOwnItemKept && slotItem.IsOwn))
+                    RemoveSlotItemFromInventory(npcContainer, slotItem.ItemIndex);
             }
-            props.CreatedItems.Clear();
+            props.SlotItems.Clear();
 
             return destroyed;
         }
 
         /// <summary>
-        /// A slot holds one item, like the engine's slots: the used and created item meshes in it go. Other children
-        /// of the slot (a drawn weapon) stay. A created item also leaves the inventory (the engine's clearSlot with
-        /// remove) - an item replaced by the next DEF_CREATE_ITEM too, else a replayed animation piles them up.
-        /// Returns whether a mesh was destroyed.
+        /// A slot holds one item, like the engine's slots: the used item's mesh and the model script's item in it go.
+        /// Other children of the slot (a drawn weapon) stay. The model script's item also leaves the inventory (the
+        /// engine's clearSlot with remove) unless isInventoryKept - an item replaced by the next DEF_CREATE_ITEM too,
+        /// else a replayed animation piles them up. Returns whether a mesh was destroyed.
         /// </summary>
-        private bool DestroyItemsInSlot(NpcContainer npcContainer, GameObject slotGo)
+        private bool DestroyItemsInSlot(NpcContainer npcContainer, GameObject slotGo, bool isInventoryKept = false)
         {
             var props = npcContainer.Props;
             var destroyed = false;
@@ -1119,16 +1121,17 @@ namespace Gothic.Core.Services.Npc
                 props.UsedItemGo = null;
             }
 
-            for (var i = props.CreatedItems.Count - 1; i >= 0; i--)
+            for (var i = props.SlotItems.Count - 1; i >= 0; i--)
             {
-                var createdItem = props.CreatedItems[i];
+                var slotItem = props.SlotItems[i];
                 // Items in other slots stay. One already gone (the NPC's body was destroyed) is forgotten as well.
-                if (createdItem.Go != null && createdItem.Go.transform.parent != slotGo.transform)
+                if (slotItem.Go != null && slotItem.Go.transform.parent != slotGo.transform)
                     continue;
 
-                destroyed |= DestroyItemGo(createdItem.Go);
-                RemoveCreatedItemFromInventory(npcContainer, createdItem.ItemIndex);
-                props.CreatedItems.RemoveAt(i);
+                destroyed |= DestroyItemGo(slotItem.Go);
+                if (!isInventoryKept)
+                    RemoveSlotItemFromInventory(npcContainer, slotItem.ItemIndex);
+                props.SlotItems.RemoveAt(i);
             }
 
             return destroyed;
@@ -1169,10 +1172,10 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// A created item leaves the hand for good: the one added for it leaves the inventory, once. If it is no longer
+        /// A model script's item leaves the hand for good: one of it leaves the inventory, once. If it is no longer
         /// there (sold or stolen while in the hand), nothing goes - the original's "infinite steel" from Harad stays.
         /// </summary>
-        private void RemoveCreatedItemFromInventory(NpcContainer npcContainer, int itemIndex)
+        private void RemoveSlotItemFromInventory(NpcContainer npcContainer, int itemIndex)
         {
             if (itemIndex < 0)
                 return;
@@ -1183,7 +1186,7 @@ namespace Gothic.Core.Services.Npc
             var countBefore = _npcInventoryService.ExtNpcHasItems(npc, itemIndex);
             if (countBefore <= 0)
             {
-                Logger.Log($"[NpcService] {npcName}: the created '{itemName}' isn't in the inventory any " +
+                Logger.Log($"[NpcService] {npcName}: the '{itemName}' in the hand isn't in the inventory any " +
                              "more (sold or stolen from the hand) - nothing removed.", LogCat.Npc);
                 return;
             }
@@ -1192,12 +1195,12 @@ namespace Gothic.Core.Services.Npc
             var countAfter = _npcInventoryService.ExtNpcHasItems(npc, itemIndex);
             if (countAfter != countBefore - 1)
             {
-                Logger.LogWarning($"[NpcService] {npcName}: the created '{itemName}' wasn't removed from the " +
+                Logger.LogWarning($"[NpcService] {npcName}: the '{itemName}' in the hand wasn't removed from the " +
                                   $"inventory ({countBefore} -> {countAfter}).", LogCat.Npc);
                 return;
             }
 
-            Logger.LogEditor($"[NpcService] {npcName}: the created '{itemName}' removed from the inventory " +
+            Logger.LogEditor($"[NpcService] {npcName}: the '{itemName}' in the hand removed from the inventory " +
                              $"({countAfter} left).", LogCat.Npc);
         }
 
@@ -1226,9 +1229,8 @@ namespace Gothic.Core.Services.Npc
         /// DEF_EXCHANGE_ITEM (animation event ItemExchange): the item in the slot becomes the given one, e.g.
         /// T_BSFIRE_S0_2_S1 turns the smith's blade into the glowing ITMISWORDRAWHOT, T_PAN_S1_2_S0 puts the fried
         /// ITFOMUTTON into the left hand. Like OpenGothic: the slot's item goes; is the slot empty (its cooking
-        /// fallback), the used item's mesh goes instead. A created item in the slot leaves the inventory (the
-        /// engine's clearSlot with remove; the used item's inventory doesn't change), the new item is added (+1) and
-        /// counts as created, like DEF_CREATE_ITEM.
+        /// fallback), all items in the hands go instead (the raw meat in the right one). They leave the inventory too
+        /// (the engine's clearSlot with remove), the new item is added (+1), like DEF_CREATE_ITEM.
         /// </summary>
         public void ExchangeItem(NpcContainer npcContainer, string slot, string itemName)
         {
@@ -1248,13 +1250,12 @@ namespace Gothic.Core.Services.Npc
             }
 
             var props = npcContainer.Props;
+            // His own blade made hot is still his own when the work is interrupted.
+            var isOwn = isExchange && props.SlotItems.Any(i => i.IsOwn);
             var isSlotCleared = DestroyItemsInSlot(npcContainer, slotGo);
-            if (isExchange && !isSlotCleared && DestroyItemGo(props.UsedItemGo))
-            {
-                props.UsedItemGo = null;
-                Logger.Log($"[NpcService] {npcName}: {eventName} '{itemName}' - nothing in '{slot}', the used item " +
-                           "goes instead.", LogCat.Npc);
-            }
+            if (isExchange && !isSlotCleared && DestroyUsedItemMesh(npcContainer))
+                Logger.Log($"[NpcService] {npcName}: {eventName} '{itemName}' - nothing in '{slot}', the items in " +
+                           "the hands go instead.", LogCat.Npc);
 
             // An exchange to nothing (empty item name) is a plain clear.
             if (isExchange && string.IsNullOrEmpty(itemName))
@@ -1273,9 +1274,16 @@ namespace Gothic.Core.Services.Npc
 
             // Only an item with a mesh is added: the hand shows what the trade screen and pickpocketing offer.
             var itemIndex = AddCreatedItemToInventory(npcContainer, itemName, eventName);
-            props.CreatedItems.Add((itemGo, itemIndex));
+            props.SlotItems.Add((itemGo, itemIndex, isOwn));
         }
 
+        /// <summary>
+        /// DEF_INSERT_ITEM (animation event ItemInsert): the item in use goes into a slot. Two kinds, like OpenGothic's
+        /// putCurrentToSlot:
+        /// - The mob's item (AI_UseMob: the smith's blade, a saw) is one of the NPC's inventory. Who has none gets one.
+        ///   DEF_DESTROY_ITEM uses it up: the anvil and the water bucket take the hot blade the forge made.
+        /// - The item of AI_UseItemToState (food, a broom) is only shown, its inventory doesn't change.
+        /// </summary>
         public void InsertItem(NpcContainer npcContainer, string slot1, string slot2 = "")
         {
             if (slot2.Any())
@@ -1299,7 +1307,24 @@ namespace Gothic.Core.Services.Npc
                 return;
             }
 
-            props.UsedItemGo = _vobService.CreateItemMesh(props.CurrentItem, slotGo);
+            if (props.HasItemEquipped || npcContainer.PrefabProps.CurrentInteractable == null)
+            {
+                props.UsedItemGo = _vobService.CreateItemMesh(props.CurrentItem, slotGo);
+                return;
+            }
+
+            // An item still in the slot stays in the inventory (the engine's putToSlot) - it's used again.
+            DestroyItemsInSlot(npcContainer, slotGo, isInventoryKept: true);
+            var itemGo = _vobService.CreateItemMesh(props.CurrentItem, slotGo);
+            if (itemGo == null)
+                return;
+
+            var isOwn = _npcInventoryService.ExtNpcHasItems(npcContainer.Instance, props.CurrentItem) > 0;
+            var itemIndex = isOwn
+                ? props.CurrentItem
+                : AddCreatedItemToInventory(npcContainer, _vm.GetSymbolByIndex(props.CurrentItem)!.Name,
+                    "DEF_INSERT_ITEM");
+            props.SlotItems.Add((itemGo, itemIndex, isOwn));
         }
 
         private static GameObject FindSlot(NpcContainer npcContainer, string slot)

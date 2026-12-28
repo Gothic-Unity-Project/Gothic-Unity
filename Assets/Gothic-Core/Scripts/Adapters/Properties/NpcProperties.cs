@@ -30,14 +30,15 @@ namespace Gothic.Core.Adapters.Properties
 
         // NPC items/talents/...
         public List<ItemInstance> EquippedItems = new();
-        // The mesh of the used item in its slot (DEF_INSERT_ITEM: the food, the mob's item). Only this object goes when
-        // the item is put away - never the rest of the slot, a drawn weapon in the same hand stays.
+        // The mesh of the item used with AI_UseItemToState in its slot (DEF_INSERT_ITEM: the food). Only this object
+        // goes when the item is put away - never the rest of the slot, a drawn weapon in the same hand stays.
         public GameObject UsedItemGo;
-        // Items a model script created (DEF_CREATE_ITEM/DEF_EXCHANGE_ITEM, e.g. the smith's hammer at the anvil, both
-        // drumsticks of T_PAUKE): the mesh and the item added to the NPC's inventory for it (-1: none was added).
-        // DEF_DESTROY_ITEM or putting them away removes both, DEF_REMOVE_ITEM only the mesh. Not saved: an item added
-        // mid-animation stays in the saved inventory and the hand is empty after loading, like the original.
-        public List<(GameObject Go, int ItemIndex)> CreatedItems = new();
+        // Items a model script put into a slot: created (DEF_CREATE_ITEM/DEF_EXCHANGE_ITEM, e.g. the smith's hammer at
+        // the anvil, both drumsticks of T_PAUKE) or the mob's item (DEF_INSERT_ITEM, the blade at the anvil). The mesh,
+        // its item in the NPC's inventory (-1: none) and whether he had it before. DEF_DESTROY_ITEM or putting them
+        // away removes both (an own item stays when put away), DEF_REMOVE_ITEM only the mesh. The hand is empty
+        // after loading: an item added for the hand is left out of the saved inventory, an own one is saved.
+        public List<(GameObject Go, int ItemIndex, bool IsOwn)> SlotItems = new();
         public bool HasItemEquipped;
         public int CurrentItem = -1;
         // We need to start with an "invalid" value as >0< is an allowed state value like in >t_Potion_Stand_2_S0<

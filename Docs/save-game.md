@@ -71,6 +71,10 @@ by `GothicSaveLayoutScope` (`Dispose()`, also when writing fails): NPC inventori
 items and chests (`SaveGameVobDomain`). An NPC whose world we leave stays in Gothic's layout until its next
 visit converts it back.
 
+Items a model script added to an NPC's inventory for his hand (`NpcProperties.SlotItems`, not `IsOwn`: the smith's
+hammer at the anvil, the hot blade at the forge) are left out of the saved inventory. The hand is empty after loading
+and the animation adds them again. An item he had before is saved.
+
 Like Gothic, saving is refused while the hero is dead, during a dialog or without a running world (`SaveGameService.CanSave()`; the save menu shows the reason).
 
 ## Loading
@@ -82,7 +86,9 @@ Like Gothic, saving is refused while the hero is dead, during a dialog or withou
 4. The world comes from the save (`IsWorldRestored`), otherwise from its .zen (`IsWorldEnteredFirstTime` ->
    `STARTUP_*` runs).
 5. NPCs are created from the save's VOBs: their instance constructor runs (name, visuals, ...), afterward the saved
-   VOB values win (`SaveGameNpcDomain.InitInstanceFromSave()`). `INIT_*` runs again without `Wld_Insert*`.
+   VOB values win (`SaveGameNpcDomain.InitInstanceFromSave()`). The constructor's `on_equip` functions don't run,
+   the saved values hold their effect already (`EquipDomain.RunItemFunction()`). `INIT_*` runs again without
+   `Wld_Insert*`.
 6. World start triggers don't fire for a restored world (like OpenGothic).
 
 ## Gothic's save layout
@@ -177,6 +183,8 @@ Tests:
   without a matching fingerprint), slot folders and world names.
 - `Assets/Gothic-Tests/PlayMode/SaveGameGothicLayoutTest.cs`: every save of ours in the local installations has Gothic's
   layout.
+- `Assets/Gothic-Tests/PlayMode/SaveGameHandItemsTest.cs`: items added for the hand are left out (needs a configured
+  Gothic installation).
 
 ## Known limitations
 

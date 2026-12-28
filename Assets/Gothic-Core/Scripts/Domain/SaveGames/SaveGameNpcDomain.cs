@@ -333,6 +333,7 @@ namespace Gothic.Core.Domain.SaveGames
                 .ToList();
 
             initInstance();
+            npc.IsInstanceInitialized = true;
 
             for (var i = 0; i < packed.Length; i++)
                 vob.SetPacked(i, packed[i]);
