@@ -59,11 +59,11 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
 
             if (currentWp != null && targetWp != null && currentWp.Name != targetWp.Name)
             {
-                var path = WayNetService.FindFastestPath(currentWp.Name, targetWp.Name);
-                if (path != null && path.Length > 0)
+                var route = WayNetService.FindRoute(PrefabProps.Bip01.position, currentWp.Name, targetWp.Name);
+                if (route != null)
                 {
-                    _route = new Stack<DijkstraWaypoint>(path);
-                    Logger.Log($"[GoToNpc] {NpcInstance.GetName(NpcNameSlot.Slot0)}: WP route {currentWp.Name}→{targetWp.Name} steps={path.Length}", LogCat.Ai);
+                    _route = route;
+                    Logger.Log($"[GoToNpc] {NpcInstance.GetName(NpcNameSlot.Slot0)}: WP route {currentWp.Name}→{targetWp.Name} steps={route.Count}", LogCat.Ai);
                 }
             }
 

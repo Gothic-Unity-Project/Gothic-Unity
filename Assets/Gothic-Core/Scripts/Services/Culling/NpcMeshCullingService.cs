@@ -19,6 +19,15 @@ namespace Gothic.Core.Services.Culling
             Domain = new NpcMeshCullingDomain().Inject();
         }
 
+        /// <summary>
+        /// Where the hero enters the world (WorldScene, before WorldSceneLoaded): the culling starts once the camera
+        /// stands there.
+        /// </summary>
+        public void SetHeroWorldEntry(Vector3 position)
+        {
+            _npcDomain.HeroWorldEntry = position;
+        }
+
         public void AddCullingEntry(GameObject go)
         {
             _npcDomain.AddCullingEntry(go);

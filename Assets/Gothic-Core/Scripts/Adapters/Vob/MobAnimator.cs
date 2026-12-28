@@ -4,6 +4,7 @@ using Gothic.Core.Logging;
 using Gothic.Core.Models.Animations;
 using Gothic.Core.Services.Vobs;
 using UnityEngine;
+using AnimationDirection = ZenKit.AnimationDirection;
 using UnityEngine.Audio;
 using AnimationState = Gothic.Core.Models.Animations.AnimationState;
 using Logger = Gothic.Core.Logging.Logger;
@@ -37,8 +38,12 @@ namespace Gothic.Core.Adapters.Vob
         // Stopping: after the current transition (and the transition back, if any) the mob rests.
         private bool _isStopPending;
         private AnimationTrack _pendingBack;
+        // Culled in the middle of a transition: it jumps to the end of it when the mob is on again (OnDisable).
+        private bool _isSnapPending;
 
         public int State { get; private set; }
+
+        public bool IsInTransition => _current != null && !_isCurrentLoop;
 
 
         /// <summary>
@@ -104,6 +109,7 @@ namespace Gothic.Core.Adapters.Vob
             _nextLoop = loop;
             _isStopPending = false;
             _pendingBack = null;
+            _isSnapPending = false;
 
             if (transition != null)
                 StartTrack(transition, isLoop: false);
@@ -132,6 +138,18 @@ namespace Gothic.Core.Adapters.Vob
                 Rest(isSoundStopped: true);
         }
 
+        /// <summary>
+        /// The pose of a state at once (after a load): no sound, no particles, Update stays off.
+        /// </summary>
+        public void ShowPose(int state, AnimationTrack poseTrack)
+        {
+            Rest(isSoundStopped: true);
+            _isSnapPending = false;
+            State = state;
+            if (poseTrack != null)
+                ApplyFrame(poseTrack, GetEndFrame(poseTrack));
+        }
+
         private void StartTrack(AnimationTrack track, bool isLoop)
         {
             _current = new AnimationTrackInstance(track);
@@ -157,8 +175,25 @@ namespace Gothic.Core.Adapters.Vob
             enabled = false;
         }
 
+        /// <summary>
+        /// The GameObject turns off (VOB culling) in the middle of a transition. It isn't played on unseen: it jumps to
+        /// the transition's end once the mob is on again, so a pillar culled while falling lies as a bridge and its
+        /// collision with it. A loop just pauses. Not when only this component turns itself off (Rest).
+        /// </summary>
+        private void OnDisable()
+        {
+            if (!gameObject.activeInHierarchy && IsInTransition)
+                _isSnapPending = true;
+        }
+
         private void Update()
         {
+            if (_isSnapPending)
+            {
+                _isSnapPending = false;
+                FinishTransitionsNow();
+            }
+
             if (_current == null)
             {
                 enabled = false;
@@ -203,13 +238,41 @@ namespace Gothic.Core.Adapters.Vob
             StartTrack(_nextLoop, isLoop: true);
         }
 
+        /// <summary>
+        /// The running transition (and a way back after it) ends at once: their last poses, no sounds or particles.
+        /// The state's loop, if any, starts.
+        /// </summary>
+        private void FinishTransitionsNow()
+        {
+            while (IsInTransition)
+            {
+                ApplyFrame(_current.Track, GetEndFrame(_current.Track));
+                OnTransitionEnded();
+            }
+
+            Logger.Log($"[MobAnimation] {name}: was culled during a transition - shown in the pose of " +
+                       $"S{State}.", LogCat.Vob);
+        }
+
+        /// <summary>
+        /// The frame a track ends on: its last sample, the first for a reversed one (t_S1_2_S0 ... R).
+        /// </summary>
+        private static float GetEndFrame(AnimationTrack track)
+        {
+            return track.Direction == AnimationDirection.Backward ? 0f : track.BakedFrameCount - 1;
+        }
+
         private void ApplyPose(AnimationTrackInstance instance)
         {
-            var track = instance.Track;
+            ApplyFrame(instance.Track, instance.CurrentFrame);
+        }
+
+        private void ApplyFrame(AnimationTrack track, float frame)
+        {
             if (track.BoneCount == 0 || track.BakedFrameCount == 0)
                 return;
 
-            AnimationSampling.GetFrames(instance.CurrentFrame, track.BakedFrameCount, out var frame0, out var frame1,
+            AnimationSampling.GetFrames(frame, track.BakedFrameCount, out var frame0, out var frame1,
                 out var frameBlend);
 
             for (var bone = 0; bone < track.BoneCount; bone++)

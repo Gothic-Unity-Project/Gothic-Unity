@@ -144,6 +144,11 @@ namespace Gothic.Core.Adapters.Animations
 
             CreateGraph();
             ResizeRootCollider();
+            // Spawned right at its waypoint with nothing to do yet (no mob, no free point): nothing played and the body
+            // stood there in its stiff bind pose.
+            if (_trackInstances.Count == 0 && !Properties.IsDead &&
+                Properties.BodyState == VmGothicEnums.BodyState.BsStand)
+                PlayIdleAnimation();
 
             // The world's VOBs are created after the world is entered
             // (InitVobCoroutine). An NPC standing on one (the Old Mine's scaffolds) snapped to the ground below or fell

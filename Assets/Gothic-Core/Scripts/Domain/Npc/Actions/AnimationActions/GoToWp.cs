@@ -40,16 +40,14 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             }
 
             // We need to set the route now to ensure base.Start() can check if NPC is already _on_ the final destination.
-            var path = WayNetService.FindFastestPath(currentWaypoint.Name, destinationWaypoint.Name);
-            if (path == null)
+            _route = WayNetService.FindRoute(PrefabProps.Bip01.position, currentWaypoint.Name, destinationWaypoint.Name);
+            if (_route == null)
             {
                 Logger.LogWarning($"[GoToWp] {NpcInstance.GetName(NpcNameSlot.Slot0)}: no path {currentWaypoint.Name} → {Destination}", LogCat.Ai);
                 IsFinishedFlag = true;
                 return;
             }
-            Logger.Log($"[GoToWp] {NpcInstance.GetName(NpcNameSlot.Slot0)}: path {currentWaypoint.Name}→{Destination} steps={path.Length} firstHop={path[path.Length - 1].Name}", LogCat.Ai);
-
-            _route = new Stack<DijkstraWaypoint>(path);
+            Logger.Log($"[GoToWp] {NpcInstance.GetName(NpcNameSlot.Slot0)}: path {currentWaypoint.Name}→{Destination} steps={_route.Count} firstHop={_route.Peek().Name}", LogCat.Ai);
 
             base.Start();
         }

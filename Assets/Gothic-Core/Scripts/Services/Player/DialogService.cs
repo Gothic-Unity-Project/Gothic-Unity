@@ -15,6 +15,7 @@ using Gothic.Core.Services;
 using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Player;
+using Gothic.Core.Services.Vm;
 using Gothic.Core.Services.World;
 using Reflex.Attributes;
 using UnityEngine;
@@ -30,6 +31,7 @@ namespace Gothic.Core.Manager
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ContextDialogService _contextDialogService;
         [Inject] private readonly NpcService _npcService;
+        [Inject] private readonly VmService _vmService;
         [Inject] private readonly SaveGameService _saveGameService;
         [Inject] private readonly UnityMonoService _unityMonoService;
         [Inject] private readonly TradeService _tradeService;
@@ -482,6 +484,28 @@ namespace Gothic.Core.Manager
             Object.Destroy(MobDialogAnchor);
             MobDialogAnchor = null;
             GlobalEventDispatcher.MobDialogEnded.Invoke();
+        }
+
+        /// <summary>
+        /// Calls a script function with self = hero and runs what it queued on him - in VR nothing else runs the
+        /// hero's queue. E.g. PLAYER_MOB_MISSING_ITEM (B_Say_Overlay "$MISSINGITEM"), G2's dig spot B_SCGetTreasure_S1
+        /// (B_Say_Overlay "$FOUNDTREASURE" - "I think I found something"). False if the function is missing or failed.
+        /// What scenes queued on him before and nobody played (a cutscene's turns and waits) is dropped first, like
+        /// PrepareMobDialog does: it ran in front of this function's lines.
+        /// </summary>
+        public bool CallAsHeroAndRunQueue(string functionName, LogCat cat)
+        {
+            var heroQueue = _npcService.GetHeroContainer()?.Props.AnimationQueue;
+            if (!_isHeroQueueRunning && heroQueue is { Count: > 0 })
+            {
+                Logger.Log($"[Dialog] {heroQueue.Count} action(s) nobody played are dropped from the hero's queue " +
+                           $"before {functionName}.", LogCat.Dialog);
+                heroQueue.Clear();
+            }
+
+            var isCalled = _vmService.CallAsHero(functionName, cat);
+            RunHeroQueue();
+            return isCalled;
         }
 
         /// <summary>
