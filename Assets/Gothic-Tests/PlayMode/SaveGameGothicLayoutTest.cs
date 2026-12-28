@@ -182,6 +182,12 @@ namespace Gothic.Tests.PlayMode
                     Assert.IsTrue(IsInArmorSlot(npc, item.Instance),
                         $"{name}: NPC >{npc.Name}< equipped armor >{item.Instance}< isn't in ZS_TORSO/ZS_HELMET.");
             }
+
+            // The hero in fight mode with the weapon at the belt stands there with empty hands in Gothic.exe.
+            var handSlot = SaveGameInventoryDomain.GetHandSlotName((VmGothicEnums.WeaponState)npc.FightMode);
+            if (npc.Player && handSlot != null)
+                Assert.IsTrue(npc.FindSlot(handSlot) is { Used: true, Item: not null },
+                    $"{name}: fight mode {npc.FightMode} of the hero, but no weapon in {handSlot}.");
         }
 
         private static bool IsInArmorSlot(INpc npc, string itemInstance)

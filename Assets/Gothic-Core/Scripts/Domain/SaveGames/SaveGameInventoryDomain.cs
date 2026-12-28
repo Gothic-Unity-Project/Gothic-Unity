@@ -11,6 +11,7 @@ using Gothic.Core.Models.Vob;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
+using JetBrains.Annotations;
 using Reflex.Attributes;
 using ZenKit.Daedalus;
 using ZenKit.Vobs;
@@ -27,8 +28,9 @@ namespace Gothic.Core.Domain.SaveGames
     ///
     /// Gothic (every save, also of a world we left): a part of the inventory is packed (G1: per category, G2: one
     /// string), the rest are item objects with amount and the item's script flags (main flag | flags). Equipped ones
-    /// have ITEM_ACTIVE on top and are in their slot too (weapons ZS_SWORD, ..., armor ZS_TORSO). An item object
-    /// never is in packed as well. Only the object of a held weapon is an extra one in G2: the item stays in packed.
+    /// have ITEM_ACTIVE on top and are in their slot too (weapons ZS_SWORD, ..., the one drawn by fightMode in the
+    /// hand, armor ZS_TORSO). An item object never is in packed as well. Only the object of a monster's held weapon is
+    /// an extra one in G2: the item stays in packed.
     /// </summary>
     public class SaveGameInventoryDomain
     {
@@ -57,7 +59,8 @@ namespace Gothic.Core.Domain.SaveGames
 
         /// <summary>
         /// The NPC's inventory in Gothic's layout: each equipped item leaves packed and becomes an item object (in its
-        /// holster slot for a weapon). Returns the step which brings the runtime layout back (GothicSaveLayoutScope).
+        /// holster slot for a weapon, in the hand for the drawn one). Returns the step which brings the runtime layout
+        /// back (GothicSaveLayoutScope).
         /// Not undone for an NPC whose world we leave: its next visit converts it back (ToRuntimeLayout()).
         /// </summary>
         public Action ToGothicLayout(NpcContainer npc)
@@ -65,6 +68,15 @@ namespace Gothic.Core.Domain.SaveGames
             var vob = npc.Vob;
             var packed = vob.Packed.ToArray();
             var slots = new NpcSlotsSnapshot(vob);
+            var fightMode = vob.FightMode;
+
+            // Before the slots are filled: a drawn weapon uses the same one.
+            var hasFistModeWeapon = npc.HasFistModeWeapon();
+            var drawnWeapon = GetDrawnWeapon(npc);
+
+            // VR: the hero can hold a weapon he hasn't equipped. It's saved as inventory, so his hands are empty.
+            if (vob.Player && drawnWeapon == null && GetHandSlotName((VmGothicEnums.WeaponState)fightMode) != null)
+                vob.FightMode = (int)VmGothicEnums.WeaponState.NoWeapon;
 
             vob.ClearItems();
 
@@ -82,13 +94,15 @@ namespace Gothic.Core.Domain.SaveGames
                 var item = CreateEquippedItemObject(itemName, itemData, vob.Player);
                 vob.AddItem(item);
 
-                var slotName = GetSaveSlotName(itemData);
+                var slotName = itemData == drawnWeapon
+                    ? GetHandSlotName((VmGothicEnums.WeaponState)fightMode)
+                    : GetSaveSlotName(itemData);
                 if (slotName != null)
                     vob.PutIntoSlot(slotName, item);
             }
 
             // G1 has the held weapon's object in the item list too, instead of in packed.
-            if (!_contextGameVersionService.IsGothic2() && npc.HasFistModeWeapon())
+            if (!_contextGameVersionService.IsGothic2() && hasFistModeWeapon)
             {
                 var heldWeapon = vob.FindSlot(Constants.SlotRightHand).Item;
                 TryTakeOne(categories, heldWeapon.Instance);
@@ -104,13 +118,59 @@ namespace Gothic.Core.Domain.SaveGames
                 for (var i = 0; i < packed.Length; i++)
                     vob.SetPacked(i, packed[i]);
                 slots.Restore();
+                vob.FightMode = fightMode;
             };
         }
 
         /// <summary>
-        /// The oCNpc slot Gothic puts an equipped item object into: weapons into their holster slot, armor into
-        /// ZS_TORSO, helmets into ZS_HELMET (G1/G2 saves: every NPC wearing armor has it there). Gothic.exe dresses an
-        /// NPC from this slot when loading: without it every NPC of our save stood there without armor.
+        /// The equipped weapon the fight mode says is drawn, null if there is none. Monsters are in fist mode and never
+        /// have one (NpcContainerExtension.HasFistModeWeapon()).
+        /// </summary>
+        [CanBeNull]
+        private static ItemInstance GetDrawnWeapon(NpcContainer npc)
+        {
+            var fightMode = (VmGothicEnums.WeaponState)npc.Vob.FightMode;
+            if (GetHandSlotName(fightMode) == null)
+                return null;
+
+            // Some NPCs have two melee weapons equipped (G1 Buddler): the one in use wins.
+            return npc.Props.EquippedItems
+                .Where(i => IsWeaponOfFightMode(i, fightMode))
+                .OrderByDescending(i => i.Index == npc.Props.CurrentItem)
+                .FirstOrDefault();
+        }
+
+        private static bool IsWeaponOfFightMode(ItemInstance item, VmGothicEnums.WeaponState fightMode)
+        {
+            return (VmGothicEnums.ItemFlags)item.MainFlag switch
+            {
+                VmGothicEnums.ItemFlags.ItemKatNf => item.GetMeleeWeaponState() == fightMode,
+                VmGothicEnums.ItemFlags.ItemKatFf => item.GetRangedWeaponState() == fightMode,
+                _ => false
+            };
+        }
+
+        /// <summary>
+        /// The oCNpc slot of a drawn weapon, null if the fight mode has none. Melee: G1/G2 saves (hero, paladins). Bow
+        /// and crossbow: OpenGothic (MdlVisual::updateWeaponSkeleton), we have no Gothic save with a drawn one.
+        /// </summary>
+        [CanBeNull]
+        public static string GetHandSlotName(VmGothicEnums.WeaponState fightMode)
+        {
+            return fightMode switch
+            {
+                VmGothicEnums.WeaponState.W1H => Constants.SlotRightHand,
+                VmGothicEnums.WeaponState.W2H => Constants.SlotRightHand,
+                VmGothicEnums.WeaponState.Bow => Constants.SlotLeftHand,
+                VmGothicEnums.WeaponState.CBow => Constants.SlotRightHand,
+                _ => null
+            };
+        }
+
+        /// <summary>
+        /// The oCNpc slot Gothic puts an equipped item object into: sheathed weapons into their holster slot, armor
+        /// into ZS_TORSO, helmets into ZS_HELMET (G1/G2 saves: every NPC in armor has it there). Gothic.exe dresses
+        /// an NPC from this slot when loading: without it every NPC of our save stood there without armor.
         /// </summary>
         private static string GetSaveSlotName(ItemInstance itemData)
         {

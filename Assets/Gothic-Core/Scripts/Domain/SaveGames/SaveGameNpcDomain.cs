@@ -310,8 +310,9 @@ namespace Gothic.Core.Domain.SaveGames
 
         /// <summary>
         /// NPCs from a save game still need their instance constructor (name, voice, visuals, damage aren't saved).
-        /// The constructor also writes into the VOB (CreateInvItems, Npc_SetTalent*, attributes), which would double
-        /// inventories and reset progress. We keep the saved VOB values and copy them into the instance afterward.
+        /// The constructor also writes into the VOB (CreateInvItems, Npc_SetTalent*, attributes, the armor's
+        /// protection), which would double inventories and reset progress. We keep the saved VOB values and copy them
+        /// into the instance afterward.
         /// </summary>
         public void InitInstanceFromSave(NpcContainer npc, Action initInstance)
         {
@@ -321,6 +322,7 @@ namespace Gothic.Core.Domain.SaveGames
             var packed = vob.Packed.ToArray();
             var talents = ReadTalentsByType(vob);
             var attributes = vob.Attributes.ToArray();
+            var protection = vob.Protection.ToArray();
             var level = vob.Level;
             var xp = vob.Xp;
             var xpNextLevel = vob.XpNextLevel;
@@ -338,6 +340,8 @@ namespace Gothic.Core.Domain.SaveGames
             vob.SetTalentsByType(talents);
             for (var i = 0; i < attributes.Length; i++)
                 vob.SetAttribute(i, attributes[i]);
+            for (var i = 0; i < protection.Length; i++)
+                vob.SetProtection(i, protection[i]);
             vob.Level = level;
             vob.Xp = xp;
             vob.XpNextLevel = xpNextLevel;
