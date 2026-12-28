@@ -86,6 +86,7 @@ namespace Gothic.Core.Services.Npc
             // Scripts (B_KillNpc), drowning and damage zones kill with or without the combat system.
             GlobalEventDispatcher.HitPointsDepleted.AddListener(OnHitPointsDepleted);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldSceneLoaded);
 
             if (!_configService.Dev.EnableCombatSystem)
                 return;
@@ -554,6 +555,20 @@ namespace Gothic.Core.Services.Npc
         {
             _knockoutDomain.CancelHeroRecovery();
             _contextInteractionService.UnlockPlayer(PlayerLocks.Knockout | PlayerLocks.Death);
+        }
+
+        private void OnWorldSceneLoaded()
+        {
+            _knockoutDomain.LayLoadedHeroDown(_npcService.GetHeroContainer());
+        }
+
+        /// <summary>
+        /// Called by WorldScene once the world is visible: a hero loaded knocked out lies until his recovery time is
+        /// over.
+        /// </summary>
+        public void OnWorldReady()
+        {
+            _knockoutDomain.StartLoadedHeroKnockout(_npcService.GetHeroContainer());
         }
 
         private bool IsInCurrentDialog(NpcContainer npc)

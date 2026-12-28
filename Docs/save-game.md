@@ -46,6 +46,7 @@ Everything Gothic's format can hold is stored in it (loading original saves stay
 | Weapon a goblin/skeleton only holds (`Npc_SetToFightMode`; `fightMode` 1) | slot `ZS_RIGHTHAND`, `inInv`. G1: item object with `ITEM_ACTIVE`, not in `packed`. G2: stays in `packed`, the slot has its own object with `ITEM_NFOCUS`. At runtime the same slot and object (filled by the constructor, `NpcInventoryService.HoldFistModeWeapon()`), not equipped; only G1's move from `packed` into the item list is done when saving |
 | Routine, waypoint | oCNpc `CurrentRoutine` (`NpcRoutineService`), `ScriptWaypoint` (`AiHandler`) |
 | AI state started by `AI_StartState` (attack, flee, unconscious, ...) | oCNpc `curState` with `isRtnState` = false. Loading makes it the next state, it restarts from its start function like in Gothic (`SaveGameNpcDomain.ContinueSavedState()`). Not `ZS_Talk` |
+| Hero knocked out | oCNpc `curState` `ZS_UNCONSCIOUS`, valid, index -4 like Gothic (`NpcKnockoutDomain`); cleared when he gets up. Loading lays him down before the NPCs act, his recovery time starts once the world is visible |
 | NPC target (`Npc_SetTarget`) | oCNpc `enemy` reference (`SaveGameWorldDomain.StoreTargets()`): NPCs of the same save and the hero (while saving) |
 | Dead NPCs | HP <= 0 (`BsDead` is set when loading, they lie on the ground: `S_DeadB`) |
 | Items in the world (taken, dropped, moved) | world VOB tree (`WorldContainer.Vobs`), position from the item's body |
