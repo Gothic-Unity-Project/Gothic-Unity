@@ -39,6 +39,7 @@ script (e.g. CRAFTINGVIEW_SHOW)
 | `Render_AddViewPrio` | a `RenderItem` block for our view, the view counts as open (LeGo draws listed views) |
 | `Render_OpenView/CloseView/Remove` | on our entries; `Remove` deletes the view too, like LeGo |
 | `Itm_GetPtr` | `VmLeGoItemDomain`: C_Item fields copied to their offsets, so `C_Item` and Ikarus' `oCItem` read |
+| `Hlp_GetInstanceID(_^(ptr))` | the item's instance for an `Itm_GetPtr` block (`VmVirtualMemory.SetInstanceId`), also in `oCItem.instanz` |
 
 The `RenderItem` block has `view`, `inst`, `view_open`, `itmPtr` (non-zero for items) written, so script code reading
 it works (KM's `Render_Top`). Not done: LeGo's `View_*` handle API (its views go to LeGo's own functions, nothing is

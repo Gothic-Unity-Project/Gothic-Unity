@@ -57,6 +57,11 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
         }
 
 
+        /// <summary>
+        /// The door or chest of this lock.
+        /// </summary>
+        public VobContainer Lockable => _lockable;
+
         private void Start()
         {
             var vobLoader = GetComponentInParent<VobLoader>();
@@ -126,6 +131,17 @@ namespace Gothic.VR.Adapters.Vob.LockPicking
             _nextLockedCommentTime = Time.time + _lockedCommentCooldown;
             _hapticsService.Vibrate(side, VrHapticPreset.Info);
             _mobLockService.HeroSayLocked(_lockable.Vob);
+        }
+
+        /// <summary>
+        /// A spell opened the lock (The Chronicles Of Myrtana's pick-lock scroll: its script cleared the lock,
+        /// VRRuneCaster) - like a key, the door/lid is free and swings open. The script played the sound.
+        /// </summary>
+        public void OnOpenedBySpell(VrHandSide side)
+        {
+            Logger.Log($"[Lock] '{_lockable.Vob.Name}' opened by a spell.", LogCat.VR);
+            GlobalEventDispatcher.LockPickComboFinished.Invoke(null, _lockable, (int)side);
+            UnlockAndPushOpen();
         }
 
         private void OnTriggerEnter(Collider other)

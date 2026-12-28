@@ -38,6 +38,13 @@ namespace Gothic.Core.Services.Player
         /// another one is or the world changes. Used by its "kill".
         /// </summary>
         public NpcContainer FocusNpc;
+
+        /// <summary>
+        /// The locked door or chest the hero's spell aims at while he casts it, null otherwise - the engine's focus_vob
+        /// for a spell with mob targets (The Chronicles Of Myrtana's pick-lock, VR: VRRuneCaster). The scripts read it
+        /// as the player's focus mob (VmIkarusLeGoDomain).
+        /// </summary>
+        public VobContainer SpellFocusMob;
         public NpcContainer HeroContainer { get; private set; }
         
         
@@ -74,7 +81,11 @@ namespace Gothic.Core.Services.Player
             
             GlobalEventDispatcher.ZenKitBootstrapped.AddListener(OnZenKitBootstrapped);
             GlobalEventDispatcher.LoadGameStart.AddListener(ResetDrowning);
-            GlobalEventDispatcher.WorldSceneLoaded.AddListener(() => FocusNpc = null);
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(() =>
+            {
+                FocusNpc = null;
+                SpellFocusMob = null;
+            });
         }
 
         private void OnZenKitBootstrapped()

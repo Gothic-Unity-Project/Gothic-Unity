@@ -20,6 +20,10 @@ namespace Gothic.Core.Const
         // CGameManager::ApplySomeSettings and its end: the engine runs it when the options menu closes.
         public static readonly int[] ApplySomeSettings = { 0x4276B0, 0x42926A };
 
+        // Inside oCZoneMusic's zone processing, where the new theme's name (EDX) is known: The Chronicles Of Myrtana
+        // hook it (ONZONEMUSICCHANGEDHOOK).
+        public const int ZoneMusicChanged = 0x6407C2;
+
         // oCNpc::player (Ikarus' oCNpc__player): the pointer to the player's oCNpc.
         public const int PlayerPointer = 11216516;
 

@@ -15,6 +15,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
     /// frame of S_RELAX (the engine's reload animation) with the string farthest forward at the prod. In between the
     /// vertices are blended - the string follows the pulling hand.
     /// The string's middle (nock) = the vertex moving farthest between the two shapes.
+    /// A lever (a repeating crossbow, e.g. The Chronicles of Myrtana's southerner's crossbow): a second part that moves
+    /// in the same shapes, away from the string's path - its tip = its vertex moving farthest.
     /// </summary>
     public class VRCrossbowString : MonoBehaviour
     {
@@ -27,6 +29,11 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private Vector3[] _firedVertices;
         private Vector3[] _currentVertices;
         private int _nockIndex = -1;
+        private int _leverIndex = -1;
+
+        // A lever's vertices stay this far (m) from the string's path; it moves at least this much (m).
+        private const float _leverMinDistanceFromString = 0.1f;
+        private const float _leverMinTravel = 0.05f;
         private bool _isInitialized;
 
         /// <summary>
@@ -45,6 +52,15 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         public Vector3 CockedNockLocal => _cockedVertices[_nockIndex];
         public Vector3 FiredNockLocal => _firedVertices[_nockIndex];
         public Vector3 CurrentNockLocal => Vector3.Lerp(FiredNockLocal, CockedNockLocal, Progress);
+
+        /// <summary>
+        /// The shapes move a lever too (see the class summary).
+        /// </summary>
+        public bool HasLever => _leverIndex >= 0;
+
+        public Vector3 CockedLeverLocal => _cockedVertices[_leverIndex];
+        public Vector3 FiredLeverLocal => _firedVertices[_leverIndex];
+        public Vector3 CurrentLeverLocal => Vector3.Lerp(FiredLeverLocal, CockedLeverLocal, Progress);
 
         private void Awake()
         {
@@ -98,6 +114,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 return;
             }
 
+            FindLever();
+
             _mesh = Instantiate(_originalMesh);
             _mesh.name = $"{_originalMesh.name} (VR crossbow)";
             _mesh.MarkDynamic();
@@ -105,8 +123,36 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _currentVertices = new Vector3[_cockedVertices.Length];
             ApplyShape();
 
+            var leverText = HasLever
+                ? $", lever travel {Vector3.Distance(CockedLeverLocal, FiredLeverLocal):F2} m (vertex {_leverIndex})"
+                : "";
             Logger.Log($"[VRCrossbowString] {visual}: string travel {Mathf.Sqrt(bestDistance):F2} m (vertex " +
-                       $"{_nockIndex})", LogCat.VR);
+                       $"{_nockIndex}){leverText}", LogCat.VR);
+        }
+
+        /// <summary>
+        /// The lever's tip: the vertex moving farthest among those away from the string's path. Once, in Init.
+        /// </summary>
+        private void FindLever()
+        {
+            var bestTravel = _leverMinTravel;
+            for (var i = 0; i < _cockedVertices.Length; i++)
+            {
+                var travel = Vector3.Distance(_cockedVertices[i], _firedVertices[i]);
+                if (travel <= bestTravel || DistanceToStringPath(_cockedVertices[i]) < _leverMinDistanceFromString ||
+                    DistanceToStringPath(_firedVertices[i]) < _leverMinDistanceFromString)
+                    continue;
+                bestTravel = travel;
+                _leverIndex = i;
+            }
+        }
+
+        private float DistanceToStringPath(Vector3 point)
+        {
+            var fired = _firedVertices[_nockIndex];
+            var way = _cockedVertices[_nockIndex] - fired;
+            var t = Mathf.Clamp01(Vector3.Dot(point - fired, way) / way.sqrMagnitude);
+            return Vector3.Distance(point, fired + way * t);
         }
 
         public void SetProgress(float progress)

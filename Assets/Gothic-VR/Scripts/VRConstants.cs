@@ -303,6 +303,10 @@ namespace Gothic.VR
 
             // Crossbow: seconds it reloads by itself with the Immersion option "Crossbow" (crossbowReload) off.
             public const float CrossbowReloadSeconds = 1.5f;
+
+            // Crossbow burst (a crossbow script with range > 1, ProjectileService.GetBurstShots): seconds between the
+            // bolts of one trigger press.
+            public const float CrossbowBurstIntervalSeconds = 0.15f;
         }
 
         /// <summary>
@@ -382,6 +386,14 @@ namespace Gothic.VR
 
             // Spell targeting: the sight ray to the found NPC ends this far (m) in front of its surface.
             public const float SpellTargetSurfaceTolerance = 0.05f;
+
+            // A spell aimed at doors and chests (The Chronicles Of Myrtana's pick-lock, VRRuneCaster) takes the locked
+            // one the head looks at or the rune hand points at within this half angle (degrees), or the spell's
+            // targetCollectAzi if that is wider. Self-tuned for VR: a hand points less exactly than Gothic's focus.
+            public const float SpellMobFocusMinAngle = 30f;
+
+            // ...within the spell's targetCollectRange, this far (m) if it has none.
+            public const float SpellMobFocusDefaultRange = 5f;
         }
 
         /// <summary>

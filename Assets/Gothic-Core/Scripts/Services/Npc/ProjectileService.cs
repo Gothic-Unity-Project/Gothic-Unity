@@ -44,6 +44,19 @@ namespace Gothic.Core.Services.Npc
 
 
         /// <summary>
+        /// Bolts one shot fires: a crossbow whose script sets C_Item.range above 1 shoots that many in a burst.
+        /// The Chronicles of Myrtana (a Gothic 2 mod) does it with a LeGo hook on oCNpc::DoShootArrow
+        /// (DoShootArrow_Hook: no reload animation while range counts down); its southerner's crossbow sets range = 3.
+        /// Vanilla crossbows leave range at 0, so they shoot one.
+        /// </summary>
+        public int GetBurstShots(ItemInstance weapon)
+        {
+            if (weapon == null || !weapon.IsCrossbow())
+                return 1;
+            return Mathf.Max(1, weapon.Range);
+        }
+
+        /// <summary>
         /// The weapon's munition item (C_Item.munition). Bows shoot arrows, crossbows bolts - fallback by weapon flag.
         /// </summary>
         public ItemInstance GetMunition(ItemInstance weapon)

@@ -47,6 +47,10 @@ namespace Gothic.Core.Adapters.UI.Menus
             "MENU_NEW_GAME", "MENU_WIRKLICH_NEUES", "MENU_PLAY_SELECT"
         };
 
+        // A mod's further page of an options menu we have a prefab for, shown with the generic menu: The Chronicles Of
+        // Myrtana's second game options page ("Dalej": unread documents, summon bar, vomiting, untasted dishes).
+        private static readonly HashSet<string> _genericOptionPages = new() { "MENU_OPT_GAME_PAGE2" };
+
         private Dictionary<string, GameObject> _menuList = new();
         private string _currentMenu;
         // MENU_MAIN, or a mod's own menu for the running game (GetRootMenuName).
@@ -186,9 +190,10 @@ namespace Gothic.Core.Adapters.UI.Menus
             if (go != null)
                 return go;
 
-            // The menus of a mod's new game (difficulty, its options, "are you sure?") get the generic look, the
-            // original games' menus stay as they are.
-            if (newGameMenuNames.Contains(menuName) && !_skippedNewGameMenus.Contains(menuName))
+            // The menus of a mod's new game (difficulty, its options, "are you sure?") and a mod's further options
+            // pages get the generic look, the original games' menus stay as they are.
+            if ((newGameMenuNames.Contains(menuName) && !_skippedNewGameMenus.Contains(menuName)) ||
+                _genericOptionPages.Contains(menuName))
             {
                 Logger.Log($"[MenuHandler] No prefab for >{menuName}< - shown with the generic menu", LogCat.Ui);
                 return _resourceCacheService.TryGetPrefabObject($"Prefabs/UI/Menus/{_genericMenuPrefabName}",

@@ -27,6 +27,13 @@ namespace Gothic.Core.Models.Npc
         public List<DialogOption> CurrentOptions = new();
 
         /// <summary>
+        /// Choices a script gave another info than the one running (info symbol index -> choices). Like the engine
+        /// keeps them on that info, they come up once it is picked (The Chronicles Of Myrtana: Folkard's SQ109 info
+        /// fills its own choices and those of DIA_Folkard_SQ109_TakeQuest). Kept until that info clears them.
+        /// </summary>
+        public readonly Dictionary<int, List<DialogOption>> OtherInfoOptions = new();
+
+        /// <summary>
         /// The dialog box shows the choices - nobody talks.
         /// </summary>
         public bool IsChoosing;
@@ -51,6 +58,7 @@ namespace Gothic.Core.Models.Npc
             WasPlayerInitiated = false;
             CurrentInstance = null;
             CurrentOptions.Clear();
+            OtherInfoOptions.Clear();
             GestureCount = 0;
             CurrentDialogNpc = null;
             IsChoosing = false;

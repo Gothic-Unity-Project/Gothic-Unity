@@ -59,6 +59,36 @@ namespace Gothic.Core.Services.Npc
             }
         }
 
+        /// <summary>
+        /// The Chronicles Of Myrtana 2.0 (Gothic 2 mod) locks the loot of its traders and of the hero's party members
+        /// (the ship's crew in the prologue): C_IsUnlootable(npc), asked by its hooks on the engine's plundering
+        /// (oCNpc::DropUnconscious, oCNpc::OpenDeadNpc) - they don't run here. Games without it: everybody can be
+        /// robbed.
+        /// </summary>
+        public bool IsUnlootable(NpcContainer npc)
+        {
+            var vm = _gameStateService.GothicVm;
+            if (npc?.Instance == null ||
+                !vm.HasSignature(DaedalusConst.CIsUnlootable, typeof(int), typeof(NpcInstance)))
+                return false;
+
+            try
+            {
+                if (vm.Call<int, NpcInstance>(DaedalusConst.CIsUnlootable, npc.Instance) == 0)
+                    return false;
+            }
+            catch (System.Exception e)
+            {
+                Logger.LogWarningOnce("NpcInventory.IsUnlootable", $"[NpcInventoryService] " +
+                    $"{DaedalusConst.CIsUnlootable} failed: {e.Message} - looting allowed (logged once).", LogCat.Npc);
+                return false;
+            }
+
+            Logger.Log($"[NpcInventoryService] {npc.Instance.GetName(NpcNameSlot.Slot0)} can't be looted " +
+                       $"({DaedalusConst.CIsUnlootable})", LogCat.Npc);
+            return true;
+        }
+
 
         public void ExtEquipItem(NpcInstance npc, int itemId)
         {

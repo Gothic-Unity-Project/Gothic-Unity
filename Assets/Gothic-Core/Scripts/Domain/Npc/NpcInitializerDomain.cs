@@ -50,7 +50,6 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly NpcLookService _npcLookService;
 
-        
         public GameObject RootGo;
         private readonly List<(NpcContainer npc, string spawnPoint)> _tmpWldInsertNpcData = new();
         private readonly Collider[] _spawnCheckHits = new Collider[16];
@@ -82,7 +81,8 @@ namespace Gothic.Core.Domain.Npc
 
             foreach (var vobNpc in saveGameNpcs)
             {
-                // Update the progress bar and check if we need to wait for the next frame now (As some conditions skip -continue- end of loop and would skip check)
+                // Update the progress bar and check if we need to wait for the next frame now (As some conditions
+                // skip -continue- end of loop and would skip check)
                 loading.Tick();
                 await _frameSkipperService.TrySkipToNextFrame();
 
@@ -119,7 +119,8 @@ namespace Gothic.Core.Domain.Npc
         ///     Wld_InsertNpc(GRD_282_Nek,"");
         ///     var C_NPC nek;
         ///     nek = Hlp_GetNpc(GRD_282_Nek);
-        /// --> We need to provide the NpcInstance for Hlp_GetNpc() already during fill up time. Even if we don't have a working mesh etc.
+        /// --> We need to provide the NpcInstance for Hlp_GetNpc() already during fill up time. Even if we don't have a
+        ///     working mesh etc.
         /// --> Otherwise we get a NPE.
         /// --> We will fill the NpcCache with proper values later.
         /// </summary>
@@ -152,7 +153,8 @@ namespace Gothic.Core.Domain.Npc
         /// Spawns an NPC during gameplay (not during world loading), e.g. by the Marvin spawn cheat.
         /// The NPC is lazy loaded like all others: its mesh is created once the culling marks it visible.
         /// </summary>
-        public GameObject SpawnNpcRuntime(int npcIndex, Vector3 position, Quaternion rotation, NpcInstance summonedBy = null)
+        public GameObject SpawnNpcRuntime(int npcIndex, Vector3 position, Quaternion rotation,
+            NpcInstance summonedBy = null)
         {
             var container = AllocZkInstance(npcIndex);
             container.SummonedBy = summonedBy;
@@ -200,11 +202,13 @@ namespace Gothic.Core.Domain.Npc
                 Props = new()
             };
             
-            // We reference our object as user data to retrieve it whenever a Daedalus External provides an NpcInstance as input.
+            // We reference our object as user data to retrieve it whenever a Daedalus External provides an NpcInstance
+            // as input.
             // With this, we can always switch between our Gothic data and ZenKit data.
             npcInstance.UserData = userDataObject;
 
-            // IMPORTANT!: NpcInstance.UserData stores a weak pointer. i.e., if we do not store the local variable, it would get removed.
+            // IMPORTANT!: NpcInstance.UserData stores a weak pointer. i.e., if we do not store the local variable, it
+            // would get removed.
             _multiTypeCacheService.NpcCache.Add(userDataObject);
 
             return userDataObject;
@@ -221,28 +225,33 @@ namespace Gothic.Core.Domain.Npc
             
             if(Vm.GetSymbolByName("STARTUP_GLOBAL") != null)
                 _gameStateService.GothicVm.Call("STARTUP_GLOBAL");
+            // Before the world's NPCs are made (their scripts read the global variables).
+            GlobalEventDispatcher.StartupGlobalCalled.Invoke();
             
             // Inside Startup.d, it's always STARTUP_{MAPNAME} and INIT_{MAPNAME}
-            // FIXME - Inside Startup.d some Startup_*() functions also call Init_*() some not. How to handle properly? (Force calling it here? Even if done twice?)
+            // FIXME - Inside Startup.d some Startup_*() functions also call Init_*() some not. How to handle properly?
+            // (Force calling it here? Even if done twice?)
             _gameStateService.GothicVm.Call($"STARTUP_{_saveGameService.CurrentWorldName.ToGothicWorldName()}");
 
             CallInitScripts(); // call init as well, as per opengothic
         }
 
         /// <summary>
-        /// NPCs that stand in the world file itself instead of a STARTUP_* script (ResourceCacheService.GetWorldFileNpcs).
+        /// NPCs that stand in the world file itself instead of a STARTUP_* script
+        /// (ResourceCacheService.GetWorldFileNpcs).
         /// They are there before the scripts run, like in the engine.
         /// </summary>
         private void InsertWorldFileNpcs()
         {
-            foreach (var (instance, position) in _resourceCacheService.GetWorldFileNpcs(_saveGameService.CurrentWorldName))
+            var worldFileNpcs = _resourceCacheService.GetWorldFileNpcs(_saveGameService.CurrentWorldName);
+            foreach (var (instance, position) in worldFileNpcs)
             {
                 var symbol = Vm.GetSymbolByName(instance);
                 var point = _wayNetService.FindNearestWayPoint(position.ToUnityVector());
                 if (symbol == null || point == null)
                 {
-                    Logger.LogWarning($"NPC '{instance}' of the world file has no script or no waypoint near - skipped.",
-                        LogCat.Npc);
+                    Logger.LogWarning($"NPC '{instance}' of the world file has no script or no waypoint near - " +
+                                      "skipped.", LogCat.Npc);
                     continue;
                 }
 
@@ -264,6 +273,8 @@ namespace Gothic.Core.Domain.Npc
 
         private void CallInitScripts()
         {
+            // A loaded game has the saved variables now.
+            GlobalEventDispatcher.InitGlobalCalling.Invoke();
             if (Vm.GetSymbolByName("INIT_GLOBAL") != null)
                 Vm.Call("INIT_GLOBAL");
 
@@ -281,7 +292,8 @@ namespace Gothic.Core.Domain.Npc
 
             foreach ((NpcContainer npc, string spawnPoint) element in _tmpWldInsertNpcData)
             {
-                // Update the progress bar and check if we need to wait for the next frame now (As some conditions skip -continue- end of loop and would skip check)
+                // Update the progress bar and check if we need to wait for the next frame now (As some conditions
+                // skip -continue- end of loop and would skip check)
                 loading.Tick();
                 await _frameSkipperService.TrySkipToNextFrame();
 
@@ -337,7 +349,8 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
-        /// Basically the same logic as SaveGameAddLazyLoadingNearby() but we use the Routine's WP to get the position from.
+        /// Basically the same logic as SaveGameAddLazyLoadingNearby() but we use the Routine's WP to get the position
+        /// from.
         /// </summary>
         private void SaveGameAddLazyLoadingAnywhere(NpcContainer npc, string fallbackWayPoint)
         {
@@ -350,7 +363,8 @@ namespace Gothic.Core.Domain.Npc
             if (spawnPoint == null)
             {
                 Logger.LogWarning($"Cannot spawn NPC {npc.Instance.GetName(NpcNameSlot.Slot0)} as waypoint " +
-                                  $"{npc.Props.RoutineCurrent?.Waypoint}/{fallbackWayPoint} does not exist.", LogCat.Npc);
+                                  $"{npc.Props.RoutineCurrent?.Waypoint}/{fallbackWayPoint} does not exist.",
+                    LogCat.Npc);
                 Object.Destroy(go);
                 return;
             }
@@ -402,8 +416,9 @@ namespace Gothic.Core.Domain.Npc
 
         private void InitZkInstance(NpcContainer npc)
         {
-            // As we have our back reference between NpcInstance and NpcData, we can now initialize the object on ZenKit side.
-            // Lookups like Npc_SetTalentValue() will work now as NpcInstance.UserData() points to our object which stores the information.
+            // As we have our back reference between NpcInstance and NpcData, we can now initialize the object on
+            // ZenKit side. Lookups like Npc_SetTalentValue() will work now as NpcInstance.UserData() points to our
+            // object which stores the information.
             if (npc.Vob.IsRestored)
             {
                 _saveGameService.InitNpcInstanceFromSave(npc, () => Vm.InitInstance(npc.Instance));
@@ -414,7 +429,8 @@ namespace Gothic.Core.Domain.Npc
             }
 
             // NpcInstance is the initialized Daedalus Instance which contains initial data.
-            // Vob.Npc contains runtime information. If no runtime information is set (new game started / world entered for the first time), we use the initial data.
+            // Vob.Npc contains runtime information. If no runtime information is set (new game started / world
+            // entered for the first time), we use the initial data.
             if (npc.Vob.CurrentRoutine.IsNullOrEmpty())
             {
                 npc.Vob.CurrentRoutine = _gameStateService.GothicVm.GetSymbolByIndex(npc.Instance.DailyRoutine)!.Name;
@@ -424,9 +440,9 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
-        /// Mdl_SetModelScale like the engine (OpenGothic Npc::setScale): the NPC is shown and collides at the vob's model
-        /// scale - young and giant monster variants, the Shrink spell (ZS_MagicShrink scales a monster down). Not set (0)
-        /// is the normal size. Found on BoroBongo's branch.
+        /// Mdl_SetModelScale like the engine (OpenGothic Npc::setScale): the NPC is shown and collides at the vob's
+        /// model scale - young and giant monster variants, the Shrink spell (ZS_MagicShrink scales a monster down).
+        /// Not set (0) is the normal size. Found on BoroBongo's branch.
         /// </summary>
         public void ApplyModelScale(NpcContainer container)
         {
@@ -457,7 +473,8 @@ namespace Gothic.Core.Domain.Npc
             var newNpc = _resourceCacheService.TryGetPrefabObject(PrefabType.Npc, parent: lazyLoadGo)!;
             var props = npcData.Props;
 
-            // We set the root of Prefab as the new Root object. LazyLoading Root-GO isn't needed for anything, but it's name anymore.
+            // We set the root of Prefab as the new Root object. LazyLoading Root-GO isn't needed for anything, but
+            // it's name anymore.
             newNpc.name = "Root";
             npcData.Go = newNpc;
 
@@ -497,10 +514,10 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
-        /// The NPC's visual body changed (NpcVisualBodyChanged: an armor (un)equipped, Mdl_SetVisualBody) after its mesh
-        /// was built: the body is swapped on the existing skeleton, like the engine (G2 Greg putting on the farmer
-        /// clothes). Not built yet (lazy loading): InitNpc builds it from props.MdmName later. The hero is skipped - his
-        /// GameObject is the player rig, the VR hero body rebuilds itself.
+        /// The NPC's visual body changed (NpcVisualBodyChanged: an armor (un)equipped, Mdl_SetVisualBody) after its
+        /// mesh was built: the body is swapped on the existing skeleton, like the engine (G2 Greg putting on the
+        /// farmer clothes). Not built yet (lazy loading): InitNpc builds it from props.MdmName later. The hero is
+        /// skipped - his GameObject is the player rig, the VR hero body rebuilds itself.
         /// </summary>
         public void RebuildBody(NpcContainer npc)
         {
@@ -555,7 +572,8 @@ namespace Gothic.Core.Domain.Npc
         {
             var isPositionFound = false;
             var testRadius = 1f; // ~2x size of normal bounding box of an NPC.
-            // Some FP/WP are on a hill. The spawn check will therefore lift the location for a little to not interfere with world mesh collision check.
+            // Some FP/WP are on a hill. The spawn check will therefore lift the location for a little to not interfere
+            // with world mesh collision check.
             var groundControlDifference = new Vector3(0, 1f, 0);
             var initialSpawnPointGroundControl = positionToScan + groundControlDifference;
             // VR ledge grab points near the player's hands aren't in the way.
@@ -569,7 +587,8 @@ namespace Gothic.Core.Domain.Npc
 
             // Alternatively let's circle around the spawn point if multiple NPCs spawn onto the same one.
             // Circle around at least x-times.
-            // G1: Orc-dogs are in a big crowd. We therefore need to draw a location circle multiple times to spawn them all.
+            // G1: Orc-dogs are in a big crowd. We therefore need to draw a location circle multiple times to spawn them
+            // all.
             for (var currentRadius = testRadius; currentRadius <= testRadius * 2; currentRadius += testRadius)
             {
                 for (var angle = 0f; angle < 360f; angle += 36f)
@@ -587,8 +606,8 @@ namespace Gothic.Core.Domain.Npc
                 }
             }
 
-            Logger.LogError(
-                $"No suitable spawn point found for NPC at >{positionToScan}<. Circle search didn't find anything!", LogCat.Npc);
+            Logger.LogError($"No suitable spawn point found for NPC at >{positionToScan}<. Circle search didn't find " +
+                            "anything!", LogCat.Npc);
             return default;
         }
 

@@ -130,7 +130,8 @@ namespace Gothic.Core.Domain.Vm
                 return _support.LogInstantExternal(nameof(Hlp_GetInstanceID), -1, instance);
             }
 
-            var ret = instance.Index;
+            // An engine object of Ikarus/LeGo's memory (_^(Itm_GetPtr(ITMI_GOLD))) has no index of its own (-1).
+            var ret = VmVirtualMemory.TryGetInstanceId(instance, out var instanceId) ? instanceId : instance.Index;
             return _support.LogInstantExternal(nameof(Hlp_GetInstanceID), ret, instance);
         }
 

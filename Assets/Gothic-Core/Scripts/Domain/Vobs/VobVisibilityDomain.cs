@@ -84,9 +84,40 @@ namespace Gothic.Core.Domain.Vobs
             // forceRenderingOff like an object built hidden: its bounds still work.
             foreach (var renderer in go.GetComponentsInChildren<Renderer>(true))
                 renderer.forceRenderingOff = !isVisible;
+
+            var hasCollider = false;
             foreach (var collider in go.GetComponentsInChildren<Collider>(true))
-                if (!collider.isTrigger)
-                    collider.enabled = isColliding;
+            {
+                if (collider.isTrigger)
+                    continue;
+                collider.enabled = isColliding;
+                hasCollider = true;
+            }
+
+            if (isColliding && !hasCollider)
+                AddMeshColliders(go);
+        }
+
+        /// <summary>
+        /// An object of the world file without collision (cdDyn 0) is built without a collider. When a script makes it
+        /// collide later, it gets one now: The Chronicles Of Myrtana's magic quest MG102 shows ice floes on the moat
+        /// (MG102_ICE_01_LARGE: showVisual, cdStatic and cdDyn 0 in ARCHOLOS) after an ice spell - the hero fell
+        /// through them into the water.
+        /// </summary>
+        private static void AddMeshColliders(GameObject go)
+        {
+            var count = 0;
+            foreach (var filter in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (filter.sharedMesh == null)
+                    continue;
+                filter.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
+                count++;
+            }
+            // Not built yet (lazy loading): it is built with the collider, the VOB's cdDyn is set already.
+            if (count > 0)
+                Logger.Log($"[VobVisibility] '{go.name}' collides now - built without a collider, {count} added",
+                    LogCat.Vob);
         }
 
         private List<VobContainer> Find(string name)

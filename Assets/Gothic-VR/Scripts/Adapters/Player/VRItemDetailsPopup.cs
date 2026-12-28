@@ -6,6 +6,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Vm;
 using Gothic.VR.Interaction.Components;
 using Gothic.VR.Services;
 using Reflex.Attributes;
@@ -43,6 +44,7 @@ namespace Gothic.VR.Adapters.Player
         [Inject] private readonly ConfigService _configService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
+        [Inject] private readonly VmExternalService _vmExternalService;
 
         private VrInteractable _backpack;
         private bool _isCounter;
@@ -233,6 +235,8 @@ namespace Gothic.VR.Adapters.Player
             if (item == null)
                 return false;
 
+            // A mod's description function may change it (The Chronicles Of Myrtana: " (Niespróbowane)" dishes).
+            _vmExternalService.RefreshItemDescription(item);
             var title = string.IsNullOrEmpty(item.Description) ? item.Name : item.Description;
             var amount = container.Vob is IItem vobItem ? vobItem.Amount : 1;
 

@@ -165,6 +165,9 @@ namespace Gothic.Core.Domain
                 if (result.NpcFieldCount > 0)
                     Logger.Log($"[Ikarus] {result.NpcFieldCount} oCNpc field accesses read the NPC's C_NPC fields.",
                         LogCat.ZenKit);
+                if (result.NpcVariableCount > 0)
+                    Logger.Log($"[Ikarus] {result.NpcVariableCount} Hlp_GetNpc variables read the engine's oCNpc " +
+                               "fields from our memory.", LogCat.ZenKit);
                 return result.Data;
             }
             catch (Exception e)

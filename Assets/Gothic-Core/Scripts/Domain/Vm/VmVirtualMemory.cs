@@ -64,6 +64,8 @@ namespace Gothic.Core.Domain.Vm
         // ZenKit keeps every transient instance alive forever: one per address, not one per "ptr to instance".
         private readonly Dictionary<int, DaedalusInstance> _instances = new();
         private readonly Dictionary<int, int> _itemAddresses = new();
+        // The script instance an engine object in our memory stands for (SetInstanceId).
+        private readonly Dictionary<int, int> _instanceIds = new();
         private readonly Dictionary<DaedalusInstance, int> _gameObjectAddresses = new();
         private int _lastFieldAddress;
 
@@ -117,6 +119,7 @@ namespace Gothic.Core.Domain.Vm
 
             _mapped.Remove(address);
             RemoveStrings(address, block.Length);
+            _instanceIds.Remove(address);
             _heap.Remove(address);
             if (!_freeBySize.TryGetValue(block.Length, out var free))
                 _freeBySize[block.Length] = free = new Stack<int>();
@@ -390,8 +393,33 @@ namespace Gothic.Core.Domain.Vm
             if (address == 0)
                 return null;
             if (!_instances.TryGetValue(address, out var instance))
-                _instances[address] = instance = DaedalusInstance.CreateTransient(new MemoryInstance(address, this));
+            {
+                var memoryInstance = new MemoryInstance(address, this);
+                _instances[address] = instance = DaedalusInstance.CreateTransient(memoryInstance);
+                // ZenKit hands externals a new wrapper of the same native instance: its user data finds the address.
+                instance.UserData = memoryInstance;
+            }
             return instance;
+        }
+
+        /// <summary>
+        /// The block at this address is the engine object of a script instance (Itm_GetPtr: an oCItem of ITMI_GOLD).
+        /// Hlp_GetInstanceID on the instance _^ makes of it gives that instance, like the engine's oCItem::instanz.
+        /// </summary>
+        public void SetInstanceId(int address, int instanceIndex)
+        {
+            _instanceIds[address] = instanceIndex;
+        }
+
+        /// <summary>
+        /// The script instance behind an instance made by <see cref="InstanceAt"/>, set by
+        /// <see cref="SetInstanceId"/>. False for anything else - NPCs, items, ... of the game have their own index.
+        /// </summary>
+        public static bool TryGetInstanceId(DaedalusInstance instance, out int instanceIndex)
+        {
+            instanceIndex = -1;
+            return instance?.UserData is MemoryInstance memoryInstance &&
+                   memoryInstance.Memory._instanceIds.TryGetValue(memoryInstance.Address, out instanceIndex);
         }
 
         /// <summary>
@@ -525,6 +553,9 @@ namespace Gothic.Core.Domain.Vm
         {
             private readonly int _address;
             private readonly VmVirtualMemory _memory;
+
+            public int Address => _address;
+            public VmVirtualMemory Memory => _memory;
 
             public MemoryInstance(int address, VmVirtualMemory memory)
             {
