@@ -13,6 +13,7 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Dialog;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Coop;
 using Gothic.Core.Services.Npc;
 using Gothic.Core.Services.Player;
 using Gothic.Core.Services.World;
@@ -27,6 +28,7 @@ namespace Gothic.Core.Manager
 {
     public class DialogService
     {
+        [Inject] private readonly CoopService _coopService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ContextDialogService _contextDialogService;
         [Inject] private readonly NpcService _npcService;
@@ -96,6 +98,10 @@ namespace Gothic.Core.Manager
         /// </summary>
         public void StartDialog(NpcContainer npcContainer, bool initialDialogStarting)
         {
+            // Co-op spectator: only watches the host's dialogs (Docs/coop.md).
+            if (!_coopService.IsScriptAuthority)
+                return;
+
             var isFreeMovement = _heroHoldDomain.IsFreeMovementOn();
 
             // A dialog closed in between (e.g. the NPC drew its weapon) isn't reopened by the NPC's queued
@@ -587,6 +593,7 @@ namespace Gothic.Core.Manager
         /// </summary>
         public void SkipCurrentDialogLine(NpcProperties props)
         {
+            GlobalEventDispatcher.NpcLineSkipped.Invoke();
 
             if (props.CurrentAction.GetType() == typeof(Output))
             {

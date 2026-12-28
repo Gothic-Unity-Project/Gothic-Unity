@@ -29,5 +29,6 @@ namespace Gothic.Core.Logging
         Debug,
         Achievements,
         Changelog,
+        Coop,
     }
 }

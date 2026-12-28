@@ -21,6 +21,7 @@ namespace Gothic.VR.Adapters.Context
         [Inject] private readonly ContextScreenshotService _contextScreenshotService;
         [Inject] private readonly ContextTradeService _contextTradeService;
         [Inject] private readonly ContextHeroBlockService _contextHeroBlockService;
+        [Inject] private readonly ContextCoopService _contextCoopService;
         [Inject] private readonly TextureService _textureService;
 
         protected override void RegisterControlModule(Controls controls)
@@ -38,6 +39,7 @@ namespace Gothic.VR.Adapters.Context
             _contextScreenshotService.SetImpl(new VRContextScreenshotService());
             _contextTradeService.SetImpl(new VRContextTradeService().Inject());
             _contextHeroBlockService.SetImpl(new VRContextHeroBlockService().Inject());
+            _contextCoopService.SetImpl(new VRContextCoopService().Inject());
 
             // Before TextureService.Init() (BootstrapService.InitPhase2) builds the trail material.
             _textureService.WeaponTrailOpacity = VRConstants.WeaponTrailOpacity;

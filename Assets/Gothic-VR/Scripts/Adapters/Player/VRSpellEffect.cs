@@ -23,6 +23,14 @@ namespace Gothic.VR.Adapters.Player
         public static GameObject Create(ItemInstance item, GameObject parent, DaedalusVm vm, VmCacheService vmCache,
             MeshService meshService, bool isGothicMotion, float fitRadius = 0f)
         {
+            return Create(item, parent, vm, vmCache, meshService, isGothicMotion, out _, fitRadius);
+        }
+
+        /// <param name="createdPfxName">The particle effect that was found and created (co-op shows the same).</param>
+        public static GameObject Create(ItemInstance item, GameObject parent, DaedalusVm vm, VmCacheService vmCache,
+            MeshService meshService, bool isGothicMotion, out string createdPfxName, float fitRadius = 0f)
+        {
+            createdPfxName = null;
             var namesSymbol = vm.GetSymbolByName("spellFXInstanceNames");
             var mfxName = item.Spell >= 0 ? namesSymbol?.GetString((ushort)item.Spell) : null;
             if (string.IsNullOrEmpty(mfxName))
@@ -51,6 +59,7 @@ namespace Gothic.VR.Adapters.Player
                 PrepareHeldEffect(effect, isGothicMotion);
                 if (isGothicMotion && fitRadius > 0f)
                     FitInto(effect, fitRadius);
+                createdPfxName = pfxName;
                 return effect;
             }
             return null;

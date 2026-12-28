@@ -4,6 +4,9 @@ namespace Gothic.VR
 {
     public static class VRConstants
     {
+        // Co-op: the other player's body (CoopAvatarView), loaded from the VR resources.
+        public const string CoopAvatarPrefab = "Prefabs/Coop/CoopAvatar";
+
         public static class IniNames
         {
             // Accessibility
