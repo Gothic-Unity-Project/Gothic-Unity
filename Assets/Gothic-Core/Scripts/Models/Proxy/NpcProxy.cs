@@ -55,7 +55,7 @@ namespace Gothic.Core.Models.Proxy
 
         /// <summary>
         /// Gothic's saves have no AI object for NPCs which were never inserted, and neither have we when we leave a
-        /// world (SaveGameNpcDomain.ToNeverInsertedLayout). A running NPC needs one. An existing one is kept.
+        /// world (SaveGameNpcLayoutDomain.ToNeverInsertedLayout). A running NPC needs one. An existing one is kept.
         /// </summary>
         public void EnsureAi()
         {

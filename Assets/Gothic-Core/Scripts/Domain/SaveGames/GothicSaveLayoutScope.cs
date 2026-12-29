@@ -22,7 +22,8 @@ namespace Gothic.Core.Domain.SaveGames
 
         private readonly SaveGameInventoryDomain _inventoryDomain = new SaveGameInventoryDomain().Inject();
         private readonly SaveGameVobDomain _vobDomain = new SaveGameVobDomain().Inject();
-        private readonly SaveGameNpcDomain _npcDomain = new SaveGameNpcDomain().Inject();
+        private readonly SaveGameOverlayDomain _overlayDomain = new SaveGameOverlayDomain().Inject();
+        private readonly SaveGameNpcLayoutDomain _npcLayoutDomain = new SaveGameNpcLayoutDomain().Inject();
         private readonly Stack<Action> _undoSteps = new();
 
 
@@ -32,7 +33,7 @@ namespace Gothic.Core.Domain.SaveGames
         public void ConvertNpc(NpcContainer npc)
         {
             _undoSteps.Push(_inventoryDomain.ToGothicLayout(npc));
-            _undoSteps.Push(_npcDomain.AddTalentOverlays(npc));
+            _undoSteps.Push(_overlayDomain.AddTalentOverlays(npc));
         }
 
         /// <summary>
@@ -40,7 +41,7 @@ namespace Gothic.Core.Domain.SaveGames
         /// </summary>
         public void ConvertFarNpc(NpcContainer npc)
         {
-            var undo = _npcDomain.ToNeverInsertedLayout(npc);
+            var undo = _npcLayoutDomain.ToNeverInsertedLayout(npc);
             if (undo != null)
                 _undoSteps.Push(undo);
         }
@@ -57,9 +58,9 @@ namespace Gothic.Core.Domain.SaveGames
             var hero = rootVobs.OfType<INpc>().FirstOrDefault(i => i.Player) ??
                        _gameStateService.GothicVm.GetHeroContainer()?.Vob;
             foreach (var npc in rootVobs.OfType<INpc>())
-                _undoSteps.Push(_npcDomain.ToGothicLayout(npc, true, hero));
+                _undoSteps.Push(_npcLayoutDomain.ToGothicLayout(npc, true, hero));
             foreach (var npc in farNpcs)
-                _undoSteps.Push(_npcDomain.ToGothicLayout(npc, false, hero));
+                _undoSteps.Push(_npcLayoutDomain.ToGothicLayout(npc, false, hero));
         }
 
         public void Dispose()

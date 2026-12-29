@@ -38,6 +38,7 @@ namespace Gothic.Core.Domain.SaveGames
         [Inject] private readonly ResourceCacheService _resourceCacheService;
 
         private readonly SaveGameNpcDomain _npcDomain = new SaveGameNpcDomain().Inject();
+        private readonly SaveGameNpcLayoutDomain _npcLayoutDomain = new SaveGameNpcLayoutDomain().Inject();
         private readonly SaveGameVobDomain _vobDomain = new SaveGameVobDomain().Inject();
 
 
@@ -267,7 +268,7 @@ namespace Gothic.Core.Domain.SaveGames
                 if (isSaving)
                     saveScope.ConvertFarNpc(npc);
                 else
-                    _npcDomain.ToNeverInsertedLayout(npc);
+                    _npcLayoutDomain.ToNeverInsertedLayout(npc);
             }
 
             StoreTargets(storedNpcs, isSaving, heroIndex);
