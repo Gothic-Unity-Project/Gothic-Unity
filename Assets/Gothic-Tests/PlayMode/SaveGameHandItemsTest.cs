@@ -131,7 +131,7 @@ namespace Gothic.Tests.PlayMode
                 .SetValue(_domain, value);
         }
 
-        private static string FindScripts(GameVersion version)
+        internal static string FindScripts(GameVersion version)
         {
             try
             {

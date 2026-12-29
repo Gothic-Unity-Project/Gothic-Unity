@@ -49,6 +49,7 @@ namespace Gothic.Core.Domain.Npc
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly NpcLookService _npcLookService;
+        [Inject] private readonly NpcHelperService _npcHelperService;
 
         
         public GameObject RootGo;
@@ -228,6 +229,10 @@ namespace Gothic.Core.Domain.Npc
             _gameStateService.GothicVm.Call($"STARTUP_{_saveGameService.CurrentWorldName.ToGothicWorldName()}");
 
             CallInitScripts(); // call init as well, as per opengothic
+
+            // Like Gothic, only for a world entered the first time. STARTUP_* created the NPCs before INIT_* filled the
+            // monsters' part of the guild table.
+            _npcHelperService.RefreshAttitudes("new world");
         }
 
         /// <summary>
@@ -374,9 +379,17 @@ namespace Gothic.Core.Domain.Npc
 
         private void InitNewInstance(NpcContainer npc)
         {
-            Vm.InitInstance(npc.Instance);
-            npc.Vob.CopyFromInstanceData(npc.Instance);
-            npc.IsInstanceInitialized = true;
+            try
+            {
+                Vm.InitInstance(npc.Instance);
+                npc.Vob.CopyFromInstanceData(npc.Instance);
+                npc.IsInstanceInitialized = true;
+            }
+            finally
+            {
+                // Also after a failed constructor: the NPC stays in the cache and is saved.
+                _npcHelperService.InitAttitude(npc);
+            }
         }
 
         private void InitZkInstance(NpcContainer npc)

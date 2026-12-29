@@ -31,7 +31,7 @@ unless a module is named. Decisions: `Docs/adr/2026-10-31-npc-ai-port.md`.
 | `Services/Npc/NpcAiService` | the `AI_*`/`Npc_*` externals' logic, perceptions (send, deliver, passive broadcast), AI queue, attitudes, the hero's weapon state perceptions |
 | `Domain/Npc/NpcTargetSelectionDomain` (owned by NpcAiService) | who an NPC fights or looks at: `Npc_GetNextTarget`, `UpdateEnemyNpc`, `FindClosestSensedBody` |
 | `Domain/Npc/HeroSpellStateDomain` (NpcAiService) | sleep/freeze spells on the hero |
-| `Services/Npc/NpcHelperService` | senses (`CanSenseNpc`, `CanSeeNpc`), perception ranges, person/guild attitude |
+| `Services/Npc/NpcHelperService` | senses (`CanSenseNpc`, `CanSeeNpc`), perception ranges; attitudes through its `Domain/Npc/NpcAttitudeDomain` (numbers towards the hero, their refresh: `Docs/save-game.md` > Attitudes) |
 | `Services/Npc/FightService` | how an NPC goes down: a hit (`FightHit`), hit points gone, knockout, death, finishing moves (the NPCs' and the hero's), the hero's death; the hero's prehit swing |
 | `Domain/Npc/HeroInterruptDomain` (FightService) | the hero cuts an NPC's move short: his swing (prehit) and his hit (the move ends, the next waits for the stumble: `NpcProperties.IsStumbling`) |
 | `Domain/Npc/FightRangeDomain` (FightService) | the engine's fight distance (`prefferedAttackDistance`: guild bases + weapon range): W-range, run stop, strike reach, `AI_GotoNpc` stop |

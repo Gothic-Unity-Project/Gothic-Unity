@@ -1,7 +1,6 @@
 using System;
 using Gothic.Core.Creator;
 using Gothic.Core.Models.Container;
-using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using JetBrains.Annotations;
 using Reflex.Attributes;
@@ -10,8 +9,8 @@ using ZenKit.Vobs;
 namespace Gothic.Core.Domain.SaveGames
 {
     /// <summary>
-    /// Gothic's save layout of NPCs around the hero (near) and in the NPC list (far): attitudes, visual, sleep and
-    /// routine flags, and no position for NPCs which were never inserted. Every conversion returns its undo step.
+    /// Gothic's save layout of NPCs around the hero (near) and in the NPC list (far): visual, sleep and routine
+    /// flags, and no position for NPCs which were never inserted. Every conversion returns its undo step.
     /// </summary>
     public class SaveGameNpcLayoutDomain
     {
@@ -111,22 +110,16 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
-        /// Like Gothic's save: attitudes as the value towards the hero (none set = the guild table), NPCs around the
-        /// hero (near) or in the NPC list (far) with Gothic's visual/sleep/routine flags. Returns the undo step.
+        /// Like Gothic's save: NPCs around the hero (near) or in the NPC list (far) with Gothic's visual/sleep/routine
+        /// flags. Returns the undo step.
         /// Far NPCs come in two kinds (SaveCompare dumps, G1 and G2): never inserted (position 0, see
         /// ToNeverInsertedLayout) and removed again by the spawn manager (their last position).
         /// </summary>
-        public Action ToGothicLayout(INpc vob, bool isNear, [CanBeNull] INpc hero)
+        public Action ToGothicLayout(INpc vob, bool isNear)
         {
-            var attitude = vob.Attitude;
-            var attitudeTemp = vob.AttitudeTemp;
             var showVisual = vob.ShowVisual;
             var sleepMode = vob.SleepMode;
             var startNewRoutine = vob.StartNewRoutine;
-
-            var effectiveAttitude = GetEffectiveAttitude(vob, hero);
-            vob.Attitude = effectiveAttitude;
-            vob.AttitudeTemp = attitudeTemp != (int)VmGothicEnums.Attitude.Null ? attitudeTemp : effectiveAttitude;
 
             // Values of Gothic's saves (SaveCompare dumps, G1 and G2):
             // near: visual false, sleep 1, new routine false; far never inserted: true, 0, true; far removed: false, 0,
@@ -138,27 +131,10 @@ namespace Gothic.Core.Domain.SaveGames
 
             return () =>
             {
-                vob.Attitude = attitude;
-                vob.AttitudeTemp = attitudeTemp;
                 vob.ShowVisual = showVisual;
                 vob.SleepMode = sleepMode;
                 vob.StartNewRoutine = startNewRoutine;
             };
-        }
-
-        /// <summary>
-        /// NpcHelperService.GetPermanentAttitude() towards the hero. The hero itself gets Gothic's neutral default.
-        /// </summary>
-        private int GetEffectiveAttitude(INpc vob, [CanBeNull] INpc hero)
-        {
-            if (vob.Attitude != (int)VmGothicEnums.Attitude.Null)
-                return vob.Attitude;
-
-            if (vob.Player || hero == null || !_gameStateService.HasGuildAttitudes(vob.Guild) ||
-                !_gameStateService.HasGuildAttitudes(hero.Guild))
-                return (int)VmGothicEnums.Attitude.Neutral;
-
-            return _gameStateService.GetGuildAttitude(vob.Guild, hero.Guild);
         }
     }
 }

@@ -18,6 +18,7 @@ Our saves also lived in a folder of their own, so a player had two separate sets
 4. **Original Gothic saves load in Gothic-Unity.** Chests, inventories, equipped weapons and armor, and the world continue as they were.
 5. **Saves of earlier Gothic-Unity versions are not loaded anymore.** Only our developers made them, and a game started again costs little. Not chosen: converting them on load, which would keep code for an old format alive in every later version.
 6. **Mistakes in the save library are fixed in the library.** We fix them in our own copy of it, reviewed by us first, and offer the fixes to its author later. Not chosen: working around them in our game code, where every workaround has to be remembered.
+7. **How a character feels about the hero is a value of its own, like in Gothic.** It is set again when the hero joins a guild or the story changes how the guilds stand to each other, and that also calms angry characters. Not chosen: guessing after loading which values came from the guilds, which gets it wrong whenever a character's own feeling happens to match his guild's.
 
 ## Consequences
 

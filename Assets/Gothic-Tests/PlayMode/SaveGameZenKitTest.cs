@@ -151,14 +151,14 @@ namespace Gothic.Tests.PlayMode
             return loaded.LoadWorld(worldName);
         }
 
-        private static Texture CreateThumbnail()
+        internal static Texture CreateThumbnail()
         {
             var builder = new TextureBuilder(4, 4);
             builder.AddMipmap(new byte[4 * 4 * 2], TextureFormat.R5G6B5);
             return builder.Build(TextureFormat.R5G6B5);
         }
 
-        private static World LoadWorld(GameVersion version, string worldName)
+        internal static World LoadWorld(GameVersion version, string worldName)
         {
             string root;
             try

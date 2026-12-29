@@ -22,6 +22,16 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// Npc_GetTrueGuild: the guild behind a disguise or transformation. It lives in the VOB only (Npc_SetTrueGuild,
+        /// a new NPC gets its constructor's guild). None (0) is the current guild.
+        /// </summary>
+        public static int GetTrueGuild(this NpcContainer npc)
+        {
+            var trueGuild = npc.Vob.GuildTrue;
+            return trueGuild != 0 ? trueGuild : npc.Instance.Guild;
+        }
+
+        /// <summary>
         /// Who a hit, knockout or kill counts for: what the hero's summon does counts as the hero's (ZS_Unconscious
         /// checks C_NpcIsHero(other): Buster's admission duel didn't go on after the hero's goblins beat him,
         /// witnesses see the hero as the attacker, a kill counts for the hero's achievements). Anyone else: the

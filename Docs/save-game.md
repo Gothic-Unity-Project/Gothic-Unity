@@ -41,6 +41,8 @@ Everything Gothic's format can hold is stored in it, so original saves load the 
 | State | Storage |
 |-------|---------|
 | Hero / NPC stats (level, xp, lp, attributes, protection, missions, hit chances, guild) | oCNpc VOB (`NpcProxy.CopyStatsFromInstance()`) |
+| True guild (`Npc_SetTrueGuild`) | oCNpc `guildTrue`, also at runtime (`NpcContainerExtension.GetTrueGuild()`) |
+| Attitude towards the hero (permanent, temporary) | oCNpc `attitude`, `tmpAttitude`, the same numbers as at runtime (see "Attitudes") |
 | AiVars | oCNpc VOB (`SaveGameNpcDomain.FlushAiVars()`; G1 50 values, G2 100) |
 | Inventory | oCNpc `packed` strings, items separated by `,` like Gothic (see "Gothic's save layout") |
 | Equipped items | oCNpc item list: one item object each (script flags + `ITEM_ACTIVE`), weapons also in their holster slot (`ZS_SWORD`, `ZS_LONGSWORD`, `ZS_BOW`, `ZS_CROSSBOW`, `inInv`) or, if `fightMode` says it's drawn, in the hand (`ZS_RIGHTHAND`, bow `ZS_LEFTHAND`), armor in `ZS_TORSO` (helmets `ZS_HELMET`): Gothic.exe dresses NPCs from that slot |
@@ -117,6 +119,21 @@ Chests: Gothic's own saves keep the .zen's initial `contains` next to the item o
 Leaving a world (level change) stores its state into its `WorldContainer` (`StoreCurrentWorldState()`). A revisit in
 the same session restores it like a save game (`IsWorldRestored`: no `STARTUP_*`, no world start triggers).
 
+## Attitudes
+
+Like Gothic, every NPC has two numbers towards the hero (permanent and temporary). Between two NPCs only the guild
+table counts. `NpcAttitudeDomain` (owned by `NpcHelperService`) writes them:
+
+- a new NPC gets its number from the guild table, unless its constructor sets one (G2's summoned monsters)
+- a refresh sets both numbers of every NPC in the current world from the guild table, by the true guilds. Anger is gone
+  then. It runs when the hero's true guild is set (`Npc_SetTrueGuild`), after `Wld_ExchangeGuildAttitudes`, and once a
+  world entered the first time is created
+- `Wld_SetGuildAttitude`, a new guild of another NPC and a transformation scroll don't refresh. While the hero is
+  transformed, NPCs judge him by the guild table and his current guild instead of their numbers
+
+Saving and loading don't touch the numbers. G1's `INIT_*` scripts exchange the guild table on every load, so loading
+calms angry NPCs; G2's don't, so they stay angry. NPCs of other visited worlds keep the numbers from when the hero left.
+
 ## World items: who owns an item?
 
 `GlobalEventDispatcher.StoreWorldStateStart` (before saving and before leaving a world) lets the platform decide by
@@ -184,6 +201,8 @@ Tests:
   without a matching fingerprint), slot folders and world names.
 - `Assets/Gothic-Tests/PlayMode/SaveGameGothicLayoutTest.cs`: every save of ours in the local installations has Gothic's
   layout.
+- `Assets/Gothic-Tests/PlayMode/NpcAttitudeTest.cs`: attitudes and true guild, refresh and save round trip (needs a
+  configured Gothic installation).
 - `Assets/Gothic-Tests/PlayMode/SaveGameHandItemsTest.cs`: items added for the hand are left out (needs a configured
   Gothic installation).
 

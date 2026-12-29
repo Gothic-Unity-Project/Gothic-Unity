@@ -68,11 +68,8 @@ namespace Gothic.Core.Adapters.UI.Menus
             var vob = hero.Vob;
             var instance = hero.Instance;
 
-            var guildId = hero.Props.TrueGuild != VmGothicEnums.Guild.GIL_NONE
-                ? (int)hero.Props.TrueGuild
-                : instance.Guild;
-
-            MenuItemCache[_itemNameGuild].go.GetComponentInChildren<TMP_Text>().text = _vmService.GetGuildName(guildId);
+            MenuItemCache[_itemNameGuild].go.GetComponentInChildren<TMP_Text>().text =
+                _vmService.GetGuildName(hero.GetTrueGuild());
             MenuItemCache[_itemNameLevel].go.GetComponentInChildren<TMP_Text>().text = instance.Level.ToString();
             MenuItemCache[_itemNameExp].go.GetComponentInChildren<TMP_Text>().text = instance.Exp.ToString();
             MenuItemCache[_itemNameLevelNext].go.GetComponentInChildren<TMP_Text>().text = instance.ExpNext.ToString();

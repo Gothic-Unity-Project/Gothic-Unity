@@ -35,6 +35,9 @@ UndrawWeapon.
 
 - `Npc_GetAttitude` = effective (temp) attitude. `Npc_GetPermAttitude` must return **only** the permanent one.
 - `Npc_SetPermAttitude` is a Daedalus helper that sets both perm and temp.
+- Every NPC has its own numbers towards the hero, never "unset". They follow the guild table only on a refresh
+  (`NpcAttitudeDomain`): `Npc_SetTrueGuild` on the hero, `Wld_ExchangeGuildAttitudes`, a world entered the first time.
+  `Wld_SetGuildAttitude` alone changes no existing NPC towards the hero.
 - The guild attitude table (`GIL_ATTITUDES` in `GUILDS.D`) covers human guilds only; monster-vs-monster needs
   explicit handling (e.g. summoner ↔ summon friendly).
 

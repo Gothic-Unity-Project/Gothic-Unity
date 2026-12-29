@@ -59,6 +59,7 @@ Attributes, protections, guild, level, XP and learn points exist in `NpcInstance
 vob. **The instance is the live one**: scripts write it without a callback (`hero.attribute[ATR_STRENGTH] += 5`). The
 vob's copy is for save games only, filled on saving and on leaving a world (`SaveGameNpcDomain.FlushInstanceToVob`).
 
+- Exception: the true guild and the attitudes live in the vob only (`npc.GetTrueGuild()`, `NpcAttitudeDomain`).
 - Read `npc.GetAttribute(NpcAttribute.X)` / `npc.Instance.*`, never `npc.Vob.GetAttribute` while playing.
 - Write attributes with `NpcService.SetAttribute` (health bar, hit numbers and weapon weight follow by event).
 - After calling a script that may change the hero's attributes (`B_GiveXP`, `B_DeathXP`) call
