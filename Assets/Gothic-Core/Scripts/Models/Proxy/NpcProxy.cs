@@ -79,7 +79,6 @@ namespace Gothic.Core.Models.Proxy
             };
             EventManager = new EventManager();
             ModelScale = Vector3.One;
-            // Until the instance constructor ran (NpcAttitudeDomain.InitAttitude).
             Attitude = (int)VmGothicEnums.Attitude.Null;
             AttitudeTemp = (int)VmGothicEnums.Attitude.Null;
             

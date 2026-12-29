@@ -273,12 +273,27 @@ namespace Gothic.Core.Domain.Vm
 
         public void Wld_ExchangeGuildAttitudes(string name)
         {
-            _npcHelperService.ExchangeGuildAttitudes(name);
+            var humanGguildAttitudes = _gameStateService.GothicVm.GetSymbolByName(name);
+
+            if (humanGguildAttitudes == null)
+                return;
+
+            // The scripts' matrix holds the human guilds only (e.g. 16x16 of all 42x42). A row is the guild itself, a
+            // column the other guild.
+            var humanGuildCount = _gameStateService.GuildHumanCount;
+            for (var row = 0; row < humanGuildCount; ++row)
+            {
+                for (var column = 0; column < humanGuildCount; ++column)
+                {
+                    var humanAttitudeIndex = row * humanGuildCount + column;
+                    _gameStateService.SetGuildAttitude(row, column,
+                        humanGguildAttitudes.GetInt((ushort)humanAttitudeIndex));
+                }
+            }
+
+            _npcHelperService.RefreshAttitudes($"guild table {name}");
         }
 
-        /// <summary>
-        /// Like Gothic, NPCs keep their attitude towards the hero until the next refresh (NpcAttitudeDomain).
-        /// </summary>
         public void Wld_SetGuildAttitude(int guild1, int attitude, int guild2)
         {
             _gameStateService.SetGuildAttitude(guild1, guild2, attitude);

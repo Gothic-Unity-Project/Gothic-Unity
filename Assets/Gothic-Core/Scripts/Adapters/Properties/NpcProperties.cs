@@ -192,9 +192,9 @@ namespace Gothic.Core.Adapters.Properties
         // Time.time of the last knockout - the swing that knocked him out doesn't finish him off (FightService).
         public float KnockedOutTime = float.MinValue;
 
-        // Hero only: a transformation scroll gave Instance.Guild the monster's guild (HeroTransformDomain).
+        public VmGothicEnums.Guild TrueGuild;
+        // Hero as a monster (HeroTransformDomain): NPCs judge him by the guild table, not by their own attitude.
         public bool IsTransformed;
-
         public float RefuseTalkTimer;
     }
 }

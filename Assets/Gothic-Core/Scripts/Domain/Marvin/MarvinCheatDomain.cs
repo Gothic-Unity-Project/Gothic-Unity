@@ -98,7 +98,8 @@ namespace Gothic.Core.Domain.Marvin
             var guild = guildSymbol.GetInt(0);
             var hero = _npcService.GetHeroContainer();
             hero.Instance.Guild = guild;
-            // Like the scripts' Npc_SetTrueGuild (NPC attitudes follow, the change is announced for achievements).
+            hero.Vob.GuildTrue = guild;
+            // Like the scripts' Npc_SetTrueGuild (also announces the guild change, e.g. for achievements).
             _npcAiService.ExtSetTrueGuild(hero.Instance, guild);
 
             Logger.Log($"[MarvinCheatDomain] Guild: hero guild set to {guildSymbolName} ({guild})", LogCat.Ui);

@@ -1621,22 +1621,23 @@ namespace Gothic.Core.Services.Npc
 
         public void ExtSetTrueGuild(NpcInstance npc, int guild)
         {
-            var container = npc?.GetUserData();
-            if (container?.Vob == null)
-            {
-                Logger.LogWarning($"[NpcAiService] Npc_SetTrueGuild({guild}) without an NPC - skipped", LogCat.Npc);
-                return;
-            }
-
-            _npcHelperService.SetTrueGuild(container, guild);
+            npc.GetUserData().Props.TrueGuild = (VmGothicEnums.Guild) guild;
+            npc.GetUserData().Vob.GuildTrue = guild;
 
             if (npc.IsHero(_gameStateService.GothicVm))
+            {
+                _npcHelperService.RefreshAttitudes($"hero's true guild is {guild}");
                 GlobalEventDispatcher.HeroTrueGuildChanged.Invoke(guild);
+            }
         }
 
         public int ExtGetTrueGuild(NpcInstance npc)
         {
-            return npc.GetUserData().GetTrueGuild();
+            var npcUserData = npc.GetUserData();
+            var npcGuild  = npcUserData.Props.TrueGuild;
+
+            return npcGuild == 0 ? // No True Guild
+                npc.Guild : (int)npcGuild;
         }
         
 

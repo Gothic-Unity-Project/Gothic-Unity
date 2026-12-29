@@ -5,7 +5,6 @@ using Gothic.Core.Adapters.Properties;
 using Gothic.Core.Adapters.Properties.Vobs;
 using Gothic.Core.Creator;
 using Gothic.Core.Const;
-using Gothic.Core.Domain.Npc;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
@@ -37,8 +36,6 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly WayNetService _wayNetService;
         [Inject] private readonly VobService _vobService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
-
-        private readonly NpcAttitudeDomain _attitudeDomain = new NpcAttitudeDomain().Inject();
 
         private const float _fpLookupDistance = 7f; // meter
         private static readonly int _raycastLayersToUse = 1 << Constants.DefaultLayer;
@@ -359,32 +356,79 @@ namespace Gothic.Core.Services.Npc
 
         public VmGothicEnums.Attitude GetPersonAttitude(NpcContainer self, NpcContainer other)
         {
-            return _attitudeDomain.GetPersonAttitude(self, other);
+            // A summon and its master are always friendly to each other — in BOTH directions and above
+            // every other rule: the summon's ZS_MM_Summoned sets Npc_SetAttitude(HOSTILE) (it fights
+            // everyone on its master's behalf), and the guild attitude table only covers human guilds,
+            // so monster-vs-monster falls back to hostile — a SkeletonMage (GIL_DEMON) would otherwise
+            // pick its own fresh GIL_SKELETON summons (spawned 2-5m away, closer than any real enemy)
+            // as targets, and the summons would then fight back. Vanilla gets this peace from
+            // engine-internal target filtering we don't replicate; SummonedBy is our equivalent, and every
+            // targeting path (GetNextTarget, UpdateEnemyNpc) already respects Friendly.
+            if (self.SummonedBy != null && other.Instance != null && self.SummonedBy.Index == other.Instance.Index)
+                return VmGothicEnums.Attitude.Friendly;
+            if (other.SummonedBy != null && self.Instance != null && other.SummonedBy.Index == self.Instance.Index)
+                return VmGothicEnums.Attitude.Friendly;
+
+            const int attNull = (int)VmGothicEnums.Attitude.Null;
+
+            // Like the engine (OpenGothic personAttitude), an NPC's own
+            // attitude (Npc_SetAttitude/Npc_SetTempAttitude) is its attitude towards the hero - between two NPCs only
+            // the guild table counts. Baal Parvez (friendly to the hero as a guide) was friendly to every lurker and
+            // scavenger too and never attacked them.
+            if ((!IsHero(self) && !IsHero(other)) || self.Props.IsTransformed || other.Props.IsTransformed)
+                return GetGuildAttitude(self.Instance.Guild, other.Instance.Guild);
+
+            var npc = IsHero(self) ? other : self;
+            if (npc.Vob.AttitudeTemp != attNull)
+                return (VmGothicEnums.Attitude)npc.Vob.AttitudeTemp;
+            return GetPermanentAttitude(self, other);
         }
 
+        /// <summary>
+        /// Npc_GetPermAttitude: the permanent attitude only, never the temporary one (ZS_Attack_End's hostile check).
+        /// Like the engine it is the NPC's attitude towards the hero; none set (Null, most G1 NPCs) or between two NPCs:
+        /// the guild table.
+        /// </summary>
         public VmGothicEnums.Attitude GetPermanentAttitude(NpcContainer self, NpcContainer other)
         {
-            return _attitudeDomain.GetPermanentAttitude(self, other);
+            if ((!IsHero(self) && !IsHero(other)) || self.Props.IsTransformed || other.Props.IsTransformed)
+                return GetGuildAttitude(self.Instance.Guild, other.Instance.Guild);
+
+            var npc = IsHero(self) ? other : self;
+            return npc.Vob.Attitude != (int)VmGothicEnums.Attitude.Null
+                ? (VmGothicEnums.Attitude)npc.Vob.Attitude
+                : GetGuildAttitude(self.Instance.Guild, other.Instance.Guild);
         }
 
-        public void InitAttitude(NpcContainer npc)
-        {
-            _attitudeDomain.InitAttitude(npc);
-        }
-
+        /// <summary>
+        /// Like Gothic, when the hero's true guild is set or the guild table exchanged: every NPC's attitude to him
+        /// comes from the table again, anger is gone.
+        /// </summary>
         public void RefreshAttitudes(string reason)
         {
-            _attitudeDomain.RefreshAttitudes(reason);
+            // G2 exchanges the table at boot already.
+            var hero = _gameStateService.GothicVm.GetHeroContainer();
+            if (hero == null)
+                return;
+
+            foreach (var npc in _multiTypeCacheService.NpcCache)
+            {
+                if (npc != hero)
+                    npc.Vob.Attitude = npc.Vob.AttitudeTemp =
+                        (int)GetGuildAttitude(npc.Vob.GuildTrue, hero.Vob.GuildTrue);
+            }
+
+            Logger.Log($"[Attitude] NPCs follow the guild table again: {reason}.", LogCat.Npc);
         }
 
-        public void SetTrueGuild(NpcContainer npc, int guild)
+        private VmGothicEnums.Attitude GetGuildAttitude(int selfGuild, int otherGuild)
         {
-            _attitudeDomain.SetTrueGuild(npc, guild);
+            return (VmGothicEnums.Attitude)_gameStateService.GetGuildAttitude(selfGuild, otherGuild);
         }
 
-        public void ExchangeGuildAttitudes(string tableName)
+        private static bool IsHero(NpcContainer npc)
         {
-            _attitudeDomain.ExchangeGuildAttitudes(tableName);
+            return npc.PrefabProps != null && npc.PrefabProps.IsHero();
         }
 
         [CanBeNull]

@@ -89,8 +89,8 @@ namespace Gothic.Core.Domain.SaveGames
         /// <summary>
         /// NPCs from a save game still need their instance constructor (name, voice, visuals, damage aren't saved).
         /// The constructor also writes into the VOB (CreateInvItems, Npc_SetTalent*, attributes, the armor's
-        /// protection, Npc_SetAttitude of G2's summons), which would double inventories and reset progress.
-        /// We keep the saved VOB values and copy them into the instance afterward.
+        /// protection), which would double inventories and reset progress. We keep the saved VOB values and copy them
+        /// into the instance afterward.
         /// </summary>
         public void InitInstanceFromSave(NpcContainer npc, Action initInstance)
         {
@@ -105,9 +105,6 @@ namespace Gothic.Core.Domain.SaveGames
             var xp = vob.Xp;
             var xpNextLevel = vob.XpNextLevel;
             var lp = vob.Lp;
-            var guildTrue = vob.GuildTrue;
-            var attitude = vob.Attitude;
-            var attitudeTemp = vob.AttitudeTemp;
             var overlays = _overlayDomain.GetOverlaysToRestore(vob);
 
             initInstance();
@@ -125,9 +122,6 @@ namespace Gothic.Core.Domain.SaveGames
             vob.Xp = xp;
             vob.XpNextLevel = xpNextLevel;
             vob.Lp = lp;
-            vob.GuildTrue = guildTrue;
-            vob.Attitude = attitude;
-            vob.AttitudeTemp = attitudeTemp;
             SaveGameOverlayDomain.RestoreOverlays(npc, overlays);
 
             vob.CopyStatsToInstance(npc.Instance);

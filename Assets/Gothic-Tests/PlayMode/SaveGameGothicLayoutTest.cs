@@ -122,11 +122,7 @@ namespace Gothic.Tests.PlayMode
             }
 
             foreach (var npc in vobs.OfType<INpc>().Concat(world.Npcs))
-            {
                 CheckNpcInventory(name, npc);
-                Assert.That(npc.Attitude, Is.InRange(0, 3), $"{name}: attitude of >{npc.Name}<");
-                Assert.That(npc.AttitudeTemp, Is.InRange(0, 3), $"{name}: temporary attitude of >{npc.Name}<");
-            }
 
             // Gothic.exe would show an NPC which was never placed at the world's origin.
             foreach (var npc in vobs.OfType<INpc>().Where(i => !i.Player))

@@ -607,7 +607,6 @@ namespace Gothic.Core.Services.Npc
             {
                 _vm.InitInstance(heroInstance);
                 vobNpc.CopyFromInstanceData(heroInstance);
-                _npcHelperService.InitAttitude(npcData);
                 // Hero in VR never uses the AI draw-weapon flow: force NoWeapon, whatever his constructor set, so that
                 // C_NpcIsInFightMode and AssessFighter checks are correct.
                 vobNpc.FightMode = (int)VmGothicEnums.WeaponState.NoWeapon;
