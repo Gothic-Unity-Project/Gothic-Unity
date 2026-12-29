@@ -184,7 +184,7 @@ namespace Gothic.Tests.PlayMode
             }
 
             // The hero in fight mode with the weapon at the belt stands there with empty hands in Gothic.exe.
-            var handSlot = SaveGameInventoryDomain.GetHandSlotName((VmGothicEnums.WeaponState)npc.FightMode);
+            var handSlot = ((VmGothicEnums.WeaponState)npc.FightMode).GetHandSlotName();
             if (npc.Player && handSlot != null)
                 Assert.IsTrue(npc.FindSlot(handSlot) is { Used: true, Item: not null },
                     $"{name}: fight mode {npc.FightMode} of the hero, but no weapon in {handSlot}.");

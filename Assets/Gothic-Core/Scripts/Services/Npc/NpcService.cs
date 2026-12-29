@@ -90,6 +90,13 @@ namespace Gothic.Core.Services.Npc
             // An armor change of an already built NPC swaps its body mesh (G2 Greg in the farmer clothes).
             GlobalEventDispatcher.NpcVisualBodyChanged.AddListener(_initializerDomain.RebuildBody);
             GlobalEventDispatcher.GameTimeSkipped.AddListener(ResetNpcsAfterTimeSkip);
+            // Scripts which write hero.attribute[] themselves: teachers and quest experience, potions and rings.
+            GlobalEventDispatcher.DialogInfoFinished.AddListener(_ => AnnounceHeroAttributes());
+            GlobalEventDispatcher.ItemFunctionFinished.AddListener((npc, _) =>
+            {
+                if (npc != null && npc.IsHero(_vm))
+                    AnnounceHeroAttributes();
+            });
         }
 
         public void ClearQueues()
@@ -517,8 +524,8 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Scripts write hero.attribute[] themselves (level up, teachers) without a callback. Call this after such a
-        /// script: health bar and the held weapon's weight follow.
+        /// Scripts write hero.attribute[] themselves (level up, teachers) without a callback. Called after such a
+        /// script (see Init()): health and mana bar and the held weapon's weight follow.
         /// </summary>
         public void AnnounceHeroAttributes()
         {
@@ -528,6 +535,8 @@ namespace Gothic.Core.Services.Npc
 
             GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.HitPoints);
             GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.HitPointsMax);
+            GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Mana);
+            GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.ManaMax);
             GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Strength);
             GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Dexterity);
         }

@@ -54,13 +54,12 @@ namespace Gothic.Core.Domain.SaveGames
         {
             _undoSteps.Push(_vobDomain.ToGothicLayout(rootVobs));
 
-            // The hero of the current world is in its VOB tree. Other worlds: NPC attitudes towards the hero of now.
-            var hero = rootVobs.OfType<INpc>().FirstOrDefault(i => i.Player) ??
-                       _gameStateService.GothicVm.GetHeroContainer()?.Vob;
+            // From the instance: the hero's VOB gets his guild with the current world, which is saved last.
+            var heroGuild = _gameStateService.GothicVm.GetHeroContainer()?.Instance.Guild;
             foreach (var npc in rootVobs.OfType<INpc>())
-                _undoSteps.Push(_npcLayoutDomain.ToGothicLayout(npc, true, hero));
+                _undoSteps.Push(_npcLayoutDomain.ToGothicLayout(npc, true, heroGuild));
             foreach (var npc in farNpcs)
-                _undoSteps.Push(_npcLayoutDomain.ToGothicLayout(npc, false, hero));
+                _undoSteps.Push(_npcLayoutDomain.ToGothicLayout(npc, false, heroGuild));
         }
 
         public void Dispose()

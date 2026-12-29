@@ -1,4 +1,4 @@
-using Gothic.Core.Domain.SaveGames;
+using Gothic.Core.Extensions;
 using Gothic.Core.Models.Vm;
 using NUnit.Framework;
 
@@ -18,7 +18,7 @@ namespace Gothic.Tests.EditMode.SaveGames
         [TestCase(VmGothicEnums.WeaponState.Mage, null)]
         public void DrawnWeaponIsInTheHand(VmGothicEnums.WeaponState fightMode, string expectedSlot)
         {
-            Assert.AreEqual(expectedSlot, SaveGameInventoryDomain.GetHandSlotName(fightMode));
+            Assert.AreEqual(expectedSlot, fightMode.GetHandSlotName());
         }
     }
 }

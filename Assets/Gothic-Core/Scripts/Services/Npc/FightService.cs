@@ -697,7 +697,7 @@ namespace Gothic.Core.Services.Npc
             Logger.Log($"[DropWeapon] removed '{weapon.Name}' from packed inventory", LogCat.Fight);
 
             // Remove weapon mesh from hand slot so NPC doesn't visually hold it after knockout/death
-            var handSlotName = DrawWeapon.GetHandSlotName(fightMode);
+            var handSlotName = fightMode.GetHandSlotName();
             var handGo = npc.Go.FindChildRecursively(handSlotName);
             if (handGo != null && handGo.transform.childCount > 0)
             {

@@ -67,7 +67,9 @@ Attitudes: like Gothic, NPCs get their numbers towards the hero from the guild t
 (`Npc_SetTrueGuild`) or the scripts exchange the table (`Wld_ExchangeGuildAttitudes`; G1's `INIT_*` on every load). This
 also clears their anger (`NpcHelperService.RefreshAttitudes()`).
 
-Items in the VR hands are inventory (`VRPlayerService.SetGrab()`). They're inside the backpack after loading.
+Items in the VR hands are inventory (`VRPlayerService.SetGrab()`). After loading, the hands are empty and the hero isn't
+armed (`SaveGameNpcDomain.SheatheHeroWeapon()`): a drawn weapon is at the right hip if that holster is free, everything
+else is inside the backpack. Also for original saves (`HeroLoadedWithDrawnWeapon`).
 
 ## Saving
 

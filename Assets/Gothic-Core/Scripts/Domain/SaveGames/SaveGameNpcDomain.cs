@@ -130,11 +130,30 @@ namespace Gothic.Core.Domain.SaveGames
             // The constructor equipped its default items (EquipItem).
             RestoreEquipment(npc, equippedNames);
 
+            if (vob.Player)
+                SheatheHeroWeapon(npc);
+
             // Npc_IsDead() checks the body state, which isn't part of a save game.
             if (npc.Instance.GetAttribute(NpcAttribute.HitPoints) <= 0)
                 npc.Props.BodyState = VmGothicEnums.BodyState.BsDead;
             else
                 ContinueSavedState(npc);
+        }
+
+        /// <summary>
+        /// The hero's hands are empty after loading: he isn't armed anymore, whatever he had drawn (weapon, fists,
+        /// magic). NPCs would react to a weapon nobody sees.
+        /// </summary>
+        private void SheatheHeroWeapon(NpcContainer hero)
+        {
+            var weapon = SaveGameInventoryDomain.GetDrawnWeapon(hero);
+            hero.Vob.FightMode = (int)VmGothicEnums.WeaponState.NoWeapon;
+            if (weapon == null)
+                return;
+
+            var weaponName = _gameStateService.GothicVm.GetSymbolByIndex(weapon.Index)?.Name;
+            if (weaponName != null)
+                GlobalEventDispatcher.HeroLoadedWithDrawnWeapon.Invoke(weaponName);
         }
 
         /// <summary>

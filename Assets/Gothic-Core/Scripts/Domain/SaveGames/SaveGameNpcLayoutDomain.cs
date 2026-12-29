@@ -116,7 +116,7 @@ namespace Gothic.Core.Domain.SaveGames
         /// Far NPCs come in two kinds (SaveCompare dumps, G1 and G2): never inserted (position 0, see
         /// ToNeverInsertedLayout) and removed again by the spawn manager (their last position).
         /// </summary>
-        public Action ToGothicLayout(INpc vob, bool isNear, [CanBeNull] INpc hero)
+        public Action ToGothicLayout(INpc vob, bool isNear, int? heroGuild)
         {
             var attitude = vob.Attitude;
             var attitudeTemp = vob.AttitudeTemp;
@@ -124,7 +124,7 @@ namespace Gothic.Core.Domain.SaveGames
             var sleepMode = vob.SleepMode;
             var startNewRoutine = vob.StartNewRoutine;
 
-            var effectiveAttitude = GetEffectiveAttitude(vob, hero);
+            var effectiveAttitude = GetEffectiveAttitude(vob, heroGuild);
             vob.Attitude = effectiveAttitude;
             vob.AttitudeTemp = attitudeTemp != (int)VmGothicEnums.Attitude.Null ? attitudeTemp : effectiveAttitude;
 
@@ -149,16 +149,16 @@ namespace Gothic.Core.Domain.SaveGames
         /// <summary>
         /// NpcHelperService.GetPermanentAttitude() towards the hero. The hero itself gets Gothic's neutral default.
         /// </summary>
-        private int GetEffectiveAttitude(INpc vob, [CanBeNull] INpc hero)
+        private int GetEffectiveAttitude(INpc vob, int? heroGuild)
         {
             if (vob.Attitude != (int)VmGothicEnums.Attitude.Null)
                 return vob.Attitude;
 
-            if (vob.Player || hero == null || !_gameStateService.HasGuildAttitudes(vob.Guild) ||
-                !_gameStateService.HasGuildAttitudes(hero.Guild))
+            if (vob.Player || heroGuild == null || !_gameStateService.HasGuildAttitudes(vob.Guild) ||
+                !_gameStateService.HasGuildAttitudes(heroGuild.Value))
                 return (int)VmGothicEnums.Attitude.Neutral;
 
-            return _gameStateService.GetGuildAttitude(vob.Guild, hero.Guild);
+            return _gameStateService.GetGuildAttitude(vob.Guild, heroGuild.Value);
         }
     }
 }

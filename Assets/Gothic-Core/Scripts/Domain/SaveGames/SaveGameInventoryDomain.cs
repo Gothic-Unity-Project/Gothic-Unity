@@ -75,7 +75,7 @@ namespace Gothic.Core.Domain.SaveGames
             var drawnWeapon = GetDrawnWeapon(npc);
 
             // VR: the hero can hold a weapon he hasn't equipped. It's saved as inventory, so his hands are empty.
-            if (vob.Player && drawnWeapon == null && GetHandSlotName((VmGothicEnums.WeaponState)fightMode) != null)
+            if (vob.Player && drawnWeapon == null && ((VmGothicEnums.WeaponState)fightMode).GetHandSlotName() != null)
                 vob.FightMode = (int)VmGothicEnums.WeaponState.NoWeapon;
 
             vob.ClearItems();
@@ -95,7 +95,7 @@ namespace Gothic.Core.Domain.SaveGames
                 vob.AddItem(item);
 
                 var slotName = itemData == drawnWeapon
-                    ? GetHandSlotName((VmGothicEnums.WeaponState)fightMode)
+                    ? ((VmGothicEnums.WeaponState)fightMode).GetHandSlotName()
                     : GetSaveSlotName(itemData);
                 if (slotName != null)
                     vob.PutIntoSlot(slotName, item);
@@ -129,10 +129,10 @@ namespace Gothic.Core.Domain.SaveGames
         /// have one (NpcContainerExtension.HasFistModeWeapon()).
         /// </summary>
         [CanBeNull]
-        private static ItemInstance GetDrawnWeapon(NpcContainer npc)
+        public static ItemInstance GetDrawnWeapon(NpcContainer npc)
         {
             var fightMode = (VmGothicEnums.WeaponState)npc.Vob.FightMode;
-            if (GetHandSlotName(fightMode) == null)
+            if (fightMode.GetHandSlotName() == null)
                 return null;
 
             // Some NPCs have two melee weapons equipped (G1 Buddler): the one in use wins.
@@ -149,23 +149,6 @@ namespace Gothic.Core.Domain.SaveGames
                 VmGothicEnums.ItemFlags.ItemKatNf => item.GetMeleeWeaponState() == fightMode,
                 VmGothicEnums.ItemFlags.ItemKatFf => item.GetRangedWeaponState() == fightMode,
                 _ => false
-            };
-        }
-
-        /// <summary>
-        /// The oCNpc slot of a drawn weapon, null if the fight mode has none. Melee: G1/G2 saves (hero, paladins). Bow
-        /// and crossbow: OpenGothic (MdlVisual::updateWeaponSkeleton), we have no Gothic save with a drawn one.
-        /// </summary>
-        [CanBeNull]
-        public static string GetHandSlotName(VmGothicEnums.WeaponState fightMode)
-        {
-            return fightMode switch
-            {
-                VmGothicEnums.WeaponState.W1H => Constants.SlotRightHand,
-                VmGothicEnums.WeaponState.W2H => Constants.SlotRightHand,
-                VmGothicEnums.WeaponState.Bow => Constants.SlotLeftHand,
-                VmGothicEnums.WeaponState.CBow => Constants.SlotRightHand,
-                _ => null
             };
         }
 

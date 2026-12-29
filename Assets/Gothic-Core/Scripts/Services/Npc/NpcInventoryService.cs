@@ -528,7 +528,7 @@ namespace Gothic.Core.Services.Npc
             // Ensure weapon mesh exists in the bow/crossbow stow slot.
             var stowSlotName = NpcWeaponMeshBuilder.GetHolsterSlotName(equipped);
             var stowGo = container.Go.FindChildRecursively(stowSlotName);
-            var handGo = container.Go.FindChildRecursively(Constants.SlotLeftHand);
+            var handGo = container.Go.FindChildRecursively(equipped.GetRangedWeaponState().GetHandSlotName());
 
             var meshExists = (stowGo != null && stowGo.transform.childCount > 0) ||
                              (handGo != null && handGo.transform.childCount > 0);
@@ -584,7 +584,7 @@ namespace Gothic.Core.Services.Npc
                 return;
 
             _armorMeshBuilder.DestroyAllWeaponMeshes(container,
-                isWeaponDrawn ? DrawWeapon.GetHandSlotName(weaponState) : null);
+                isWeaponDrawn ? weaponState.GetHandSlotName() : null);
         }
 
         /// <summary>
