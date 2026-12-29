@@ -32,7 +32,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244097
-    m_Localized: "S\xE1n\xED batohu"
+    m_Localized: "Vtahovat p\u0159edm\u011Bty"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244098
@@ -57,7 +57,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244103
-    m_Localized: Kroky
+    m_Localized: "Zvuky krok\u016F"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244104
@@ -105,7 +105,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244115
-    m_Localized: "N\xEDzk\xE9|St\u0159edn\xED|Vysok\xE9"
+    m_Localized: "n\xEDzk\xE9|st\u0159edn\xED|vysok\xE9"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244116
@@ -117,7 +117,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244118
-    m_Localized: "Dor\xE1\u017Een\xED"
+    m_Localized: "Smrt\xEDc\xED bodnut\xED"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244119
@@ -126,7 +126,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244120
-    m_Localized: "Ku\u0161e"
+    m_Localized: "Natahovat ku\u0161i"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244121
@@ -159,7 +159,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244130
-    m_Localized: "M\u011B\u0161ec kaps\xE1\u0159e"
+    m_Localized: "Kr\xE1st m\u011B\u0161ce"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438400
@@ -172,16 +172,16 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438402
-    m_Localized: "Jak daleko je kruh obl\xEDben\xFDch od tebe (prav\xE1 p\xE1\u010Dka,
-      kdy\u017E je otev\u0159en\xFD)"
+    m_Localized: "V\u011Bt\u0161\xED: d\xE1l od tebe. V otev\u0159en\xE9m kruhu:
+      prav\xE1 p\xE1\u010Dka"
     m_Metadata:
       m_Items: []
   - m_Id: 431630484627456
-    m_Localized: _
+    m_Localized: "Podle tv\xE9ho pohledu nebo ovlada\u010De"
     m_Metadata:
       m_Items: []
   - m_Id: 431632300761088
-    m_Localized: _
+    m_Localized: "Ot\xE1\u010Den\xED p\xE1\u010Dkou plynule, nebo po pevn\xFDch kroc\xEDch"
     m_Metadata:
       m_Items: []
   - m_Id: 411567790612480
@@ -201,7 +201,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431629377331200
-    m_Localized: "Sm\u011Br pohybu"
+    m_Localized: "Sm\u011Br ch\u016Fze"
     m_Metadata:
       m_Items: []
   - m_Id: 431631105384448
@@ -209,7 +209,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431631675809792
-    m_Localized: "Typ ot\xE1\u010Den\xED"
+    m_Localized: "Ot\xE1\u010Den\xED"
     m_Metadata:
       m_Items: []
   - m_Id: 431632934100992
@@ -217,15 +217,16 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431627489894400
-    m_Localized: "\u201EV\xFD\u0161ka hr\xE1\u010De\u201C = bez zm\u011Bny m\u011B\u0159\xEDtka"
+    m_Localized: "Skute\u010Dn\xE1 v\xFD\u0161ka: tv\xE1 vlastn\xED, jinak v\xFD\u0161ka
+      hrdiny"
     m_Metadata:
       m_Items: []
   - m_Id: 431625069780992
-    m_Localized: "Sed\xEDc\xED re\u017Eim"
+    m_Localized: "Hern\xED pozice"
     m_Metadata:
       m_Items: []
   - m_Id: 431628714631168
-    m_Localized: "vsed\u011B|vstoje|v\xFD\u0161ka hr\xE1\u010De"
+    m_Localized: "vsed\u011B|vstoje|skute\u010Dn\xE1 v\xFD\u0161ka"
     m_Metadata:
       m_Items: []
   - m_Id: 431907841368064
@@ -233,7 +234,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431907228999680
-    m_Localized: "Vyhlazen\xED div\xE1ka"
+    m_Localized: "Vyhladit obraz div\xE1ka"
     m_Metadata:
       m_Items: []
   - m_Id: 432028503105536
@@ -241,19 +242,19 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431904846635008
-    m_Localized: "Rychlost plynul\xE9ho ot\xE1\u010Den\xED"
+    m_Localized: "Jen pro plynul\xE9 ot\xE1\u010Den\xED: jak rychle se ot\xE1\u010D\xED\u0161"
     m_Metadata:
       m_Items: []
   - m_Id: 431903147941888
-    m_Localized: "Plynul\xE9 ot\xE1\u010Den\xED"
+    m_Localized: "Rychlost ot\xE1\u010Den\xED"
     m_Metadata:
       m_Items: []
   - m_Id: 431906042011648
-    m_Localized: "\xDAhel oto\u010Den\xED na jedno kliknut\xED"
+    m_Localized: "Jen pro ot\xE1\u010Den\xED po kroc\xEDch: \xFAhel jednoho kroku"
     m_Metadata:
       m_Items: []
   - m_Id: 431905500946432
-    m_Localized: "Ot\xE1\u010Den\xED po kroc\xEDch"
+    m_Localized: "\xDAhel oto\u010Den\xED"
     m_Metadata:
       m_Items: []
   - m_Id: 431600692486144
@@ -423,11 +424,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 187053241054658560
-    m_Localized: "Posun v\xFD\u0161ky"
+    m_Localized: "V\xFD\u0161ka kamery"
     m_Metadata:
       m_Items: []
   - m_Id: 187053241104990208
-    m_Localized: "V\xFD\u0161ka kamery po 5 cm. St\u0159ed = bez posunu"
+    m_Localized: "Po 5 cm, st\u0159ed: norm\xE1ln\xED v\xFD\u0161ka"
     m_Metadata:
       m_Items: []
   - m_Id: 187128268206768128
@@ -457,7 +458,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 191288694340444160
-    m_Localized: "P\xE1d hrdiny"
+    m_Localized: "Pohled p\u0159i omr\xE1\u010Den\xED"
     m_Metadata:
       m_Items: []
   - m_Id: 191288694365609984
@@ -503,7 +504,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 200963645421264896
-    m_Localized: "Ukvapen\xFD \xFAder"
+    m_Localized: "Ukvapen\xE9 \xFAdery"
     m_Metadata:
       m_Items: []
   - m_Id: 200963645492568064
