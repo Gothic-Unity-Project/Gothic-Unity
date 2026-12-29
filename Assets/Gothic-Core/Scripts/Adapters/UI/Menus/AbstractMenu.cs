@@ -9,6 +9,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Models.Caches;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Meshes;
 using Gothic.Core.Services.UI;
 using Gothic.Core.Services.Vm;
@@ -26,12 +27,26 @@ namespace Gothic.Core.Adapters.UI.Menus
 {
     public abstract class AbstractMenu : MonoBehaviour
     {
+        // Gothic draws a menu as a window of 640x480 pixels, with the font in its own pixel size.
+        private const float _gothicMenuWidth = 640f;
+        private const float _gothicMenuHeight = 480f;
+
+        private const float _smallFontSize = 16f;
+        private const float _bigFontSize = 36f;
+
+        // Space between a label and the value next to it, in Daedalus' virtual pixels.
+        private const int _labelGap = 100;
+
+        // Space the menu picture's frame takes on each side of a centered text, in Daedalus' virtual pixels.
+        private const int _frameWidth = 700;
+
         [Inject] protected readonly ConfigService ConfigService;
         [Inject] protected readonly UIEventsService UIEventsService;
         [Inject] protected readonly FontService FontService;
         [Inject] protected readonly TextureService TextureService;
         [Inject] private readonly VmService _vmService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
+        [Inject] private readonly ContextGameVersionService _contextGameVersionService;
 
         protected MenuHandler MenuHandler;
         protected AbstractMenuInstance MenuInstance;
@@ -371,6 +386,19 @@ namespace Gothic.Core.Adapters.UI.Menus
             if (textComp == null) return;
             SetTextDimensions(textComp, item, itemWidth, itemHeight);
             SetText(textComp, item);
+
+            if (IsBigFont(item) && item.MenuItemType != MenuItemType.ChoiceBox &&
+                !item.Flags.HasFlag(MenuItemFlag.Multiline))
+                ShrinkToWidth(textComp, GetMaxTextWidth(item, itemWidth) / PixelRatioX);
+        }
+
+        private float GetMaxTextWidth(AbstractMenuItemInstance item, float itemWidth)
+        {
+            var maxWidth = itemWidth - 2 * item.FrameSizeX - _labelGap;
+
+            return item.Flags.HasFlag(MenuItemFlag.Centered)
+                ? Mathf.Min(maxWidth, MenuInstance.DimX - 2 * _frameWidth)
+                : maxWidth;
         }
 
         private void SetupCommentIfAny(GameObject itemGo, AbstractMenuItemInstance item)
@@ -446,13 +474,71 @@ namespace Gothic.Core.Adapters.UI.Menus
             textComp.verticalAlignment = VerticalAlignmentOptions.Top;
 
             textComp.spriteAsset = FontService.TryGetFont(item.FontName);
-            textComp.fontSize = item.FontName.ToLowerInvariant().Contains("font_old_10_white") ? 16 : 36;
+            textComp.fontSize = IsBigFont(item) ? _bigFontSize : _smallFontSize;
+
+            // G2's big font has far wider letters than G1's: at a fixed size its labels run into their values.
+            if (IsBigFont(item) && _contextGameVersionService.IsGothic2())
+                SetGothicFontSize(textComp);
 
             // Text component needs to align in dimensions with parent rect.
             var textRect = textComp.GetComponent<RectTransform>();
 
             textRect.SetWidth(textWidth / PixelRatioX);
             textRect.SetHeight(textHeight / PixelRatioY);
+        }
+
+        private static bool IsBigFont(AbstractMenuItemInstance item)
+        {
+            return !item.FontName.ContainsIgnoreCase("font_old_10_white");
+        }
+
+        /// <summary>
+        /// Font size as in the original: the font's own pixels on a 640x480 menu. Our menus are square, the letters keep
+        /// their proportions and sit in the middle of the (then higher) original line.
+        /// </summary>
+        private void SetGothicFontSize(TMP_Text textComp)
+        {
+            // TryGetFont() logged the missing font already.
+            if (textComp.spriteAsset == null || textComp.spriteAsset.spriteGlyphTable.Count == 0)
+                return;
+
+            var canvasSize = Canvas.GetComponent<RectTransform>().rect.size;
+            var fontPixels = Mathf.Abs(textComp.spriteAsset.spriteGlyphTable[0].metrics.height);
+            var letterHeight = fontPixels * canvasSize.x / _gothicMenuWidth;
+            var lineHeight = fontPixels * canvasSize.y / _gothicMenuHeight;
+
+            textComp.fontSize = letterHeight / GetLetterHeightPerFontSize(textComp);
+            AddTopMargin(textComp, (lineHeight - letterHeight) / 2);
+        }
+
+        /// <summary>
+        /// Once when the menu is built, not via TMP's auto sizing: the size stays the same while the text is highlighted.
+        /// </summary>
+        private static void ShrinkToWidth(TMP_Text textComp, float maxWidth)
+        {
+            var width = textComp.GetPreferredValues(textComp.text, float.PositiveInfinity, float.PositiveInfinity).x;
+            if (maxWidth <= 0 || width <= maxWidth)
+                return;
+
+            var oldSize = textComp.fontSize;
+            textComp.fontSize = oldSize * maxWidth / width;
+            AddTopMargin(textComp, (oldSize - textComp.fontSize) * GetLetterHeightPerFontSize(textComp) / 2);
+        }
+
+        /// <summary>
+        /// TextMeshPro scales our letters (sprites) to the ascent line of the text's font asset.
+        /// </summary>
+        private static float GetLetterHeightPerFontSize(TMP_Text textComp)
+        {
+            var face = textComp.font.faceInfo;
+            return face.ascentLine / face.pointSize * face.scale;
+        }
+
+        private static void AddTopMargin(TMP_Text textComp, float height)
+        {
+            var margin = textComp.margin;
+            margin.y += height;
+            textComp.margin = margin;
         }
 
         private void SetText(TMP_Text textComp, AbstractMenuItemInstance item)

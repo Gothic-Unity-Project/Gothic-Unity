@@ -87,11 +87,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431600692486144
-    m_Localized: "Przyst\u0119pno\u015B\u0107 VR"
+    m_Localized: Komfort VR
     m_Metadata:
       m_Items: []
   - m_Id: 431605876645888
-    m_Localized: "USTAWIENIA PRZYST\u0118PNO\u015ACI VR"
+    m_Localized: KOMFORT VR
     m_Metadata:
       m_Items: []
   - m_Id: 790913176952832
@@ -119,11 +119,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2692152860991488
-    m_Localized: Imersja VR
+    m_Localized: Rozgrywka VR
     m_Metadata:
       m_Items: []
   - m_Id: 2692199996579840
-    m_Localized: Ustawienia Imersji VR
+    m_Localized: ROZGRYWKA VR
     m_Metadata:
       m_Items: []
   - m_Id: 2692428107997184

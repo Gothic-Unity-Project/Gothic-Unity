@@ -256,11 +256,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431600692486144
-    m_Localized: "Accessibilit\xE9 VR"
+    m_Localized: Confort VR
     m_Metadata:
       m_Items: []
   - m_Id: 431605876645888
-    m_Localized: "PARAM\xC8TRES D'ACCESSIBILIT\xC9 VR"
+    m_Localized: CONFORT VR
     m_Metadata:
       m_Items: []
   - m_Id: 790913176952832
@@ -276,11 +276,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2692152860991488
-    m_Localized: Immersion VR
+    m_Localized: "Jouabilit\xE9 VR"
     m_Metadata:
       m_Items: []
   - m_Id: 2692199996579840
-    m_Localized: "PARAM\xC8TRES D'IMMERSION VR"
+    m_Localized: "JOUABILIT\xC9 VR"
     m_Metadata:
       m_Items: []
   - m_Id: 2692428107997184

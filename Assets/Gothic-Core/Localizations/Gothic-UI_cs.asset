@@ -257,11 +257,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431600692486144
-    m_Localized: "P\u0159\xEDstupnost VR"
+    m_Localized: "Pohodl\xED VR"
     m_Metadata:
       m_Items: []
   - m_Id: 431605876645888
-    m_Localized: "NASTAVEN\xCD P\u0158\xCDSTUPNOSTI VR"
+    m_Localized: "POHODL\xCD VR"
     m_Metadata:
       m_Items: []
   - m_Id: 790913176952832
@@ -277,11 +277,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2692152860991488
-    m_Localized: Imerze VR
+    m_Localized: Hratelnost VR
     m_Metadata:
       m_Items: []
   - m_Id: 2692199996579840
-    m_Localized: "NASTAVEN\xCD IMERZE VR"
+    m_Localized: HRATELNOST VR
     m_Metadata:
       m_Items: []
   - m_Id: 2692428107997184
