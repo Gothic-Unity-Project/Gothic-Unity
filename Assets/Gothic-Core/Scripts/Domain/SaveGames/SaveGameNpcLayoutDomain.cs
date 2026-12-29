@@ -35,7 +35,8 @@ namespace Gothic.Core.Domain.SaveGames
             if (npc.Go != null || npc.Props == null || npc.Props.IsDead)
                 return null;
 
-            if (vob.Position != System.Numerics.Vector3.Zero && !HasSpawnPoint(npc))
+            if (vob.Position != System.Numerics.Vector3.Zero &&
+                _wayNetService.GetSpawnPoint(npc, vob.ScriptWaypoint) == null)
                 return null;
 
             var position = vob.Position;
@@ -71,21 +72,6 @@ namespace Gothic.Core.Domain.SaveGames
                 vob.NextStateName = nextStateName;
                 vob.NextStateIsRoutine = nextStateIsRoutine;
             };
-        }
-
-        /// <summary>
-        /// Whether loading finds a spot for an NPC without position: like NpcInitializerDomain.GetSpawnPoint(), the
-        /// current routine's waypoint (misspelled ones: the previous routine's), without routine ScriptWaypoint.
-        /// </summary>
-        private bool HasSpawnPoint(NpcContainer npc)
-        {
-            var props = npc.Props;
-            if (props.RoutineCurrent != null)
-                return _wayNetService.GetWayNetPoint(props.RoutineCurrent.Waypoint) != null ||
-                       _wayNetService.GetWayNetPoint(props.RoutinePrevious?.Waypoint) != null;
-
-            var waypoint = npc.Vob.ScriptWaypoint;
-            return !string.IsNullOrEmpty(waypoint) && _wayNetService.GetWayNetPoint(waypoint) != null;
         }
 
         /// <summary>

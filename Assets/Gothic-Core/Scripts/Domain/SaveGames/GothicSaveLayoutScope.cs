@@ -20,20 +20,17 @@ namespace Gothic.Core.Domain.SaveGames
     {
         [Inject] private readonly GameStateService _gameStateService;
 
-        private readonly SaveGameInventoryDomain _inventoryDomain = new SaveGameInventoryDomain().Inject();
         private readonly SaveGameVobDomain _vobDomain = new SaveGameVobDomain().Inject();
-        private readonly SaveGameOverlayDomain _overlayDomain = new SaveGameOverlayDomain().Inject();
         private readonly SaveGameNpcLayoutDomain _npcLayoutDomain = new SaveGameNpcLayoutDomain().Inject();
         private readonly Stack<Action> _undoSteps = new();
 
 
         /// <summary>
-        /// A live NPC (the hero, or one of the current world) whose VOB is saved.
+        /// The undo step of a live NPC's conversion (SaveGameNpcDomain.FlushInstanceToVob()).
         /// </summary>
-        public void ConvertNpc(NpcContainer npc)
+        public void AddUndoStep(Action undo)
         {
-            _undoSteps.Push(_inventoryDomain.ToGothicLayout(npc));
-            _undoSteps.Push(_overlayDomain.AddTalentOverlays(npc));
+            _undoSteps.Push(undo);
         }
 
         /// <summary>
@@ -47,8 +44,8 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
-        /// Every VOB of a world right before it's written. Its NPCs are converted already (ConvertNpc(), or when we
-        /// left their world).
+        /// Every VOB of a world right before it's written. Its NPCs are converted already (FlushInstanceToVob(), for
+        /// this save or when we left their world).
         /// </summary>
         public void ConvertWorld(IReadOnlyCollection<IVirtualObject> rootVobs, IReadOnlyCollection<INpc> farNpcs)
         {

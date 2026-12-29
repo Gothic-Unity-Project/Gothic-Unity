@@ -67,6 +67,7 @@ namespace Gothic.Core.Services.Npc
         private Queue<NpcContainer> _objectToReEnableQueue = new();
         // NPCs to start over after the hero slept - culled ones when they show up again.
         private readonly HashSet<NpcContainer> _timeSkipResets = new();
+        private int _lastTimedOverlayId;
 
         private DaedalusVm _vm => _gameStateService.GothicVm;
 
@@ -669,6 +670,37 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
+        /// Like OpenGothic, the overlay is gone when its time is over, no time means no overlay. It isn't saved: the
+        /// effect is over after loading or leaving the world.
+        /// </summary>
+        public void ExtApplyOverlayMdsTimed(NpcInstance npc, string overlayName, float seconds)
+        {
+            var props = npc?.GetUserData()?.Props;
+            if (props == null || seconds <= 0f)
+            {
+                Logger.LogWarning($"[NpcService] Mdl_ApplyOverlayMDSTimed({overlayName}, {seconds} s) without an NPC " +
+                                  "or time - ignored.", LogCat.Npc);
+                return;
+            }
+
+            props.TimedOverlays.RemoveAll(i => i.Name.EqualsIgnoreCase(overlayName));
+            var overlay = (overlayName, ++_lastTimedOverlayId);
+            props.TimedOverlays.Add(overlay);
+            props.MdsNameOverlay = overlayName;
+            props.MdsNameRoutineOverlay = overlayName;
+            _unityMonoService.StartCoroutine(RemoveTimedOverlay(npc.GetUserData(), overlay, seconds));
+        }
+
+        private IEnumerator RemoveTimedOverlay(NpcContainer npc, (string Name, int Id) overlay, float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+
+            // Removed by a script or renewed meanwhile.
+            if (npc.Props.TimedOverlays.Remove(overlay))
+                ContinueWithRemainingOverlay(npc, overlay.Name);
+        }
+
+        /// <summary>
         /// Mdl_RemoveOverlayMDS: out of the VOB's list. The animation system continues with the last remaining one.
         /// </summary>
         public void ExtRemoveOverlayMds(NpcInstance npc, string overlayName)
@@ -681,11 +713,17 @@ namespace Gothic.Core.Services.Npc
             if (overlays.RemoveAll(i => i.EqualsIgnoreCase(overlayName)) > 0)
                 container.Vob.Overlays = overlays;
 
-            var props = container.Props;
+            container.Props?.TimedOverlays.RemoveAll(i => i.Name.EqualsIgnoreCase(overlayName));
+            ContinueWithRemainingOverlay(container, overlayName);
+        }
+
+        private static void ContinueWithRemainingOverlay(NpcContainer npc, string overlayName)
+        {
+            var props = npc.Props;
             if (props == null || !overlayName.EqualsIgnoreCase(props.MdsNameRoutineOverlay))
                 return;
 
-            var remaining = overlays.LastOrDefault();
+            var remaining = props.TimedOverlays.LastOrDefault().Name ?? npc.Vob.Overlays.LastOrDefault();
             if (overlayName.EqualsIgnoreCase(props.MdsNameOverlay))
                 props.MdsNameOverlay = remaining;
             props.MdsNameRoutineOverlay = remaining;
@@ -710,6 +748,14 @@ namespace Gothic.Core.Services.Npc
         {
             var item = _vmCacheService.TryGetItemData(itemIndex);
             var container = npc.GetUserData();
+            if (item == null)
+            {
+                // Called inside the NPC's constructor: an exception would abort it (no talents, no items).
+                Logger.LogWarning($"[NpcService] Npc_SetToFightMode: {itemIndex} of {npc.GetName(NpcNameSlot.Slot0)} " +
+                                  "is no item - ignored.", LogCat.Npc);
+                return;
+            }
+
             // VR hero never draws weapons via Gothic's fight-mode system — physical VR hands handle combat.
             // Only update FightMode for non-hero NPCs so Daedalus fmode stays 0 for the hero.
             if (container?.PrefabProps?.IsHero() != true)

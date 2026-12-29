@@ -53,6 +53,9 @@ namespace Gothic.Core.Adapters.Properties
         // Stores the overlay set by Daedalus routines (Mdl_ApplyOverlayMds). DrawWeapon temporarily
         // replaces MdsNameOverlay with a combat overlay; UndrawWeapon restores from this.
         public string MdsNameRoutineOverlay;
+        // Mdl_ApplyOverlayMDSTimed, until their time is over (Id: a renewed one isn't removed by its first timer).
+        // Not in the VOB's list: a save can't store the time, they would stay forever.
+        public readonly List<(string Name, int Id)> TimedOverlays = new();
         public string[] MdsNames => new[] { MdsNameBase, MdsNameOverlay };
 
         // An MDS file has always an MDH file named identically

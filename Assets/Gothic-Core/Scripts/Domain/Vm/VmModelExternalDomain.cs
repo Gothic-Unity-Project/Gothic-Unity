@@ -141,9 +141,7 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The VR hero has no animations - a timed overlay (sprint potion) speeds up the VR movement instead. NPCs get
-        /// the
-        /// overlay like Mdl_ApplyOverlayMds (FIXME: not removed after the time yet).
+        /// The VR hero has no animations - a timed overlay (sprint potion) speeds up the VR movement instead.
         /// </summary>
         public void Mdl_ApplyOverlayMDSTimed(NpcInstance npc, string overlayName, int timeTicks)
         {
@@ -155,7 +153,7 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            Mdl_ApplyOverlayMds(npc, overlayName);
+            _npcService.ExtApplyOverlayMdsTimed(npc, overlayName, seconds);
         }
     }
 }

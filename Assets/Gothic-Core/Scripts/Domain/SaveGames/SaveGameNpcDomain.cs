@@ -56,15 +56,10 @@ namespace Gothic.Core.Domain.SaveGames
             FlushAiVars(npc);
             FlushScriptWaypoint(npc);
 
-            if (saveScope != null)
-            {
-                saveScope.ConvertNpc(npc);
-            }
-            else
-            {
-                _inventoryDomain.ToGothicLayout(npc);
-                _overlayDomain.AddTalentOverlays(npc);
-            }
+            var undoInventory = _inventoryDomain.ToGothicLayout(npc);
+            saveScope?.AddUndoStep(undoInventory);
+            var undoOverlays = _overlayDomain.AddTalentOverlays(npc);
+            saveScope?.AddUndoStep(undoOverlays);
         }
 
         /// <summary>
