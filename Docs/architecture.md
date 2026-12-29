@@ -82,8 +82,8 @@ document it there. Callers use the clean method.
 
 **Why:** A workaround repeated at every call site is forgotten at the next one.
 
-**Example:** `ZenKitExtension.TryGetRainWindow()` (ZenKit's sky controller crashes when it's freed), the pitfall table
-in `Docs/save-game.md`, `ITexture.GetMipmapPixels()` (`CachedTexture.GetMipmapRgba()` returns raw data, not RGBA).
+**Example:** `ZenKitExtension.IsTimerPending()` (0 and `FLT_MAX` both mean "no timer"), the pitfall table in
+`Docs/save-game.md`, `ITexture.GetMipmapPixels()` (`CachedTexture.GetMipmapRgba()` returns raw data, not RGBA).
 
 ### 6. Speak Gothic
 

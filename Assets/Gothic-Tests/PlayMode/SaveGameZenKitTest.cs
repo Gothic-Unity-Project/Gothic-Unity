@@ -135,6 +135,27 @@ namespace Gothic.Tests.PlayMode
             Assert.AreEqual(ZenKitExtension.NoTimer, loadedNpc.NextOnTimer, "Gothic's value for no timer.");
         }
 
+        /// <summary>
+        /// Rain is saved in the sky controller, which worlds from a .zen don't have (needs binaries 1.8.5).
+        /// </summary>
+        [TestCase(GameVersion.Gothic1, "WORLD")]
+        [TestCase(GameVersion.Gothic2, "NEWWORLD")]
+        public void SkyControllerRoundTrip(GameVersion version, string worldName)
+        {
+            var world = LoadWorld(version, $"{worldName}.ZEN");
+            Assert.IsNull(world.SkyController, "A .zen has no sky controller.");
+            world.RootObjects = new List<IVirtualObject>();
+            world.Npcs = new List<Npc>();
+            world.SkyController = new SkyController { MasterTime = 0.5f, RainStart = 0.3f, RainStop = 0.4f };
+
+            var skyController = SaveAndLoad(version, world, worldName).SkyController;
+
+            Assert.AreEqual(0.5f, skyController.MasterTime);
+            Assert.AreEqual(0.3f, skyController.RainStart);
+            Assert.AreEqual(0.4f, skyController.RainStop);
+            Assert.AreEqual(0f, skyController.RainWeight, "Unset values are 0, like in Gothic's saves.");
+        }
+
         private World SaveAndLoad(GameVersion version, World world, string worldName)
         {
             var folder = Path.Combine(Path.GetTempPath(), $"GothicUnity-SaveGameTest-{Guid.NewGuid():N}");

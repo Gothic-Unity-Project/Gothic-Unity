@@ -138,7 +138,6 @@ namespace Gothic.Core.Services.World
             // Core's sections. Modules (VR, Flat, G1/G2, mods) register their own.
             RegisterSection(new ScriptArraysSaveSection().Inject());
             RegisterSection(new ScriptVarsSaveSection().Inject());
-            RegisterSection(new SkySaveSection().Inject());
             RegisterSection(new MobStatesSaveSection().Inject());
             RegisterSection(new AchievementRunSaveSection().Inject());
 

@@ -59,7 +59,7 @@ Everything Gothic's format can hold is stored in it, so original saves load the 
 | Told infos | `SAVEDAT.SAV` info list: every C_INFO of the scripts, like Gothic (`SaveGameDaedalusDomain.PrepareInfoStates()`) |
 | G1 script int arrays (index > 0) | `UNITYSAVE.json` section `core.scriptArrays` |
 | Float, string and NPC script variables (Gothic saves ints only) | `UNITYSAVE.json` section `core.scriptVars` |
-| Rain window of the day | `UNITYSAVE.json` section `core.sky` (`SkyService`; we can't write Gothic's sky controller, see pitfalls). Original saves: read from the world's sky controller (`SkyService.ResetRainWindow()`) |
+| Time of day and today's rain window | sky controller of the current outdoor world, `masterTime`, `rainStart`, `rainStop` (`SkyService.StoreSkyController()`). A left world keeps its values, indoor worlds have none, like in Gothic |
 | Current mob states (wheels, levers, open doors and chests) | `UNITYSAVE.json` section `core.mobStates` (`VobContainer.MobState`, per world, by type and position) |
 | VR holster items | `UNITYSAVE.json` section `vr.carriedItems` |
 
@@ -115,7 +115,7 @@ when a world is read from a save file:
 | Far NPCs at position 0 (never placed; always written into the far list, also without a waypoint) | routine waypoint | `NpcInitializerDomain`, `SaveGameWorldDomain.StoreNpcs()` |
 | Guild table as [other][self] | the same: only `GameStateService.GetGuildAttitude()`/`SetGuildAttitude()` know the order | `SaveGameDaedalusDomain` (1:1 copy) |
 | Info list with every C_INFO (G1 ~1.5k, G2 ~4k) | the same: we fill the missing ones once per SaveGame. `Npc_KnowsInfo` looks the name up in `InfoStateIndex` (O(1)); a non-info symbol is unknown and never added | `SaveGameDaedalusDomain`, `SaveGameService.IsInfoKnown()`/`SetInfoTold()` |
-| Rain window in the world's sky controller | `SkyService` rain window | `ZenKitExtension.TryGetRainWindow()` |
+| Rain window in the world's sky controller | `SkyService` rain window | `SkyService.ReadSavedRainWindow()`, `StoreSkyController()` |
 
 Chests: Gothic's own saves keep the .zen's initial `contains` next to the item objects; we write `contains` empty
 (Gothic ignores it when loading a save).
@@ -177,10 +177,9 @@ saveGameService.RegisterSection(new MyFeatureSaveSection());
 | `IVirtualObject.Children` creates new wrappers on every call | The world list keeps the wrappers it creates the world with; children are found by values |
 | A VOB reference (e.g. `Npc.Enemy`) is another object than the same VOB in the world lists | Found by name and position (`SaveGameNpcDomain.RestoreTargets()`) |
 | oCMobInter `State` is Gothic's `stateNum` (number of states, 1 for every door/chest), not the current state | Never written. The current state is `VobContainer.MobState`, section `core.mobStates` |
-| The shipped ZenKitCAPI has no `ZkSkyController_new`, worlds from a .zen have no sky controller | Rain window in section `core.sky` (`new SkyController()` throws and fails the save) |
+| Worlds from a .zen have no sky controller. `new SkyController()` needs binaries 1.8.5 (misspelled native name before) | `SkyService.StoreSkyController()` creates it |
 | On IL2CPP (Quest, Pico) every C# string handed to ZenKit is sent as UTF-8 instead of the installation's code page, because IL2CPP ignores ZenKit's custom string marshaller: non-ASCII characters come back as two wrong ones. Mono (editor, Windows build) is fine | `ConcatStrings` exchanges its strings with the VM as bytes (`ZenKitVmExtension.PushNativeString()`, `VmExternalGuard.RegisterStringExternal()`). Still open: the Ikarus/LeGo overrides that return text (`STR_SubStr`, `STR_Upper`, `MEM_ReadString`, `SB_TOSTRING`), script string variables restored from a save (`ScriptVarsSaveSection`) and ZenKit's other string setters |
 | `zCTriggerList.SendOnTrigger` is the message direction (always true), not "a target is pending" | `ZenKitExtension.IsTimerPending()` marks a pending target |
-| `world.SkyController`: the wrapper's finalizer frees the native object and crashes | `ZenKitExtension.TryGetRainWindow()` suppresses the finalizer (the only place reading it) |
 | Cutscene play lists of a loaded save are weak references: ZenKit writes them as empty objects and Gothic.exe crashes (`zCCSPlayer::Unarchive`) | `SaveGameWorldDomain` writes a fresh cutscene player (last process day and hour kept) |
 
 Tests:

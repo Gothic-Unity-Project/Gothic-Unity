@@ -53,8 +53,9 @@ namespace Gothic.Core.Services.World
 
         private SkyStateRain _rainState = new();
 
-        // Rolled every day at noon (UpdateRainTime()). Game state: it survives world changes and is saved
-        // (SkySaveSection). Null until the first roll: InitRainState() uses Gothic's default then.
+        // Rolled every day at noon (UpdateRainTime()). Game state: it survives world changes and is saved in the world's
+        // sky controller (StoreSkyController()). Null until the first roll or an outdoor world of a save:
+        // InitRainState() uses Gothic's default then.
         private (float Start, float End)? _rainWindow;
         private ParticleSystem _rainParticleSystem;
         private AudioSource _rainParticleSound;
@@ -86,45 +87,10 @@ namespace Gothic.Core.Services.World
             SetShaderProperties();
         }
 
-        /// <summary>
-        /// Start and end of today's rain (0...1 of the sky's day, which starts at noon).
-        /// </summary>
-        public (float Start, float End) GetRainWindow()
+        public SkyService()
         {
-            return (_rainState.Time, _rainState.EndTime);
-        }
-
-        /// <summary>
-        /// New game: the next world start uses Gothic's default rain window. Loaded game: the window of the save's
-        /// sky controller (original Gothic saves), else the default. UNITYSAVE.json's window wins afterward
-        /// (SkySaveSection.Restore()).
-        /// </summary>
-        public void ResetRainWindow()
-        {
-            _rainWindow = null;
-
-            var savedWorld = _saveGameService.IsLoadedGame && _saveGameService.CurrentWorldName != null
-                ? _saveGameService.CurrentWorldData?.SaveGameWorld
-                : null;
-            if (!savedWorld.TryGetRainWindow(out var start, out var end))
-                return;
-
-            if (start < 0f || end > 1f || start >= end)
-            {
-                Logger.LogWarning($"[Sky] Rain window {start}...{end} of the save's sky controller isn't usable. " +
-                                  "Using Gothic's default.", LogCat.Loading);
-                return;
-            }
-
-            Logger.Log($"[Sky] Rain window {start}...{end} from the save's sky controller.", LogCat.Loading);
-            SetRainWindow(start, end);
-        }
-
-        public void SetRainWindow(float start, float end)
-        {
-            _rainWindow = (start, end);
-            _rainState.Time = start;
-            _rainState.EndTime = end;
+            // A new game or loaded save brings its own rain.
+            GlobalEventDispatcher.LoadGameStart.AddListener(() => _rainWindow = null);
         }
 
         public void InitWorld()
@@ -132,10 +98,12 @@ namespace Gothic.Core.Services.World
             // Remove old world events if necessary.
             GlobalEventDispatcher.GameTimeSecondChangeCallback.RemoveListener(Interpolate);
             GlobalEventDispatcher.GameTimeHourChangeCallback.RemoveListener(UpdateRainTime);
+            GlobalEventDispatcher.StoreWorldStateStart.RemoveListener(StoreSkyController);
 
             // And now re-add the events.
             GlobalEventDispatcher.GameTimeSecondChangeCallback.AddListener(Interpolate);
             GlobalEventDispatcher.GameTimeHourChangeCallback.AddListener(UpdateRainTime);
+            GlobalEventDispatcher.StoreWorldStateStart.AddListener(StoreSkyController);
 
             _isIndoorWorld = _saveGameService.CurrentWorldData?.BspTree?.Type == ZenKit.BspTreeType.Indoor;
             Logger.Log($"[Sky] Indoor world: {_isIndoorWorld} - day/night light is " +
@@ -355,11 +323,52 @@ namespace Gothic.Core.Services.World
             _rainState.Layer[0].TEXName = "SKYRAINCLOUDS.TGA";
             _rainState.Layer[0].TEXAlpha = 255.0f;
 
+            _rainWindow ??= ReadSavedRainWindow();
             if (_rainWindow is { } rainWindow)
             {
                 _rainState.Time = rainWindow.Start;
                 _rainState.EndTime = rainWindow.End;
             }
+        }
+
+        /// <summary>
+        /// Today's rain of the save's world. Null: not from a save, or without a sky controller (indoor worlds).
+        /// </summary>
+        private (float Start, float End)? ReadSavedRainWindow()
+        {
+            var skyController = _saveGameService.CurrentWorldData?.SaveGameWorld?.SkyController;
+            if (skyController == null)
+                return null;
+
+            var start = skyController.RainStart;
+            var end = skyController.RainStop;
+            if (start < 0f || end > 1f || start >= end)
+            {
+                Logger.LogWarning($"[Sky] Rain window {start}...{end} of the save's sky controller isn't usable. " +
+                                  "Using Gothic's default.", LogCat.Loading);
+                return null;
+            }
+
+            Logger.Log($"[Sky] Rain window {start}...{end} from the save's sky controller.", LogCat.Loading);
+            return (start, end);
+        }
+
+        /// <summary>
+        /// Like Gothic, an outdoor world keeps its sky (time of day, today's rain) from when we saved or left it.
+        /// Gothic's indoor worlds have no sky controller.
+        /// </summary>
+        private void StoreSkyController(bool isSaving)
+        {
+            if (_isIndoorWorld)
+                return;
+
+            var worldData = _saveGameService.CurrentWorldData;
+            var world = worldData.SaveGameWorld ?? worldData.OriginalWorld;
+            var skyController = world.SkyController ?? new ZenKit.SkyController();
+            skyController.MasterTime = _gameTimeService.GetSkyTime();
+            skyController.RainStart = _rainState.Time;
+            skyController.RainStop = _rainState.EndTime;
+            world.SkyController = skyController;
         }
 
         /// <summary>
