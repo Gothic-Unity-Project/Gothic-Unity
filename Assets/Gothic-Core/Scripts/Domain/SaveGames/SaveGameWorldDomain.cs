@@ -89,7 +89,7 @@ namespace Gothic.Core.Domain.SaveGames
             _npcDomain.ClearPhysicsFlag(rootVobs);
             _npcDomain.ClearPhysicsFlag(npcs);
 
-            // World items, chests, timers and G2's flat inventories. The running game still uses the runtime layout.
+            // World items, chests, NPC attitudes and flags. The running game still uses the runtime layout.
             saveScope.ConvertWorld(rootVobs, npcs);
 
             world.RootObjects = rootVobs;

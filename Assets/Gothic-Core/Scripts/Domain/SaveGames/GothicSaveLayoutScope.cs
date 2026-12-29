@@ -13,8 +13,8 @@ namespace Gothic.Core.Domain.SaveGames
 {
     /// <summary>
     /// One save: the running game's VOBs are converted into Gothic's save layout (NPC inventories, world items,
-    /// chests, timers, NPC attitudes and flags) right before ZenKit writes them. Dispose() undoes every step in
-    /// reverse order, also when writing failed, so the live world never stays in save layout.
+    /// chests, NPC attitudes and flags) right before ZenKit writes them. Dispose() undoes every step in reverse
+    /// order, also when writing failed, so the live world never stays in save layout.
     /// </summary>
     public class GothicSaveLayoutScope : IDisposable
     {

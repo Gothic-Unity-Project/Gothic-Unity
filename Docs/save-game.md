@@ -2,7 +2,8 @@
 
 How Gothic-Unity saves and loads a game, which ZenKit pitfalls it works around and how to store additional state.
 Entry point: `SaveGameService` (`Assets/Gothic-Core/Scripts/Services/World/SaveGameService.cs`).
-Why it's built this way: Docs/adr/2026-10-26-save-games.md.
+Why it's built this way: Docs/adr/2026-10-26-save-games.md and Docs/adr/2026-12-12-save-games-like-gothic.md (replaces
+decision 2 of the first).
 
 ## Folder layout
 
@@ -35,12 +36,12 @@ checked when a slot is loaded, not when the menu lists the slots.
 
 ## What is stored where
 
-Everything Gothic's format can hold is stored in it (loading original saves stays possible later):
+Everything Gothic's format can hold is stored in it, so original saves load the same way:
 
 | State | Storage |
 |-------|---------|
 | Hero / NPC stats (level, xp, lp, attributes, protection, missions, hit chances, guild) | oCNpc VOB (`NpcProxy.CopyStatsFromInstance()`) |
-| AiVars | oCNpc VOB (`ZenKitNpcExtension.TrySetAiVars()`) |
+| AiVars | oCNpc VOB (`SaveGameNpcDomain.FlushAiVars()`; G1 50 values, G2 100) |
 | Inventory | oCNpc `packed` strings, items separated by `,` like Gothic (see "Gothic's save layout") |
 | Equipped items | oCNpc item list: one item object each (script flags + `ITEM_ACTIVE`), weapons also in their holster slot (`ZS_SWORD`, `ZS_LONGSWORD`, `ZS_BOW`, `ZS_CROSSBOW`, `inInv`) or, if `fightMode` says it's drawn, in the hand (`ZS_RIGHTHAND`, bow `ZS_LEFTHAND`), armor in `ZS_TORSO` (helmets `ZS_HELMET`): Gothic.exe dresses NPCs from that slot |
 | Weapon a goblin/skeleton only holds (`Npc_SetToFightMode`; `fightMode` 1) | slot `ZS_RIGHTHAND`, `inInv`. G1: item object with `ITEM_ACTIVE`, not in `packed`. G2: stays in `packed`, the slot has its own object with `ITEM_NFOCUS`. At runtime the same slot and object (filled by the constructor, `NpcInventoryService.HoldFistModeWeapon()`), not equipped; only G1's move from `packed` into the item list is done when saving |
@@ -162,7 +163,6 @@ saveGameService.RegisterSection(new MyFeatureSaveSection());
 | Problem | Workaround |
 |---------|------------|
 | `new Npc()` has `PhysicsEnabled=true`. In G1, ZenKit then reads a rigid body which wasn't written: the world save is unreadable and loading allocates memory endlessly | `SaveGameNpcDomain.ClearPhysicsFlag()` before saving |
-| `Npc.AiVars` setter copies bytes instead of ints (13 of 50 values) | `ZenKitNpcExtension.TrySetAiVars()` writes the native array |
 | G2 has one packed inventory string without categories | ZenKit joins ours when writing; `SplitPackedInventoryAfterLoad()` sorts the items back |
 | Empty `THUMB.SAV` makes `Load()` fail | `SaveGameThumbnailDomain` always writes a thumbnail |
 | `SaveGame.Save()` deletes the target folder if the SaveGame was loaded from elsewhere; it copies the old folder first | We save through the loaded SaveGame into a temporary folder, then swap |
