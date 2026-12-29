@@ -15,8 +15,6 @@ namespace Gothic.Core.Domain.Npc
     {
         private int _originalGuild;
 
-        public bool IsTransformed { get; private set; }
-
 
         public void Transform(NpcContainer hero, NpcContainer monster)
         {
@@ -27,28 +25,26 @@ namespace Gothic.Core.Domain.Npc
             }
 
             // Transformed again: the originals are still the hero's own guild.
-            if (!IsTransformed)
+            if (!hero.Props.IsTransformed)
                 _originalGuild = hero.Instance.Guild;
 
             var guild = monster.Instance.Guild;
             hero.Instance.Guild = guild;
             hero.Props.IsTransformed = true;
-            IsTransformed = true;
             Logger.Log($"[HeroTransform] Hero's guild {_originalGuild} -> {guild}.", LogCat.Npc);
         }
 
-        /// <param name="hero">Null (no hero, e.g. while a world loads): only the transformed state ends.</param>
+        /// <param name="hero">Null (no hero, e.g. while a world loads): nothing to give back.</param>
         public void TransformBack(NpcContainer hero)
         {
-            if (!IsTransformed)
-                return;
-
-            IsTransformed = false;
             if (hero == null)
             {
                 Logger.LogWarning("[HeroTransform] No hero to give the guild back to.", LogCat.Npc);
                 return;
             }
+
+            if (!hero.Props.IsTransformed)
+                return;
 
             hero.Instance.Guild = _originalGuild;
             hero.Props.IsTransformed = false;
