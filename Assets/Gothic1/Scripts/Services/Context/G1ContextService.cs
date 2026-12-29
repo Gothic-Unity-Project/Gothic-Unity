@@ -20,5 +20,7 @@ namespace Gothic.G1
         public string InitialWorld => "world.zen";
 
         public bool PrefersCompiledModelScript => false;
+
+        public float DefaultRainEnd => 0.229f;
     }
 }

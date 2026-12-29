@@ -6,6 +6,7 @@ using Gothic.Core.Manager;
 using Gothic.Core.Models.Sky;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Meshes;
 using Gothic.Core.Extensions;
 using Reflex.Attributes;
@@ -25,6 +26,7 @@ namespace Gothic.Core.Services.World
         [Inject] private readonly TextureCacheService _textureCacheService;
         [Inject] private readonly TextureService _textureService;
         [Inject] private readonly SaveGameService _saveGameService;
+        [Inject] private readonly ContextGameVersionService _contextGameVersionService;
 
         // The light of indoor worlds (no sun, no fog) - like the night.
         private static readonly Color _indoorLight = new(0.25f, 0.25f, 0.3f);
@@ -315,7 +317,7 @@ namespace Gothic.Core.Services.World
         {
             // values taken from the original game
             _rainState.Time = 0.187f; // 16:30
-            _rainState.EndTime = 0.229f; // 17:30
+            _rainState.EndTime = _contextGameVersionService.DefaultRainEnd;
             _rainState.LerpDuration = 0.01f;
             _rainState.PolyColor = new Vector3(255.0f, 250.0f, 235.0f);
             _rainState.FogColor = new Vector3(72.0f, 72.0f, 72.0f);
