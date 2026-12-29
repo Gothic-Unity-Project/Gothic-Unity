@@ -19,14 +19,14 @@ namespace Gothic.Core.Domain.SaveGames
         public int Version => 1;
 
         [Inject] private readonly GameStateService _gameStateService;
-        [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly ContextSaveLayoutService _saveLayoutService;
 
 
         public JToken Capture()
         {
             var arrays = new JObject();
             var vm = _gameStateService.GothicVm;
-            if (vm == null || !_contextGameVersionService.IsGothic1())
+            if (vm == null || _saveLayoutService.SavesWholeScriptArrays)
                 return arrays;
 
             for (var i = 0; i < vm.SymbolCount; i++)

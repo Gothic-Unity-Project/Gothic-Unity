@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Vob;
@@ -27,9 +28,11 @@ namespace Gothic.Core.Domain.SaveGames
     /// </summary>
     public class SaveGameVobDomain
     {
-        [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly ContextSaveLayoutService _saveLayoutService;
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly StaticCacheService _staticCacheService;
+
+        private readonly ItemVobDomain _itemVobDomain = new ItemVobDomain().Inject();
 
 
         /// <summary>
@@ -83,29 +86,6 @@ namespace Gothic.Core.Domain.SaveGames
             };
         }
 
-        /// <summary>
-        /// An item VOB like Gothic writes it into an inventory or chest: upper case instance name, amount 1+, the
-        /// item's script flags (plus extraFlags, e.g. ITEM_ACTIVE for an equipped one).
-        /// </summary>
-        public Item CreateItemObject(string itemName, int amount, int extraFlags = 0)
-        {
-            var itemData = _vmCacheService.TryGetItemData(itemName);
-            if (itemData == null)
-                Logger.LogWarning($"[SaveGame] Item {itemName} doesn't exist in scripts. Saved without its flags.",
-                    LogCat.Loading);
-
-            itemName = itemName.ToUpperInvariant();
-            return new Item
-            {
-                Name = itemName,
-                Instance = itemName,
-                Amount = Math.Max(1, amount),
-                Flags = (itemData?.GetScriptFlags() ?? 0) | extraFlags,
-                PhysicsEnabled = false,
-                FarClipScale = _contextGameVersionService.ItemFarClipScale
-            };
-        }
-
         private void ToGothicLayout(IVirtualObject vob, List<(IItem, int, int, float)> items,
             List<(IContainer, string, int)> chests)
         {
@@ -127,7 +107,7 @@ namespace Gothic.Core.Domain.SaveGames
             items.Add((item, item.Amount, item.Flags, item.FarClipScale));
 
             item.Amount = Math.Max(1, item.Amount);
-            item.FarClipScale = _contextGameVersionService.ItemFarClipScale;
+            item.FarClipScale = _saveLayoutService.ItemFarClipScale;
             var itemData = _vmCacheService.TryGetItemData(item.GetSymbolName());
             if (itemData == null)
                 return;
@@ -161,7 +141,7 @@ namespace Gothic.Core.Domain.SaveGames
             chests.Add((chest, chest.Contents, chest.ItemCount));
 
             foreach (var content in contents)
-                chest.AddItem(CreateItemObject(content.Name, content.Amount));
+                chest.AddItem(_itemVobDomain.CreateItemObject(content.Name, content.Amount));
             chest.Contents = string.Empty;
         }
 

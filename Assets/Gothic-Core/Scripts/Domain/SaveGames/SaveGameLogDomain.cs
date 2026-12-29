@@ -17,7 +17,7 @@ namespace Gothic.Core.Domain.SaveGames
     /// day 0, 08:00). Like G1's saves show: a start line, then one line at every full in-game hour while playing
     /// (skipped hours, e.g. sleeping, add none). Saving adds no line, it writes the lines collected so far.
     /// Gothic's saves also hold irregular lines between full hours, their trigger is unknown: we don't write them.
-    /// G2 writes no LOG.SAV (IContextGameVersionService.WritesSaveLog).
+    /// G2 writes no LOG.SAV (IContextSaveLayoutService.WritesSaveLog).
     /// </summary>
     public class SaveGameLogDomain
     {

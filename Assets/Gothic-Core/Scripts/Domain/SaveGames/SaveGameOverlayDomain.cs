@@ -34,7 +34,7 @@ namespace Gothic.Core.Domain.SaveGames
             (VmGothicEnums.Talent.Acrobat, "_ACROBATIC", 1)
         };
 
-        [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly ContextSaveLayoutService _saveLayoutService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
 
         // Whether an overlay exists in the installation (e.g. no ORC_1HST1.MDS): Gothic only writes existing ones.
@@ -51,7 +51,7 @@ namespace Gothic.Core.Domain.SaveGames
         {
             var vob = npc.Vob;
             var scheme = GetSkeletonScheme(npc.Props?.MdsNameBase);
-            if (vob == null || scheme == null || !_contextGameVersionService.SavesTalentOverlays)
+            if (vob == null || scheme == null || !_saveLayoutService.SavesTalentOverlays)
                 return () => { };
 
             var before = vob.Overlays;
@@ -106,7 +106,7 @@ namespace Gothic.Core.Domain.SaveGames
         {
             // G1: the talent overlays in the list are derived from the talents again. G2's list has script ones only.
             return vob.Overlays
-                .Where(i => !_contextGameVersionService.SavesTalentOverlays || !_talentOverlayPattern.IsMatch(i))
+                .Where(i => !_saveLayoutService.SavesTalentOverlays || !_talentOverlayPattern.IsMatch(i))
                 .ToList();
         }
 

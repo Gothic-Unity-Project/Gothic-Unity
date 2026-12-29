@@ -20,13 +20,5 @@ namespace Gothic.G2.Services.Context
         public string InitialWorld => "newworld.zen";
 
         public bool PrefersCompiledModelScript => true;
-
-        public float ItemFarClipScale => 1f;
-
-        public int SaveVersionMajor => 2;
-        public int SaveVersionMinor => 6;
-
-        public bool WritesSaveLog => false;
-        public bool SavesTalentOverlays => false;
     }
 }

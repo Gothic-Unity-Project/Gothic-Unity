@@ -24,22 +24,16 @@ namespace Gothic.Core.Domain.SaveGames
     /// </summary>
     public class SaveGameNpcDomain
     {
-        // Original Gothic stores a fixed amount of AiVars: G1=50, G2=100.
-        private const int _aiVarCountG1 = 50;
-        private const int _aiVarCountG2 = 100;
-
         // States which don't continue after loading (upper case).
         private static readonly HashSet<string> _notContinuedStates = new() { "ZS_TALK" };
 
         [Inject] private readonly GameStateService _gameStateService;
-        [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly ContextSaveLayoutService _saveLayoutService;
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly VmService _vmService;
 
         private readonly SaveGameInventoryDomain _inventoryDomain = new SaveGameInventoryDomain().Inject();
         private readonly SaveGameOverlayDomain _overlayDomain = new SaveGameOverlayDomain().Inject();
-
-        private int AiVarCount => _contextGameVersionService.IsGothic1() ? _aiVarCountG1 : _aiVarCountG2;
 
 
         /// <summary>
@@ -254,7 +248,7 @@ namespace Gothic.Core.Domain.SaveGames
 
         private void FlushAiVars(NpcContainer npc)
         {
-            var aiVars = new int[AiVarCount];
+            var aiVars = new int[_saveLayoutService.AiVarCount];
             for (var i = 0; i < aiVars.Length; i++)
                 aiVars[i] = npc.Instance.GetAiVar(i);
 
@@ -264,7 +258,7 @@ namespace Gothic.Core.Domain.SaveGames
         private void RestoreAiVars(NpcContainer npc)
         {
             var aiVars = npc.Vob.AiVars;
-            var count = Math.Min(aiVars.Length, AiVarCount);
+            var count = Math.Min(aiVars.Length, _saveLayoutService.AiVarCount);
             for (var i = 0; i < count; i++)
                 npc.Instance.SetAiVar(i, aiVars[i]);
         }

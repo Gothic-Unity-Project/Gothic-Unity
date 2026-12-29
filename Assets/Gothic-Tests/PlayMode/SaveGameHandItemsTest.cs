@@ -7,6 +7,7 @@ using Gothic.Core.Domain.Config;
 using Gothic.Core.Domain.SaveGames;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Proxy;
+using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Context;
 using NUnit.Framework;
@@ -47,13 +48,13 @@ namespace Gothic.Tests.PlayMode
                 Assert.Ignore($"No scripts of {_version} found.");
 
             _vm = new DaedalusVm(scripts);
-            var versionService = new ContextGameVersionService();
-            versionService.SetImpl(new VersionStub(_version));
+            var saveLayoutService = new ContextSaveLayoutService();
+            saveLayoutService.SetImpl(new SaveLayoutStub(_version));
 
             // No game is running, so there is no DI container.
             _domain = new SaveGameInventoryDomain();
             SetField("_gameStateService", new GameStateService { GothicVm = _vm });
-            SetField("_contextGameVersionService", versionService);
+            SetField("_saveLayoutService", saveLayoutService);
         }
 
         [Test]
@@ -154,23 +155,25 @@ namespace Gothic.Tests.PlayMode
         }
 
 
-        private class VersionStub : IContextGameVersionService
+        private class SaveLayoutStub : IContextSaveLayoutService
         {
-            public VersionStub(GameVersion version)
+            private readonly bool _isGothic2;
+
+            public SaveLayoutStub(GameVersion version)
             {
-                Version = version;
+                _isGothic2 = version == GameVersion.Gothic2;
             }
 
-            public GameVersion Version { get; }
-            public string RootPath => null;
-            public string CutsceneFileSuffix => null;
-            public string InitialWorld => null;
-            public bool PrefersCompiledModelScript => false;
-            public float ItemFarClipScale => 1f;
             public int SaveVersionMajor => 0;
             public int SaveVersionMinor => 0;
             public bool WritesSaveLog => false;
+            public bool SavesWholeScriptArrays => _isGothic2;
+            public int AiVarCount => 0;
             public bool SavesTalentOverlays => false;
+            public bool PacksInventoryIntoOneString => _isGothic2;
+            public bool SavesHeldWeaponAsItemObject => !_isGothic2;
+            public VmGothicEnums.ItemFlags HeldWeaponFlag => 0;
+            public float ItemFarClipScale => 1f;
         }
     }
 }

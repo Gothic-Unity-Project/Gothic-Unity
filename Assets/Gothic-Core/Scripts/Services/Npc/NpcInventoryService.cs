@@ -4,7 +4,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Domain.Inventory;
 using Gothic.Core.Domain.Meshes.Builder;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
-using Gothic.Core.Domain.SaveGames;
+using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -27,9 +27,9 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly MeshService _meshService;
         [Inject] private readonly ConfigService _configService;
-        [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly ContextSaveLayoutService _saveLayoutService;
 
-        private readonly SaveGameVobDomain _saveGameVobDomain = new SaveGameVobDomain().Inject();
+        private readonly ItemVobDomain _itemVobDomain = new ItemVobDomain().Inject();
         private readonly EquipDomain _equipDomain = new EquipDomain().Inject();
         private readonly NpcArmorMeshBuilder _armorMeshBuilder = new NpcArmorMeshBuilder().Inject();
 
@@ -309,13 +309,11 @@ namespace Gothic.Core.Services.Npc
 
         /// <summary>
         /// The weapon a monster only holds goes into its ZS_RIGHTHAND slot like in Gothic (see HasFistModeWeapon()).
-        /// The flags are the ones of Gothic's saves: ITEM_ACTIVE in G1, ITEM_NFOCUS in G2.
         /// </summary>
         public void HoldFistModeWeapon(NpcContainer npc, int itemIndex)
         {
             var itemName = _gameStateService.GothicVm.GetSymbolByIndex(itemIndex)!.Name;
-            var flags = _contextGameVersionService.IsGothic2() ? ItemFlags.ItemNFocus : ItemFlags.ItemActive;
-            var item = _saveGameVobDomain.CreateItemObject(itemName, 1, (int)flags);
+            var item = _itemVobDomain.CreateItemObject(itemName, 1, (int)_saveLayoutService.HeldWeaponFlag);
             item.CdDynamic = false;
             item.CdStatic = false;
 

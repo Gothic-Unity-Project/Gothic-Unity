@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Meshes.Builder;
+using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -36,11 +37,11 @@ namespace Gothic.Core.Domain.SaveGames
     {
         private const int _itemActive = (int)VmGothicEnums.ItemFlags.ItemActive;
 
-        [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly ContextSaveLayoutService _saveLayoutService;
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly VmCacheService _vmCacheService;
 
-        private readonly SaveGameVobDomain _vobDomain = new SaveGameVobDomain().Inject();
+        private readonly ItemVobDomain _itemVobDomain = new ItemVobDomain().Inject();
 
 
         /// <summary>
@@ -102,7 +103,7 @@ namespace Gothic.Core.Domain.SaveGames
             }
 
             // G1 has the held weapon's object in the item list too, instead of in packed.
-            if (!_contextGameVersionService.IsGothic2() && hasFistModeWeapon)
+            if (_saveLayoutService.SavesHeldWeaponAsItemObject && hasFistModeWeapon)
             {
                 var heldWeapon = vob.FindSlot(Constants.SlotRightHand).Item;
                 TryTakeOne(categories, heldWeapon.Instance);
@@ -176,7 +177,7 @@ namespace Gothic.Core.Domain.SaveGames
             if ((itemData.MainFlag & (int)VmGothicEnums.ItemFlags.ItemKatRune) == 0)
                 flags |= (int)VmGothicEnums.ItemFlags.ItemNFocus;
 
-            var item = _vobDomain.CreateItemObject(itemName, 1, flags);
+            var item = _itemVobDomain.CreateItemObject(itemName, 1, flags);
             if (!isHero)
             {
                 item.CdDynamic = false;
@@ -276,7 +277,7 @@ namespace Gothic.Core.Domain.SaveGames
         /// </summary>
         private void SplitPackedInventoryAfterLoad(INpc vob)
         {
-            if (!_contextGameVersionService.IsGothic2())
+            if (!_saveLayoutService.PacksInventoryIntoOneString)
                 return;
 
             // Our runtime layout never uses category 0 (VmGothicEnums.InvCats starts with 1).

@@ -88,6 +88,7 @@ namespace Gothic.Core.Services.World
         [Inject] private readonly GameStateService _gameStateService;
         [Inject] private readonly ResourceCacheService _resourceCacheService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly ContextSaveLayoutService _saveLayoutService;
         [Inject] private readonly GameTimeService _gameTimeService;
         [Inject] private readonly UnityMonoService _unityMonoService;
         [Inject] private readonly MultiTypeCacheService _multiTypeCacheService;
@@ -156,7 +157,7 @@ namespace Gothic.Core.Services.World
 
         private void AddSaveLogLine(bool isStartLineOnly)
         {
-            if (!_contextGameVersionService.WritesSaveLog || Save == null || CurrentWorldName == null)
+            if (!_saveLayoutService.WritesSaveLog || Save == null || CurrentWorldName == null)
                 return;
 
             var hero = _gameStateService.GothicVm?.GetHeroContainer();
@@ -466,8 +467,8 @@ namespace Gothic.Core.Services.World
                 saveGame.Metadata.World = CurrentWorldName.ToGothicWorldName();
                 saveGame.Metadata.PlayTime = PlayTime;
                 // Like the installed game's own saves. Only G2 writes the application name (ZenKit skips it for G1).
-                saveGame.Metadata.VersionMajor = _contextGameVersionService.SaveVersionMajor;
-                saveGame.Metadata.VersionMinor = _contextGameVersionService.SaveVersionMinor;
+                saveGame.Metadata.VersionMajor = _saveLayoutService.SaveVersionMajor;
+                saveGame.Metadata.VersionMinor = _saveLayoutService.SaveVersionMinor;
                 saveGame.Metadata.VersionAppName = $"Gothic-Unity {Application.version}";
                 saveGame.Thumbnail = _thumbnailDomain.Create();
                 _daedalusDomain.Flush(saveGame);
@@ -493,7 +494,7 @@ namespace Gothic.Core.Services.World
 
                 if (areWorldsSaved)
                 {
-                    if (_contextGameVersionService.WritesSaveLog)
+                    if (_saveLayoutService.WritesSaveLog)
                         _logDomain.Write(tmpPath);
                     // Last: its fingerprint covers all of Gothic's files.
                     _unitySaveDomain.Write(tmpPath, _loadedUnitySave, _sections);
