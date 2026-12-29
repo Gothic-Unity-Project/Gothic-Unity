@@ -21,11 +21,6 @@ namespace Gothic.Core.Services.Context
         bool WritesSaveLog { get; }
 
         /// <summary>
-        /// G2 stores every value of a script's int array in SAVEDAT.SAV, G1 only the first one.
-        /// </summary>
-        bool SavesWholeScriptArrays { get; }
-
-        /// <summary>
         /// Amount of AiVars (C_NPC.aivar) of an NPC.
         /// </summary>
         int AiVarCount { get; }

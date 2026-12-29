@@ -4,8 +4,8 @@ using Gothic.VR.Interaction.Ports;
 namespace Gothic.VR.Adapters.Vob
 {
     /// <summary>
-    /// The hinge of a door/chest lid follows the mob's current state (VobContainer.MobState, saved by
-    /// MobStatesSaveSection): it's created open in state 1, and opening/closing it by hand sets the state.
+    /// The hinge of a door/chest lid follows the mob's current state (VobContainer.MobState): it's created
+    /// open in state 1, and opening/closing it by hand sets the state.
     /// </summary>
     public static class VRMobHinge
     {

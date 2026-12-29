@@ -169,7 +169,7 @@ namespace Gothic.Core.Domain.SaveGames
         /// Like original Gothic: global, non-const integer variables. Members (C_NPC.attribute), externals and
         /// function parameters/locals (FUNC.VAR) aren't game state.
         /// </summary>
-        public static bool IsSavedSymbol(DaedalusSymbol symbol)
+        private static bool IsSavedSymbol(DaedalusSymbol symbol)
         {
             if (symbol == null || symbol.IsConst || symbol.IsMember || symbol.IsExternal || symbol.IsGenerated)
                 return false;

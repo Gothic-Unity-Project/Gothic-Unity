@@ -57,11 +57,17 @@ Everything Gothic's format can hold is stored in it, so original saves load the 
 | Trigger list in progress (next target, seconds until it's sent) | `zCTriggerList.ActTarget`, `zCVob.NextOnTimer` (`TriggerListHandler`, `IsTimerPending()`) |
 | Script globals, infos, log topics, time, guild attitudes | `SAVEDAT.SAV` (`SaveGameDaedalusDomain`) |
 | Told infos | `SAVEDAT.SAV` info list: every C_INFO of the scripts, like Gothic (`SaveGameDaedalusDomain.PrepareInfoStates()`) |
-| G1 script int arrays (index > 0) | `UNITYSAVE.json` section `core.scriptArrays` |
-| Float, string and NPC script variables (Gothic saves ints only) | `UNITYSAVE.json` section `core.scriptVars` |
 | Time of day and today's rain window | sky controller of the current outdoor world, `masterTime`, `rainStart`, `rainStop` (`SkyService.StoreSkyController()`). A left world keeps its values, indoor worlds have none, like in Gothic |
-| Current mob states (wheels, levers, open doors and chests) | `UNITYSAVE.json` section `core.mobStates` (`VobContainer.MobState`, per world, by type and position) |
 | VR holster items | `UNITYSAVE.json` section `vr.carriedItems` |
+| VR favorites ring | `UNITYSAVE.json` section `vr.favorites` |
+| Achievements of this run (tier, counters) | `UNITYSAVE.json` section `core.achievements` (`Docs/achievements.md`) |
+
+Not saved, because Gothic doesn't either:
+- Current mob states: an open door or chest is closed after loading, levers and wheels are back in their first position
+  (`Docs/mobs.md`).
+- Float, string and instance script variables, and in G1 every value of an int array but the first. Vanilla scripts set
+  their NPC variables again in `INIT_*` (`B_InitNpcGlobals`). Ikarus/LeGo mods write a file of their own into the save
+  (LeGo Saves, PermMem), which we don't support yet.
 
 Attitudes: like Gothic, NPCs get their numbers towards the hero from the guild table again when his true guild is set
 (`Npc_SetTrueGuild`) or the scripts exchange the table (`Wld_ExchangeGuildAttitudes`; G1's `INIT_*` on every load). This
@@ -137,7 +143,8 @@ the scene. VR (`VRCarriedItemsSaveService.SyncWorldItems()`):
 
 ## Adding state: ISaveStateSection
 
-State which Gothic doesn't store goes into a section of `UNITYSAVE.json`:
+Only state of features which Gothic doesn't have (VR, achievements) goes into a section of `UNITYSAVE.json`. What Gothic
+forgets when loading, we forget too:
 
 ```csharp
 public class MyFeatureSaveSection : ISaveStateSection
@@ -173,12 +180,11 @@ saveGameService.RegisterSection(new MyFeatureSaveSection());
 | Empty `THUMB.SAV` makes `Load()` fail | `SaveGameThumbnailDomain` always writes a thumbnail |
 | `SaveGame.Save()` deletes the target folder if the SaveGame was loaded from elsewhere; it copies the old folder first | We save through the loaded SaveGame into a temporary folder, then swap |
 | World lookup inside a save is case-sensitive | Worlds are saved and looked up upper case without extension |
-| G1 `SAVEDAT.SAV` stores one value per variable | Section `core.scriptArrays` |
 | `IVirtualObject.Children` creates new wrappers on every call | The world list keeps the wrappers it creates the world with; children are found by values |
 | A VOB reference (e.g. `Npc.Enemy`) is another object than the same VOB in the world lists | Found by name and position (`SaveGameNpcDomain.RestoreTargets()`) |
-| oCMobInter `State` is Gothic's `stateNum` (number of states, 1 for every door/chest), not the current state | Never written. The current state is `VobContainer.MobState`, section `core.mobStates` |
+| oCMobInter `State` is Gothic's `stateNum` (number of states, 1 for every door/chest), not the current state | Never written. The current state is `VobContainer.MobState` (not saved) |
 | Worlds from a .zen have no sky controller. `new SkyController()` needs binaries 1.8.5 (misspelled native name before) | `SkyService.StoreSkyController()` creates it |
-| On IL2CPP (Quest, Pico) every C# string handed to ZenKit is sent as UTF-8 instead of the installation's code page, because IL2CPP ignores ZenKit's custom string marshaller: non-ASCII characters come back as two wrong ones. Mono (editor, Windows build) is fine | `ConcatStrings` exchanges its strings with the VM as bytes (`ZenKitVmExtension.PushNativeString()`, `VmExternalGuard.RegisterStringExternal()`). Still open: the Ikarus/LeGo overrides that return text (`STR_SubStr`, `STR_Upper`, `MEM_ReadString`, `SB_TOSTRING`), script string variables restored from a save (`ScriptVarsSaveSection`) and ZenKit's other string setters |
+| On IL2CPP (Quest, Pico) every C# string handed to ZenKit is sent as UTF-8 instead of the installation's code page, because IL2CPP ignores ZenKit's custom string marshaller: non-ASCII characters come back as two wrong ones. Mono (editor, Windows build) is fine | `ConcatStrings` exchanges its strings with the VM as bytes (`ZenKitVmExtension.PushNativeString()`, `VmExternalGuard.RegisterStringExternal()`). Still open: the Ikarus/LeGo overrides that return text (`STR_SubStr`, `STR_Upper`, `MEM_ReadString`, `SB_TOSTRING`) and ZenKit's other string setters |
 | `zCTriggerList.SendOnTrigger` is the message direction (always true), not "a target is pending" | `ZenKitExtension.IsTimerPending()` marks a pending target |
 | Cutscene play lists of a loaded save are weak references: ZenKit writes them as empty objects and Gothic.exe crashes (`zCCSPlayer::Unarchive`) | `SaveGameWorldDomain` writes a fresh cutscene player (last process day and hour kept) |
 
@@ -199,6 +205,5 @@ Tests:
 - Like in Gothic, an AI state restarts from its start function: queued AI actions and state timers aren't saved
   (OpenGothic saves them). Saves of older builds marked almost every state as a routine state: their NPCs start the
   routine.
-- NPC references inside script variables: monsters share their instance, any NPC of it is taken.
 - Gothic's oCNpc has no body state: every NPC with HP <= 0 is dead after loading. An NPC which scripts prepared with
   HP 0 without killing it lies on the ground then.

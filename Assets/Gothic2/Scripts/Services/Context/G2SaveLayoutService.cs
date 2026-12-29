@@ -8,7 +8,6 @@ namespace Gothic.G2.Services.Context
         public int SaveVersionMajor => 2;
         public int SaveVersionMinor => 6;
         public bool WritesSaveLog => false;
-        public bool SavesWholeScriptArrays => true;
         public int AiVarCount => 100;
         public bool SavesTalentOverlays => false;
         public bool PacksInventoryIntoOneString => true;

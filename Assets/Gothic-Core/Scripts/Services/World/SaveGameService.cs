@@ -136,9 +136,6 @@ namespace Gothic.Core.Services.World
             _isInitialized = true;
 
             // Core's sections. Modules (VR, Flat, G1/G2, mods) register their own.
-            RegisterSection(new ScriptArraysSaveSection().Inject());
-            RegisterSection(new ScriptVarsSaveSection().Inject());
-            RegisterSection(new MobStatesSaveSection().Inject());
             RegisterSection(new AchievementRunSaveSection().Inject());
 
             // All NPCs of the world exist now.

@@ -51,7 +51,7 @@ save format is made of exactly these objects.
 
 **Example:** remaining trigger activations live in `CountCanBeActivated`, a moving gate in the `zCMover` key frame
 fields: both are saved for free. Counter-example: mob states were read from `State`, which is Gothic's *number* of
-states (1 for every door). The current state now has its own, documented place (`core.mobStates`).
+states (1 for every door). The current state now has its own, documented place (`VobContainer.MobState`).
 
 ### 3. One rule, one place, next to its data
 

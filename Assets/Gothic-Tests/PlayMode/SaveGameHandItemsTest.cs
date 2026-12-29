@@ -167,7 +167,6 @@ namespace Gothic.Tests.PlayMode
             public int SaveVersionMajor => 0;
             public int SaveVersionMinor => 0;
             public bool WritesSaveLog => false;
-            public bool SavesWholeScriptArrays => _isGothic2;
             public int AiVarCount => 0;
             public bool SavesTalentOverlays => false;
             public bool PacksInventoryIntoOneString => _isGothic2;
