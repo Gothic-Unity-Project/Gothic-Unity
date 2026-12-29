@@ -21,7 +21,7 @@ Our saves also lived in a folder of their own, so a player had two separate sets
 
 ## Consequences
 
-- Gothic-Unity moves into Gothic's save folder only once its saves load in the original game. Until then it keeps its own folder, so no test build can damage a player's real saves.
+- Saves were tested back and forth between both games, in Gothic 1 and Gothic 2. Gothic-Unity uses Gothic's save folder from this change on.
 - Our game and the original game share save slots: saving in one can overwrite a save of the other, as with any two installations of Gothic.
 - Saves in Gothic-Unity's old folder are ignored; nothing converts them.
 - New native libraries for all platforms are needed before the release that brings this.
