@@ -33,7 +33,8 @@ namespace Gothic.Core.Domain.SaveGames
 
 
         /// <summary>
-        /// Once per world read from a save, before its VOBs are created. A world in runtime layout stays as it is.
+        /// Once per world read from a save, before its VOBs are created: each chest's item objects become its content.
+        /// Not for a world read from its .zen (there `contains` is the content).
         /// </summary>
         public void ToRuntimeLayout(IEnumerable<IVirtualObject> vobs)
         {
@@ -41,11 +42,10 @@ namespace Gothic.Core.Domain.SaveGames
             foreach (var vob in vobs)
                 CollectChests(vob, chests);
 
-            // Gothic writes item objects for every chest that isn't empty: then each chest's items are its content,
-            // also for an emptied one (its `contains` is still the .zen's initial content, ours is empty).
-            if (!chests.Any(i => i.ItemCount > 0))
+            if (chests.Count == 0)
                 return;
 
+            // A chest without item objects is empty: a save's `contains` is still the .zen's initial content.
             foreach (var chest in chests)
                 MoveItemsIntoContents(chest);
 
