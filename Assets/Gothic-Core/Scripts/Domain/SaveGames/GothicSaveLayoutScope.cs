@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Gothic.Core.Extensions;
+using Gothic.Core.Logging;
+using Gothic.Core.Models.Container;
+using Gothic.Core.Services;
+using Reflex.Attributes;
+using ZenKit.Vobs;
+using Logger = Gothic.Core.Logging.Logger;
+
+namespace Gothic.Core.Domain.SaveGames
+{
+    /// <summary>
+    /// One save: the running game's VOBs are converted into Gothic's save layout (NPC inventories, world items,
+    /// chests, NPC attitudes and flags) right before ZenKit writes them. Dispose() undoes every step in reverse
+    /// order, also when writing failed, so the live world never stays in save layout.
+    /// </summary>
+    public class GothicSaveLayoutScope : IDisposable
+    {
+        [Inject] private readonly GameStateService _gameStateService;
+
+        private readonly SaveGameVobDomain _vobDomain = new SaveGameVobDomain().Inject();
+        private readonly SaveGameNpcLayoutDomain _npcLayoutDomain = new SaveGameNpcLayoutDomain().Inject();
+        private readonly Stack<Action> _undoSteps = new();
+
+
+        /// <summary>
+        /// The undo step of a live NPC's conversion (SaveGameNpcDomain.FlushInstanceToVob()).
+        /// </summary>
+        public void AddUndoStep(Action undo)
+        {
+            _undoSteps.Push(undo);
+        }
+
+        /// <summary>
+        /// A far NPC of the current world: without position if it was never inserted, like in Gothic's saves.
+        /// </summary>
+        public void ConvertFarNpc(NpcContainer npc)
+        {
+            var undo = _npcLayoutDomain.ToNeverInsertedLayout(npc);
+            if (undo != null)
+                _undoSteps.Push(undo);
+        }
+
+        /// <summary>
+        /// Every VOB of a world right before it's written. Its NPCs are converted already (FlushInstanceToVob(), for
+        /// this save or when we left their world).
+        /// </summary>
+        public void ConvertWorld(IReadOnlyCollection<IVirtualObject> rootVobs, IReadOnlyCollection<INpc> farNpcs)
+        {
+            _undoSteps.Push(_vobDomain.ToGothicLayout(rootVobs));
+
+            // From the instance: the hero's VOB gets his guild with the current world, which is saved last.
+            var heroGuild = _gameStateService.GothicVm.GetHeroContainer()?.Instance.Guild;
+            foreach (var npc in rootVobs.OfType<INpc>())
+                _undoSteps.Push(_npcLayoutDomain.ToGothicLayout(npc, true, heroGuild));
+            foreach (var npc in farNpcs)
+                _undoSteps.Push(_npcLayoutDomain.ToGothicLayout(npc, false, heroGuild));
+        }
+
+        public void Dispose()
+        {
+            while (_undoSteps.Count > 0)
+            {
+                var undo = _undoSteps.Pop();
+                try
+                {
+                    undo();
+                }
+                catch (Exception e)
+                {
+                    // One broken VOB mustn't keep the others in save layout.
+                    Logger.LogError($"[SaveGame] Restoring the runtime layout after saving failed: {e}",
+                        LogCat.Loading);
+                }
+            }
+        }
+    }
+}

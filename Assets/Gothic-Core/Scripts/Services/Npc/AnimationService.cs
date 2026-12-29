@@ -756,7 +756,7 @@ namespace Gothic.Core.Services.Npc
                 animationName = GetIdleAnimationName(weaponStateString, "WALK");
             }
 
-            // Some monsters like Gobbo are *W1H* with their Mace, but the animations are *Fist* only.
+            // Monsters without animations for their weapon have *Fist* ones only.
             if (GetTrack(animationName, npc.Props.MdsNameBase, npc.Props.MdsNameOverlay) == null &&
                 overrideWeaponState == null)
             {

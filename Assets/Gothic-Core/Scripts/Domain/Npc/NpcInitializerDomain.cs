@@ -184,7 +184,9 @@ namespace Gothic.Core.Domain.Npc
 
             var userDataObject = AllocZkInstance(symbol.Index);
             userDataObject.Vob = (NpcProxy)vobNpc;
-            
+            // A world visited before in this session: its NPCs were stored in Gothic's layout when we left.
+            userDataObject.Vob.EnsureAi();
+
             return userDataObject;
         }
 
@@ -279,7 +281,7 @@ namespace Gothic.Core.Domain.Npc
         {
             var go = InitLazyLoadNpc(npc);
 
-            var spawnPoint = GetSpawnPoint(npc, spawnPointName);
+            var spawnPoint = _wayNetService.GetSpawnPoint(npc, spawnPointName);
             if (spawnPoint == null)
             {
                 Logger.LogWarning($"Cannot spawn NPC as waypoint {spawnPointName} does not exist.", LogCat.Npc);
@@ -320,7 +322,7 @@ namespace Gothic.Core.Domain.Npc
         {
             var go = InitLazyLoadNpc(npc);
 
-            var spawnPoint = GetSpawnPoint(npc, fallbackWayPoint);
+            var spawnPoint = _wayNetService.GetSpawnPoint(npc, fallbackWayPoint);
 
             // When loading a save game from G1, e.g. TPL_1401_GorNaKosh's WP is wrong. His WP only exists in Old Mine,
             // but he is also named inside STARTUP_SUB_PSICAMP() which is on world.zen. Simply removing them for now.
@@ -498,29 +500,6 @@ namespace Gothic.Core.Domain.Npc
             _npcLookService.Apply(npc);
             Logger.Log($"[ArmorVisual] {npc.Instance.GetName(NpcNameSlot.Slot0)}: body rebuilt as '{props.MdmName}'",
                 LogCat.Npc);
-        }
-
-        [CanBeNull]
-        private WayNetPoint GetSpawnPoint(NpcContainer npc, string fallbackSpawnPoint)
-        {
-            // Find the right spawn point based on the currently active routine.
-            if (npc.Props.RoutineCurrent != null)
-            {
-                var routineSpawnPointName = npc.Props.RoutineCurrent.Waypoint;
-                var wp = _wayNetService.GetWayNetPoint(routineSpawnPointName);
-
-                // Some Routines have a misspelled WP name. (e.g. Graham at 8am [..]OUSIDE[...] - >T< missing)
-                // We will therefore do a fallback to the previous routine.
-                if (wp == null)
-                    return _wayNetService.GetWayNetPoint(npc.Props.RoutinePrevious.Waypoint);
-                else
-                    return wp;
-            }
-            // Fallback: If no routine exists, spawn at the spot which is named inside Wld_insertNpc()
-            else
-            {
-                return _wayNetService.GetWayNetPoint(fallbackSpawnPoint);
-            }
         }
 
         /// <summary>

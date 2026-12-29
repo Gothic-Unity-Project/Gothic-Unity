@@ -16,9 +16,10 @@ format keeps). Scripts read it with `Wld_GetMobState` (never below 0).
 | `NpcService.ReleaseMob` | the last NPC still in one of the mob's states leaves it without `AI_UseMob(-1)` (`AI_StandUp`, death, starting over when culled or re-enabled): -1 |
 | `MobInteractionService` | the hero uses a lever/wheel with a target: 0 -> 1 triggers, 1 -> 0 untriggers (the trigger branch) |
 | `VRMobHinge` (VR) | the hand opens (1) or closes (0) a door or chest lid |
-| `MobStatesSaveSection` | a loaded game restores the states > 0 (section `core.mobStates`, per world, by type and position) |
 
-Saving: only the state is saved. Nothing about a mob's animation is: it starts again with the next use after a load.
+Saving: neither the state nor the animation is saved, like in Gothic (checked in Gothic 1: a door saved open is closed
+after loading). After loading, and when entering a world again, every mob is in state 0. Chest contents, locks and
+movers (gates) have their own fields in the save. So a gate saved open stays open while its lever is back in state 0.
 
 ## Who uses a mob
 
@@ -126,4 +127,3 @@ doors, chests and beds (the VR hand moves them), `oCMobFire` (FireService).
 | change mob sounds or particles (also for NPCs) | `AnimationEffectPlayer` |
 | end an NPC's mob usage on a new path | call `NpcService.ReleaseMob` - never clear `CurrentInteractable` by hand |
 | change what the hero's grab of a mob does | `MobInteractionService.HandleMobGrab` |
-| save more mob state | `MobStatesSaveSection` (`Docs/save-game.md`) |

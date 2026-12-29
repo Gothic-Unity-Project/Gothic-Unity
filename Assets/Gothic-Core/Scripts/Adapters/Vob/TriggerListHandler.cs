@@ -13,8 +13,9 @@ namespace Gothic.Core.Adapters.Vob
     /// one after the other (All: the delays add up), the next one per activation (Next) or a random one (Random).
     ///
     /// It runs on save game fields of the VOB (zCTriggerList, zCVob), a loaded list continues: ActTarget is the target
-    /// to send next, NextOnTimer the seconds until then (0 = nothing pending; written when the world is saved or
-    /// left). SendOnTrigger is the direction (triggers, not untriggers) and always true (VobInitializerDomain).
+    /// to send next, NextOnTimer the seconds until then (IsTimerPending(): 0 and Gothic's FLT_MAX mean nothing
+    /// pending; written when the world is saved or left). SendOnTrigger is the direction (triggers, not untriggers)
+    /// and always true (VobInitializerDomain).
     /// </summary>
     public class TriggerListHandler : MonoBehaviour
     {
@@ -42,8 +43,8 @@ namespace Gothic.Core.Adapters.Vob
             _triggerList = triggerList;
 
             // A list which was sending when the world was saved/left continues with the remaining delay.
-            _isSending = _triggerList.NextOnTimer > 0f && _triggerList.Targets.Count > 0;
-            _sendTime = Time.time + _triggerList.NextOnTimer;
+            _isSending = _triggerList.IsTimerPending() && _triggerList.Targets.Count > 0;
+            _sendTime = _isSending ? Time.time + _triggerList.NextOnTimer : 0f;
             enabled = _isSending;
         }
 
@@ -121,7 +122,9 @@ namespace Gothic.Core.Adapters.Vob
                 return;
 
             // A pending target due right now still needs to count as pending.
-            _triggerList.NextOnTimer = _isSending ? Mathf.Max(_sendTime - Time.time, 0.001f) : 0f;
+            _triggerList.NextOnTimer = _isSending
+                ? Mathf.Max(_sendTime - Time.time, 0.001f)
+                : ZenKitExtension.NoTimer;
         }
     }
 }

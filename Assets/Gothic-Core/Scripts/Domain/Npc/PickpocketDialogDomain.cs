@@ -124,8 +124,8 @@ namespace Gothic.Core.Domain.Npc
                 entry.IsEvaluated = false;
             }
 
-            // B_GiveThiefXP changed the hero's instance - the status menu and HP bar read the vob.
-            _npcService.SyncHeroInstanceToVob();
+            // B_GiveThiefXP may have raised the hero's level.
+            _npcService.AnnounceHeroAttributes();
             var isSuccess = npc.Instance.GetAiVar(_pickedAivar) != 0;
             Logger.Log($"[Pickpocket] {npcName} ({entry.InfoName}): " +
                        (isSuccess

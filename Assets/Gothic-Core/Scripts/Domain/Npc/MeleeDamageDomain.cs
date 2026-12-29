@@ -42,8 +42,8 @@ namespace Gothic.Core.Domain.Npc
             int? damageOverride = null, int overrideProtectionIndex = (int)DamageType.Fire,
             ItemInstance heroWeapon = null, bool isForcedWeak = false)
         {
-            var hitPoints = target.Vob.GetAttribute((int)NpcAttribute.HitPoints);
-            var maxHP = target.Vob.GetAttribute((int)NpcAttribute.HitPointsMax);
+            var hitPoints = target.GetAttribute(NpcAttribute.HitPoints);
+            var maxHP = target.GetAttribute(NpcAttribute.HitPointsMax);
 
             int damage;
             bool isImmune;
@@ -52,7 +52,7 @@ namespace Gothic.Core.Domain.Npc
             if (damageOverride.HasValue)
             {
                 // FIXME: spells use their own damage type (overrideProtectionIndex stays Fire for them).
-                var protection = target.Vob.GetProtection(overrideProtectionIndex);
+                var protection = target.Instance.GetProtection((DamageType)overrideProtectionIndex);
                 isImmune = protection < 0;
                 damage = isImmune ? 0 : Mathf.Max(0, damageOverride.Value - protection);
             }
@@ -127,7 +127,7 @@ namespace Gothic.Core.Domain.Npc
             if (weapon.GetRequirementShare(npc, null, out var attribute, out var value) >= 1f)
                 return true;
 
-            requirement = $"{attribute} {value} (has {npc.Vob.GetAttribute((int)attribute)})";
+            requirement = $"{attribute} {value} (has {npc.GetAttribute(attribute)})";
             missingAttribute = (int)attribute;
             requiredValue = value;
             return false;
@@ -171,7 +171,7 @@ namespace Gothic.Core.Domain.Npc
             var diceRoll = Random.Range(0, 100);
             var isRollSuccess = !isForcedWeak &&
                                 _meleeDamageRule.IsRollSuccess(attacker, weapon, isTwoHanded, diceRoll);
-            var strength = attacker.Vob.GetAttribute((int)NpcAttribute.Strength);
+            var strength = attacker.GetAttribute(NpcAttribute.Strength);
 
             var damage = target.ApplyProtection(mask, (type, protection) =>
             {

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core;
 using Gothic.Core.Adapters.Vob;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
-using Gothic.Core.Services.Culling;
 using Gothic.Core.Services.Vobs;
 using Gothic.Core.Services.World;
 using Gothic.VR.Adapters.Vob;
@@ -15,6 +15,7 @@ using Gothic.VR.Interaction.Ports;
 using Newtonsoft.Json.Linq;
 using Reflex.Attributes;
 using UnityEngine;
+using ZenKit.Daedalus;
 using ZenKit.Vobs;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -27,10 +28,11 @@ namespace Gothic.VR.Services
     /// Items in hands and holsters count as inventory (VRPlayerService.SetGrab, VRBackpack holster events). After
     /// loading, they're part of the loaded inventory already:
     /// - New game / load: holsters and hands are emptied without touching the inventory.
-    /// - Saving: section "vr.carriedItems" inside UNITYSAVE.json stores which item is inside which holster. Hand
-    ///   items aren't stored. They're inside the backpack after loading (a hand only keeps an item while its grip
-    ///   is pressed).
-    /// - Loading: once the world is loaded, the holster items are put back into their holsters.
+    /// - Saving: section "vr.carriedItems" inside UNITYSAVE.json stores which item is inside which holster. A hand only
+    ///   keeps an item while its grip is pressed: a weapon in a hand is stored as inside the right hip holster if
+    ///   that's free. Everything else from the hands is inside the backpack after loading.
+    /// - Loading: once the world is loaded, the holster items are put back into their holsters. A save of the original
+    ///   game has none, its drawn weapon goes to the right hip too.
     /// - Saving / leaving a world: the world's item list is synced with the scene (see SyncWorldItems()).
     /// </summary>
     public class VRCarriedItemsSaveService : ISaveStateSection
@@ -38,9 +40,11 @@ namespace Gothic.VR.Services
         public string Key => "vr.carriedItems";
         public int Version => 1;
 
+        // Index inside VRBackpack's holsters (VR - Player XRI.prefab: left hip, right hip, right shoulder).
+        private const int _rightHipHolster = 1;
+
         [Inject] private readonly SaveGameService _saveGameService;
         [Inject] private readonly VobService _vobService;
-        [Inject] private readonly VobMeshCullingService _vobMeshCullingService;
         [Inject] private readonly VRPlayerService _vrPlayerService;
         [Inject] private readonly UnityMonoService _unityMonoService;
 
@@ -74,6 +78,7 @@ namespace Gothic.VR.Services
             GlobalEventDispatcher.StoreWorldStateStart.AddListener(SyncWorldItems);
             GlobalEventDispatcher.UnloadGameStart.AddListener(ClearHolstersAndHands);
             GlobalEventDispatcher.WorldSceneLoaded.AddListener(RestorePendingHolsterItems);
+            GlobalEventDispatcher.HeroLoadedWithDrawnWeapon.AddListener(PutDrawnWeaponIntoHolster);
         }
 
         /// <summary>
@@ -107,18 +112,41 @@ namespace Gothic.VR.Services
             for (var i = 0; i < _holsters.Count; i++)
             {
                 var item = GetItem(_holsters[i].Held)?.VobAs<IItem>();
-                if (item == null)
-                    continue;
-
-                holsterItems.Add(new JObject
-                {
-                    ["Slot"] = i,
-                    ["Item"] = item.Instance,
-                    ["Amount"] = Mathf.Max(1, item.Amount)
-                });
+                if (item != null)
+                    holsterItems.Add(CreateHolsterEntry(i, item.Instance, item.Amount));
             }
 
+            var handWeapon = GetHandWeapon();
+            if (handWeapon != null && _holsters.Count > _rightHipHolster && !_holsters[_rightHipHolster].IsOccupied)
+                holsterItems.Add(CreateHolsterEntry(_rightHipHolster, handWeapon.Instance, handWeapon.Amount));
+
             return new JObject { ["Holsters"] = holsterItems };
+        }
+
+        private static JObject CreateHolsterEntry(int slot, string itemName, int amount)
+        {
+            return new JObject
+            {
+                ["Slot"] = slot,
+                ["Item"] = itemName,
+                ["Amount"] = Mathf.Max(1, amount)
+            };
+        }
+
+        /// <summary>
+        /// The weapon in the right hand, otherwise the one in the left hand. null if there is none.
+        /// </summary>
+        private IItem GetHandWeapon()
+        {
+            return new[] { _vrPlayerService.GrabbedItemRight, _vrPlayerService.GrabbedItemLeft }
+                .Select(i => GetItem(GetInteractable(i)))
+                .FirstOrDefault(i => IsWeapon(i?.GetItemInstance()))?
+                .VobAs<IItem>();
+        }
+
+        private static bool IsWeapon(ItemInstance item)
+        {
+            return item.IsMeleeWeapon() || item.IsRangedWeapon();
         }
 
         public void Reset()
@@ -130,6 +158,19 @@ namespace Gothic.VR.Services
         {
             // The world (and hero) doesn't exist yet.
             _pendingHolsterItems = data?["Holsters"] as JArray;
+        }
+
+        /// <summary>
+        /// The hero had this weapon drawn. Our own saves have it in a holster entry already (Capture()). If the right
+        /// hip is taken, it stays inside the backpack.
+        /// </summary>
+        private void PutDrawnWeaponIntoHolster(string itemName)
+        {
+            _pendingHolsterItems ??= new JArray();
+            var isInUse = _pendingHolsterItems.Any(i => i.Value<int>("Slot") == _rightHipHolster ||
+                                                        itemName.EqualsIgnoreCase(i.Value<string>("Item")));
+            if (!isInUse)
+                _pendingHolsterItems.Add(CreateHolsterEntry(_rightHipHolster, itemName, 1));
         }
 
         /// <summary>
@@ -226,13 +267,7 @@ namespace Gothic.VR.Services
             vobContainer.Go.GetComponentInChildren<Rigidbody>().isKinematic = false;
             _silentPlacements.Add(interactable);
             if (_holsters[holsterIndex].TryPlace(interactable, true))
-            {
-                // Created outside the world list (no culling entry), but a hand takes it out like any world item:
-                // its grab tracks the culling entry (VRVobItem). Paused like an item a hand put into the holster.
-                _vobMeshCullingService.AddCullingEntry(vobContainer);
-                _vobMeshCullingService.StartTrackVobPositionUpdates(vobContainer.Go);
                 return;
-            }
 
             // The item stays inside the inventory, i.e. it's inside the backpack instead.
             Logger.LogWarning($"[SaveGame] {itemName} couldn't be put into holster {holsterIndex}. It's inside the " +

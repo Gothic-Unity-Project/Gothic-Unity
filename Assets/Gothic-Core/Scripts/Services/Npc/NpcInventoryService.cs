@@ -4,6 +4,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Domain.Inventory;
 using Gothic.Core.Domain.Meshes.Builder;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
+using Gothic.Core.Domain.Vobs;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -11,6 +12,7 @@ using Gothic.Core.Models.Vm;
 using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Meshes;
 using Reflex.Attributes;
 using ZenKit.Daedalus;
@@ -25,7 +27,9 @@ namespace Gothic.Core.Services.Npc
         [Inject] private readonly VmCacheService _vmCacheService;
         [Inject] private readonly MeshService _meshService;
         [Inject] private readonly ConfigService _configService;
+        [Inject] private readonly ContextSaveLayoutService _saveLayoutService;
 
+        private readonly ItemVobDomain _itemVobDomain = new ItemVobDomain().Inject();
         private readonly EquipDomain _equipDomain = new EquipDomain().Inject();
         private readonly NpcArmorMeshBuilder _armorMeshBuilder = new NpcArmorMeshBuilder().Inject();
 
@@ -81,6 +85,13 @@ namespace Gothic.Core.Services.Npc
             {
                 Logger.LogWarning($"[Equip] {npc.GetName(NpcNameSlot.Slot0)}: EquipItem symbol {itemId} is no item",
                     LogCat.Npc);
+                return;
+            }
+
+            if (!itemData.IsEquippedByScript())
+            {
+                Logger.Log($"[Equip] {npc.GetName(NpcNameSlot.Slot0)}: EquipItem keeps '{itemData.Name}' in the " +
+                           "inventory unequipped, like Gothic", LogCat.Npc);
                 return;
             }
 
@@ -277,7 +288,10 @@ namespace Gothic.Core.Services.Npc
                     var newAmount = items[i].Amount - amount;
                     
                     if (newAmount <= 0)
+                    {
                         items.RemoveAt(i);
+                        ReleaseFistModeWeapon(npc.GetUserData(), itemInstance.Name);
+                    }
                     else
                         items[i].Amount -= amount;
     
@@ -291,6 +305,32 @@ namespace Gothic.Core.Services.Npc
 
             vob.SetPacked((int)inventoryCat, items.PackItems());
             RaiseHeroItemsChanged(npc, itemIndex);
+        }
+
+        /// <summary>
+        /// The weapon a monster only holds goes into its ZS_RIGHTHAND slot like in Gothic (see HasFistModeWeapon()).
+        /// </summary>
+        public void HoldFistModeWeapon(NpcContainer npc, int itemIndex)
+        {
+            var itemName = _gameStateService.GothicVm.GetSymbolByIndex(itemIndex)!.Name;
+            var item = _itemVobDomain.CreateItemObject(itemName, 1, (int)_saveLayoutService.HeldWeaponFlag);
+            item.CdDynamic = false;
+            item.CdStatic = false;
+
+            npc.Vob.PutIntoSlot(Constants.SlotRightHand, item);
+        }
+
+        /// <summary>
+        /// The last one left the inventory (looted): the monster doesn't hold it anymore.
+        /// </summary>
+        private static void ReleaseFistModeWeapon(NpcContainer npc, string itemName)
+        {
+            if (!npc.HasFistModeWeapon())
+                return;
+
+            var slot = npc.Vob.FindSlot(Constants.SlotRightHand);
+            if (slot.Item.Instance.EqualsIgnoreCase(itemName))
+                slot.Release();
         }
 
         /// <summary>
@@ -486,7 +526,7 @@ namespace Gothic.Core.Services.Npc
             // Ensure weapon mesh exists in the bow/crossbow stow slot.
             var stowSlotName = NpcWeaponMeshBuilder.GetHolsterSlotName(equipped);
             var stowGo = container.Go.FindChildRecursively(stowSlotName);
-            var handGo = container.Go.FindChildRecursively(Constants.SlotLeftHand);
+            var handGo = container.Go.FindChildRecursively(equipped.GetRangedWeaponState().GetHandSlotName());
 
             var meshExists = (stowGo != null && stowGo.transform.childCount > 0) ||
                              (handGo != null && handGo.transform.childCount > 0);
@@ -542,7 +582,7 @@ namespace Gothic.Core.Services.Npc
                 return;
 
             _armorMeshBuilder.DestroyAllWeaponMeshes(container,
-                isWeaponDrawn ? DrawWeapon.GetHandSlotName(weaponState) : null);
+                isWeaponDrawn ? weaponState.GetHandSlotName() : null);
         }
 
         /// <summary>

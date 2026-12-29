@@ -146,7 +146,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             NpcContainer.WeaponHandSlotGo = null;
             NpcContainer.WeaponStowSlotGo = null;
 
-            var handSlotName = DrawWeapon.GetHandSlotName(weaponState);
+            var handSlotName = weaponState.GetHandSlotName() ?? Constants.SlotRightHand;
             var stowSlotName = DrawWeapon.GetStowSlotName(weaponState);
 
             if (handGo == null)

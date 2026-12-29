@@ -45,7 +45,7 @@ namespace Gothic.G1.Services.Fight
 
         public float GetHitChance(NpcContainer shooter, ItemInstance weapon)
         {
-            return shooter.Vob.GetAttribute((int)NpcAttribute.Dexterity) / 100f;
+            return shooter.GetAttribute(NpcAttribute.Dexterity) / 100f;
         }
     }
 }

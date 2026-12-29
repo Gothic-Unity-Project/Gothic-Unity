@@ -193,7 +193,7 @@ namespace Gothic.VR.Domain.Player
             var (hold, swing) = GetHandStrength(_handCount, share, _is2HD);
             Logger.LogEditor(
                 $"[VrWeaponWeight] {_weapon.Name}: hold x{hold:0.00}, swing {swing:0} rad/s² by {_handCount} hand(s) " +
-                (required > 0 ? $"({attribute} {_owner.Vob.GetAttribute((int)attribute)}, needs {required})" :
+                (required > 0 ? $"({attribute} {_owner.GetAttribute(attribute)}, needs {required})" :
                     "(no strength/dexterity requirement)"), LogCat.VR);
             _interactable.Weight.Set(new VrItemWeight(_shape.CenterOfMass, _shape.Spread, hold, swing));
         }

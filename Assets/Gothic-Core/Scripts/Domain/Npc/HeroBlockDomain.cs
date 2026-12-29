@@ -82,7 +82,7 @@ namespace Gothic.Core.Domain.Npc
                 return false;
 
             var attackerWeapon = (VmGothicEnums.WeaponState)attacker.Vob.FightMode;
-            if (!attacker.IsHuman() &&
+            if (!attacker.IsHuman() && !attacker.HasFistModeWeapon() &&
                 attackerWeapon is not (VmGothicEnums.WeaponState.W1H or VmGothicEnums.WeaponState.W2H))
                 return false;
 
@@ -121,11 +121,13 @@ namespace Gothic.Core.Domain.Npc
         }
 
         /// <summary>
-        /// An attacking NPC's weapon material (-1: fists, claws).
+        /// An attacking NPC's weapon material (-1: fists, claws). A goblin's weapon isn't equipped, only held.
         /// </summary>
         private int GetNpcWeaponMaterial(NpcContainer attacker)
         {
-            return _npcHelperService.ExtNpcGetEquippedMeleeWeapon(attacker.Instance)?.Material ?? -1;
+            return (_npcHelperService.ExtNpcGetEquippedMeleeWeapon(attacker.Instance) ??
+                    (attacker.HasFistModeWeapon() ? _vmCacheService.TryGetItemData(attacker.Props.CurrentItem) : null))
+                ?.Material ?? -1;
         }
 
         /// <summary>
