@@ -102,6 +102,7 @@ when a world is read from a save file:
 | Chest content as item objects (amount each); `contains` keeps the .zen's initial content (Gothic ignores it, so do we) | `contains` string, no item objects | `SaveGameVobDomain` (`SaveGameService.TryReadWorld()`) |
 | NPC inventory: partly `packed` (G1 per category, G2 one string), the rest as item objects with amount and script flags; equipped ones have `ITEM_ACTIVE` too | every item in `packed` per category, equipped ones too (`NpcProperties.EquippedItems`); the item list is empty | `SaveGameInventoryDomain.ToRuntimeLayout()`, per NPC when it's created (needs the VM for the categories) |
 | World items: `amount` 1+, `flags` = script flags (mainflag \| flags) | `.zen` VOBs have 0: every reader treats 0 as 1 | written by `SaveGameVobDomain` |
+| World items: `bboxMin/MaxWS` | around the mesh where it lies. 0,0,0 = Gothic doesn't draw the item | runtime never updates it, `SaveGameVobDomain` calculates it when saving |
 | Item VOBs: `vobFarClipZScale` G1 2, G2 1 | ZenKit's `new Item()` has 2 | `IContextGameVersionService.ItemFarClipScale`, set when saving |
 | `nextOnTimer` = FLT_MAX on every VOB (no timer) | `ZenKitExtension.IsTimerPending()`: 0 < t < `NoTimer`; ZenKit's default is `NoTimer` | `TriggerListHandler` |
 | Far NPCs at position 0 (never placed; always written into the far list, also without a waypoint) | routine waypoint | `NpcInitializerDomain`, `SaveGameWorldDomain.StoreNpcs()` |

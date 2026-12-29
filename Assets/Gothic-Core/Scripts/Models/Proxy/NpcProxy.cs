@@ -50,15 +50,22 @@ namespace Gothic.Core.Models.Proxy
         public NpcProxy(IVirtualObject vob) : base(vob)
         {
             this.Inject();
-                
-            if (vob.Ai == null)
+            EnsureAi();
+        }
+
+        /// <summary>
+        /// Gothic's saves have no AI object for NPCs which were never inserted, and neither have we when we leave a
+        /// world (SaveGameNpcDomain.ToNeverInsertedLayout). A running NPC needs one. An existing one is kept.
+        /// </summary>
+        public void EnsureAi()
+        {
+            if (Ai != null)
+                return;
+
+            Ai = new AiHuman
             {
-                vob.Ai = new AiHuman
-                {
-                    WalkMode = (int)VmGothicEnums.WalkMode.Walk
-                };
-            }
-            
+                WalkMode = (int)VmGothicEnums.WalkMode.Walk
+            };
         }
 
         private void InitNew(int npcIndex)

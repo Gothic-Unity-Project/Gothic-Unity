@@ -6,7 +6,9 @@ using Gothic.Core.Logging;
 using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.StaticCache;
 using Reflex.Attributes;
+using ZenKit;
 using ZenKit.Vobs;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -21,12 +23,13 @@ namespace Gothic.Core.Domain.SaveGames
     /// objects and an empty `contains`.
     ///
     /// World items: Gothic writes amount 1+ and the item's script flags, a .zen amount 0 and flags 0 - every reader
-    /// treats amount 0 as 1.
+    /// treats amount 0 as 1. Gothic doesn't draw an item without a bounding box (dropped or inserted by us).
     /// </summary>
     public class SaveGameVobDomain
     {
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
         [Inject] private readonly VmCacheService _vmCacheService;
+        [Inject] private readonly StaticCacheService _staticCacheService;
 
 
         /// <summary>
@@ -126,8 +129,30 @@ namespace Gothic.Core.Domain.SaveGames
             item.Amount = Math.Max(1, item.Amount);
             item.FarClipScale = _contextGameVersionService.ItemFarClipScale;
             var itemData = _vmCacheService.TryGetItemData(item.GetSymbolName());
-            if (itemData != null)
-                item.Flags = itemData.GetScriptFlags();
+            if (itemData == null)
+                return;
+
+            item.Flags = itemData.GetScriptFlags();
+            UpdateBoundingBox(item, itemData.Visual);
+        }
+
+        /// <summary>
+        /// The box around the item where it lies now (its position was synced from physics right before). No undo step:
+        /// nothing reads an item's box at runtime.
+        /// </summary>
+        private void UpdateBoundingBox(IItem item, string visualName)
+        {
+            // Items without a mesh (e.g. ITMICELLO) have no bounds.
+            if (string.IsNullOrEmpty(visualName) ||
+                !_staticCacheService.LoadedVobsBounds.TryGetValue(visualName, out var meshBounds))
+                return;
+
+            var bounds = meshBounds.ToWorldBounds(item.Position.ToUnityVector(), item.Rotation.ToUnityQuaternion());
+            item.BoundingBox = new AxisAlignedBoundingBox
+            {
+                Min = bounds.min.ToZkVector(),
+                Max = bounds.max.ToZkVector()
+            };
         }
 
         private void ChestToGothicLayout(IContainer chest, List<(IContainer, string, int)> chests)

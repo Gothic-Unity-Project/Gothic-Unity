@@ -184,7 +184,9 @@ namespace Gothic.Core.Domain.Npc
 
             var userDataObject = AllocZkInstance(symbol.Index);
             userDataObject.Vob = (NpcProxy)vobNpc;
-            
+            // A world visited before in this session: its NPCs were stored in Gothic's layout when we left.
+            userDataObject.Vob.EnsureAi();
+
             return userDataObject;
         }
 
