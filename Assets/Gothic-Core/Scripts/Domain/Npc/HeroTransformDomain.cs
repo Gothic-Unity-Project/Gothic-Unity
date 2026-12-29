@@ -7,14 +7,13 @@ namespace Gothic.Core.Domain.Npc
     /// <summary>
     /// Transformation scrolls (Spell_Logic_Trf_*): like the engine (OpenGothic Npc::TransformBack), scripts see the
     /// transformed hero as the monster - its guild is the monster's (wolves are friendly, hunters attack). Swaps
-    /// Instance.Guild, Vob.Guild and Vob.GuildTrue and restores them. The body (puppet, camera) is the platform's.
+    /// Instance.Guild and Vob.GuildTrue and restores them. The body (puppet, camera) is the platform's.
     /// Not saved: FIXME a save while transformed stores the monster's guild.
     /// Owned by NpcService.
     /// </summary>
     public class HeroTransformDomain
     {
         private int _originalGuild;
-        private int _originalVobGuild;
         private int _originalVobGuildTrue;
 
         public bool IsTransformed { get; private set; }
@@ -32,13 +31,11 @@ namespace Gothic.Core.Domain.Npc
             if (!IsTransformed)
             {
                 _originalGuild = hero.Instance.Guild;
-                _originalVobGuild = hero.Vob.Guild;
                 _originalVobGuildTrue = hero.Vob.GuildTrue;
             }
 
             var guild = monster.Instance.Guild;
             hero.Instance.Guild = guild;
-            hero.Vob.Guild = guild;
             hero.Vob.GuildTrue = guild;
             IsTransformed = true;
             Logger.Log($"[HeroTransform] Hero's guild {_originalGuild} -> {guild}.", LogCat.Npc);
@@ -58,7 +55,6 @@ namespace Gothic.Core.Domain.Npc
             }
 
             hero.Instance.Guild = _originalGuild;
-            hero.Vob.Guild = _originalVobGuild;
             hero.Vob.GuildTrue = _originalVobGuildTrue;
             Logger.Log($"[HeroTransform] Hero's guild back to {_originalGuild}.", LogCat.Npc);
         }

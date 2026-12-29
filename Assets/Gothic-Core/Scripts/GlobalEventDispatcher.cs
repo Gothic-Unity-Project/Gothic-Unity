@@ -117,7 +117,7 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer, NpcContainer> SetHeroAsTarget = new();
 
         /// <summary>
-        /// An attribute was written via NpcService.SetAttribute or synced from the instance (SyncHeroInstanceToVob).
+        /// An attribute was written via NpcService.SetAttribute or by a script (NpcService.AnnounceHeroAttributes).
         /// </summary>
         public static readonly UnityEvent<NpcContainer, NpcAttribute> NpcAttributeChanged = new();
 

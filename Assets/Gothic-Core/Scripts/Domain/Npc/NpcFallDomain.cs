@@ -94,7 +94,7 @@ namespace Gothic.Core.Domain.Npc
                 return 0;
 
             var damage = Mathf.RoundToInt((height - safeHeight) * damagePerMeter) -
-                         npc.Vob.GetProtection((int)DamageType.Fall);
+                         npc.Instance.GetProtection(DamageType.Fall);
             return Mathf.Max(damage, 0);
         }
     }

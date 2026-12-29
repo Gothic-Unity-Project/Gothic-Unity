@@ -9,6 +9,7 @@ using Gothic.Core.Creator;
 using Gothic.Core.Domain.Npc.Actions;
 using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Vob.WayNet;
 using Gothic.Core.Domain.Vm;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
@@ -253,8 +254,18 @@ namespace Gothic.Core.Services.Npc
             npc.GetUserData()!.Vob.AiHuman.WalkMode = (int)walkMode;
         }
 
+        /// <summary>
+        /// Monsters go home with AI_GotoWP(self, self.wp), and their home is often a free point (FP_ROAM_...). Like in
+        /// OpenGothic, they walk straight to it: free points aren't connected to the waynet.
+        /// </summary>
         public void ExtAiGoToWp(NpcInstance npc, string wayPointName)
         {
+            if (_wayNetService.GetWayNetPoint(wayPointName) is FreePoint)
+            {
+                ExtAiGoToFp(npc, wayPointName);
+                return;
+            }
+
             Logger.Log($"[ExtAiGoToWp] {npc.GetName(NpcNameSlot.Slot0)}: dest={wayPointName}", LogCat.Ai);
             npc.GetUserData()!.Props.AnimationQueue.Enqueue(new GoToWp(
                 new AnimationAction(wayPointName),

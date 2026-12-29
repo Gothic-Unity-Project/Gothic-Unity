@@ -66,7 +66,7 @@ namespace Gothic.Core.Adapters.Npc
 
             // Killed by startup scripts before its mesh was created (e.g. Nek in G1), or died before a save game was
             // written (or before we left the world): it lies dead from the start.
-            var spawnHp = Vob.GetAttribute((int)NpcAttribute.HitPoints);
+            var spawnHp = NpcData.GetAttribute(NpcAttribute.HitPoints);
             if (spawnHp <= 0 || Properties.IsDead)
             {
                 Properties.BodyState = VmGothicEnums.BodyState.BsDead;

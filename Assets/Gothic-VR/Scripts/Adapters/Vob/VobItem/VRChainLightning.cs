@@ -144,7 +144,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             {
                 // ZS_Zapped hurts by script - the engine kills at 0 hit points.
                 if (victim?.Props != null && !victim.IsDown() &&
-                    victim.Vob.GetAttribute((int)NpcAttribute.HitPoints) <= 0)
+                    victim.GetAttribute(NpcAttribute.HitPoints) <= 0)
                     _fightService.OnScriptDamageDepleted(victim, hero);
             }
 

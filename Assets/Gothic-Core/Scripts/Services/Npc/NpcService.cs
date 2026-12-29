@@ -438,16 +438,15 @@ namespace Gothic.Core.Services.Npc
                 return;
             }
 
-            var vob = container.Vob;
-            var newValue = vob.GetAttribute(attributeId) + value;
+            var newValue = container.GetAttribute((NpcAttribute)attributeId) + value;
 
             // Clamp paired attributes (HP/HP_MAX, Mana/Mana_MAX): max is at attributeId+1 by G1 convention.
             // Only those two! Strength (4) is followed by Dexterity (5), which isn't its max - clamping it there made
             // e.g. an amulet's +10 strength do nothing while the -10 on unequip still applied.
             var isPairedWithMax = attributeId == (int)NpcAttribute.HitPoints || attributeId == (int)NpcAttribute.Mana;
-            if (isPairedWithMax && attributeId + 1 < vob.Attributes.Count)
+            if (isPairedWithMax)
             {
-                var max = vob.GetAttribute(attributeId + 1);
+                var max = container.GetAttribute((NpcAttribute)(attributeId + 1));
                 if (max > 0)
                     newValue = Mathf.Clamp(newValue, 0, max);
             }
@@ -462,8 +461,8 @@ namespace Gothic.Core.Services.Npc
         /// </summary>
         public void ReduceHitPoints(NpcContainer npc, int amount)
         {
-            var hitPoints = npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) - amount;
-            var max = npc.Vob.GetAttribute((int)NpcAttribute.HitPointsMax);
+            var hitPoints = npc.GetAttribute(NpcAttribute.HitPoints) - amount;
+            var max = npc.GetAttribute(NpcAttribute.HitPointsMax);
             if (max > 0)
                 hitPoints = Mathf.Min(hitPoints, max);
             hitPoints = Mathf.Max(hitPoints, 0);
@@ -474,15 +473,14 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// The engine keeps these values in one place (oCNpc), we have two: scripts read the instance, C# the vob.
-        /// Every C# write goes through these setters, so both stay equal.
+        /// Every C# write of an attribute goes through here, so that bars, hit numbers and weapon weights follow. The
+        /// value lives in the instance (see NpcContainerExtension.GetAttribute).
         /// </summary>
         /// <param name="cause">Why it changed - carried by NpcAttributeAmountChanged, listeners filter on it.</param>
         public void SetAttribute(NpcContainer npc, NpcAttribute attribute, int value,
             AttributeChangeCause cause = AttributeChangeCause.Default)
         {
-            var amount = value - npc.Vob.GetAttribute((int)attribute);
-            npc.Vob.SetAttribute((int)attribute, value);
+            var amount = value - npc.GetAttribute(attribute);
             npc.Instance.SetAttribute(attribute, value);
             GlobalEventDispatcher.NpcAttributeChanged.Invoke(npc, attribute);
             if (amount != 0)
@@ -491,13 +489,11 @@ namespace Gothic.Core.Services.Npc
 
         public void SetLevel(NpcContainer npc, int level)
         {
-            npc.Vob.Level = level;
             npc.Instance.Level = level;
         }
 
         public void SetLp(NpcContainer npc, int lp)
         {
-            npc.Vob.Lp = lp;
             npc.Instance.Lp = lp;
         }
 
@@ -521,26 +517,19 @@ namespace Gothic.Core.Services.Npc
         }
 
         /// <summary>
-        /// Daedalus writes hero values directly on the instance (hero.lp, hero.attribute[] at teachers, permanent
-        /// potions). Copies them to the vob - safe because C# writes both stores (SetAttribute/SetLevel/SetLp).
+        /// Scripts write hero.attribute[] themselves (level up, teachers) without a callback. Call this after such a
+        /// script: health bar and the held weapon's weight follow.
         /// </summary>
-        public void SyncHeroInstanceToVob()
+        public void AnnounceHeroAttributes()
         {
             var hero = GetHeroContainer();
             if (hero == null)
                 return;
 
-            var strengthBefore = hero.Vob.GetAttribute((int)NpcAttribute.Strength);
-            var dexterityBefore = hero.Vob.GetAttribute((int)NpcAttribute.Dexterity);
-            hero.Vob.CopyStatsFromInstance(hero.Instance);
-
             GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.HitPoints);
             GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.HitPointsMax);
-            // Only a real change: the sync also runs on kills and when the status menu opens.
-            if (hero.Vob.GetAttribute((int)NpcAttribute.Strength) != strengthBefore)
-                GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Strength);
-            if (hero.Vob.GetAttribute((int)NpcAttribute.Dexterity) != dexterityBefore)
-                GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Dexterity);
+            GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Strength);
+            GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Dexterity);
         }
 
         public GameObject GetHeroGameObject()

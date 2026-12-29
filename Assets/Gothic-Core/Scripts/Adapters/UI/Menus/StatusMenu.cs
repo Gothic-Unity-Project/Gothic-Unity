@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Model.UI.Menu;
 using Gothic.Core.Models.Vm;
@@ -8,6 +9,7 @@ using Gothic.Core.Services.Vm;
 using MyBox;
 using Reflex.Attributes;
 using TMPro;
+using ZenKit.Daedalus;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Adapters.UI.Menus
@@ -56,7 +58,7 @@ namespace Gothic.Core.Adapters.UI.Menus
             // No hero yet (menus/boot) - nothing to show.
             if (_npcService?.GetHeroContainer() == null)
                 return;
-            _npcService.SyncHeroInstanceToVob();
+            _npcService.AnnounceHeroAttributes();
             UpdateData();
         }
 
@@ -64,23 +66,24 @@ namespace Gothic.Core.Adapters.UI.Menus
         {
             var hero = _npcService.GetHeroContainer();
             var vob = hero.Vob;
+            var instance = hero.Instance;
 
             var guildId = hero.Props.TrueGuild != VmGothicEnums.Guild.GIL_NONE
                 ? (int)hero.Props.TrueGuild
-                : vob.Guild;
+                : instance.Guild;
 
             MenuItemCache[_itemNameGuild].go.GetComponentInChildren<TMP_Text>().text = _vmService.GetGuildName(guildId);
-            MenuItemCache[_itemNameLevel].go.GetComponentInChildren<TMP_Text>().text = vob.Level.ToString();
-            MenuItemCache[_itemNameExp].go.GetComponentInChildren<TMP_Text>().text = vob.Xp.ToString();
-            MenuItemCache[_itemNameLevelNext].go.GetComponentInChildren<TMP_Text>().text = vob.XpNextLevel.ToString();
-            MenuItemCache[_itemNameLearn].go.GetComponentInChildren<TMP_Text>().text = vob.Lp.ToString();
+            MenuItemCache[_itemNameLevel].go.GetComponentInChildren<TMP_Text>().text = instance.Level.ToString();
+            MenuItemCache[_itemNameExp].go.GetComponentInChildren<TMP_Text>().text = instance.Exp.ToString();
+            MenuItemCache[_itemNameLevelNext].go.GetComponentInChildren<TMP_Text>().text = instance.ExpNext.ToString();
+            MenuItemCache[_itemNameLearn].go.GetComponentInChildren<TMP_Text>().text = instance.Lp.ToString();
 
             Enumerable.Range(0, 4).ForEach(i =>
             {
                 var key = string.Format(_itemNameAttributePattern, i + 1);
-                var cur = vob.GetAttribute(_attrCurrentIndex[i]);
+                var cur = hero.GetAttribute((NpcAttribute)_attrCurrentIndex[i]);
                 var text = _attrMaxIndex[i] >= 0
-                    ? $"{cur}/{vob.GetAttribute(_attrMaxIndex[i])}"
+                    ? $"{cur}/{hero.GetAttribute((NpcAttribute)_attrMaxIndex[i])}"
                     : cur.ToString();
                 MenuItemCache[key].go.GetComponentInChildren<TMP_Text>().text = text;
             });
@@ -88,7 +91,8 @@ namespace Gothic.Core.Adapters.UI.Menus
             Enumerable.Range(0, 4).ForEach(i =>
             {
                 var key = string.Format(_itemNameArmorPattern, i + 1);
-                MenuItemCache[key].go.GetComponentInChildren<TMP_Text>().text = vob.GetProtection(_armorProtIndex[i]).ToString();
+                var protection = instance.GetProtection((DamageType)_armorProtIndex[i]);
+                MenuItemCache[key].go.GetComponentInChildren<TMP_Text>().text = protection.ToString();
             });
 
             var talentTitles = _vmService.TalentTitles;

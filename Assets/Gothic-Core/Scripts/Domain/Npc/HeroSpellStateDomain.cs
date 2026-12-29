@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Gothic.Core.Const;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
@@ -123,7 +124,7 @@ namespace Gothic.Core.Domain.Npc
             _hero = hero;
             _stateName = stateName;
             _endTime = Time.time + seconds;
-            _hitPoints = hero.Vob.GetAttribute((int)NpcAttribute.HitPoints);
+            _hitPoints = hero.GetAttribute(NpcAttribute.HitPoints);
             _isActive = true;
             hero.Vob.CurrentStateIndex = stateSymbol.Index;
             hero.Vob.CurrentStateName = stateName;
@@ -148,7 +149,7 @@ namespace Gothic.Core.Domain.Npc
                     yield break;
                 }
 
-                var hitPoints = _hero.Vob.GetAttribute((int)NpcAttribute.HitPoints);
+                var hitPoints = _hero.GetAttribute(NpcAttribute.HitPoints);
                 var isWokenUp = _stateName == SleepStateName && hitPoints < _hitPoints;
                 _hitPoints = hitPoints;
                 if (Time.time >= _endTime || isWokenUp || hitPoints <= 0)

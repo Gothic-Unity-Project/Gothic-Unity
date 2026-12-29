@@ -15,7 +15,7 @@ namespace Gothic.G2.Services.Fight
 
         public int GetRangedDamage(NpcContainer shooter, ItemInstance weapon)
         {
-            return weapon.DamageTotal + shooter.Vob.GetAttribute((int)NpcAttribute.Dexterity);
+            return weapon.DamageTotal + shooter.GetAttribute(NpcAttribute.Dexterity);
         }
 
         public float GetHitChance(NpcContainer shooter, ItemInstance weapon)

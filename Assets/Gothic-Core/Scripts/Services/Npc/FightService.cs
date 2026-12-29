@@ -133,7 +133,7 @@ namespace Gothic.Core.Services.Npc
             if (npc?.Vob == null || npc.Props.BodyState == VmGothicEnums.BodyState.BsDead || IsHeroInGodMode(npc))
                 return;
 
-            var hitPoints = npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) - damage;
+            var hitPoints = npc.GetAttribute(NpcAttribute.HitPoints) - damage;
             _npcService.SetAttribute(npc, NpcAttribute.HitPoints, hitPoints);
             Logger.Log($"[FightService] {npc.Instance.GetName(NpcNameSlot.Slot0)} fall damage {damage} -> HP {hitPoints}", LogCat.Fight);
 

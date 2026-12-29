@@ -376,7 +376,7 @@ namespace Gothic.Core.Services.Npc
             // the guild table counts. Baal Parvez (friendly to the hero as a guide) was friendly to every lurker and
             // scavenger too and never attacked them.
             if (!IsHero(self) && !IsHero(other))
-                return GetGuildAttitude(self.Vob.Guild, other.Vob.Guild);
+                return GetGuildAttitude(self.Instance.Guild, other.Instance.Guild);
 
             var npc = IsHero(self) ? other : self;
             if (npc.Vob.AttitudeTemp != attNull)
@@ -392,12 +392,12 @@ namespace Gothic.Core.Services.Npc
         public VmGothicEnums.Attitude GetPermanentAttitude(NpcContainer self, NpcContainer other)
         {
             if (!IsHero(self) && !IsHero(other))
-                return GetGuildAttitude(self.Vob.Guild, other.Vob.Guild);
+                return GetGuildAttitude(self.Instance.Guild, other.Instance.Guild);
 
             var npc = IsHero(self) ? other : self;
             return npc.Vob.Attitude != (int)VmGothicEnums.Attitude.Null
                 ? (VmGothicEnums.Attitude)npc.Vob.Attitude
-                : GetGuildAttitude(self.Vob.Guild, other.Vob.Guild);
+                : GetGuildAttitude(self.Instance.Guild, other.Instance.Guild);
         }
 
         private VmGothicEnums.Attitude GetGuildAttitude(int selfGuild, int otherGuild)

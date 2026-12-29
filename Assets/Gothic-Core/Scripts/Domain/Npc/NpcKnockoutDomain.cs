@@ -126,7 +126,7 @@ namespace Gothic.Core.Domain.Npc
                     if (bUnconciousXp != null)
                     {
                         vm.Call(bUnconciousXp.Index);
-                        _npcService.SyncHeroInstanceToVob();
+                        _npcService.AnnounceHeroAttributes();
                         Logger.Log($"[FightService] Unconscious XP for {npc.Instance.GetName(NpcNameSlot.Slot0)}",
                             LogCat.Npc);
                     }

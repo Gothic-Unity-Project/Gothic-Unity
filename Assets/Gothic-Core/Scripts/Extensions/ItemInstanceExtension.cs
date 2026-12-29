@@ -55,7 +55,7 @@ namespace Gothic.Core.Extensions
                 if (filter != null && !filter(requiredAttribute))
                     continue;
 
-                var attributeShare = GetAttributeShare(npc.Vob.GetAttribute((int)requiredAttribute), value);
+                var attributeShare = GetAttributeShare(npc.GetAttribute(requiredAttribute), value);
                 if (requiredValue > 0 && attributeShare >= share)
                     continue;
 

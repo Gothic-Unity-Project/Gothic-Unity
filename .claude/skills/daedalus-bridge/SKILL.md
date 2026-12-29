@@ -55,15 +55,14 @@ between what the script expects from an external and what our implementation doe
 
 ## Two storages: NpcInstance vs VOB
 
-`NpcInstance` (Daedalus) and the ZenKit `INpc` vob are **separate** and only copied once at spawn.
+Attributes, protections, guild, level, XP and learn points exist in `NpcInstance` (Daedalus) and in the ZenKit `INpc`
+vob. **The instance is the live one**: scripts write it without a callback (`hero.attribute[ATR_STRENGTH] += 5`). The
+vob's copy is for save games only, filled on saving and on leaving a world (`SaveGameNpcDomain.FlushInstanceToVob`).
 
-| Data | Who reads it |
-|---|---|
-| `vob.GetAttribute/SetAttribute`, `vob.Xp/Level/Lp` | HP bar, FightService, status menu, save game |
-| `npc.Instance.GetAttribute`, `hero.Exp/Level/Lp`, aivars | Daedalus (`self.attribute[ATR_HITPOINTS]`, `hero.exp`) |
-
-- When C# changes one side, decide whether the other must be synced. After script XP changes (`B_GiveXP`,
-  `B_DeathXP`) call `SyncHeroInstanceToVob()` so the UI updates.
+- Read `npc.GetAttribute(NpcAttribute.X)` / `npc.Instance.*`, never `npc.Vob.GetAttribute` while playing.
+- Write attributes with `NpcService.SetAttribute` (health bar, hit numbers and weapon weight follow by event).
+- After calling a script that may change the hero's attributes (`B_GiveXP`, `B_DeathXP`) call
+  `NpcService.AnnounceHeroAttributes()`, so the UI follows.
 - `Npc_ChangeAttribute(self, ATR_HITPOINTS, 12)` **adds** 12, it does not set. Clamp even attributes to their
   paired `_MAX` (odd index).
 - Aivars live on the Instance and must be flushed to `Vob.AiVars[]` before saving.
