@@ -57,13 +57,16 @@ namespace Gothic.Core.Services.UI
                 var y = font.Glyphs[i].topLeft.Y * fontTexture.height;
                 var w = font.Glyphs[i].width;
                 var h = font.Height;
+                // Like the original: the letter's whole picture is drawn into the font's height. The picture is
+                // higher than that (G2: 38 to 32), taking only font.Height pixels cut the bottom off (e.g. of a g).
+                var pictureHeight = Mathf.RoundToInt(font.Glyphs[i].bottomRight.Y * fontTexture.height - y);
 
                 var spriteGlyph = new TMP_SpriteGlyph
                 {
                     glyphRect = new GlyphRect
                     {
                         width = w,
-                        height = h,
+                        height = pictureHeight,
                         x = (int)x,
                         y = (int)y
                     },

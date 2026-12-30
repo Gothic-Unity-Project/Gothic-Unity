@@ -19,39 +19,39 @@ MonoBehaviour:
     m_Items: []
   m_TableData:
   - m_Id: 431630484627456
-    m_Localized: _
+    m_Localized: "Wed\u0142ug twojego wzroku lub kontrolera"
     m_Metadata:
       m_Items: []
   - m_Id: 431629377331200
-    m_Localized: Kierunek Ruchu
+    m_Localized: Kierunek chodzenia
     m_Metadata:
       m_Items: []
   - m_Id: 431631105384448
-    m_Localized: Kamera|Lewy Kontroler|Prawy Kontroler
+    m_Localized: kamera|lewy kontroler|prawy kontroler
     m_Metadata:
       m_Items: []
   - m_Id: 431632300761088
-    m_Localized: _
+    m_Localized: "Obracanie dr\u0105\u017Ckiem p\u0142ynnie albo o sta\u0142y k\u0105t"
     m_Metadata:
       m_Items: []
   - m_Id: 431631675809792
-    m_Localized: Typ Rotacji
+    m_Localized: Obracanie
     m_Metadata:
       m_Items: []
   - m_Id: 431632934100992
-    m_Localized: "p\u0142ynny|skokowy"
+    m_Localized: "p\u0142ynne|skokowe"
     m_Metadata:
       m_Items: []
   - m_Id: 431627489894400
-    m_Localized: "-Wysoko\u015B\u0107 Gracza- oznacza brak skalowania"
+    m_Localized: "Prawdziwy wzrost: tw\xF3j w\u0142asny, inaczej bohatera"
     m_Metadata:
       m_Items: []
   - m_Id: 431625069780992
-    m_Localized: "Tryb siedz\u0105cy"
+    m_Localized: Pozycja gry
     m_Metadata:
       m_Items: []
   - m_Id: 431628714631168
-    m_Localized: "siedz\u0105cy|stoj\u0105cy|wysoko\u015B\u0107 gracza"
+    m_Localized: "siedz\u0105ca|stoj\u0105ca|prawdziwy wzrost"
     m_Metadata:
       m_Items: []
   - m_Id: 431907841368064
@@ -59,7 +59,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431907228999680
-    m_Localized: "Wyg\u0142adzanie kamery widza"
+    m_Localized: "Wyg\u0142ad\u017A obraz widza"
     m_Metadata:
       m_Items: []
   - m_Id: 432028503105536
@@ -67,19 +67,19 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431904846635008
-    m_Localized: "Pr\u0119dko\u015B\u0107 rotacji"
+    m_Localized: "Tylko przy p\u0142ynnym obracaniu: jak szybko si\u0119 obracasz"
     m_Metadata:
       m_Items: []
   - m_Id: 431903147941888
-    m_Localized: "G\u0142adka rotacja"
+    m_Localized: "Szybko\u015B\u0107 obracania"
     m_Metadata:
       m_Items: []
   - m_Id: 431906042011648
-    m_Localized: "Ilo\u015B\u0107 obotu na klikni\u0119cie"
+    m_Localized: "Tylko przy skokowym obracaniu: k\u0105t jednego skoku"
     m_Metadata:
       m_Items: []
   - m_Id: 431905500946432
-    m_Localized: "Obr\xF3t skokowy"
+    m_Localized: "K\u0105t obrotu"
     m_Metadata:
       m_Items: []
   - m_Id: 431906666962944
@@ -87,11 +87,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431600692486144
-    m_Localized: "Przyst\u0119pno\u015B\u0107 VR"
+    m_Localized: Komfort VR
     m_Metadata:
       m_Items: []
   - m_Id: 431605876645888
-    m_Localized: "USTAWIENIA PRZYST\u0118PNO\u015ACI VR"
+    m_Localized: KOMFORT VR
     m_Metadata:
       m_Items: []
   - m_Id: 790913176952832
@@ -119,11 +119,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2692152860991488
-    m_Localized: Imersja VR
+    m_Localized: Rozgrywka VR
     m_Metadata:
       m_Items: []
   - m_Id: 2692199996579840
-    m_Localized: Ustawienia Imersji VR
+    m_Localized: ROZGRYWKA VR
     m_Metadata:
       m_Items: []
   - m_Id: 2692428107997184
@@ -260,11 +260,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 187053241054658560
-    m_Localized: "Korekta wysoko\u015Bci"
+    m_Localized: "Wysoko\u015B\u0107 kamery"
     m_Metadata:
       m_Items: []
   - m_Id: 187053241104990208
-    m_Localized: "Wysoko\u015B\u0107 kamery co 5 cm. \u015Arodek = brak korekty"
+    m_Localized: "Co 5 cm, \u015Brodek: normalna wysoko\u015B\u0107"
     m_Metadata:
       m_Items: []
   - m_Id: 187128268206768128
@@ -294,7 +294,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 191288694340444160
-    m_Localized: Upadek bohatera
+    m_Localized: "Widok po og\u0142uszeniu"
     m_Metadata:
       m_Items: []
   - m_Id: 191288694365609984
@@ -319,7 +319,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244097
-    m_Localized: Zasysanie plecaka
+    m_Localized: "Wci\u0105ganie przedmiot\xF3w"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244098
@@ -344,7 +344,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244103
-    m_Localized: Kroki
+    m_Localized: "Odg\u0142osy krok\xF3w"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244104
@@ -393,7 +393,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244115
-    m_Localized: "Niskie|\u015Arednie|Wysokie"
+    m_Localized: "niskie|\u015Brednie|wysokie"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244116
@@ -405,7 +405,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244118
-    m_Localized: Dobijanie
+    m_Localized: "\u015Amiertelne pchni\u0119cie"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244119
@@ -414,7 +414,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244120
-    m_Localized: Kusza
+    m_Localized: Napinanie kuszy
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244121
@@ -448,7 +448,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244130
-    m_Localized: Sakiewka kieszonkowca
+    m_Localized: "Kradzie\u017C sakiewek"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438400
@@ -461,8 +461,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438402
-    m_Localized: "Jak daleko od ciebie jest pier\u015Bcie\u0144 ulubionych (prawy
-      dr\u0105\u017Cek, gdy jest otwarty)"
+    m_Localized: "Wi\u0119kszy: dalej od ciebie. Przy otwartym: prawy dr\u0105\u017Cek"
     m_Metadata:
       m_Items: []
   - m_Id: 196002124818051072
@@ -499,7 +498,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 200963645421264896
-    m_Localized: Pospieszny cios
+    m_Localized: Pospieszne ciosy
     m_Metadata:
       m_Items: []
   - m_Id: 200963645492568064

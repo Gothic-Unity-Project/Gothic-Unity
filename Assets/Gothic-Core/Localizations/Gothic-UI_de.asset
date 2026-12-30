@@ -35,27 +35,27 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431600692486144
-    m_Localized: VR Barrierefreiheit
+    m_Localized: VR-Komfort
     m_Metadata:
       m_Items: []
   - m_Id: 431605876645888
-    m_Localized: VR BARRIEREFREIHEIT EINSTELLUNGEN
+    m_Localized: VR-KOMFORT
     m_Metadata:
       m_Items: []
   - m_Id: 431625069780992
-    m_Localized: Sitzmodus
+    m_Localized: Spielposition
     m_Metadata:
       m_Items: []
   - m_Id: 431627489894400
-    m_Localized: "-Spielerh\xF6he- bedeutet keine Skalierung"
+    m_Localized: "Echte Gr\xF6\xDFe: deine eigene, sonst die des Helden"
     m_Metadata:
       m_Items: []
   - m_Id: 431628714631168
-    m_Localized: "sitzend|stehend|spielerh\xF6he"
+    m_Localized: "sitzend|stehend|echte Gr\xF6\xDFe"
     m_Metadata:
       m_Items: []
   - m_Id: 431629377331200
-    m_Localized: Bewegungsrichtung
+    m_Localized: Laufrichtung
     m_Metadata:
       m_Items: []
   - m_Id: 431631105384448
@@ -63,15 +63,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431631675809792
-    m_Localized: Rotationstyp
+    m_Localized: Drehen
     m_Metadata:
       m_Items: []
   - m_Id: 431632300761088
-    m_Localized: _
+    m_Localized: "Mit dem Stick fl\xFCssig drehen oder in festen Schritten"
     m_Metadata:
       m_Items: []
   - m_Id: 431904846635008
-    m_Localized: Geschwindingkeit der Smooth Rotation
+    m_Localized: "Nur bei fl\xFCssigem Drehen: wie schnell du dich drehst"
     m_Metadata:
       m_Items: []
   - m_Id: 431632934100992
@@ -79,15 +79,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431903147941888
-    m_Localized: "Fl\xFCssige Drehung"
+    m_Localized: Drehgeschwindigkeit
     m_Metadata:
       m_Items: []
   - m_Id: 431905500946432
-    m_Localized: Stufenweise Drehung
+    m_Localized: Drehwinkel
     m_Metadata:
       m_Items: []
   - m_Id: 431906042011648
-    m_Localized: "St\xE4rke der Rotation pro Klick"
+    m_Localized: 'Nur bei stufenweisem Drehen: Winkel pro Schritt'
     m_Metadata:
       m_Items: []
   - m_Id: 431906666962944
@@ -95,11 +95,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431907228999680
-    m_Localized: "Zuschauer-Gl\xE4ttung"
+    m_Localized: "Zuschauerbild gl\xE4tten"
     m_Metadata:
       m_Items: []
   - m_Id: 431907841368064
-    m_Localized: "Gl\xE4tten kleiner Bewegungsruckler des Spectators (nur PCVR)"
+    m_Localized: "Gl\xE4ttet kleine Ruckler im Zuschauerbild (nur PCVR)"
     m_Metadata:
       m_Items: []
   - m_Id: 432028503105536
@@ -115,15 +115,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431630484627456
-    m_Localized: _
+    m_Localized: Folgt deinem Blick oder einem Controller
     m_Metadata:
       m_Items: []
   - m_Id: 2692152860991488
-    m_Localized: VR Immersion
+    m_Localized: VR Gameplay
     m_Metadata:
       m_Items: []
   - m_Id: 2692199996579840
-    m_Localized: VR IMMERSIONS-EINSTELLUNGEN
+    m_Localized: VR GAMEPLAY
     m_Metadata:
       m_Items: []
   - m_Id: 2692428107997184
@@ -262,11 +262,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 187053241054658560
-    m_Localized: "H\xF6henversatz"
+    m_Localized: "Kamerah\xF6he"
     m_Metadata:
       m_Items: []
   - m_Id: 187053241104990208
-    m_Localized: "Kamerah\xF6he in 5-cm-Schritten. Mitte = kein Versatz"
+    m_Localized: "In 5-cm-Schritten, Mitte: normale H\xF6he"
     m_Metadata:
       m_Items: []
   - m_Id: 187128268206768128
@@ -294,7 +294,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 191288694340444160
-    m_Localized: "Held st\xFCrzt"
+    m_Localized: Sicht bei Ohnmacht
     m_Metadata:
       m_Items: []
   - m_Id: 191288694365609984
@@ -319,7 +319,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244097
-    m_Localized: Rucksack-Sog
+    m_Localized: Items einsaugen
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244098
@@ -343,7 +343,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244103
-    m_Localized: Schritte
+    m_Localized: "Schrittger\xE4usche"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244104
@@ -391,7 +391,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244115
-    m_Localized: Niedrig|Mittel|Hoch
+    m_Localized: niedrig|mittel|hoch
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244116
@@ -403,7 +403,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244118
-    m_Localized: Erledigen
+    m_Localized: "Todessto\xDF"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244119
@@ -411,7 +411,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244120
-    m_Localized: Armbrust
+    m_Localized: Armbrust spannen
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244121
@@ -452,7 +452,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244130
-    m_Localized: Taschendiebstahl-Beutel
+    m_Localized: Geldbeutel stehlen
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438400
@@ -465,8 +465,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438402
-    m_Localized: Wie weit der Favoriten-Ring von dir entfernt ist (rechter Stick,
-      solange er offen ist)
+    m_Localized: "Gr\xF6\xDFer: weiter weg. Im offenen Ring: rechter Stick"
     m_Metadata:
       m_Items: []
   - m_Id: 193347490881593344
@@ -591,8 +590,8 @@ MonoBehaviour:
     m_Localized: "Beide leeren H\xE4nde \xFCber den Kopf heben und kurz beide Trigger
       halten: der Ring \xF6ffnet oder schlie\xDFt sich. Greifen nimmt einen Zauber
       (bereit zum Wirken), eine Waffe oder einen Gegenstand in die Hand. L\xE4sst
-      du einen Gegenstand an einem Platz los, kommt er hinein. Abschalten unter Immersion:
-      \"Favoriten-Ring\"."
+      du einen Gegenstand an einem Platz los, kommt er hinein. Abschalten unter VR
+      Gameplay: \"Favoriten-Ring\"."
     m_Metadata:
       m_Items: []
   - m_Id: 196002124818051072
@@ -631,7 +630,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 200963645421264896
-    m_Localized: Hastiger Schlag
+    m_Localized: "\xDCberhastete Schl\xE4ge"
     m_Metadata:
       m_Items: []
   - m_Id: 200963645492568064

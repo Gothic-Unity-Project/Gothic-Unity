@@ -19,7 +19,7 @@ MonoBehaviour:
     m_Items: []
   m_TableData:
   - m_Id: 431630484627456
-    m_Localized: _
+    m_Localized: Segue la visuale o un controller
     m_Metadata:
       m_Items: []
   - m_Id: 193305458028961792
@@ -35,7 +35,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244097
-    m_Localized: Aspirazione zaino
+    m_Localized: Attira oggetti
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244098
@@ -60,7 +60,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244103
-    m_Localized: Passi
+    m_Localized: Suono dei passi
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244104
@@ -108,7 +108,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244115
-    m_Localized: Basso|Medio|Alto
+    m_Localized: basso|medio|alto
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244116
@@ -129,7 +129,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244120
-    m_Localized: Balestra
+    m_Localized: Tendere la balestra
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244121
@@ -162,7 +162,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244130
-    m_Localized: Borsello da borseggio
+    m_Localized: Ruba borselli
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438400
@@ -174,12 +174,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438402
-    m_Localized: "A che distanza si trova l'anello dei preferiti (stick destro mentre
-      \xE8 aperto)"
+    m_Localized: "Pi\xF9 grande: pi\xF9 lontano. Ad anello aperto: stick destro"
     m_Metadata:
       m_Items: []
   - m_Id: 431632300761088
-    m_Localized: _
+    m_Localized: Girarsi con lo stick in modo fluido o a scatti fissi
     m_Metadata:
       m_Items: []
   - m_Id: 411567790612480
@@ -199,7 +198,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431629377331200
-    m_Localized: Direzione movimento
+    m_Localized: Direzione camminata
     m_Metadata:
       m_Items: []
   - m_Id: 431631105384448
@@ -207,7 +206,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431631675809792
-    m_Localized: Tipo di rotazione
+    m_Localized: Rotazione
     m_Metadata:
       m_Items: []
   - m_Id: 431632934100992
@@ -215,15 +214,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431627489894400
-    m_Localized: "\xABAltezza giocatore\xBB = nessuna scala"
+    m_Localized: 'Altezza reale: la tua, altrimenti quella dell''eroe'
     m_Metadata:
       m_Items: []
   - m_Id: 431625069780992
-    m_Localized: "Modalit\xE0 seduta"
+    m_Localized: Posizione di gioco
     m_Metadata:
       m_Items: []
   - m_Id: 431628714631168
-    m_Localized: seduto|in piedi|altezza giocatore
+    m_Localized: seduto|in piedi|altezza reale
     m_Metadata:
       m_Items: []
   - m_Id: 431907841368064
@@ -231,7 +230,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431907228999680
-    m_Localized: "Fluidit\xE0 spettatore"
+    m_Localized: Vista spettatore fluida
     m_Metadata:
       m_Items: []
   - m_Id: 432028503105536
@@ -239,27 +238,27 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431904846635008
-    m_Localized: "Velocit\xE0 della rotazione fluida"
+    m_Localized: 'Solo con rotazione fluida: quanto velocemente ti giri'
     m_Metadata:
       m_Items: []
   - m_Id: 431903147941888
-    m_Localized: Rotazione fluida
+    m_Localized: "Velocit\xE0 di rotazione"
     m_Metadata:
       m_Items: []
   - m_Id: 431906042011648
-    m_Localized: Ampiezza della rotazione per clic
+    m_Localized: 'Solo con rotazione a scatti: angolo di ogni scatto'
     m_Metadata:
       m_Items: []
   - m_Id: 431905500946432
-    m_Localized: Rotazione a scatti
+    m_Localized: Angolo di rotazione
     m_Metadata:
       m_Items: []
   - m_Id: 431600692486144
-    m_Localized: "Accessibilit\xE0 VR"
+    m_Localized: Comfort VR
     m_Metadata:
       m_Items: []
   - m_Id: 431605876645888
-    m_Localized: "IMPOSTAZIONI ACCESSIBILIT\xC0 VR"
+    m_Localized: COMFORT VR
     m_Metadata:
       m_Items: []
   - m_Id: 790913176952832
@@ -275,11 +274,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2692152860991488
-    m_Localized: Immersione VR
+    m_Localized: Gameplay VR
     m_Metadata:
       m_Items: []
   - m_Id: 2692199996579840
-    m_Localized: IMPOSTAZIONI IMMERSIONE VR
+    m_Localized: GAMEPLAY VR
     m_Metadata:
       m_Items: []
   - m_Id: 2692428107997184
@@ -414,11 +413,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 187053241054658560
-    m_Localized: Scostamento altezza
+    m_Localized: Altezza camera
     m_Metadata:
       m_Items: []
   - m_Id: 187053241104990208
-    m_Localized: Altezza camera a passi di 5 cm. Centro = nessuno scostamento
+    m_Localized: 'A passi di 5 cm, centro: altezza normale'
     m_Metadata:
       m_Items: []
   - m_Id: 187128268206768128
@@ -447,7 +446,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 191288694340444160
-    m_Localized: Caduta dell'eroe
+    m_Localized: Visuale da svenuto
     m_Metadata:
       m_Items: []
   - m_Id: 191288694365609984
@@ -493,7 +492,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 200963645421264896
-    m_Localized: Colpo affrettato
+    m_Localized: Colpi affrettati
     m_Metadata:
       m_Items: []
   - m_Id: 200963645492568064

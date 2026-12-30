@@ -31,7 +31,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244097
-    m_Localized: Aspiration du sac
+    m_Localized: Aspirer les objets
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244098
@@ -56,7 +56,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244103
-    m_Localized: Pas
+    m_Localized: Bruits de pas
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244104
@@ -104,7 +104,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244115
-    m_Localized: "Faible|Moyen|\xC9lev\xE9"
+    m_Localized: "faible|moyen|\xE9lev\xE9"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244116
@@ -125,7 +125,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244120
-    m_Localized: "Arbal\xE8te"
+    m_Localized: "Armer l'arbal\xE8te"
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244121
@@ -157,7 +157,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244130
-    m_Localized: Bourse de pickpocket
+    m_Localized: Voler la bourse
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438400
@@ -170,16 +170,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438402
-    m_Localized: "\xC0 quelle distance se trouve l'anneau de favoris (stick droit
-      quand il est ouvert)"
+    m_Localized: 'Plus grand : plus loin. Anneau ouvert : stick droit'
     m_Metadata:
       m_Items: []
   - m_Id: 431630484627456
-    m_Localized: _
+    m_Localized: Suit votre regard ou une manette
     m_Metadata:
       m_Items: []
   - m_Id: 431632300761088
-    m_Localized: _
+    m_Localized: "Tourner avec le stick de fa\xE7on progressive ou par pas fixes"
     m_Metadata:
       m_Items: []
   - m_Id: 411567790612480
@@ -199,7 +198,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431629377331200
-    m_Localized: "Direction de d\xE9placement"
+    m_Localized: Direction de marche
     m_Metadata:
       m_Items: []
   - m_Id: 431631105384448
@@ -207,7 +206,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431631675809792
-    m_Localized: Type de rotation
+    m_Localized: Rotation
     m_Metadata:
       m_Items: []
   - m_Id: 431632934100992
@@ -215,15 +214,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431627489894400
-    m_Localized: "\xAB Taille du joueur \xBB = pas de mise \xE0 l'\xE9chelle"
+    m_Localized: "Taille r\xE9elle : la v\xF4tre, sinon celle du h\xE9ros"
     m_Metadata:
       m_Items: []
   - m_Id: 431625069780992
-    m_Localized: Mode assis
+    m_Localized: Position de jeu
     m_Metadata:
       m_Items: []
   - m_Id: 431628714631168
-    m_Localized: assis|debout|taille du joueur
+    m_Localized: "assis|debout|taille r\xE9elle"
     m_Metadata:
       m_Items: []
   - m_Id: 431907841368064
@@ -232,7 +231,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431907228999680
-    m_Localized: Lissage spectateur
+    m_Localized: Lisser vue spectateur
     m_Metadata:
       m_Items: []
   - m_Id: 432028503105536
@@ -240,27 +239,27 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431904846635008
-    m_Localized: Vitesse de la rotation progressive
+    m_Localized: 'Rotation progressive uniquement : votre vitesse de rotation'
     m_Metadata:
       m_Items: []
   - m_Id: 431903147941888
-    m_Localized: Rotation progressive
+    m_Localized: Vitesse de rotation
     m_Metadata:
       m_Items: []
   - m_Id: 431906042011648
-    m_Localized: Angle de rotation par clic
+    m_Localized: 'Rotation par pas uniquement : angle de chaque pas'
     m_Metadata:
       m_Items: []
   - m_Id: 431905500946432
-    m_Localized: Rotation par pas
+    m_Localized: Angle de rotation
     m_Metadata:
       m_Items: []
   - m_Id: 431600692486144
-    m_Localized: "Accessibilit\xE9 VR"
+    m_Localized: Confort VR
     m_Metadata:
       m_Items: []
   - m_Id: 431605876645888
-    m_Localized: "PARAM\xC8TRES D'ACCESSIBILIT\xC9 VR"
+    m_Localized: CONFORT VR
     m_Metadata:
       m_Items: []
   - m_Id: 790913176952832
@@ -276,11 +275,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2692152860991488
-    m_Localized: Immersion VR
+    m_Localized: "Jouabilit\xE9 VR"
     m_Metadata:
       m_Items: []
   - m_Id: 2692199996579840
-    m_Localized: "PARAM\xC8TRES D'IMMERSION VR"
+    m_Localized: "JOUABILIT\xC9 VR"
     m_Metadata:
       m_Items: []
   - m_Id: 2692428107997184
@@ -419,11 +418,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 187053241054658560
-    m_Localized: "D\xE9calage de hauteur"
+    m_Localized: "Hauteur de cam\xE9ra"
     m_Metadata:
       m_Items: []
   - m_Id: 187053241104990208
-    m_Localized: "Hauteur de cam\xE9ra par pas de 5 cm. Milieu = aucun d\xE9calage"
+    m_Localized: 'Par pas de 5 cm, milieu : hauteur normale'
     m_Metadata:
       m_Items: []
   - m_Id: 187128268206768128
@@ -451,7 +450,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 191288694340444160
-    m_Localized: "Chute du h\xE9ros"
+    m_Localized: Vue en cas de KO
     m_Metadata:
       m_Items: []
   - m_Id: 191288694365609984
@@ -497,7 +496,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 200963645421264896
-    m_Localized: "Coup pr\xE9cipit\xE9"
+    m_Localized: "Coups pr\xE9cipit\xE9s"
     m_Metadata:
       m_Items: []
   - m_Id: 200963645492568064

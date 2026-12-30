@@ -55,6 +55,11 @@ namespace Gothic.VR.Services.Context
                 (CreateRotationTypeLabel(gameMenu), CreateRotationTypeChoicebox(gameMenu)),
                 (CreateSmoothRotationSpeedLabel(gameMenu), CreateSmoothRotationSpeedSlider(gameMenu)),
                 (CreateSnapRotationLabel(gameMenu), CreateSnapRotationChoicebox(gameMenu)),
+                // Its value stays in the immersion section, where players have it saved.
+                (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_VR_ACCESSIBILITY_MOVE_VIGNETTE", "moveVignette"),
+                    CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_VR_ACCESSIBILITY_MOVE_VIGNETTE", "moveVignette",
+                        VRConstants.IniNames.MoveVignette, VRConstants.IniSectionImmersion,
+                        VRConstants.MoveVignetteDefaultValue)),
                 (CreateSmoothSpectatorLabel(gameMenu), CreateSmoothSpectatorChoicebox(gameMenu)),
                 (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_VR_ACCESSIBILITY_LEDGE_CLIMB_MODE", "ledgeClimbMode"),
                     CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_VR_ACCESSIBILITY_LEDGE_CLIMB_MODE",
@@ -80,23 +85,24 @@ namespace Gothic.VR.Services.Context
                         VRConstants.MenuButtonDefaultValue)));
             vrAccessibilityMenu.Items.Add(CreateAccessibilityBackButton(mainMenu));
 
-            // VR hides all of the game menu but its subtitles option: the subtitles' text size and the color vision go
-            // below it.
-            var menuStartY = _vmService.MenuStartY;
+            // VR removes all of the game menu but its subtitles option (at the end, its items are templates until then):
+            // the subtitles' text size and the color vision go below it.
             var menuDY = _vmService.MenuDY;
+            var labelY = gameMenu.FindMenuItem("MENUITEM_GAME_SUB_TITLES", out _)?.PosY ?? _vmService.MenuStartY;
+            var choiceY = gameMenu.FindMenuItem("MENUITEM_GAME_SUB_TITLES_CHOICE", out _)?.PosY ?? labelY;
             gameMenu.FindMenuItem("MENUITEM_GAME_BACK", out var gameBackIndex);
             if (gameBackIndex < 0)
                 gameBackIndex = gameMenu.Items.Count;
             gameMenu.Items.Insert(gameBackIndex, AtPosY(CreateOptionChoice(gameMenu,
                 "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision", VRConstants.IniNames.ColorVision,
-                VRConstants.IniSectionImmersion, VRConstants.ColorVisionDefaultValue), menuStartY + menuDY * 2));
+                VRConstants.IniSectionImmersion, VRConstants.ColorVisionDefaultValue), choiceY + menuDY * 2));
             gameMenu.Items.Insert(gameBackIndex, AtPosY(CreateOptionLabel(gameMenu,
-                "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision"), menuStartY + menuDY * 2));
+                "MENUITEM_GOTHIC_OPT_GAME_COLOR_VISION", "colorVision"), labelY + menuDY * 2));
             gameMenu.Items.Insert(gameBackIndex, AtPosY(CreateOptionChoice(gameMenu,
                 "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize", VRConstants.IniNames.TextSize,
-                VRConstants.IniSectionImmersion, VRConstants.TextSizeDefaultValue), menuStartY + menuDY * 1));
+                VRConstants.IniSectionImmersion, VRConstants.TextSizeDefaultValue), choiceY + menuDY * 1));
             gameMenu.Items.Insert(gameBackIndex, AtPosY(CreateOptionLabel(gameMenu,
-                "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize"), menuStartY + menuDY * 1));
+                "MENUITEM_GOTHIC_OPT_GAME_TEXT_SIZE", "textSize"), labelY + menuDY * 1));
 
             // FIXME - Add - Setting: ItemCollisionWhileDragged
             var vrImmersionMenu = CreateImmersionMenu(mainMenu);
@@ -112,10 +118,6 @@ namespace Gothic.VR.Services.Context
                     CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_LEDGE_HINTS", "ledgeHints",
                         VRConstants.IniNames.LedgeHints, VRConstants.IniSectionImmersion,
                         VRConstants.LedgeHintsDefaultValue)),
-                (CreateOptionLabel(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_MOVE_VIGNETTE", "moveVignette"),
-                    CreateOptionChoice(gameMenu, "MENUITEM_GOTHIC_OPT_VR_IMMERSION_MOVE_VIGNETTE", "moveVignette",
-                        VRConstants.IniNames.MoveVignette, VRConstants.IniSectionImmersion,
-                        VRConstants.MoveVignetteDefaultValue)),
                 (CreateToggleLabel(gameMenu, "ITEM_DETAILS_POPUP", "itemDetailsPopup"),
                     CreateToggleChoice(gameMenu, "ITEM_DETAILS_POPUP", VRConstants.IniNames.ItemDetailsPopup,
                         VRConstants.ItemDetailsPopupDefaultValue)),
@@ -189,6 +191,37 @@ namespace Gothic.VR.Services.Context
             vrImmersionMenu.Items.Add(CreateImmersionBackButton(mainMenu));
 
             AddWindOption(mainMenu, menuDY);
+            RemoveExtendedMenu(mainMenu);
+            RemovePerformanceOption(mainMenu);
+            gameMenu.Items.RemoveAll(i => _vmService.DisabledGothicMenuSettings.Contains(i.Name));
+        }
+
+        /// <summary>
+        /// Gothic's performance presets do nothing in our game. VR Immersion took the place of the label already
+        /// (CreateImmersionMenu()), the value box below it would stay as a greyed-out leftover.
+        /// </summary>
+        private static void RemovePerformanceOption(AbstractMenuInstance mainMenu)
+        {
+            mainMenu.FindMenuRecursive("MENU_OPT_AUDIO")!.Parent.Items
+                .RemoveAll(i => i.Name is "MENUITEM_PERF" or "MENUITEM_PERF_CHOICE");
+        }
+
+        /// <summary>
+        /// G2's "extended" settings: we have no such menu, its entry did nothing. It sits between the two entries our VR
+        /// menus replace, VR Immersion moves up to its place. G1 has no such entry.
+        /// </summary>
+        private static void RemoveExtendedMenu(AbstractMenuInstance mainMenu)
+        {
+            var optionsMenu = mainMenu.FindMenuRecursive("MENU_OPT_AUDIO")!.Parent;
+            var extendedItem = optionsMenu.FindMenuItem("MENUITEM_OPT_EXT", out _);
+            if (extendedItem == null)
+                return;
+
+            var immersionItem = optionsMenu.FindMenuItem("MENUITEM_GOTHIC_OPT_VR_IMMERSION", out _);
+            if (immersionItem != null && immersionItem.PosY > extendedItem.PosY)
+                immersionItem.PosY = extendedItem.PosY;
+
+            optionsMenu.Items.Remove(extendedItem);
         }
 
         /// <summary>

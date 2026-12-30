@@ -35,31 +35,31 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431600692486144
-    m_Localized: VR Accessibility
+    m_Localized: VR Comfort
     m_Metadata:
       m_Items: []
   - m_Id: 431605876645888
-    m_Localized: VR ACCESSIBILITY SETTINGS
+    m_Localized: VR COMFORT
     m_Metadata:
       m_Items: []
   - m_Id: 431625069780992
-    m_Localized: Seated Mode
+    m_Localized: Play position
     m_Metadata:
       m_Items: []
   - m_Id: 431627489894400
-    m_Localized: -PlayerHeight- means no scale
+    m_Localized: 'Real height: your own, otherwise the hero''s'
     m_Metadata:
       m_Items: []
   - m_Id: 431628714631168
-    m_Localized: sitting|standing|player height
+    m_Localized: sitting|standing|real height
     m_Metadata:
       m_Items: []
   - m_Id: 431629377331200
-    m_Localized: Move Direction
+    m_Localized: Walking direction
     m_Metadata:
       m_Items: []
   - m_Id: 431630484627456
-    m_Localized: _
+    m_Localized: Follows your view or a controller
     m_Metadata:
       m_Items: []
   - m_Id: 431631105384448
@@ -67,7 +67,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431631675809792
-    m_Localized: Rotation Type
+    m_Localized: Turning
     m_Metadata:
       m_Items: []
   - m_Id: 431632934100992
@@ -75,15 +75,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431903147941888
-    m_Localized: Smooth Rotation
+    m_Localized: Turn speed
     m_Metadata:
       m_Items: []
   - m_Id: 431905500946432
-    m_Localized: Snap Rotation
+    m_Localized: Snap turn angle
     m_Metadata:
       m_Items: []
   - m_Id: 431906042011648
-    m_Localized: Amount of Snap Rotation per click
+    m_Localized: 'Only for snap turning: angle per step'
     m_Metadata:
       m_Items: []
   - m_Id: 431906666962944
@@ -91,11 +91,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431907228999680
-    m_Localized: Spectator Smoothing
+    m_Localized: Smooth spectator view
     m_Metadata:
       m_Items: []
   - m_Id: 431907841368064
-    m_Localized: Set smoothing of spectator camera (PCVR only)
+    m_Localized: Smooths small jerks in the spectator view (PCVR only)
     m_Metadata:
       m_Items: []
   - m_Id: 432028503105536
@@ -103,11 +103,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431632300761088
-    m_Localized: _
+    m_Localized: Turn with the stick smoothly or in fixed steps
     m_Metadata:
       m_Items: []
   - m_Id: 431904846635008
-    m_Localized: Speed of Smooth Rotation
+    m_Localized: 'Only for smooth turning: how fast you turn'
     m_Metadata:
       m_Items: []
   - m_Id: 790913176952832
@@ -139,11 +139,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2692152860991488
-    m_Localized: VR Immersion
+    m_Localized: VR Gameplay
     m_Metadata:
       m_Items: []
   - m_Id: 2692199996579840
-    m_Localized: VR IMMERSION SETTINGS
+    m_Localized: VR GAMEPLAY
     m_Metadata:
       m_Items: []
   - m_Id: 2692428107997184
@@ -159,7 +159,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 186269666525962240
-    m_Localized: Physical Hands
+    m_Localized: Physical hands
     m_Metadata:
       m_Items: []
   - m_Id: 186269666597265408
@@ -264,7 +264,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 187174279558070274
-    m_Localized: Ledge Hints
+    m_Localized: Ledge hints
     m_Metadata:
       m_Items: []
   - m_Id: 187174279558070275
@@ -277,11 +277,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 187053241054658560
-    m_Localized: Height Offset
+    m_Localized: Camera height
     m_Metadata:
       m_Items: []
   - m_Id: 187053241104990208
-    m_Localized: Camera height in 5 cm steps. Middle = no offset
+    m_Localized: 'In 5 cm steps, middle: normal height'
     m_Metadata:
       m_Items: []
   - m_Id: 187128268206768128
@@ -309,7 +309,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 191288694340444160
-    m_Localized: Hero Falls
+    m_Localized: Knockout view
     m_Metadata:
       m_Items: []
   - m_Id: 191288694365609984
@@ -334,7 +334,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244097
-    m_Localized: Backpack vacuum
+    m_Localized: Pull in items
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244098
@@ -358,7 +358,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244103
-    m_Localized: Footsteps
+    m_Localized: Footstep sounds
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244104
@@ -406,7 +406,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244115
-    m_Localized: Low|Medium|High
+    m_Localized: low|medium|high
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244116
@@ -418,7 +418,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244118
-    m_Localized: Finishing
+    m_Localized: Finishing stab
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244119
@@ -426,7 +426,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244120
-    m_Localized: Crossbow
+    m_Localized: Manual crossbow reload
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244121
@@ -466,7 +466,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244130
-    m_Localized: Pickpocket purse
+    m_Localized: Steal purses
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438400
@@ -478,8 +478,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438402
-    m_Localized: How far the favorites ring is from you (right stick while it is
-      open)
+    m_Localized: 'Bigger: further away. In the open ring: right stick'
     m_Metadata:
       m_Items: []
   - m_Id: 193347490881593344
@@ -604,7 +603,7 @@ MonoBehaviour:
     m_Localized: 'Raise both empty hands above your head and hold both triggers for
       a moment: the ring opens or closes. Grip takes a spell (ready to cast), a weapon
       or an item into your hand. Let go of an item at a slot to put it in. Switch
-      it off in Immersion: "Favorites ring".'
+      it off in VR Gameplay: "Favorites ring".'
     m_Metadata:
       m_Items: []
   - m_Id: 196002124818051072
@@ -643,7 +642,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 200963645421264896
-    m_Localized: Hasty swing
+    m_Localized: Rushed swings
     m_Metadata:
       m_Items: []
   - m_Id: 200963645492568064

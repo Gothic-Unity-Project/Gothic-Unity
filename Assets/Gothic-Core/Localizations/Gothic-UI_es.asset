@@ -31,7 +31,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244097
-    m_Localized: "Succi\xF3n de la mochila"
+    m_Localized: Atraer objetos
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244098
@@ -56,7 +56,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244103
-    m_Localized: Pasos
+    m_Localized: Sonido de pasos
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244104
@@ -104,7 +104,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244115
-    m_Localized: Bajo|Medio|Alto
+    m_Localized: bajo|medio|alto
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244116
@@ -116,7 +116,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244118
-    m_Localized: Rematar
+    m_Localized: Estocada final
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244119
@@ -125,7 +125,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244120
-    m_Localized: Ballesta
+    m_Localized: Tensar la ballesta
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244121
@@ -157,7 +157,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266634244130
-    m_Localized: Bolsa de carterista
+    m_Localized: Robar la bolsa
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438400
@@ -169,16 +169,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 193331266638438402
-    m_Localized: "A qu\xE9 distancia est\xE1 el anillo de favoritos (stick derecho
-      mientras est\xE1 abierto)"
+    m_Localized: "M\xE1s grande: m\xE1s lejos. Con el anillo abierto: stick derecho"
     m_Metadata:
       m_Items: []
   - m_Id: 431630484627456
-    m_Localized: _
+    m_Localized: Sigue tu vista o un mando
     m_Metadata:
       m_Items: []
   - m_Id: 431632300761088
-    m_Localized: _
+    m_Localized: Girar con el stick de forma suave o en pasos fijos
     m_Metadata:
       m_Items: []
   - m_Id: 411567790612480
@@ -198,7 +197,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431629377331200
-    m_Localized: "Direcci\xF3n de movimiento"
+    m_Localized: "Direcci\xF3n al caminar"
     m_Metadata:
       m_Items: []
   - m_Id: 431631105384448
@@ -206,7 +205,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431631675809792
-    m_Localized: Tipo de giro
+    m_Localized: Giro
     m_Metadata:
       m_Items: []
   - m_Id: 431632934100992
@@ -214,15 +213,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431627489894400
-    m_Localized: "\xABAltura del jugador\xBB = sin escala"
+    m_Localized: "Altura real: la tuya; si no, la del h\xE9roe"
     m_Metadata:
       m_Items: []
   - m_Id: 431625069780992
-    m_Localized: Modo sentado
+    m_Localized: "Posici\xF3n de juego"
     m_Metadata:
       m_Items: []
   - m_Id: 431628714631168
-    m_Localized: sentado|de pie|altura del jugador
+    m_Localized: sentado|de pie|altura real
     m_Metadata:
       m_Items: []
   - m_Id: 431907841368064
@@ -231,7 +230,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431907228999680
-    m_Localized: Suavizado espectador
+    m_Localized: Suavizar espectador
     m_Metadata:
       m_Items: []
   - m_Id: 432028503105536
@@ -239,27 +238,27 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 431904846635008
-    m_Localized: Velocidad del giro suave
+    m_Localized: 'Solo con giro suave: la rapidez con la que giras'
     m_Metadata:
       m_Items: []
   - m_Id: 431903147941888
-    m_Localized: Giro suave
+    m_Localized: Velocidad de giro
     m_Metadata:
       m_Items: []
   - m_Id: 431906042011648
-    m_Localized: "\xC1ngulo de giro por clic"
+    m_Localized: "Solo con giro por pasos: \xE1ngulo de cada paso"
     m_Metadata:
       m_Items: []
   - m_Id: 431905500946432
-    m_Localized: Giro por pasos
+    m_Localized: "\xC1ngulo de giro"
     m_Metadata:
       m_Items: []
   - m_Id: 431600692486144
-    m_Localized: Accesibilidad VR
+    m_Localized: Comodidad VR
     m_Metadata:
       m_Items: []
   - m_Id: 431605876645888
-    m_Localized: AJUSTES DE ACCESIBILIDAD VR
+    m_Localized: COMODIDAD VR
     m_Metadata:
       m_Items: []
   - m_Id: 790913176952832
@@ -275,11 +274,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2692152860991488
-    m_Localized: "Inmersi\xF3n VR"
+    m_Localized: Jugabilidad VR
     m_Metadata:
       m_Items: []
   - m_Id: 2692199996579840
-    m_Localized: "AJUSTES DE INMERSI\xD3N VR"
+    m_Localized: JUGABILIDAD VR
     m_Metadata:
       m_Items: []
   - m_Id: 2692428107997184
@@ -414,11 +413,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 187053241054658560
-    m_Localized: Desfase de altura
+    m_Localized: "Altura de c\xE1mara"
     m_Metadata:
       m_Items: []
   - m_Id: 187053241104990208
-    m_Localized: "Altura de c\xE1mara en pasos de 5 cm. Centro = sin desfase"
+    m_Localized: 'En pasos de 5 cm, centro: altura normal'
     m_Metadata:
       m_Items: []
   - m_Id: 187128268206768128
@@ -446,7 +445,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 191288694340444160
-    m_Localized: "Ca\xEDda del h\xE9roe"
+    m_Localized: Vista al desmayarse
     m_Metadata:
       m_Items: []
   - m_Id: 191288694365609984
@@ -494,7 +493,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 200963645421264896
-    m_Localized: Golpe apresurado
+    m_Localized: Golpes precipitados
     m_Metadata:
       m_Items: []
   - m_Id: 200963645492568064
