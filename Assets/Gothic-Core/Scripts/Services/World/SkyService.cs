@@ -38,7 +38,8 @@ namespace Gothic.Core.Services.World
         // The sun's path is tilted by this much towards the south: at noon it's 60 degrees high, shadows never vanish
         // under the objects. Gothic's own sun stands still - its shadows are baked into the vertex light.
         private const float _sunPathTilt = 30f;
-        // Degrees above the horizon over which the shadows fade in (sunrise/sunset, moonrise/moonset).
+        // Degrees above the horizon over which the shadows and the lit side of objects fade in (sunrise/sunset,
+        // moonrise/moonset).
         private const float _sunHorizonFadeDegrees = 8f;
         // How dark the sun's/moon's shadow is: GD3D11 leaves 40% of the sun light in the shadow; the moon is weaker.
         private const float _sunShadowStrength = 0.6f;
@@ -59,8 +60,9 @@ namespace Gothic.Core.Services.World
         // URP's main light, only for its shadow map (dynamic sun/moon shadows, GothicShadows.hlsl) and URP-lit
         // materials. Gothic's shaders take the sun's color from _SunColor. Per world (lives in the world scene).
         private Light _sunLight;
-        // 0 at the horizon, 1 a few degrees above: the light switches between sun and moon unseen.
-        private float _sunShadowFade;
+        // 0 at the horizon, 1 a few degrees above: the light switches between sun and moon (_sunDirection turns around)
+        // unseen - no shadow there, and every side of an object gets the same light (_SunHorizonFade).
+        private float _sunHorizonFade;
         private bool _isRaining;
         public bool IsRaining => _isRaining;
 
@@ -79,6 +81,7 @@ namespace Gothic.Core.Services.World
 
         private static readonly int _sunDirectionShaderId = Shader.PropertyToID("_SunDirection");
         private static readonly int _sunColorShaderId = Shader.PropertyToID("_SunColor");
+        private static readonly int _sunHorizonFadeShaderId = Shader.PropertyToID("_SunHorizonFade");
         private static readonly int _ambientShaderId = Shader.PropertyToID("_AmbientColor");
         private static readonly int _pointLightIntensityShaderId = Shader.PropertyToID("_PointLightIntensity");
         private static readonly int _dayLightColorShaderId = Shader.PropertyToID("_DayLightColor");
@@ -449,6 +452,7 @@ namespace Gothic.Core.Services.World
         private void SetShaderProperties()
         {
             Shader.SetGlobalVector(_sunDirectionShaderId, _sunDirection);
+            Shader.SetGlobalFloat(_sunHorizonFadeShaderId, _sunHorizonFade);
             // InterpolateSky calls this right after SetDayLight - keep its sky color (white overwrote the night).
             SetDayLight(_polyColor);
             Shader.SetGlobalFloat(_pointLightIntensityShaderId, _configService.Dev.SunLightIntensity);
@@ -595,7 +599,7 @@ namespace Gothic.Core.Services.World
             _sunDirection = isDay ? sunDirection : -sunDirection;
 
             var elevation = Mathf.Asin(Mathf.Clamp(-_sunDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
-            _sunShadowFade = Mathf.Clamp01(elevation / _sunHorizonFadeDegrees);
+            _sunHorizonFade = Mathf.Clamp01(elevation / _sunHorizonFadeDegrees);
 
             UpdateSunLight(isDay);
         }
@@ -659,7 +663,8 @@ namespace Gothic.Core.Services.World
             _sunLight.enabled = !_isIndoorWorld;
             _sunLight.transform.rotation = Quaternion.LookRotation(_sunDirection);
             Shader.SetGlobalVector(_sunDirectionShaderId, _sunDirection);
-            _sunLight.shadowStrength = (isDay ? _sunShadowStrength : _moonShadowStrength) * _sunShadowFade *
+            Shader.SetGlobalFloat(_sunHorizonFadeShaderId, _sunHorizonFade);
+            _sunLight.shadowStrength = (isDay ? _sunShadowStrength : _moonShadowStrength) * _sunHorizonFade *
                                        Mathf.Lerp(1f, _rainShadowFactor, _rainWeightAndVolume);
             ApplySunColor();
         }

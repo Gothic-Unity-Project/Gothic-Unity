@@ -4,6 +4,8 @@
 #define REFERENCE_TEX_ARRAY_SIZE 256
 
 float3 _SunDirection;
+// 0 with the sun/moon at the horizon, 1 a few degrees above (SkyService).
+float _SunHorizonFade;
 real3 _SunColor;
 real3 _AmbientColor;
 // Time of day (Gothic's sky polyColor, SkyService): scales the outdoor world's baked light. Sun/ambient above already
@@ -88,9 +90,16 @@ half3 AdditionalUnityLightDiffuse(Light light, real3 normal)
     return light.color * light.distanceAttenuation * diffuseDot * _PointLightIntensity;
 }
 
+// N·L of the sun (at night the moon). Towards the horizon every side evens out to 0.5: there the light switches from
+// one to the other and _SunDirection turns around - unseen this way.
+half SunNdotL(float3 normal)
+{
+    return lerp(0.5, saturate(dot(normal, -_SunDirection)), _SunHorizonFade);
+}
+
 half3 SunAndAmbientDiffuse(float3 normal, half3 vertexShadowmap)
 {
-    half diffuseDot = saturate(dot(normal, -_SunDirection));
+    half diffuseDot = SunNdotL(normal);
     return saturate(diffuseDot * _SunColor * vertexShadowmap + _AmbientColor);
 }
 
@@ -98,7 +107,7 @@ half3 SunAndAmbientDiffuse(float3 normal, half3 vertexShadowmap)
 // (GothicSunAndAmbient in GothicShadows.hlsl).
 half3 SunDiffuse(float3 normal, half3 vertexShadowmap)
 {
-    return saturate(dot(normal, -_SunDirection)) * _SunColor * vertexShadowmap;
+    return SunNdotL(normal) * _SunColor * vertexShadowmap;
 }
 
 // Apply underwater color tinting when flag is enabled

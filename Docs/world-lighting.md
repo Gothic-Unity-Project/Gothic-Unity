@@ -68,7 +68,7 @@ and no SSAO, the shaders compile those parts away there.
 | Rule | Lives in |
 |------|----------|
 | The "Sun" directional light is URP's main light (shadow map only, Gothic's shaders take `_SunColor`): rises 6:00, highest 12:00 (60°, path tilted), sets 18:00; at night the moon on the same path with a weaker shadow, faded out at the horizon. Moves every game second | `Services/World/SkyService.cs` (`RotateSun`, `UpdateSunLight`), `DeveloperConfig.SunUpdateInterval` |
-| `_SunDirection` is the light's direction (sun/moon to the ground) - it used to be Euler angles | `SkyService`, `Shaders/GothicIncludes.hlsl` |
+| `_SunDirection` is the light's direction (sun/moon to the ground) - it used to be Euler angles. Below 8° above the horizon the sun's N·L of objects, NPCs and plants evens out to 0.5 on every side (`_SunHorizonFade`), so the switch between sun and moon at 6:00 and 18:00 is unseen | `SkyService`, `Shaders/GothicIncludes.hlsl` |
 | Gothic's lit shaders cast shadows with the main pass' wind, alpha cut (plants) and fatness (NPCs); depth/normals passes feed SSAO | `Shaders/GothicShadowCaster.hlsl`, `Shaders/GothicDepthPasses.hlsl` |
 | The sun's shadow darkens only the sun's part: baked light of sun-facing outdoor polygons and VOBs (not light mapped ones), the sun term of objects/NPCs | `Shaders/GothicShadows.hlsl`, `Lit-World`, `Lit-AlphaToCoverage`, `Lit-SingleMesh` |
 | SSAO (HighFidelity renderer): darkens baked/ambient light, less the sun and lights | `GothicShadows.hlsl` (`GothicGetOcclusion`) |
