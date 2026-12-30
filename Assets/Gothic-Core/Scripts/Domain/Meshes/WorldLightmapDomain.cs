@@ -99,6 +99,11 @@ namespace Gothic.Core.Domain.Meshes
             // Lightmap entries share pages (the Old Mine: 790 entries on 34 pages) - one slice per unique page.
             var pages = new List<byte[]>();
             var pageByHash = new Dictionary<string, int>();
+            // The entries point to the mesh's few page textures (G2's NEWWORLD.ZEN: 10034 entries, 180 pages). A page
+            // seen already keeps its slice: decoding and hashing it again per entry took 18 s of G2's world loading.
+            // Texture.Equals compares the native texture; its GetHashCode can overflow, so no dictionary.
+            var images = new List<ITexture>();
+            var imageSlices = new List<int>();
             using var sha = System.Security.Cryptography.SHA1.Create();
             for (var i = 0; i < count; i++)
             {
@@ -106,14 +111,25 @@ namespace Gothic.Core.Domain.Meshes
                 var image = lightmap.Image;
                 var width = Mathf.Min(image.Width, PageSize);
                 var height = Mathf.Min(image.Height, PageSize);
-                var rgba = GetLightmapRgba(image);
 
-                var hash = rgba == null ? string.Empty : Convert.ToBase64String(sha.ComputeHash(rgba));
-                if (rgba != null && !pageByHash.TryGetValue(hash, out data.Slice[i]))
+                var seenImage = FindImage(images, image);
+                if (seenImage >= 0)
                 {
-                    data.Slice[i] = pages.Count;
-                    pageByHash[hash] = pages.Count;
-                    pages.Add(ToPage(rgba, image.Width, width, height));
+                    data.Slice[i] = imageSlices[seenImage];
+                }
+                else
+                {
+                    var rgba = GetLightmapRgba(image);
+                    var hash = rgba == null ? string.Empty : Convert.ToBase64String(sha.ComputeHash(rgba));
+                    if (rgba != null && !pageByHash.TryGetValue(hash, out data.Slice[i]))
+                    {
+                        data.Slice[i] = pages.Count;
+                        pageByHash[hash] = pages.Count;
+                        pages.Add(ToPage(rgba, image.Width, width, height));
+                    }
+
+                    images.Add(image);
+                    imageSlices.Add(data.Slice[i]);
                 }
 
                 data.Origin[i] = new float3(lightmap.Origin.X, lightmap.Origin.Y, lightmap.Origin.Z);
@@ -129,6 +145,21 @@ namespace Gothic.Core.Domain.Meshes
 
             data.Pages = pages;
             return data;
+        }
+
+        /// <summary>
+        /// The index of the texture in images, -1 if it isn't there. Neighbouring entries mostly share their page, so
+        /// the newest come first.
+        /// </summary>
+        private static int FindImage(List<ITexture> images, ITexture image)
+        {
+            for (var i = images.Count - 1; i >= 0; i--)
+            {
+                if (images[i].Equals(image))
+                    return i;
+            }
+
+            return -1;
         }
 
         /// <summary>
