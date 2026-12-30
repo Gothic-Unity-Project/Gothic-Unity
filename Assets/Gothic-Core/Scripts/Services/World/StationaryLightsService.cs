@@ -69,13 +69,6 @@ namespace Gothic.Core.Services.World
         /// </summary>
         private const float _poolMaxDistance = 80f;
 
-        /// <summary>
-        /// The pooled lights that cast a shadow now (StationaryLightShadowsDomain picks them): the shaders light them
-        /// through URP with their cube shadow and the pool skips them (w &lt; 0 in the slot). URP reaches every object
-        /// in their range - the pool only the renderers a light gathered, Khorinis' market stayed dark under its lamps.
-        /// </summary>
-        private readonly HashSet<StationaryLight> _shadowLights = new();
-
         public bool HasShadowLights => _shadowsDomain.HasShadowLights;
 
         public bool IsShadowLight(Light light) => _shadowsDomain.IsShadowLight(light);
@@ -86,16 +79,14 @@ namespace Gothic.Core.Services.World
         /// light only lights objects/NPCs (and casts the shadow); the pool lights the world, also beyond this.
         /// </summary>
         private const float _unityLightMaxDistance = 40f;
-        private readonly HashSet<StationaryLight> _wantedShadowLights = new();
-        // Candidate.Id = index in _shadowCandidateLights.
+        // Reused by UpdateShadowLights().
         private readonly List<StationaryLightShadowsDomain.Candidate> _shadowCandidates = new();
-        private readonly List<StationaryLight> _shadowCandidateLights = new();
-        private readonly List<StationaryLight> _removedShadowLights = new();
 
         private HashSet<long> _lightMappedCells = new();
         private readonly Stack<int> _freeRuntimeSlots = new();
         // Who drives the hero light now - the last ClaimHeroLight wins, only it may update or release the slot.
         private object _heroLightOwner;
+        private StationaryLight _heroLight;
         private readonly HashSet<StationaryLight> _pooledLights = new();
         // Pooled lights in reach with their reach (distance to the camera minus range), sorted closest first.
         private readonly List<(float Reach, StationaryLight Light)> _pooledSorted = new();
@@ -185,7 +176,8 @@ namespace Gothic.Core.Services.World
                 return;
             }
 
-            var rendererLights = _lightsPerRenderer[renderer];
+            if (!_lightsPerRenderer.TryGetValue(renderer, out var rendererLights))
+                return;
             // The shader takes 32 lights (16 on plants): the closest first - in slot order a big world chunk (Khorinis'
             // market) didn't get the lamps right above it. Shadow casting ones last: the pool skips them (URP lights
             // them), their entries pushed other lamps out (dark patches). Not dropped: without URP light shadows the
@@ -195,8 +187,8 @@ namespace Gothic.Core.Services.World
                 var center = renderer.bounds.center;
                 rendererLights.Sort((a, b) =>
                 {
-                    var aShadow = _shadowLights.Contains(a);
-                    if (aShadow != _shadowLights.Contains(b))
+                    var aShadow = _shadowsDomain.IsShadowLight(a.UnityLight);
+                    if (aShadow != _shadowsDomain.IsShadowLight(b.UnityLight))
                         return aShadow ? 1 : -1;
                     return (a.CachedPosition - center).sqrMagnitude.CompareTo((b.CachedPosition - center).sqrMagnitude);
                 });
@@ -578,6 +570,7 @@ namespace Gothic.Core.Services.World
             // static lights of light mapped areas), closest first.
             HeroLightIndex = 0;
             _heroLightOwner = null;
+            _heroLight = null;
             _freeRuntimeSlots.Clear();
             for (var i = maxTotalLights - 1; i > HeroLightIndex; i--)
                 _freeRuntimeSlots.Push(i);
@@ -586,7 +579,6 @@ namespace Gothic.Core.Services.World
                 if (light != null && light.Index >= 0)
                     light.DetachSlot();
             _pooledLights.Clear();
-            _shadowLights.Clear();
             _shadowsDomain.Reset();
             _poolPeak = 0;
             _isPoolDirty = true;
@@ -601,38 +593,32 @@ namespace Gothic.Core.Services.World
         /// The owner (a burning torch, a Light spell) takes the hero light - there's one slot, so the previous owner's
         /// light goes dark (its updates are ignored from now on, IsHeroLightOwner tells it).
         /// </summary>
-        public void ClaimHeroLight(object owner, Light unityLight = null)
+        public void ClaimHeroLight(object owner, StationaryLight light)
         {
-            _shadowsDomain.SetHeroLight(unityLight);
             if (_heroLightOwner != null && !ReferenceEquals(_heroLightOwner, owner))
                 Logger.Log($"[StationaryLights] Hero light taken over by {owner} from {_heroLightOwner}", LogCat.Vob);
             _heroLightOwner = owner;
+            _heroLight = light;
+            _shadowsDomain.SetHeroLight(light.UnityLight, light.Lamp);
+            ApplyShadowChanges();
+            ApplyLamp(light);
         }
 
         public bool IsHeroLightOwner(object owner) => owner != null && ReferenceEquals(_heroLightOwner, owner);
 
         /// <summary>
-        /// Moves the hero light and re-uploads the global shader arrays - only for its owner, false otherwise.
-        /// Call this sparingly (e.g. a few times a second while a torch burns), not every frame -
-        /// Shader.SetGlobalVectorArray re-uploads the whole array every time.
+        /// The hero light moves to where its GameObject is now, with this color (gamma) - only for its owner, false
+        /// otherwise. Call this sparingly (e.g. a few times a second while a torch burns), not every frame -
+        /// it gathers the renderers around and Shader.SetGlobalVectorArray re-uploads the whole array every time.
         /// </summary>
-        public bool UpdateHeroLight(object owner, LampLight lamp)
+        public bool UpdateHeroLight(object owner, Color color)
         {
-            if (!IsHeroLightOwner(owner))
+            if (!IsHeroLightOwner(owner) || _heroLight == null)
                 return false;
-            if (HeroLightIndex < 0 || _lightPositionsAndAttenuation == null)
-                return true; // world not loaded yet
 
-            // w < 0: a shadow casting light, the shaders light it through URP (GothicShadowedLights).
-            var attenuation = 1f / (lamp.Range * lamp.Range);
-            _lightPositionsAndAttenuation[HeroLightIndex] = new Vector4(
-                lamp.Position.x, lamp.Position.y, lamp.Position.z,
-                _shadowsDomain.IsHeroLightShadowed ? -attenuation : attenuation);
-            // Alpha 0: the hero's light reaches indoor and outdoor surfaces.
-            var linearColor = lamp.LinearColor;
-            linearColor.a = 0f;
-            _lightColors[HeroLightIndex] = linearColor;
-            UploadGlobalLightArrays();
+            _heroLight.Color = color;
+            _heroLight.Refresh();
+            ApplyLamp(_heroLight);
             return true;
         }
 
@@ -645,13 +631,10 @@ namespace Gothic.Core.Services.World
             if (!IsHeroLightOwner(owner))
                 return;
             _heroLightOwner = null;
+            _heroLight = null;
             _shadowsDomain.SetHeroLight(null);
-            if (HeroLightIndex < 0 || _lightPositionsAndAttenuation == null)
-                return;
-
-            _lightPositionsAndAttenuation[HeroLightIndex] = Vector4.zero;
-            _lightColors[HeroLightIndex] = Vector4.zero;
-            UploadGlobalLightArrays();
+            ApplyShadowChanges();
+            ClearSlot(HeroLightIndex);
         }
 
         public static long ToCell(Vector3 position)
@@ -710,8 +693,7 @@ namespace Gothic.Core.Services.World
         public void RegisterPooledLight(StationaryLight light)
         {
             // The day light may have changed while it was unloaded.
-            if (light.Place == LampPlace.Outdoor)
-                light.ApplyToUnityLight();
+            ApplyLamp(light);
             if (_pooledLights.Add(light))
                 _isPoolDirty = true;
         }
@@ -722,17 +704,11 @@ namespace Gothic.Core.Services.World
         /// </summary>
         public void UpdatePooledLight(StationaryLight light)
         {
-            if (light == null || _lightPositionsAndAttenuation == null)
+            if (light == null)
                 return;
-            if (light.Index <= HeroLightIndex || light.Index >= _lightPositionsAndAttenuation.Length)
-            {
+            ApplyLamp(light);
+            if (light.Index < 0)
                 _isPoolDirty = true;
-                return;
-            }
-
-            _lightPositionsAndAttenuation[light.Index] = GetSlotPositionAndAttenuation(light);
-            _lightColors[light.Index] = GetSlotColor(light);
-            _isUploadDirty = true;
         }
 
         /// <summary>
@@ -758,15 +734,16 @@ namespace Gothic.Core.Services.World
             _isPoolDirty = false;
             _lastPoolRebalance = Time.time;
             _nextPoolRebalance = Time.time + _poolRefreshInterval;
-            if (_lightPositionsAndAttenuation == null || _pooledLights.Count == 0)
+            if (_lightPositionsAndAttenuation == null)
                 return;
 
             var cam = Camera.main;
             if (cam == null)
                 return;
             var camPos = cam.transform.position;
-            if (!isDirty && (camPos - _lastPoolRebalanceCameraPosition).sqrMagnitude <
-                _poolMinCameraMove * _poolMinCameraMove)
+            // A quality level switch changes the shadow option without an event.
+            if (!isDirty && !_shadowsDomain.IsOptionChanged &&
+                (camPos - _lastPoolRebalanceCameraPosition).sqrMagnitude < _poolMinCameraMove * _poolMinCameraMove)
                 return;
             _lastPoolRebalanceCameraPosition = camPos;
             var capacity = _freeRuntimeSlots.Count;
@@ -805,9 +782,7 @@ namespace Gothic.Core.Services.World
 
                 var slot = _freeRuntimeSlots.Pop();
                 light.AttachSlot(slot);
-                _lightPositionsAndAttenuation[slot] = GetSlotPositionAndAttenuation(light);
-                _lightColors[slot] = GetSlotColor(light);
-                _isUploadDirty = true;
+                ApplyLamp(light);
             }
 
             UpdateShadowLights(camPos);
@@ -824,17 +799,78 @@ namespace Gothic.Core.Services.World
 
         private void FreeSlot(StationaryLight light)
         {
-            if (_shadowLights.Remove(light))
-                SetLightShadow(light, false);
+            _shadowsDomain.RemoveLamp(light.UnityLight);
+            ApplyShadowChanges();
             var slot = light.Index;
             light.DetachSlot();
             if (slot <= HeroLightIndex || slot >= _lightPositionsAndAttenuation.Length)
                 return;
 
+            ClearSlot(slot);
+            _freeRuntimeSlots.Push(slot);
+        }
+
+        private void ClearSlot(int slot)
+        {
+            if (slot < 0 || _lightPositionsAndAttenuation == null)
+                return;
             _lightPositionsAndAttenuation[slot] = Vector4.zero;
             _lightColors[slot] = Vector4.zero;
-            _freeRuntimeSlots.Push(slot);
             _isUploadDirty = true;
+        }
+
+        /// <summary>
+        /// The one place that writes a lamp's light, the pooled ones' and the hero light's: into its Unity light, its
+        /// shader slot (if it has one) and the shadow domain. Call it after every change of the lamp, its slot or
+        /// its shadow. The slot reaches the GPU with the next LateUpdate.
+        /// </summary>
+        private void ApplyLamp(StationaryLight light)
+        {
+            var lamp = light.Lamp;
+            var unityLight = light.UnityLight;
+            if (unityLight != null)
+                lamp.ApplyTo(unityLight);
+            _shadowsDomain.UpdateLamp(unityLight, lamp);
+
+            var slot = light.Index;
+            if (_lightPositionsAndAttenuation == null || slot < 0 || slot >= _lightPositionsAndAttenuation.Length)
+                return;
+            // A torch or Light spell that lost the hero light still has its index.
+            if (slot == HeroLightIndex && light != _heroLight)
+                return;
+
+            // w = 1/range², negative for a shadow casting light: the shaders light it through URP with its cube shadow
+            // and the pool skips it. URP reaches every object in its range - the pool only the renderers a light
+            // gathered, Khorinis' market stayed dark under its lamps.
+            var attenuation = 1f / Mathf.Max(0.01f, lamp.Range * lamp.Range);
+            _lightPositionsAndAttenuation[slot] = new Vector4(lamp.Position.x, lamp.Position.y, lamp.Position.z,
+                _shadowsDomain.IsShadowLight(unityLight) ? -attenuation : attenuation);
+
+            // Alpha 1: an indoor light, it doesn't light outdoor surfaces (StationaryLighting.hlsl).
+            var color = lamp.LinearColor;
+            color.a = light.Place == LampPlace.Indoor ? 1f : 0f;
+            _lightColors[slot] = color;
+            _isUploadDirty = true;
+        }
+
+        /// <summary>
+        /// After every call that may change which lights cast a shadow: their slots follow, their renderers re-sort
+        /// their lights (UpdateRenderer: shadow casting ones last).
+        /// </summary>
+        private void ApplyShadowChanges()
+        {
+            var changedLights = _shadowsDomain.ChangedLights;
+            foreach (var unityLight in changedLights)
+            {
+                // A spell projectile is a plain Unity light without a slot.
+                if (unityLight == null || !unityLight.TryGetComponent<StationaryLight>(out var light))
+                    continue;
+                ApplyLamp(light);
+                foreach (var renderer in light.AffectedRenderers)
+                    if (renderer != null)
+                        _dirtiedMeshes.Add(renderer);
+            }
+            changedLights.Clear();
         }
 
         private void UpdateUnityLights(Vector3 cameraPosition)
@@ -846,7 +882,7 @@ namespace Gothic.Core.Services.World
                 var isNear = Vector3.Distance(light.CachedPosition, cameraPosition) - light.Range <=
                              _unityLightMaxDistance;
                 // A shadow casting light farther away needs its Unity light for the shadow.
-                light.SetUnityLightEnabled(isNear || _shadowLights.Contains(light));
+                light.SetUnityLightEnabled(isNear || _shadowsDomain.IsShadowLight(light.UnityLight));
             }
         }
 
@@ -868,38 +904,8 @@ namespace Gothic.Core.Services.World
             if (_lightColors == null)
                 return;
             foreach (var light in _pooledLights)
-            {
-                if (light == null || light.Place != LampPlace.Outdoor)
-                    continue;
-                // The Unity light lights objects/NPCs and the shadow casting lamps' pools.
-                light.ApplyToUnityLight();
-                if (light.Index > HeroLightIndex && light.Index < _lightColors.Length)
-                {
-                    _lightColors[light.Index] = GetSlotColor(light);
-                    _isUploadDirty = true;
-                }
-            }
-        }
-
-        /// <summary>
-        /// The slot's color; its alpha marks an indoor light (StationaryLighting.hlsl: no light on outdoor surfaces).
-        /// </summary>
-        private Color GetSlotColor(StationaryLight light)
-        {
-            var color = light.Lamp.LinearColor;
-            color.a = light.Place == LampPlace.Indoor ? 1f : 0f;
-            return color;
-        }
-
-        /// <summary>
-        /// Position and 1/range² of a slot - negative for a shadow casting light (the shaders look up its shadow).
-        /// </summary>
-        private Vector4 GetSlotPositionAndAttenuation(StationaryLight light)
-        {
-            var position = light.CachedPosition;
-            var attenuation = 1f / Mathf.Max(0.01f, light.Range * light.Range);
-            return new Vector4(position.x, position.y, position.z,
-                _shadowLights.Contains(light) ? -attenuation : attenuation);
+                if (light != null && light.Place == LampPlace.Outdoor)
+                    ApplyLamp(light);
         }
 
         /// <summary>
@@ -909,11 +915,9 @@ namespace Gothic.Core.Services.World
         /// </summary>
         private void UpdateShadowLights(Vector3 cameraPosition)
         {
-            _wantedShadowLights.Clear();
+            _shadowCandidates.Clear();
             if (_shadowsDomain.PrepareSelection())
             {
-                _shadowCandidates.Clear();
-                _shadowCandidateLights.Clear();
                 foreach (var light in _pooledLights)
                 {
                     if (light == null || light.Index <= HeroLightIndex || light.IsBakedIntoWorld ||
@@ -921,81 +925,38 @@ namespace Gothic.Core.Services.World
                         continue;
                     _shadowCandidates.Add(new StationaryLightShadowsDomain.Candidate
                     {
-                        Id = _shadowCandidateLights.Count,
-                        Position = light.CachedPosition,
-                        Range = light.Range,
+                        Light = light.UnityLight,
+                        Lamp = light.Lamp,
                         IsSpellLight = light.IsSpellLight
                     });
-                    _shadowCandidateLights.Add(light);
                 }
-                _shadowsDomain.SelectLamps(_shadowCandidates, cameraPosition);
-                foreach (var candidate in _shadowCandidates)
-                    _wantedShadowLights.Add(_shadowCandidateLights[candidate.Id]);
             }
-
-            _removedShadowLights.Clear();
-            foreach (var light in _shadowLights)
-                if (light == null || !_wantedShadowLights.Contains(light))
-                    _removedShadowLights.Add(light);
-            foreach (var light in _removedShadowLights)
-            {
-                _shadowLights.Remove(light);
-                if (light != null)
-                    SetLightShadow(light, false);
-            }
-
-            foreach (var light in _wantedShadowLights)
-                if (_shadowLights.Add(light))
-                    SetLightShadow(light, true);
+            _shadowsDomain.UpdateLamps(_shadowCandidates, cameraPosition);
+            ApplyShadowChanges();
         }
 
         /// <summary>
-        /// Option "Shadows" changed: the shadow lights follow at once (off: none).
+        /// Option "Shadows" or "Shadow range" changed: the shadow lights follow at once (off: none). A lamp that casts
+        /// a shadow now may have its Unity light off (too far away).
         /// </summary>
         public void RefreshShadowLights()
         {
-            _shadowsDomain.RefreshDynamicLights();
             var cam = Camera.main;
             if (cam == null || _lightPositionsAndAttenuation == null)
                 return;
-            foreach (var light in _shadowLights)
-                if (light != null)
-                    SetLightShadow(light, true);
-            UpdateShadowLights(cam.transform.position);
+            var cameraPosition = cam.transform.position;
+            UpdateShadowLights(cameraPosition);
+            UpdateUnityLights(cameraPosition);
         }
 
         /// <summary>
         /// A spell projectile's light (VRSpellThrow) casts a shadow while it flies - before, it only reached NPCs and
         /// objects. The hero's torch / Light spell gets its shadow with ClaimHeroLight.
         /// </summary>
-        public void AddDynamicShadowLight(Light light,
-            float nearPlane = StationaryLightShadowsDomain.DynamicLightNearPlane)
+        public void AddDynamicShadowLight(Light light, LampLight lamp)
         {
-            _shadowsDomain.AddDynamicLight(light, nearPlane);
-        }
-
-        public void RemoveDynamicShadowLight(Light light)
-        {
-            _shadowsDomain.RemoveDynamicLight(light);
-        }
-
-        private void SetLightShadow(StationaryLight light, bool isOn)
-        {
-            var unityLight = light.GetComponent<Light>();
-            if (unityLight == null)
-                return;
-
-            _shadowsDomain.SetLampShadow(unityLight, isOn);
-
-            if (light.Index > HeroLightIndex && light.Index < _lightPositionsAndAttenuation.Length)
-            {
-                _lightPositionsAndAttenuation[light.Index] = GetSlotPositionAndAttenuation(light);
-                _isUploadDirty = true;
-            }
-            // Its renderers re-sort their lights (UpdateRenderer: shadow casting ones last).
-            foreach (var renderer in light.AffectedRenderers)
-                if (renderer != null)
-                    _dirtiedMeshes.Add(renderer);
+            _shadowsDomain.AddMovingLight(light, lamp);
+            ApplyShadowChanges();
         }
 
         private void UploadGlobalLightArrays()

@@ -93,9 +93,9 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _light.Color = visual.LightColor;
             _light.Range = visual.LightRange;
             _light.Index = _stationaryLightsService.HeroLightIndex;
-            // Its Unity light casts the torch's shadow (Shadows option).
-            _stationaryLightsService.ClaimHeroLight(this, _light.GetComponent<Light>());
             _light.Init();
+            // Its Unity light casts the torch's shadow (Shadows option).
+            _stationaryLightsService.ClaimHeroLight(this, _light);
             StartCoroutine(DriveLight(visual));
 
             var clip = _audioService.GetRandomSoundClip(Constants.SfxTorchLight);
@@ -125,10 +125,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         {
             while (_light != null)
             {
-                _light.Color = visual.GetLightColor(Time.time);
-                _light.Refresh();
-                _light.ApplyToUnityLight();
-                if (!_stationaryLightsService.UpdateHeroLight(this, _light.Lamp))
+                if (!_stationaryLightsService.UpdateHeroLight(this, visual.GetLightColor(Time.time)))
                 {
                     Logger.Log($"[VRTorch] {name} lost the hero light - its light is off", LogCat.VR);
                     Destroy(_light.gameObject);

@@ -30,53 +30,27 @@ namespace Gothic.Core.Adapters.Vob
         public LampPlace Place { get; set; }
 
         /// <summary>
-        /// The light the lamp gives now, for its shader slot and its Unity light.
+        /// The light the lamp gives now. StationaryLightsService.ApplyLamp writes it to shader slot and Unity light.
         /// </summary>
         public LampLight Lamp => LampLight.Create(CachedPosition, Range, Color, Strength, Place,
             LightsService.OutdoorLightFactor);
 
+        /// <summary>
+        /// Lights objects/NPCs and casts the shadow. Cached without Unity's null check: a light being destroyed is
+        /// still the key StationaryLightShadowsDomain knows it by.
+        /// </summary>
+        public Light UnityLight => _unityLight ??= GetComponent<Light>();
+
         public LightType Type
         {
-            get
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                return _unityLight.type;
-            }
-            set
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                _unityLight.type = value;
-            }
+            get => UnityLight.type;
+            set => UnityLight.type = value;
         }
 
         public float SpotAngle
         {
-            get
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                return _unityLight.spotAngle;
-            }
-            set
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                _unityLight.spotAngle = value;
-            }
+            get => UnityLight.spotAngle;
+            set => UnityLight.spotAngle = value;
         }
 
         /// <summary>
@@ -108,10 +82,8 @@ namespace Gothic.Core.Adapters.Vob
         /// </summary>
         public void SetUnityLightEnabled(bool isEnabled)
         {
-            if (!_unityLight)
-                _unityLight = GetComponent<Light>();
-            if (_unityLight.enabled != isEnabled)
-                _unityLight.enabled = isEnabled;
+            if (UnityLight.enabled != isEnabled)
+                UnityLight.enabled = isEnabled;
         }
 
         /// <summary>
@@ -151,7 +123,6 @@ namespace Gothic.Core.Adapters.Vob
             CachedPosition = transform.position;
             _isFixedSlot = Index >= 0;
             _isInitialized = true;
-            ApplyToUnityLight();
             GatherRenderers();
 
             // Call Light on Renderer activation again.
@@ -181,18 +152,7 @@ namespace Gothic.Core.Adapters.Vob
             Color = color;
             Range = range;
             CachedPosition = transform.position;
-            ApplyToUnityLight();
             LightsService.UpdatePooledLight(this);
-        }
-
-        /// <summary>
-        /// After a change of the lamp's values or the day light.
-        /// </summary>
-        public void ApplyToUnityLight()
-        {
-            if (!_unityLight)
-                _unityLight = GetComponent<Light>();
-            Lamp.ApplyTo(_unityLight);
         }
 
         /// <summary>

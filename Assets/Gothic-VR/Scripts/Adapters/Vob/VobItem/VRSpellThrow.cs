@@ -213,10 +213,11 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
             var light = projectileGo.AddComponent<Light>();
             light.type = LightType.Point;
-            LampLight.Create(origin, 3f, GetSpellLightColor(mfxName), 2f).ApplyTo(light);
+            var lamp = LampLight.Create(origin, 3f, GetSpellLightColor(mfxName), 2f);
+            lamp.ApplyTo(light);
             // A flying fireball lights the walls it passes and throws shadows (Shadows option) - gone with the
             // projectile (the service drops destroyed lights).
-            _stationaryLightsService.AddDynamicShadowLight(light);
+            _stationaryLightsService.AddDynamicShadowLight(light, lamp);
 
             var homingTarget = lockedTarget?.Go != null
                 ? lockedTarget
