@@ -23,7 +23,7 @@ namespace Gothic.VR.Interaction.Components
     ///   first open. Chests are built within 100 m (medium VOB culling group, ~110 around the Old Camp) and only
     ///   switched off when the player walks away, but most of them are never opened. Copying the slots cost
     ///   ~2 ms per chest, starting them up another ~1 ms.
-    /// - First open: the slots are laid out to the size of the chest mesh and the content (IContainer.Contents) is
+    /// - First open: the slots are laid out to the size of the chest mesh and the content (IContainer.PackedItems) is
     ///   spawned into them, without socket sounds.
     /// - Closing hides the slots (and the items inside).
     /// </summary>
@@ -103,8 +103,8 @@ namespace Gothic.VR.Interaction.Components
         }
 
         /// <summary>
-        /// Once spawned, the slots are the content. IContainer.Contents follows them, so that save games store what's
-        /// inside the chest (taken out by hand, put into the backpack, put in).
+        /// Once spawned, the slots are the content. IContainer.PackedItems follows them, so that save games store
+        /// what's inside the chest (taken out by hand, put into the backpack, put in).
         /// </summary>
         private void TrackContentChanges()
         {
@@ -134,7 +134,7 @@ namespace Gothic.VR.Interaction.Components
                 .Select(i => new ContentItem(i.Name, Math.Max(1, i.Amount)))
                 .Concat(_contentNotInSlots);
 
-            vobContainer.PackContainerContents(items);
+            vobContainer.SetContentItems(items);
         }
 
         public void Close()
@@ -262,7 +262,7 @@ namespace Gothic.VR.Interaction.Components
         private IEnumerator SpawnContent()
         {
             var vobContainer = GetComponentInParent<VobLoader>()?.Container?.VobAs<IContainer>();
-            var contentItems = vobContainer?.UnpackContainerContents() ?? new List<ContentItem>();
+            var contentItems = vobContainer?.GetContentItems() ?? new List<ContentItem>();
             if (contentItems.Count == 0)
                 yield break;
 

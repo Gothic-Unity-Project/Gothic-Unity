@@ -51,7 +51,7 @@ Everything Gothic's format can hold is stored in it, so original saves load the 
 | NPC target (`Npc_SetTarget`) | oCNpc `enemy` reference (`SaveGameWorldDomain.StoreTargets()`): NPCs of the same save and the hero (while saving) |
 | Dead NPCs | HP <= 0 (`BsDead` is set when loading, they lie on the ground: `S_DeadB`) |
 | Items in the world (taken, dropped, moved) | world VOB tree (`WorldContainer.Vobs`), position from the item's body |
-| Chest content | at runtime `oCMobContainer.Contents` (VR: `VrChestSlots` follows its slots); saved as item objects like Gothic, `contains` empty |
+| Chest content | at runtime `IContainer.PackedItems` (VR: `VrChestSlots` follows its slots); saved as item objects like Gothic, `contains` empty |
 | Movers (reached key, a move in progress) | `zCMover.ActKeyframe`, `NextKeyframe`, `ActKeyframeF`, `AdvanceDir`, `MoverState` (`MoverAdapter`) |
 | Remaining trigger activations (zCTrigger, oCTriggerScript, zCTriggerList) | `CountCanBeActivated` (`ZenKitExtension.TryConsumeActivation()`) |
 | Trigger list in progress (next target, seconds until it's sent) | `zCTriggerList.ActTarget`, `zCVob.NextOnTimer` (`TriggerListHandler`, `IsTimerPending()`) |

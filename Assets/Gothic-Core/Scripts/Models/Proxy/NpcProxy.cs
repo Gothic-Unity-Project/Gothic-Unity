@@ -341,6 +341,41 @@ namespace Gothic.Core.Models.Proxy
             Npc.SetPacked(i, v);
         }
 
+        public int GetPackedItemCount(int category)
+        {
+            return Npc.GetPackedItemCount(category);
+        }
+
+        public PackedItem GetPackedItem(int category, int i)
+        {
+            return Npc.GetPackedItem(category, i);
+        }
+
+        public List<PackedItem> GetPackedItems(int category)
+        {
+            return Npc.GetPackedItems(category);
+        }
+
+        public void ClearPackedItems(int category)
+        {
+            Npc.ClearPackedItems(category);
+        }
+
+        public void RemovePackedItem(int category, int i)
+        {
+            Npc.RemovePackedItem(category, i);
+        }
+
+        public void SetPackedItem(int category, int i, PackedItem item)
+        {
+            Npc.SetPackedItem(category, i, item);
+        }
+
+        public void AddPackedItem(int category, PackedItem item)
+        {
+            Npc.AddPackedItem(category, item);
+        }
+
         public string NpcInstance { get => Npc.NpcInstance; set => Npc.NpcInstance = value; }
         public Vector3 ModelScale { get => Npc.ModelScale; set => Npc.ModelScale = value; }
         public float ModelFatness { get => Npc.ModelFatness; set => Npc.ModelFatness = value; }

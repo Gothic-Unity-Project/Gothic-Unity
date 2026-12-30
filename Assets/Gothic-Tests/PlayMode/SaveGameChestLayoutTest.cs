@@ -34,7 +34,7 @@ namespace Gothic.Tests.PlayMode
             new SaveGameVobDomain().ToRuntimeLayout(chests);
 
             foreach (var chest in chests)
-                Assert.IsEmpty(chest.UnpackContainerContents());
+                Assert.IsEmpty(chest.GetContentItems());
         }
 
         [Test]
@@ -48,9 +48,9 @@ namespace Gothic.Tests.PlayMode
             new SaveGameVobDomain().ToRuntimeLayout(new[] { filled, looted });
 
             CollectionAssert.AreEqual(new[] { "ITMW_1H_SWORD_01:1", "ITPO_HEALTH_01:3" },
-                filled.UnpackContainerContents().Select(i => $"{i.Name}:{i.Amount}"));
+                filled.GetContentItems().Select(i => $"{i.Name}:{i.Amount}"));
             Assert.AreEqual(0, filled.ItemCount, "The item objects moved into the contents.");
-            Assert.IsEmpty(looted.UnpackContainerContents());
+            Assert.IsEmpty(looted.GetContentItems());
         }
     }
 }

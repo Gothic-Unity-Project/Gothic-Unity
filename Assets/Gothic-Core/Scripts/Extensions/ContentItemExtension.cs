@@ -1,17 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Gothic.Core.Logging;
 using Gothic.Core.Models.Vob;
 using ZenKit.Vobs;
-using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Extensions
 {
     /// <summary>
-    /// Item lists as Gothic stores them as text: oCMobContainer.contents, oCNpc packed inventory, Marvin/config values.
-    /// E.g. "ITFO_APPLE:5,ITMW_1H_SWORD_01" (an item without amount counts once). Gothic writes ',' between items,
-    /// Gothic-Unity 0.4.0 and older ';': reading accepts both.
+    /// The items of chests (oCMobContainer contents) and NPC inventories (oCNpc packed). ZenKit reads and writes
+    /// Gothic's text and drops broken entries like Gothic.
     /// </summary>
     public static class ContentItemExtension
     {
@@ -19,6 +16,10 @@ namespace Gothic.Core.Extensions
         private static readonly char[] _itemCountSeparators = { ':', '.' };
 
 
+        /// <summary>
+        /// Items a developer wrote as text (DeveloperConfig), e.g. "ITFO_APPLE:5,ITMW_1H_SWORD_01" (an item without
+        /// amount counts once).
+        /// </summary>
         public static List<ContentItem> UnpackItems(this string contents)
         {
             List<ContentItem> result = new();
@@ -26,7 +27,6 @@ namespace Gothic.Core.Extensions
             if (string.IsNullOrEmpty(contents))
                 return result;
 
-            // Gothic ends a packed category with a separator when an equipped item left it ("ITMW_1H_MACE_01:1,").
             var items = contents.Split(_itemNameSeparators, StringSplitOptions.RemoveEmptyEntries);
 
             foreach (var item in items)
@@ -43,38 +43,47 @@ namespace Gothic.Core.Extensions
             return result;
         }
 
-        public static string PackItems(this IEnumerable<ContentItem> items, char separator = ',')
+        public static List<ContentItem> GetContentItems(this IContainer container)
         {
-            return string.Join(separator, items.Select(i => $"{i.Name}:{i.Amount}"));
+            return container.PackedItems.Select(ToContentItem).ToList();
+        }
+
+        public static void SetContentItems(this IContainer container, IEnumerable<ContentItem> items)
+        {
+            container.PackedItems = items.Select(ToPackedItem).ToList();
+        }
+
+        public static List<ContentItem> GetContentItems(this INpc npc, int category)
+        {
+            return npc.GetPackedItems(category).Select(ToContentItem).ToList();
         }
 
         /// <summary>
-        /// Reads oCMobContainer.contents. A mod's broken text (ITFO_X:abc, ITFO_X:99999999999) gives an empty list
-        /// plus a warning instead of an exception.
+        /// The whole inventory, one list per category (VmGothicEnums.InvCats).
         /// </summary>
-        public static List<ContentItem> UnpackContainerContents(this IContainer container)
+        public static List<List<ContentItem>> GetAllContentItems(this INpc npc)
         {
-            try
+            return Enumerable.Range(0, Npc.PackedCount).Select(npc.GetContentItems).ToList();
+        }
+
+        public static void SetAllContentItems(this INpc npc, List<List<ContentItem>> categories)
+        {
+            for (var i = 0; i < categories.Count; i++)
             {
-                return (container?.Contents).UnpackItems()
-                    .Where(i => !string.IsNullOrWhiteSpace(i.Name))
-                    .Select(i => new ContentItem(i.Name.Trim(), i.Amount))
-                    .ToList();
-            }
-            catch (Exception e) when (e is FormatException or OverflowException)
-            {
-                Logger.LogWarning($"[ContentItemExtension] {container.Name}: contents '{container.Contents}' can't " +
-                                  $"be read ({e.Message}) - treated as empty.", LogCat.Vob);
-                return new List<ContentItem>();
+                npc.ClearPackedItems(i);
+                foreach (var item in categories[i])
+                    npc.AddPackedItem(i, ToPackedItem(item));
             }
         }
 
-        /// <summary>
-        /// Writes oCMobContainer.contents, the one format for every writer (chest slots, loot).
-        /// </summary>
-        public static void PackContainerContents(this IContainer container, IEnumerable<ContentItem> items)
+        private static ContentItem ToContentItem(PackedItem item)
         {
-            container.Contents = items.PackItems();
+            return new ContentItem(item.Instance, item.Amount);
+        }
+
+        private static PackedItem ToPackedItem(ContentItem item)
+        {
+            return new PackedItem { Instance = item.Name, Amount = item.Amount };
         }
     }
 }
