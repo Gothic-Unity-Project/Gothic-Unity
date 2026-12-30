@@ -43,7 +43,6 @@ namespace Gothic.Core.Creator
 
         public void Create(DeveloperConfig config, WorldContainer world)
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
             var waynetObj = new GameObject("WayNet");
 
             SetWayPointCache(world.WayNet);
@@ -51,11 +50,8 @@ namespace Gothic.Core.Creator
             // world's VOBs added theirs).
             _wayPointsIndexed = -1;
             _freePointsIndexed = -1;
-            watch.LogAndRestart($"WayNet: {_gameStateService.WayPoints.Count} waypoints cached");
             CreateWaypoints(waynetObj, world, config.ShowWayPoints);
-            watch.LogAndRestart("WayNet: waypoint GameObjects created");
             CreateDijkstraWaypoints(world.WayNet);
-            watch.LogAndRestart($"WayNet: {world.WayNet.Edges.Count} edges for the path finding");
             CreateWaypointEdges(waynetObj, world, config.ShowWayEdges);
         }
 
