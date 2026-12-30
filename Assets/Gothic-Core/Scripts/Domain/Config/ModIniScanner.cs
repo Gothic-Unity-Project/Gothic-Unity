@@ -53,6 +53,7 @@ namespace Gothic.Core.Domain.Config
         {
             title = null;
             var hasGameFiles = false;
+            var hasWorld = false;
             var section = string.Empty;
             try
             {
@@ -75,6 +76,8 @@ namespace Gothic.Core.Domain.Config
                         title = keyValue[1].Trim().Trim('"');
                     else if (section == "FILES" && key is "game" or "vdf")
                         hasGameFiles = true;
+                    else if (section == "SETTINGS" && key == "world")
+                        hasWorld = true;
                 }
             }
             catch (Exception e)
@@ -84,7 +87,14 @@ namespace Gothic.Core.Domain.Config
             }
 
             // Gothic.ini, SystemPack.ini and the like have neither.
-            return hasGameFiles && !string.IsNullOrEmpty(title);
+            if (hasGameFiles && !string.IsNullOrEmpty(title))
+                return true;
+
+            // The Chronicles Of Myrtana's ini has only its world - its file name is the title then.
+            if (!hasWorld || hasGameFiles)
+                return false;
+            title = Path.GetFileNameWithoutExtension(path);
+            return true;
         }
 
         /// <summary>

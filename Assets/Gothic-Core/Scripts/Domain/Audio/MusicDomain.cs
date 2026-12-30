@@ -8,6 +8,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Config;
+using Gothic.Core.Services.World;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit;
@@ -67,6 +68,10 @@ namespace Gothic.Core.Domain.Audio
         private readonly List<(IZoneMusic Zone, Bounds Bounds)> _zones = new();
         private IZoneMusic _defaultZone;
         private IZoneMusic _currentZone;
+
+        // DeveloperConfig.EnableKmLibMusic: The Chronicles Of Myrtana's own music system (see PlayKmMusic).
+        private KmMusicScriptReader.Data _kmMusic;
+        private OggMusicPlayer _oggPlayer;
         private Transform _player;
 
 
@@ -78,10 +83,46 @@ namespace Gothic.Core.Domain.Audio
 
         public void Init()
         {
+            // The Chronicles Of Myrtana plays OGG tracks through its KmLib.dll; its DirectMusic data only hums.
+            if (TryInitKmMusic())
+            {
+                InitializeUnity();
+                return;
+            }
+
             _dxPerformance = Performance.Create(_frequencyRate);
 
             InitializeUnity();
             InitializeDxMusic();
+        }
+
+        private bool TryInitKmMusic()
+        {
+            if (!_configService.Dev.EnableKmLibMusic)
+                return false;
+
+            try
+            {
+                var script = _resourceCacheService.Vfs.Find("GOTHIC.DAT")?.Buffer.Bytes;
+                _kmMusic = KmMusicScriptReader.TryRead(script);
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning($"[KmMusic] Reading the music data failed: {e.Message}", LogCat.Audio);
+                _kmMusic = null;
+            }
+
+            if (_kmMusic == null || _kmMusic.Zones.Count == 0)
+            {
+                _kmMusic = null;
+                return false;
+            }
+
+            _oggPlayer = new OggMusicPlayer();
+            GlobalEventDispatcher.GameTimeHourChangeCallback.AddListener(_ => Play());
+            Logger.Log($"[KmMusic] {_kmMusic.Tracks.Count} tracks, {_kmMusic.Zones.Count} zones - KmLib music " +
+                       "instead of DirectMusic", LogCat.Audio);
+            return true;
         }
 
         /// <summary>
@@ -150,6 +191,14 @@ namespace Gothic.Core.Domain.Audio
         /// </summary>
         private void PlayInternal()
         {
+            if (_kmMusic != null)
+            {
+                var kmZone = _currentZone ?? _defaultZone;
+                if (kmZone != null)
+                    PlayKmMusic(kmZone.Name);
+                return;
+            }
+
             var zones = new[] { _currentZone, _defaultZone }.Where(i => i != null);
 
             var timeTags = TimeTag == MusicTagsTime.Night ? new[] { "NGT", "DAY" } : new[] { "DAY" };
@@ -181,6 +230,13 @@ namespace Gothic.Core.Domain.Audio
         
         private void PlayInternal(string musicInstanceName)
         {
+            // Menu and loading screen: KmLib plays nothing there (its menu music is an intro video).
+            if (_kmMusic != null)
+            {
+                _oggPlayer.Stop(1000);
+                return;
+            }
+
             if (!_themes.TryGetValue(musicInstanceName, out var music))
                 return;
             
@@ -232,6 +288,44 @@ namespace Gothic.Core.Domain.Audio
             _reverbFilterComp.decayTime = theme.ReverbTime / 1000; // ms in seconds
 
             _currentTheme = theme;
+        }
+
+        /// <summary>
+        /// Like KmLib: the zone's name ends in its MUSICZONE instance (ARCHOLOS_CIT -> CIT, DEFAULT_DEF -> DEF), which
+        /// names a MUSICTRACK for day, night and fighting at day/night. The track is an OGG in _work/Data/Music/KM/.
+        /// </summary>
+        private void PlayKmMusic(string zoneName)
+        {
+            var zoneKey = zoneName.Substring(zoneName.LastIndexOf('_') + 1);
+            if (!_kmMusic.Zones.TryGetValue(zoneKey, out var zone) && !_kmMusic.Zones.TryGetValue("DEF", out zone))
+            {
+                Logger.LogWarning($"[KmMusic] No music zone definition found for {zoneName}", LogCat.Audio);
+                return;
+            }
+
+            var isDay = ReflexProjectInstaller.DIContainer.Resolve<GameTimeService>().IsDay();
+            var isFight = ModeTag == MusicTagsMode.Fight;
+            var trackName = isFight
+                ? (isDay ? zone.DayFight : zone.NightFight) ?? (isDay ? zone.Day : zone.Night)
+                : (isDay ? zone.Day : zone.Night) ?? zone.Day;
+            if (trackName == null || !_kmMusic.Tracks.TryGetValue(trackName, out var track) ||
+                string.IsNullOrEmpty(track.File))
+                return;
+
+            // Same track (another zone with the same music): keep playing.
+            if (track.Name == _oggPlayer.CurrentName)
+                return;
+
+            var bytes = _resourceCacheService.Vfs.Find($"{track.File}.OGG")?.Buffer.Bytes;
+            if (bytes == null)
+            {
+                Logger.LogWarning($"[KmMusic] {track.File}.OGG ({track.Name}) not found", LogCat.Audio);
+                return;
+            }
+
+            Logger.Log($"[KmMusic] {zoneName} ({(isDay ? "day" : "night")}{(isFight ? ", fight" : "")}) -> " +
+                       $"{track.Name} ({track.File}.OGG)", LogCat.Audio);
+            _oggPlayer.Play(bytes, track.Name, track.LoopOffsetMs, track.FadeInMs, track.FadeOutMs);
         }
 
         /// <summary>
@@ -351,6 +445,9 @@ namespace Gothic.Core.Domain.Audio
         /// </summary>
         private void ResetPerformance()
         {
+            if (_kmMusic != null)
+                return;
+
             if (_dxPerformance == null)
                 return;
 
@@ -378,6 +475,22 @@ namespace Gothic.Core.Domain.Audio
             if (_isMusicRenderingDisabled)
             {
                 Array.Clear(data, 0, data.Length);
+                return;
+            }
+
+            if (_oggPlayer != null)
+            {
+                try
+                {
+                    _oggPlayer.Render(data);
+                }
+                catch (Exception e)
+                {
+                    _isMusicRenderingDisabled = true;
+                    Array.Clear(data, 0, data.Length);
+                    Logger.LogError($"[KmMusic] Rendering failed ({e.Message}) - music off for this session.",
+                        LogCat.Audio);
+                }
                 return;
             }
 

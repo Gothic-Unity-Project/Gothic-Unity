@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Vm;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Vm;
@@ -142,12 +143,32 @@ namespace Gothic.Core.Domain
 
         public void LoadGothicVm()
         {
-            _gameStateService.GothicVm = _resourceCacheService.TryGetDaedalusVm("GOTHIC");
+            _vmExternalService.StopIkarusLeGo();
+
+            _gameStateService.GothicVm = _resourceCacheService.TryGetDaedalusVm("GOTHIC",
+                _configService.Dev.EnableIkarusMemory ? CompileIkarusLoops : null);
 
             _vmExternalService.RegisterExternals();
             LoadIkarusLeGo();
 
             _npcHelperService.Init();
+        }
+
+        private static byte[] CompileIkarusLoops(byte[] scripts)
+        {
+            try
+            {
+                var result = IkarusLoopCompiler.Compile(scripts);
+                if (result.LoopCount > 0)
+                    Logger.Log($"[Ikarus] {result.LoopCount} script loops compiled, {result.SkippedAddresses.Count} " +
+                               "functions skipped.", LogCat.ZenKit);
+                return result.Data;
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"[Ikarus] Script loops not compiled, they run once: {e}", LogCat.ZenKit);
+                return scripts;
+            }
         }
 
         private void LoadIkarusLeGo()
@@ -214,7 +235,8 @@ namespace Gothic.Core.Domain
             var cutscenePath = new[] { "VDFS/_WORK", "_work" }
                 .SelectMany(folder => suffixes.Select(suffix =>
                     PathExtension.FindIgnoringCase(rootPath, folder, "DATA/scripts/content/CUTSCENE", $"OU.{suffix}")))
-                .FirstOrDefault(path => path != null && File.Exists(path));
+                // Empty files are placeholders (The Chronicles Of Myrtana: the real ones are in its .mod archives).
+                .FirstOrDefault(path => path != null && IsNonEmptyFile(path)) ?? ExtractCutsceneFromVfs(suffixes);
 
             if (cutscenePath == null)
             {
@@ -222,8 +244,42 @@ namespace Gothic.Core.Domain
                 return;
             }
 
-            Logger.Log($"Loading CutsceneLibrary from: {cutscenePath}", LogCat.Dialog);
-            _gameStateService.Dialogs.CutsceneLibrary = new(cutscenePath);
+            // A broken library costs the subtitles, not the whole boot (the menu never came up).
+            try
+            {
+                Logger.Log($"Loading CutsceneLibrary from: {cutscenePath}", LogCat.Dialog);
+                _gameStateService.Dialogs.CutsceneLibrary = new(cutscenePath);
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning($"CutsceneLibrary {cutscenePath} couldn't be loaded ({e.Message}) — dialog subtitles " +
+                                  "disabled.", LogCat.Dialog);
+            }
+        }
+
+        private static bool IsNonEmptyFile(string path)
+        {
+            return File.Exists(path) && new FileInfo(path).Length > 0;
+        }
+
+        /// <summary>
+        /// The OU library from the mounted archives (mods ship it in their .mod files), written to a temporary file:
+        /// CutsceneLibrary only reads files on disk.
+        /// </summary>
+        private string ExtractCutsceneFromVfs(string[] suffixes)
+        {
+            foreach (var suffix in suffixes.Distinct())
+            {
+                var bytes = _resourceCacheService.Vfs.Find($"OU.{suffix}")?.Buffer.Bytes;
+                if (bytes == null || bytes.Length == 0)
+                    continue;
+
+                var path = Path.Combine(UnityEngine.Application.temporaryCachePath, $"OU{_configService.ModCacheSuffix}.{suffix}");
+                File.WriteAllBytes(path, bytes);
+                Logger.Log($"OU.{suffix} taken from the mounted archives ({bytes.Length} bytes)", LogCat.Dialog);
+                return path;
+            }
+            return null;
         }
 
         private void LoadVideos()

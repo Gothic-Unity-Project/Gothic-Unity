@@ -399,6 +399,14 @@ namespace Gothic.Core.Services.Vobs
                     continue;
                 }
 
+                // An unnamed zCVob without a visual only groups its children. As a lazy loader it never loaded (no visual =
+                // no bounds = never "visible") and nothing below it appeared: The Chronicles Of Myrtana's intro ship.
+                if (IsEmptyContainer(vob))
+                {
+                    await CreateWorldVobs(config, loading, vob.Children, parentVob);
+                    continue;
+                }
+
                 var container = CreateContainerWithLoader(vob);
                 container.ParentVob = parentVob;
 
@@ -427,6 +435,12 @@ namespace Gothic.Core.Services.Vobs
                     AddToMobInteractableList(container);
                 }
             }
+        }
+
+        private static bool IsEmptyContainer(IVirtualObject vob)
+        {
+            return vob.Type == VirtualObjectType.zCVob && vob.Children.Count > 0 && string.IsNullOrEmpty(vob.Name) &&
+                   string.IsNullOrEmpty(vob.Visual?.Name);
         }
 
         private async Task CreateLogicDescendants(DeveloperConfig config, LoadingService loading, IVirtualObject parent)
