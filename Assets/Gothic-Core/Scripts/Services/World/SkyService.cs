@@ -71,6 +71,8 @@ namespace Gothic.Core.Services.World
 
         // Last interpolated sky polyColor, re-applied by SetShaderProperties() so it doesn't reset the night.
         private Color _polyColor = Color.white;
+        // SetDayLight's result (day/night, rain, indoor): the world's light, and what the sun's color is scaled with.
+        private Color _dayLight = Color.white;
 
         // World's BSP tree is indoor (dungeons, mines): the time of day doesn't darken it, see SetDayLight().
         private bool _isIndoorWorld;
@@ -424,15 +426,24 @@ namespace Gothic.Core.Services.World
             var rainFactor = Mathf.Lerp(1f, _rainLightFactor, _rainWeightAndVolume);
             var dayLight = _isIndoorWorld ? _indoorLight : polyColor * (nightFactor * rainFactor);
             dayLight.a = 1f;
+            _dayLight = dayLight;
             // Outdoor lamps and fires dim by day.
             _stationaryLightsService.SetDaylight(dayLight.grayscale);
 
             Shader.SetGlobalColor(_dayLightColorShaderId, dayLight);
-            Shader.SetGlobalColor(_sunColorShaderId,
-                _isIndoorWorld ? Color.black : _configService.Dev.SunLightColor * dayLight);
             Shader.SetGlobalColor(_ambientShaderId, _configService.Dev.AmbientLightColor * dayLight);
+            ApplySunColor();
+        }
+
+        /// <summary>
+        /// One color for Gothic's shaders (_SunColor) and URP-lit materials (the "Sun" light): none indoors.
+        /// </summary>
+        private void ApplySunColor()
+        {
+            var sunColor = _isIndoorWorld ? Color.black : _configService.Dev.SunLightColor * _dayLight;
+            Shader.SetGlobalColor(_sunColorShaderId, sunColor);
             if (_sunLight != null)
-                _sunLight.color = _configService.Dev.SunLightColor * dayLight;
+                _sunLight.color = sunColor;
         }
 
         private void SetShaderProperties()
@@ -650,7 +661,7 @@ namespace Gothic.Core.Services.World
             Shader.SetGlobalVector(_sunDirectionShaderId, _sunDirection);
             _sunLight.shadowStrength = (isDay ? _sunShadowStrength : _moonShadowStrength) * _sunShadowFade *
                                        Mathf.Lerp(1f, _rainShadowFactor, _rainWeightAndVolume);
-            _sunLight.color = _configService.Dev.SunLightColor * _polyColor;
+            ApplySunColor();
         }
     }
 }
