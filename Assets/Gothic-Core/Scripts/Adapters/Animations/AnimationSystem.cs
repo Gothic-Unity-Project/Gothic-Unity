@@ -4,6 +4,7 @@ using System.Linq;
 using Gothic.Core.Adapters.Animations.Morph;
 using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Npc;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -89,6 +90,17 @@ namespace Gothic.Core.Adapters.Animations
         // Height of the root bone above the feet in the rest pose (NpcGo sits at feet + this).
         public float RestRootHeight => _restRootHeight;
         private Transform _rootBone;
+        // The root bone's local rotation in the rest pose, before any animation (see BodyForward).
+        private Quaternion _rootBoneRestRotation;
+        private bool _hasRootBoneRest;
+
+        /// <summary>
+        /// Horizontal direction the body faces: the root bone against its rest pose (NpcBodyDirection). Mob animations
+        /// can turn it away from the root - a bench's sit-down does. The root's forward until the skeleton is bound.
+        /// </summary>
+        public Vector3 BodyForward => _rootBone != null && _hasRootBoneRest
+            ? NpcBodyDirection.GetForward(Go.transform.rotation, _rootBone.localRotation, _rootBoneRestRotation)
+            : Go.transform.forward;
         private float _appliedRootHeightOffset;
         // Re-size only on real pose changes (kneeling, flying, jumps) - not for the few-cm bob of walk cycles.
         private const float _rootColliderUpdateThreshold = 0.05f;
@@ -369,6 +381,13 @@ namespace Gothic.Core.Adapters.Animations
                 {
                     // The walk capsule follows this bone's animated height (see FollowRootColliderHeight).
                     _rootBone = boneTransform;
+
+                    // The first graph is built in Start, before any animation: the bone is still in its rest pose.
+                    if (!_hasRootBoneRest)
+                    {
+                        _rootBoneRestRotation = boneTransform.localRotation;
+                        _hasRootBoneRest = true;
+                    }
                 }
 
                 _handles[node] = _animator.BindStreamTransform(boneTransform);
