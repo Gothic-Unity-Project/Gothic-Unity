@@ -70,7 +70,8 @@ namespace Gothic.Core.Domain.Meshes.Builder
             if (holsterSlot == null || container.Go == null)
                 return;
 
-            foreach (var slotName in new[] { holsterSlot, Constants.SlotRightHand })
+            var weaponState = weapon.IsRangedWeapon() ? weapon.GetRangedWeaponState() : weapon.GetMeleeWeaponState();
+            foreach (var slotName in new[] { holsterSlot, weaponState.GetHandSlotName() })
             {
                 var slotGo = container.Go.FindChildRecursively(slotName);
                 if (slotGo == null || slotGo.transform.childCount == 0)

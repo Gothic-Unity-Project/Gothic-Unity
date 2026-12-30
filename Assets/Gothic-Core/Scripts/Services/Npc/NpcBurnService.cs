@@ -40,7 +40,7 @@ namespace Gothic.Core.Services.Npc
         {
             if (npc.Props.BodyState is VmGothicEnums.BodyState.BsDead or VmGothicEnums.BodyState.BsUnconscious)
                 return;
-            if (npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) <= 0)
+            if (npc.GetAttribute(NpcAttribute.HitPoints) <= 0)
                 return;
 
             npc.Props.AnimationQueue.Clear();

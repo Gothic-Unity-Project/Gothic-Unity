@@ -130,7 +130,7 @@ namespace Gothic.Core.Domain.Achievements
 
         private void OnNpcDeathScriptsFinished(NpcInstance dead) => _onScriptMoment();
 
-        private void OnItemFunctionFinished(ItemInstance item) => _onScriptMoment();
+        private void OnItemFunctionFinished(NpcInstance npc, ItemInstance item) => _onScriptMoment();
 
         /// <summary>
         /// A mob's _S1, a trigger script or IntroduceChapter ran.

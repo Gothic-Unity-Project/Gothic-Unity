@@ -53,8 +53,8 @@ namespace Gothic.Core.Domain.Marvin
         public bool Full()
         {
             var hero = _npcService.GetHeroContainer();
-            _npcService.SetAttribute(hero, NpcAttribute.HitPoints, GetHeroAttribute(hero, NpcAttribute.HitPointsMax));
-            _npcService.SetAttribute(hero, NpcAttribute.Mana, GetHeroAttribute(hero, NpcAttribute.ManaMax));
+            _npcService.SetAttribute(hero, NpcAttribute.HitPoints, hero.GetAttribute(NpcAttribute.HitPointsMax));
+            _npcService.SetAttribute(hero, NpcAttribute.Mana, hero.GetAttribute(NpcAttribute.ManaMax));
 
             Logger.Log("[MarvinCheatDomain] Full: hero healed", LogCat.Ui);
             return true;
@@ -63,20 +63,20 @@ namespace Gothic.Core.Domain.Marvin
         public bool AddLevels()
         {
             var hero = _npcService.GetHeroContainer();
-            var oldLevel = hero.Vob.Level;
+            var oldLevel = hero.Instance.Level;
 
             _npcService.SetLevel(hero, oldLevel + _levelsPerLevelCheat);
-            _npcService.SetLp(hero, hero.Vob.Lp + _levelsPerLevelCheat * _learnPointsPerLevel);
+            _npcService.SetLp(hero, hero.Instance.Lp + _levelsPerLevelCheat * _learnPointsPerLevel);
 
-            var hpMax = GetHeroAttribute(hero, NpcAttribute.HitPointsMax)
+            var hpMax = hero.GetAttribute(NpcAttribute.HitPointsMax)
                         + _levelsPerLevelCheat * _hitPointsMaxPerLevel;
-            var manaMax = GetHeroAttribute(hero, NpcAttribute.ManaMax) + _manaMaxPerLevelCheat;
+            var manaMax = hero.GetAttribute(NpcAttribute.ManaMax) + _manaMaxPerLevelCheat;
             _npcService.SetAttribute(hero, NpcAttribute.HitPointsMax, hpMax);
             _npcService.SetAttribute(hero, NpcAttribute.HitPoints, hpMax);
             _npcService.SetAttribute(hero, NpcAttribute.ManaMax, manaMax);
             _npcService.SetAttribute(hero, NpcAttribute.Mana, manaMax);
 
-            Logger.Log($"[MarvinCheatDomain] Level: {oldLevel}->{hero.Vob.Level} (LP {hero.Vob.Lp}, " +
+            Logger.Log($"[MarvinCheatDomain] Level: {oldLevel}->{hero.Instance.Level} (LP {hero.Instance.Lp}, " +
                        $"HP {hpMax}/{hpMax}, mana {manaMax}/{manaMax})", LogCat.Ui);
             return true;
         }
@@ -98,7 +98,6 @@ namespace Gothic.Core.Domain.Marvin
             var guild = guildSymbol.GetInt(0);
             var hero = _npcService.GetHeroContainer();
             hero.Instance.Guild = guild;
-            hero.Vob.Guild = guild;
             hero.Vob.GuildTrue = guild;
             // Like the scripts' Npc_SetTrueGuild (also announces the guild change, e.g. for achievements).
             _npcAiService.ExtSetTrueGuild(hero.Instance, guild);
@@ -280,11 +279,6 @@ namespace Gothic.Core.Domain.Marvin
                 target = npc;
             }
             return target;
-        }
-
-        private static int GetHeroAttribute(NpcContainer hero, NpcAttribute attribute)
-        {
-            return hero.Vob.GetAttribute((int)attribute);
         }
     }
 }

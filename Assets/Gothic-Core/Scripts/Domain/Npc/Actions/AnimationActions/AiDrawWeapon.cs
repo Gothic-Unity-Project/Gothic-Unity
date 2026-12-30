@@ -170,11 +170,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             if (_isRangedRequested)
                 return weapon.GetRangedWeaponState();
 
-            var flags = (VmGothicEnums.ItemFlags)weapon.Flags;
-
-            return flags.HasFlag(VmGothicEnums.ItemFlags.Item2HdAxe) || flags.HasFlag(VmGothicEnums.ItemFlags.Item2HdSwd)
-                ? VmGothicEnums.WeaponState.W2H
-                : VmGothicEnums.WeaponState.W1H;
+            return weapon.GetMeleeWeaponState();
         }
 
         private void PlayWeaponDrawSound(VmGothicEnums.WeaponState weaponState)
@@ -198,7 +194,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 return;
 
             var slotGo = NpcGo.FindChildRecursively(GetStowSlotName(weaponState));
-            var handGo = NpcGo.FindChildRecursively(GetHandSlotName(weaponState));
+            var handGo = NpcGo.FindChildRecursively(weaponState.GetHandSlotName());
 
             if (slotGo == null || handGo == null || slotGo.transform.childCount == 0)
                 return;
@@ -220,14 +216,6 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
                 VmGothicEnums.WeaponState.CBow => Constants.SlotCrossbow,
                 _ => Constants.SlotSword
             };
-        }
-
-        public static string GetHandSlotName(VmGothicEnums.WeaponState weaponState)
-        {
-            // Both bows and crossbows are held in the left (bow) hand in Gothic — the right hand draws the arrow/bolt.
-            return (weaponState == VmGothicEnums.WeaponState.Bow || weaponState == VmGothicEnums.WeaponState.CBow)
-                ? Constants.SlotLeftHand
-                : Constants.SlotRightHand;
         }
 
         [CanBeNull]

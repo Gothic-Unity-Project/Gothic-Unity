@@ -42,7 +42,6 @@ namespace Gothic.Core.Domain.Vm
 
         private readonly VmExternalSupport _support;
 
-        private bool _isLoggedOnceRemoveOverlayMds;
 
         public VmModelExternalDomain(VmExternalSupport support)
         {
@@ -127,10 +126,7 @@ namespace Gothic.Core.Domain.Vm
 
         public void Mdl_RemoveOverlayMDS(NpcInstance npc, string overlayName)
         {
-            if (!_isLoggedOnceRemoveOverlayMds)
-                Logger.LogWarning("Method >Mdl_RemoveOverlayMDS< not yet implemented in DaedalusVM. Logging once only!",
-                    LogCat.ZenKit);
-            _isLoggedOnceRemoveOverlayMds = true;
+            _npcService.ExtRemoveOverlayMds(npc, overlayName);
         }
 
         public void Mdl_StartFaceAni(NpcInstance npc, string name, float intensity, float holdTime)
@@ -145,9 +141,7 @@ namespace Gothic.Core.Domain.Vm
         }
 
         /// <summary>
-        /// The VR hero has no animations - a timed overlay (sprint potion) speeds up the VR movement instead. NPCs get
-        /// the
-        /// overlay like Mdl_ApplyOverlayMds (FIXME: not removed after the time yet - Mdl_RemoveOverlayMDS is a stub).
+        /// The VR hero has no animations - a timed overlay (sprint potion) speeds up the VR movement instead.
         /// </summary>
         public void Mdl_ApplyOverlayMDSTimed(NpcInstance npc, string overlayName, int timeTicks)
         {
@@ -159,7 +153,7 @@ namespace Gothic.Core.Domain.Vm
                 return;
             }
 
-            Mdl_ApplyOverlayMds(npc, overlayName);
+            _npcService.ExtApplyOverlayMdsTimed(npc, overlayName, seconds);
         }
     }
 }

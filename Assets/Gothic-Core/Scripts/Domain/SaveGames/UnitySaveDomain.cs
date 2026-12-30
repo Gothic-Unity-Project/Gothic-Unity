@@ -28,11 +28,14 @@ namespace Gothic.Core.Domain.SaveGames
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
 
 
+        /// <summary>
+        /// Call it last: the header's fingerprint covers every Gothic file of the folder.
+        /// </summary>
         /// <param name="previousSave">Data of the save we loaded. Its unknown sections are kept.</param>
         public void Write(string folder, [CanBeNull] UnitySaveData previousSave,
             IReadOnlyDictionary<string, ISaveStateSection> sections)
         {
-            var data = CreateData(CreateHeader(), previousSave, sections);
+            var data = CreateData(CreateHeader(folder), previousSave, sections);
             File.WriteAllText(Path.Combine(folder, FileName), JsonConvert.SerializeObject(data, Formatting.Indented));
         }
 
@@ -66,16 +69,33 @@ namespace Gothic.Core.Domain.SaveGames
             return data;
         }
 
+        /// <summary>
+        /// null if there is none or it doesn't belong to the slot's Gothic files (Gothic.exe saved there, or an earlier
+        /// format). Reads SAVEDAT.SAV for the check: only for a slot which gets loaded, not to list slots.
+        /// </summary>
         [CanBeNull]
         public UnitySaveData Read(string folder)
         {
             var path = Path.Combine(folder, FileName);
             if (!File.Exists(path))
+            {
+                Logger.Log($"[SaveGame] No {FileName} (original Gothic save): Gothic-Unity's additional state starts " +
+                           "fresh.", LogCat.Loading);
                 return null;
+            }
 
             try
             {
-                return JsonConvert.DeserializeObject<UnitySaveData>(File.ReadAllText(path));
+                var data = JsonConvert.DeserializeObject<UnitySaveData>(File.ReadAllText(path));
+                var header = data?.Header;
+                if (header?.SchemaVersion == UnitySaveHeader.CurrentSchemaVersion &&
+                    header.Fingerprint == SaveSlotFingerprint.Create(folder))
+                    return data;
+
+                Logger.LogWarning($"[SaveGame] {path} is ignored, it isn't from this save (format " +
+                                  $"{header?.SchemaVersion}, Gothic-Unity {header?.GothicUnityVersion}). " +
+                                  "Gothic-Unity's additional state starts fresh.", LogCat.Loading);
+                return null;
             }
             catch (Exception e)
             {
@@ -84,6 +104,9 @@ namespace Gothic.Core.Domain.SaveGames
             }
         }
 
+        /// <summary>
+        /// No data (an original Gothic save, see Read()): every section keeps its Reset() state.
+        /// </summary>
         public void Restore([CanBeNull] UnitySaveData save, IReadOnlyDictionary<string, ISaveStateSection> sections)
         {
             if (save == null)
@@ -107,7 +130,7 @@ namespace Gothic.Core.Domain.SaveGames
             }
         }
 
-        private UnitySaveHeader CreateHeader()
+        private UnitySaveHeader CreateHeader(string folder)
         {
             return new UnitySaveHeader
             {
@@ -115,7 +138,8 @@ namespace Gothic.Core.Domain.SaveGames
                 Game = _contextGameVersionService.Version.ToString(),
                 ModIni = _configService.EffectiveModIniFileName,
                 ScriptSignature = CreateScriptSignature(),
-                SavedAtUtc = DateTime.UtcNow.ToString("O")
+                SavedAtUtc = DateTime.UtcNow.ToString("O"),
+                Fingerprint = SaveSlotFingerprint.Create(folder)
             };
         }
 
@@ -123,10 +147,6 @@ namespace Gothic.Core.Domain.SaveGames
         {
             if (header == null)
                 return;
-
-            if (header.SchemaVersion > UnitySaveHeader.CurrentSchemaVersion)
-                Logger.LogWarning($"[SaveGame] Save was written by a newer build ({header.GothicUnityVersion}).",
-                    LogCat.Loading);
 
             if (header.ScriptSignature != CreateScriptSignature())
                 Logger.LogWarning($"[SaveGame] Save was written with other scripts ({header.Game}, {header.ModIni}). " +

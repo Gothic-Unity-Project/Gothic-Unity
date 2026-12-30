@@ -281,7 +281,7 @@ namespace Gothic.VR.Interaction.Components
 
             for (var i = 0; i < Math.Min(contentItems.Count, sockets.Count); i++)
             {
-                var item = SpawnItem(contentItems[i]);
+                var item = _vobService.CreateItem(contentItems[i].Name, contentItems[i].Amount);
 
                 // Wait 1 frame to ensure our mesh bounds can be calculated by the slot.
                 yield return null;
@@ -297,21 +297,6 @@ namespace Gothic.VR.Interaction.Components
             UpdateContents();
             if (!_isOpen)
                 _inventoryGo.SetActive(false);
-        }
-
-        private VobContainer SpawnItem(ContentItem contentItem)
-        {
-            var zkVob = new Item
-            {
-                Name = contentItem.Name,
-                Amount = contentItem.Amount,
-                Visual = new VisualMesh
-                {
-                    Name = contentItem.Name
-                }
-            };
-
-            return _vobService.CreateItem(zkVob);
         }
 
         private void PlaceIntoSlot(VobContainer vobContainer)

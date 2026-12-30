@@ -25,7 +25,7 @@ namespace Gothic.Core.Domain.Npc.Actions.AnimationActions
             // the last waynet node the NPC actually reached. Fall back to FindNearestWayPoint only
             // when it has never been set (e.g. fresh spawn before any GoToWp has run).
             var currentWaypoint = Props.CurrentWayPoint ?? WayNetService.FindNearestWayPoint(PrefabProps.Bip01.position);
-            var destinationWaypoint = (WayPoint)WayNetService.GetWayNetPoint(Destination);
+            var destinationWaypoint = WayNetService.GetWayNetPoint(Destination) as WayPoint;
             
             /*
              * Two situations, when this action can be skipped:

@@ -1,45 +1,58 @@
-using System;
-using System.Reflection;
-using System.Runtime.InteropServices;
-using Gothic.Core.Models.Proxy;
+using System.Collections.Generic;
 using ZenKit.Vobs;
 
 namespace Gothic.Core.Extensions
 {
     /// <summary>
-    /// Workarounds for ZenKit bindings of oCNpc VOBs.
+    /// Workarounds and helpers for ZenKit bindings of oCNpc VOBs.
     /// </summary>
     public static class ZenKitNpcExtension
     {
-        private const string _dllName = "zenkitcapi";
-
-        [DllImport(_dllName)]
-        private static extern IntPtr ZkNpc_getAiVars(UIntPtr slf, out ulong count);
-
-        private static readonly FieldInfo _handleField = typeof(VirtualObject)
-            .GetField("Handle", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-
+        /// <summary>
+        /// We look talents up by list position (GetTalent(type)), so the list holds one talent per type at index ==
+        /// type. Replaces all talents; a null entry becomes an empty talent of that type.
+        /// </summary>
+        public static void SetTalentsByType(this INpc npc, IReadOnlyList<ITalent> talentsByType)
+        {
+            npc.ClearTalents();
+            for (var i = 0; i < talentsByType.Count; i++)
+                npc.AddTalent(talentsByType[i] ?? new Talent { Type = i });
+        }
 
         /// <summary>
-        /// ZenKitCAPI's ZkNpc_setAiVars copies the array length as BYTES (memcpy(aivar, vars, len)), i.e.
-        /// Npc.AiVars = int[50] only stores the first 12 values. ZkNpc_getAiVars returns the native int[100] array,
-        /// we therefore write through it. Returns false if the VOB has no native handle.
-        /// FIXME - Remove once https://github.com/GothicKit/ZenKitCAPI/pull/5 is merged and shipped with ZenKitCS.
+        /// The oCNpc slot (ZS_RIGHTHAND, ZS_SWORD, ...) of that name, null if there is none.
         /// </summary>
-        public static bool TrySetAiVars(this IVirtualObject npc, int[] values)
+        public static ISlot FindSlot(this INpc npc, string slotName)
         {
-            if (npc is VirtualObjectProxy proxy)
-                npc = proxy.GetVob();
+            // Not INpc.Slots: its getter loops to ItemCount (ZenKitCS, gap A9).
+            for (var i = 0; i < npc.SlotCount; i++)
+            {
+                var slot = npc.GetSlot(i);
+                if (slot.Name.EqualsIgnoreCase(slotName))
+                    return slot;
+            }
 
-            if (npc is not VirtualObject zkNpc || _handleField == null)
-                return false;
+            return null;
+        }
 
-            var ptr = ZkNpc_getAiVars((UIntPtr)_handleField.GetValue(zkNpc), out var count);
-            if (ptr == IntPtr.Zero)
-                return false;
+        /// <summary>
+        /// Puts an item object of the inventory into the named slot (inInv), instead of the one in there. A missing
+        /// slot is added.
+        /// </summary>
+        public static void PutIntoSlot(this INpc npc, string slotName, IItem item)
+        {
+            var slot = npc.FindSlot(slotName) ?? npc.AddSlot();
+            slot.Name = slotName;
+            slot.Used = true;
+            slot.Item = item;
+            slot.InInventory = true;
+        }
 
-            Marshal.Copy(values, 0, ptr, (int)Math.Min((ulong)values.Length, count));
-            return true;
+        public static void Release(this ISlot slot)
+        {
+            slot.Used = false;
+            slot.Item = null;
+            slot.InInventory = false;
         }
     }
 }

@@ -50,6 +50,7 @@ namespace Gothic.Core.Adapters.Scenes
         [Inject] private readonly SurroundingsBuildService _surroundingsBuildService;
         [Inject] private readonly MobAnimationService _mobAnimationService;
         [Inject] private readonly AchievementService _achievementService;
+        [Inject] private readonly FightService _fightService;
 
         private Vector3? _spawnPosition;
 
@@ -214,6 +215,7 @@ namespace Gothic.Core.Adapters.Scenes
             {
                 _contextInteractionService.SetViewHidden(false);
                 _contextInteractionService.EnableMenus();
+                _fightService.OnWorldReady();
                 fullWatch.Log("Full world loaded");
             }
         }

@@ -128,6 +128,12 @@ namespace Gothic.VR.Adapters.Vob
             if (args.Kind == VrGrabberKind.Socket)
             {
                 SetSocketedLayer();
+                // A slot's item comes and goes with its slot (chest, body). Culled on its own - at the place where the
+                // hand let go of it - the slot lost it: gone from the chest's contents or the holster. A hand taking it
+                // out adds the entry again (StartTrackVobPositionUpdates).
+                var container = GetComponentInParent<VobLoader>(true)?.Container;
+                if (container != null)
+                    _vobMeshCullingService?.RemoveCullingEntry(container);
                 // Out of a holster/backpack a crossbow is cocked.
                 if (TryGetComponent<VobItem.VRCrossbowString>(out var crossbowString))
                     crossbowString.SetProgress(1f);
