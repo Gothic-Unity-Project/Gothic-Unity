@@ -84,7 +84,7 @@ namespace Gothic.Tests.PlayMode
             item.Amount = 7;
 
             var npc = new Npc { Name = "PC_HERO", NpcInstance = "PC_HERO", Level = 5, Xp = 1234, Player = true };
-            npc.SetPacked((int)VmGothicEnums.InvCats.InvFood, "ITFOAPPLE:5;ITFOBEER:2");
+            npc.SetPacked((int)VmGothicEnums.InvCats.InvFood, "ITFOAPPLE:5,ITFOBEER:2");
             npc.AddItem(new Item
             {
                 Name = "ITMW_1H_SWORD_01",
@@ -111,7 +111,7 @@ namespace Gothic.Tests.PlayMode
             Assert.AreEqual(5, loadedNpc.Level);
             Assert.AreEqual(1234, loadedNpc.Xp);
             Assert.AreEqual(50, loadedNpc.AiVars[49]);
-            Assert.AreEqual("ITFOAPPLE:5;ITFOBEER:2", loadedNpc.GetPacked((int)VmGothicEnums.InvCats.InvFood));
+            Assert.AreEqual("ITFOAPPLE:5,ITFOBEER:2", loadedNpc.GetPacked((int)VmGothicEnums.InvCats.InvFood));
             Assert.AreEqual("ITMW_1H_SWORD_01", loadedNpc.Items.Single().Instance, "Equipment is stored as items.");
         }
 
