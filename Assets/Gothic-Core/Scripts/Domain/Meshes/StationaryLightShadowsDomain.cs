@@ -29,6 +29,7 @@ namespace Gothic.Core.Domain.Meshes
         {
             public Light Light;
             public LampLight Lamp;
+            public LightType Type;
             public bool IsSpellLight;
             // Set by SelectLamps: closest first.
             internal float SortDistance;
@@ -43,25 +44,25 @@ namespace Gothic.Core.Domain.Meshes
 
         [Inject] private readonly ConfigService _configService;
 
-        // Option "Shadow range" (slider): from 4 lights within 20 m to 12 within 50 m. Every one draws its surroundings
-        // 6 times per frame - with 40 the frame rate tanked.
+        /// <summary>
+        /// Shadow casting lights at once, lamps and moving ones together: URP's shadow atlas (4096) fits the 6 cube
+        /// sides of 10 lights at 512, one more halves the sharpness of all. Every one draws its surroundings 6 times
+        /// per frame - with 40 the frame rate tanked. Same as GOTHIC_MAX_SHADOW_LIGHTS in GothicShadows.hlsl.
+        /// </summary>
+        public const int MaxShadowLights = 10;
+
+        // Moving lights among them, more stay plain lights.
+        private const int _maxMovingLights = 4;
+
+        // Option "Shadow range" (slider): from 4 lamps within 20 m to 10 within 50 m.
         private const int _minLamps = 4;
-        private const int _maxLamps = 12;
         private const float _minLampDistance = 20f;
         private const float _maxLampDistance = 50f;
+        // Smaller lamps (m) light next to nothing, a shadow would be wasted on them.
+        private const float _minLampRange = 1f;
         // Geometry closer to the light than this casts no shadow: the lamp's cage casts its bars, not the flame's own
         // mesh around the light.
         private const float _lampNearPlane = 0.05f;
-
-        /// <summary>
-        /// Moving lights that cast shadows at once, more stay plain lights.
-        /// </summary>
-        private const int _maxMovingLights = 4;
-
-        /// <summary>
-        /// Shadow casting lights at once. Same as GOTHIC_MAX_SHADOW_LIGHTS in GothicShadows.hlsl.
-        /// </summary>
-        public const int MaxShadowLights = _maxLamps + _maxMovingLights;
 
         private const float _movingLightNearPlane = 0.15f;
         // The torch's own stick and the hand would hide the flame - geometry closer than this casts nothing.
@@ -69,6 +70,8 @@ namespace Gothic.Core.Domain.Meshes
 
         // The chosen lamps and the moving lights. With shadows off the moving ones stay in here and wait for it.
         private readonly Dictionary<Light, ShadowLight> _shadowLights = new();
+        // The chosen lamps, closest first (spells before lamps) - a new moving light takes the last one's place.
+        private readonly List<Light> _lamps = new();
         // Oldest first.
         private readonly List<Light> _movingLights = new();
         // The hero light's Unity light (torch, Light spell) - one of the moving lights.
@@ -85,6 +88,11 @@ namespace Gothic.Core.Domain.Meshes
         /// Lights that started or stopped casting a shadow. The owner updates what depends on it and clears the list.
         /// </summary>
         public List<Light> ChangedLights { get; } = new();
+
+        /// <summary>
+        /// A moving light went since the last UpdateLamps: a lamp may take its place.
+        /// </summary>
+        public bool HasFreePlace { get; private set; }
 
         public bool IsOptionChanged => Option != _appliedOption;
 
@@ -129,7 +137,9 @@ namespace Gothic.Core.Domain.Meshes
             foreach (var light in _shadowLights.Keys)
                 ResetLight(light);
             _shadowLights.Clear();
+            _lamps.Clear();
             _movingLights.Clear();
+            HasFreePlace = false;
             ChangedLights.Clear();
             _isMovingCapLogged = false;
             _heroLight = null;
@@ -151,7 +161,11 @@ namespace Gothic.Core.Domain.Meshes
         /// </summary>
         public void UpdateLamps(List<Candidate> candidates, Vector3 cameraPosition)
         {
-            SelectLamps(candidates, cameraPosition);
+            var shadowRange = ShadowRange;
+            SelectLamps(candidates, cameraPosition, Mathf.Lerp(_minLampDistance, _maxLampDistance, shadowRange),
+                GetMaxLampCount(shadowRange, _movingLights.Count));
+            HasFreePlace = false;
+
             _wantedLamps.Clear();
             foreach (var candidate in candidates)
                 _wantedLamps.Add(candidate.Light);
@@ -163,9 +177,13 @@ namespace Gothic.Core.Domain.Meshes
             foreach (var light in _removedLights)
                 RemoveLight(light);
 
+            _lamps.Clear();
             foreach (var candidate in candidates)
+            {
+                _lamps.Add(candidate.Light);
                 if (!_shadowLights.ContainsKey(candidate.Light))
                     AddLight(candidate.Light, candidate.Lamp, _lampNearPlane, false);
+            }
         }
 
         /// <summary>
@@ -173,6 +191,7 @@ namespace Gothic.Core.Domain.Meshes
         /// </summary>
         public void RemoveLamp(Light light)
         {
+            _lamps.Remove(light);
             RemoveLight(light);
         }
 
@@ -227,20 +246,34 @@ namespace Gothic.Core.Domain.Meshes
         }
 
         /// <summary>
-        /// Reduces the candidates to the lamps that cast a shadow, closest first: as many and as far as the option
-        /// "Shadow range" allows.
+        /// How many lamps cast a shadow: what the option "Shadow range" (0..1) allows, less if moving lights need the
+        /// places.
         /// </summary>
-        public void SelectLamps(List<Candidate> candidates, Vector3 cameraPosition)
+        public static int GetMaxLampCount(float shadowRange, int movingLightCount)
         {
-            var shadowRange = ShadowRange;
-            var maxDistance = Mathf.Lerp(_minLampDistance, _maxLampDistance, shadowRange);
-            var maxCount = Mathf.RoundToInt(Mathf.Lerp(_minLamps, _maxLamps, shadowRange));
+            var optionCount = Mathf.RoundToInt(Mathf.Lerp(_minLamps, MaxShadowLights, shadowRange));
+            return Mathf.Min(optionCount, MaxShadowLights - movingLightCount);
+        }
 
+        /// <summary>
+        /// Is a lamp of this range (m) worth a shadow? A spell's light changes its range while charging.
+        /// </summary>
+        public static bool IsBigEnough(float range) => range >= _minLampRange;
+
+        /// <summary>
+        /// Reduces the candidates to the lamps that cast a shadow, closest first.
+        /// </summary>
+        public static void SelectLamps(List<Candidate> candidates, Vector3 cameraPosition, float maxDistance,
+            int maxCount)
+        {
             // Compacted in place, without a lambda: it would capture (allocate) with every rebalance.
             var count = 0;
             for (var i = 0; i < candidates.Count; i++)
             {
                 var candidate = candidates[i];
+                // The shadow list has no cone: a spot lamp would light objects all around it.
+                if (candidate.Type != LightType.Point || !IsBigEnough(candidate.Lamp.Range))
+                    continue;
                 var distance = Vector3.Distance(candidate.Lamp.Position, cameraPosition);
                 if (distance - candidate.Lamp.Range > maxDistance)
                     continue;
@@ -288,13 +321,18 @@ namespace Gothic.Core.Domain.Meshes
                 RemoveMovingLight(evicted);
             }
 
+            // At once, not with the next UpdateLamps: one light too many halves the sharpness of all shadows.
+            while (_shadowLights.Count >= MaxShadowLights && _lamps.Count > 0)
+                RemoveLamp(_lamps[^1]);
+
             _movingLights.Add(light);
             AddLight(light, lamp, nearPlane, true);
         }
 
         private void RemoveMovingLight(Light light)
         {
-            _movingLights.Remove(light);
+            if (_movingLights.Remove(light))
+                HasFreePlace = true;
             RemoveLight(light);
         }
 
@@ -343,7 +381,10 @@ namespace Gothic.Core.Domain.Meshes
                 if (light == null)
                     _removedLights.Add(light);
             foreach (var light in _removedLights)
+            {
+                _lamps.Remove(light);
                 RemoveMovingLight(light);
+            }
         }
 
         private void ApplyShadow(Light light, float nearPlane)

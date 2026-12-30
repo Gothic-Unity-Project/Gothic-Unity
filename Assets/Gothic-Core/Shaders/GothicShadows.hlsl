@@ -69,7 +69,7 @@ half3 GothicSunAndAmbient(half3 sunDiffuse, float3 worldPos, GothicOcclusion occ
 // Without _ADDITIONAL_LIGHT_SHADOWS (Quest, lower quality levels, none this frame) nothing reads the list: the pool
 // and the objects' per-object lights light everything.
 // Same as StationaryLightShadowsDomain.MaxShadowLights.
-#define GOTHIC_MAX_SHADOW_LIGHTS 16
+#define GOTHIC_MAX_SHADOW_LIGHTS 10
 
 // w: 1/range²
 float4 _GothicShadowLightPositions[GOTHIC_MAX_SHADOW_LIGHTS];

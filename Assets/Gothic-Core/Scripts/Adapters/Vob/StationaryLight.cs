@@ -149,10 +149,11 @@ namespace Gothic.Core.Adapters.Vob
         /// </summary>
         public void UpdateRuntime(Color color, float range)
         {
+            var previousRange = Range;
             Color = color;
             Range = range;
             CachedPosition = transform.position;
-            LightsService.UpdatePooledLight(this);
+            LightsService.UpdatePooledLight(this, previousRange);
         }
 
         /// <summary>

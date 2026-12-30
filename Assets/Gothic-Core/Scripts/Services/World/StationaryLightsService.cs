@@ -117,6 +117,8 @@ namespace Gothic.Core.Services.World
         public void LateUpdate()
         {
             _shadowsDomain.PruneMovingLights();
+            if (_shadowsDomain.HasFreePlace)
+                _isPoolDirty = true;
 
             if (Time.time >= _nextPoolRebalance ||
                 (_isPoolDirty && Time.time >= _lastPoolRebalance + _poolMinRebalanceInterval))
@@ -708,12 +710,14 @@ namespace Gothic.Core.Services.World
         /// A pooled light changed (StationaryLight.UpdateRuntime) - its slot gets
         /// the new values with the next upload; without a slot it competes with the others at the next rebalance.
         /// </summary>
-        public void UpdatePooledLight(StationaryLight light)
+        public void UpdatePooledLight(StationaryLight light, float previousRange)
         {
             if (light == null)
                 return;
             ApplyLamp(light);
-            if (light.Index < 0)
+            // Also a spell's light that grew big enough for a shadow while charging - or shrank.
+            if (light.Index < 0 || StationaryLightShadowsDomain.IsBigEnough(previousRange) !=
+                StationaryLightShadowsDomain.IsBigEnough(light.Range))
                 _isPoolDirty = true;
         }
 
@@ -929,6 +933,7 @@ namespace Gothic.Core.Services.World
                     {
                         Light = light.UnityLight,
                         Lamp = light.Lamp,
+                        Type = light.Type,
                         IsSpellLight = light.IsSpellLight
                     });
                 }
