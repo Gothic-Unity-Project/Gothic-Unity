@@ -174,6 +174,8 @@ namespace Gothic.Core.Adapters.UI.Menus
 
             ConfigureRectTransform(itemGo, item, out var itemWidth, out var itemHeight);
             AddBackPicIfAny(itemGo, item, itemWidth, itemHeight);
+            if (itemGo.TryGetComponent<Slider>(out _))
+                itemGo.AddComponent<SliderHighlight>().Init();
             SetupTextIfAny(itemGo, item, itemWidth, itemHeight);
             SetupCommentIfAny(itemGo, item);
             ApplyItemState(itemGo, item);
