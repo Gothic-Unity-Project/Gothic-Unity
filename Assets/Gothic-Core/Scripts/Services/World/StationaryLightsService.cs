@@ -220,7 +220,7 @@ namespace Gothic.Core.Services.World
         }
 
         // Lights a renderer's material gets: 16 in _StationaryLightIndices (plants), 16 more in _StationaryLightIndices2.
-        private const int MaxAffectingLights = 16;
+        private const int _maxAffectingLights = 16;
 
         private void UpdateRenderer(MeshRenderer renderer)
         {
@@ -232,7 +232,7 @@ namespace Gothic.Core.Services.World
             var rendererLights = _lightsPerRenderer[renderer];
             // The shader takes 32 lights (16 on plants): the shadow casting ones first, then the closest. In slot order
             // a big world chunk (Khorinis' market) didn't get the lamps right above it.
-            if (rendererLights.Count > MaxAffectingLights)
+            if (rendererLights.Count > _maxAffectingLights)
             {
                 var center = renderer.bounds.center;
                 rendererLights.Sort((a, b) =>
@@ -543,10 +543,6 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// The average lightmap light of the light mapped cells around the bounds' center and bottom (3x3x3 cells each),
-        /// null if there are none - outdoors the sun lights the VOB.
-        /// </summary>
-        /// <summary>
         /// A light mapped cell right under the VOB's bottom (its own 2 m cell or a neighbor, the floor level or one below).
         /// </summary>
         private bool HasLightmappedFloor(Bounds bounds)
@@ -562,6 +558,10 @@ namespace Gothic.Core.Services.World
             return false;
         }
 
+        /// <summary>
+        /// The average lightmap light of the light mapped cells around the bounds' center and bottom (3x3x3 cells each),
+        /// null if there are none - outdoors the sun lights the VOB.
+        /// </summary>
         public Color? SampleWorldLight(Bounds bounds)
         {
             // Ring by ring (2 m cells) up to _vobLightMaxRings - a bridge over a chasm has its walls a few meters away.
@@ -726,10 +726,6 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// Gothic bakes a static light into the world's vertex light outdoors (we render that already) and into
-        /// lightmaps indoors (caves, houses - we don't). Only lights next to light mapped polygons are worth a slot.
-        /// </summary>
-        /// <summary>
         /// Light mapped polygons in the 2 m column right above (2 to 8 m up): a roof or a ceiling - the position is
         /// indoors (house, cave, sewer). Walls next to it don't count (Khorinis' street lamps stand next to light mapped
         /// walls, the sewers' lamps below the open market).
@@ -744,6 +740,10 @@ namespace Gothic.Core.Services.World
             return false;
         }
 
+        /// <summary>
+        /// Gothic bakes a static light into the world's vertex light outdoors (we render that already) and into
+        /// lightmaps indoors (caves, houses - we don't). Only lights next to light mapped polygons are worth a slot.
+        /// </summary>
         public bool IsNearLightMappedPolygons(Vector3 position, float rangeMeters)
         {
             if (_lightMappedCells.Count == 0)
@@ -967,7 +967,7 @@ namespace Gothic.Core.Services.World
         private void UpdateShadowLights(Vector3 cameraPosition)
         {
             _shadowUnityLights.RemoveWhere(light => light == null);
-            _dynamicShadowLights.RemoveAll(light => light == null);
+            PruneDynamicShadowLights();
             _shadowCandidates.Clear();
             _wantedShadowLights.Clear();
             var maxDistance = ShadowLightMaxDistance;
@@ -1041,7 +1041,7 @@ namespace Gothic.Core.Services.World
         {
             if (light == null || _dynamicShadowLights.Contains(light))
                 return;
-            _dynamicShadowLights.RemoveAll(other => other == null);
+            PruneDynamicShadowLights();
             if (_dynamicShadowLights.Count >= _maxDynamicShadowLights)
             {
                 // The hero's torch / Light spell lights the hero's surroundings the whole time - it takes the place of
@@ -1074,6 +1074,22 @@ namespace Gothic.Core.Services.World
             ResetShadow(light);
         }
 
+        /// <summary>
+        /// Drops destroyed lights (a projectile that hit something) and their near planes.
+        /// </summary>
+        private void PruneDynamicShadowLights()
+        {
+            for (var i = _dynamicShadowLights.Count - 1; i >= 0; i--)
+            {
+                var light = _dynamicShadowLights[i];
+                if (light != null)
+                    continue;
+                // A destroyed light equals null, but it's still a valid dictionary key.
+                _dynamicShadowNearPlanes.Remove(light);
+                _dynamicShadowLights.RemoveAt(i);
+            }
+        }
+
         private static void ResetShadow(Light light)
         {
             if (light == null)
@@ -1085,7 +1101,7 @@ namespace Gothic.Core.Services.World
         private void RefreshDynamicShadowLights()
         {
             _appliedDynamicShadowOption = ShadowOption;
-            _dynamicShadowLights.RemoveAll(light => light == null);
+            PruneDynamicShadowLights();
             foreach (var light in _dynamicShadowLights)
                 ApplyDynamicShadow(light);
         }
