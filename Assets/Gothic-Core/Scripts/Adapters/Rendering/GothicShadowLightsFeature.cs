@@ -1,3 +1,4 @@
+using Gothic.Core.Domain.Meshes;
 using Gothic.Core.Services.World;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -7,19 +8,18 @@ using UnityEngine.Rendering.Universal;
 namespace Gothic.Core.Adapters.Rendering
 {
     /// <summary>
-    /// Tells the shaders where URP keeps this frame's shadow casting lamps/fires (StationaryLightsService picks them):
-    /// their index among URP's additional lights. GothicShadowedLights (GothicShadows.hlsl) lights every object in their
-    /// range with it - URP's per-object list holds 8 lights, a big world chunk near candles and oil lamps didn't get the
-    /// lamp, its light ended at the chunk's edge.
+    /// Gives the shaders this frame's shadow casting lamps, torches and spells (StationaryLightsService picks them)
+    /// with our own position, range and color, and URP's additional light index for the shadow lookup (-1: URP doesn't
+    /// have the light this frame). GothicShadowedLights (GothicShadows.hlsl) lights every object in their range with it -
+    /// URP's per-object list holds 8 lights, a big world chunk near candles and oil lamps didn't get the lamp, its
+    /// light ended at the chunk's edge.
     /// On the renderers with shadows (URP-HighFidelity-Renderer). Costs one loop over the visible lights per camera.
     /// </summary>
     public class GothicShadowLightsFeature : ScriptableRendererFeature
     {
-        // Up to 12 lamps/fires (Shadow range option) + hero light + spell projectiles (StationaryLightsService).
-        // Same as GothicShadows.hlsl.
-        private const int _maxShadowLights = 64;
-
-        private static readonly int _indicesShaderId = Shader.PropertyToID("_GothicShadowLightIndices");
+        private static readonly int _positionsShaderId = Shader.PropertyToID("_GothicShadowLightPositions");
+        private static readonly int _colorsShaderId = Shader.PropertyToID("_GothicShadowLightColors");
+        private static readonly int _urpIndicesShaderId = Shader.PropertyToID("_GothicShadowLightUrpIndices");
         private static readonly int _countShaderId = Shader.PropertyToID("_GothicShadowLightCount");
 
         private ShadowLightsPass _pass;
@@ -36,7 +36,12 @@ namespace Gothic.Core.Adapters.Rendering
 
         private class ShadowLightsPass : ScriptableRenderPass
         {
-            private readonly Vector4[] _indices = new Vector4[_maxShadowLights / 4];
+            private const int _maxLights = StationaryLightShadowsDomain.MaxShadowLights;
+
+            private readonly Light[] _lights = new Light[_maxLights];
+            private readonly Vector4[] _positions = new Vector4[_maxLights];
+            private readonly Vector4[] _colors = new Vector4[_maxLights];
+            private readonly float[] _urpIndices = new float[_maxLights];
             private StationaryLightsService _lightsService;
             private float _nextResolveTime;
 
@@ -64,34 +69,42 @@ namespace Gothic.Core.Adapters.Rendering
             public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
             {
                 _lightsService ??= TryResolveLightsService();
-                var lightData = frameData.Get<UniversalLightData>();
-                var visibleLights = lightData.visibleLights;
-                var count = 0;
+                var count = _lightsService?.FillShadowLights(_lights, _positions, _colors) ?? 0;
+                if (count > 0)
+                    FindUrpIndices(frameData.Get<UniversalLightData>(), count);
 
-                if (_lightsService != null && _lightsService.HasShadowLights)
-                {
-                    // URP's additional light index: the visible lights in order, without the main light, up to its cap
-                    // (ForwardLights.SetupAdditionalLightConstants).
-                    var additionalIndex = 0;
-                    var maxAdditional = UniversalRenderPipeline.maxVisibleAdditionalLights;
-                    for (var i = 0; i < visibleLights.Length && additionalIndex < maxAdditional; i++)
-                    {
-                        if (i == lightData.mainLightIndex)
-                            continue;
-                        var light = visibleLights[i].light;
-                        if (count < _maxShadowLights && light != null && _lightsService.IsShadowLight(light))
-                        {
-                            var index = _indices[count / 4];
-                            index[count % 4] = additionalIndex;
-                            _indices[count / 4] = index;
-                            count++;
-                        }
-                        additionalIndex++;
-                    }
-                }
-
-                Shader.SetGlobalVectorArray(_indicesShaderId, _indices);
+                // Also without any light: the list of the last camera or frame must not stay behind.
+                Shader.SetGlobalVectorArray(_positionsShaderId, _positions);
+                Shader.SetGlobalVectorArray(_colorsShaderId, _colors);
+                Shader.SetGlobalFloatArray(_urpIndicesShaderId, _urpIndices);
                 Shader.SetGlobalFloat(_countShaderId, count);
+            }
+
+            /// <summary>
+            /// URP's additional light index: the visible lights in order, without the main light, up to its cap
+            /// (ForwardLights.SetupAdditionalLightConstants).
+            /// </summary>
+            private void FindUrpIndices(UniversalLightData lightData, int count)
+            {
+                for (var i = 0; i < count; i++)
+                    _urpIndices[i] = -1f;
+
+                var visibleLights = lightData.visibleLights;
+                var maxAdditional = UniversalRenderPipeline.maxVisibleAdditionalLights;
+                var additionalIndex = 0;
+                for (var i = 0; i < visibleLights.Length && additionalIndex < maxAdditional; i++)
+                {
+                    if (i == lightData.mainLightIndex)
+                        continue;
+                    var light = visibleLights[i].light;
+                    if (light != null && _lightsService.IsShadowLight(light))
+                    {
+                        for (var j = 0; j < count; j++)
+                            if (_lights[j] == light)
+                                _urpIndices[j] = additionalIndex;
+                    }
+                    additionalIndex++;
+                }
             }
         }
     }

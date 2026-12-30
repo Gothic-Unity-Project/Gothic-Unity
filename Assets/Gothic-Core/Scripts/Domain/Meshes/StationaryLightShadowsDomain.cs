@@ -13,9 +13,9 @@ namespace Gothic.Core.Domain.Meshes
     /// <summary>
     /// Dynamic point light shadows (GD3D11-like): which lights cast one, and their Unity light's shadow settings.
     /// Two kinds: the lamps and fires closest to the camera (SelectLamps) and the moving lights (the hero's torch or
-    /// Light spell, spell projectiles). URP renders their cube shadow every frame, the shaders light the world with
-    /// them through URP (GothicShadowLightsFeature).
-    /// The one set that decides whether a light goes through URP with a shadow or through the pool: slot sign, renderer
+    /// Light spell, spell projectiles). URP renders their cube shadow every frame, the shaders light everything
+    /// with them from our own list (GothicShadowLightsFeature).
+    /// The one set that decides whether a light is in the shadow list or goes through the pool: slot sign, renderer
     /// order and the renderer feature all ask IsShadowLight.
     /// Owned by StationaryLightsService, which knows the pool: it offers the candidates and follows ChangedLights.
     /// This class only sees Unity lights.
@@ -57,6 +57,12 @@ namespace Gothic.Core.Domain.Meshes
         /// Moving lights that cast shadows at once, more stay plain lights.
         /// </summary>
         private const int _maxMovingLights = 4;
+
+        /// <summary>
+        /// Shadow casting lights at once. Same as GOTHIC_MAX_SHADOW_LIGHTS in GothicShadows.hlsl.
+        /// </summary>
+        public const int MaxShadowLights = _maxLamps + _maxMovingLights;
+
         private const float _movingLightNearPlane = 0.15f;
         // The torch's own stick and the hand would hide the flame - geometry closer than this casts nothing.
         private const float _heroLightNearPlane = 0.2f;
@@ -79,8 +85,6 @@ namespace Gothic.Core.Domain.Meshes
         /// Lights that started or stopped casting a shadow. The owner updates what depends on it and clears the list.
         /// </summary>
         public List<Light> ChangedLights { get; } = new();
-
-        public bool HasShadowLights => _appliedOption > 0 && _shadowLights.Count > 0;
 
         public bool IsOptionChanged => Option != _appliedOption;
 
@@ -184,6 +188,45 @@ namespace Gothic.Core.Domain.Meshes
         }
 
         /// <summary>
+        /// This frame's shadow casting lights for the shaders, into the caller's arrays (MaxShadowLights long):
+        /// position (w = 1/range²) and LampLight.ShaderColor. Returns their count. Call it when a camera renders -
+        /// URP's cube shadows follow the moving lights' transforms, so do the positions.
+        /// </summary>
+        public int FillShadowLights(Light[] lights, Vector4[] positions, Vector4[] colors)
+        {
+            if (_appliedOption <= 0)
+                return 0;
+
+            var count = 0;
+            foreach (var (light, shadowLight) in _shadowLights)
+            {
+                if (count >= MaxShadowLights)
+                    break;
+                if (light == null || !light.isActiveAndEnabled)
+                    continue;
+
+                var lamp = shadowLight.Lamp;
+                Vector4 position = shadowLight.IsMoving ? light.transform.position : lamp.Position;
+                position.w = lamp.OneOverRangeSqr;
+                lights[count] = light;
+                positions[count] = position;
+                colors[count] = lamp.ShaderColor;
+                count++;
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// Every frame: forgets moving lights that were destroyed (a projectile that hit something).
+        /// </summary>
+        public void PruneMovingLights()
+        {
+            for (var i = _movingLights.Count - 1; i >= 0; i--)
+                if (_movingLights[i] == null)
+                    RemoveMovingLight(_movingLights[i]);
+        }
+
+        /// <summary>
         /// Reduces the candidates to the lamps that cast a shadow, closest first: as many and as far as the option
         /// "Shadow range" allows.
         /// </summary>
@@ -227,7 +270,7 @@ namespace Gothic.Core.Domain.Meshes
         {
             if (light == null || _movingLights.Contains(light))
                 return;
-            PruneDestroyedLights();
+            PruneMovingLights();
             RefreshOption();
             if (_movingLights.Count >= _maxMovingLights)
             {
@@ -266,6 +309,8 @@ namespace Gothic.Core.Domain.Meshes
         {
             if (light is null || !_shadowLights.Remove(light))
                 return;
+            if (light == null)
+                return;
             ResetLight(light);
             ChangedLights.Add(light);
         }
@@ -289,7 +334,7 @@ namespace Gothic.Core.Domain.Meshes
         }
 
         /// <summary>
-        /// Drops destroyed lights (a projectile that hit something).
+        /// Drops all destroyed lights, also lamps.
         /// </summary>
         private void PruneDestroyedLights()
         {

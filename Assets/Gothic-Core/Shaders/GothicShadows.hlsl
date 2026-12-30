@@ -64,55 +64,71 @@ half3 GothicSunAndAmbient(half3 sunDiffuse, float3 worldPos, GothicOcclusion occ
     return saturate(sunDiffuse * GothicSunShadow(worldPos) * occlusion.direct + _AmbientColor * occlusion.indirect);
 }
 
-// The few closest lamps, fires and torches are shadow casting URP lights (StationaryLightsService). True for such a
-// light of the object's per-object lights.
-bool GothicIsShadowedLight(int lightIndex)
-{
-#if defined(_ADDITIONAL_LIGHT_SHADOWS)
-    return GetAdditionalLightShadowParams(lightIndex).w >= 0;
-#else
-    return false;
-#endif
-}
+// This frame's shadow casting lights: the few closest lamps and fires, the torch, spells (GothicShadowLightsFeature).
+// Their values are ours, the same as in the pool's slots and the Unity lights (LampLight) - URP only adds the shadow.
+// Without _ADDITIONAL_LIGHT_SHADOWS (Quest, lower quality levels, none this frame) nothing reads the list: the pool
+// and the objects' per-object lights light everything.
+// Same as StationaryLightShadowsDomain.MaxShadowLights.
+#define GOTHIC_MAX_SHADOW_LIGHTS 16
 
-// This frame's shadow casting lights: their index among URP's additional lights (GothicShadowLightsFeature) - not
-// the object's per-object list (8 lights, a big world chunk near candles didn't get the lamp).
-float4 _GothicShadowLightIndices[16];
+// w: 1/range²
+float4 _GothicShadowLightPositions[GOTHIC_MAX_SHADOW_LIGHTS];
+// a: 1 = indoor light, like _GlobalStationaryLightColors.
+half4 _GothicShadowLightColors[GOTHIC_MAX_SHADOW_LIGHTS];
+// The light among URP's additional lights, -1: URP doesn't have it this frame.
+float _GothicShadowLightUrpIndices[GOTHIC_MAX_SHADOW_LIGHTS];
 float _GothicShadowLightCount;
+
+// True for one of the object's per-object lights (URP's additional light index) that GothicShadowedLights adds.
+bool GothicIsListedLight(int urpLightIndex)
+{
+    bool isListed = false;
+#if defined(_ADDITIONAL_LIGHT_SHADOWS)
+    int count = min(GOTHIC_MAX_SHADOW_LIGHTS, (int)_GothicShadowLightCount);
+    for (int k = 0; k < count; k++)
+        isListed = isListed || (int)_GothicShadowLightUrpIndices[k] == urpLightIndex;
+#endif
+    return isListed;
+}
 
 // The shadow casting lights, per pixel with their cube shadow. World and plants (isStationaryFalloff): like a
 // stationary light (StationaryLightFalloff, no N·L, StationaryLighting.hlsl - which skips them). Objects and NPCs: like their
 // other lights (AdditionalUnityLightDiffuse).
-half3 GothicShadowedLights(float3 worldPos, half3 normalWS, bool isStationaryFalloff)
+// isOutdoorSurface: an indoor light without a shadow this frame skips it like in the pool, the roof can't stop it.
+half3 GothicShadowedLights(float3 worldPos, half3 normalWS, bool isStationaryFalloff, bool isOutdoorSurface)
 {
     half3 diffuse = 0;
 #if defined(_ADDITIONAL_LIGHT_SHADOWS)
-    int count = min(64, (int)_GothicShadowLightCount);
+    int count = min(GOTHIC_MAX_SHADOW_LIGHTS, (int)_GothicShadowLightCount);
     for (int k = 0; k < count; k++)
     {
-        int lightIndex = (int)_GothicShadowLightIndices[k / 4][k % 4];
-
-    #if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
-        float4 lightPositionWS = _AdditionalLightsBuffer[lightIndex].position;
-        half3 color = _AdditionalLightsBuffer[lightIndex].color.rgb;
-        half4 distanceAndSpotAttenuation = _AdditionalLightsBuffer[lightIndex].attenuation;
-    #else
-        float4 lightPositionWS = _AdditionalLightsPosition[lightIndex];
-        half3 color = _AdditionalLightsColor[lightIndex].rgb;
-        half4 distanceAndSpotAttenuation = _AdditionalLightsAttenuation[lightIndex];
-    #endif
-        float3 lightVector = lightPositionWS.xyz - worldPos * lightPositionWS.w;
+        float4 positionAndAttenuation = _GothicShadowLightPositions[k];
+        half4 color = _GothicShadowLightColors[k];
+        float3 lightVector = positionAndAttenuation.xyz - worldPos;
         float distanceSqr = max(dot(lightVector, lightVector), HALF_MIN);
         half3 lightDirection = half3(lightVector * rsqrt(distanceSqr));
         half attenuation = isStationaryFalloff
-            ? StationaryLightFalloff(distanceSqr, distanceAndSpotAttenuation.x)
-            : CustomDistanceAttenuation(distanceSqr, distanceAndSpotAttenuation.x) *
+            ? StationaryLightFalloff(distanceSqr, positionAndAttenuation.w)
+            : CustomDistanceAttenuation(distanceSqr, positionAndAttenuation.w) *
               saturate(dot(lightDirection, normalWS));
         if (attenuation <= 0)
             continue;
 
-        half shadow = AdditionalLightRealtimeShadow(lightIndex, worldPos, lightDirection);
-        diffuse += color * attenuation * shadow * _PointLightIntensity;
+        // URP reads its arrays with the index unchecked: never hand it a -1.
+        int urpLightIndex = (int)_GothicShadowLightUrpIndices[k];
+        int safeLightIndex = max(urpLightIndex, 0);
+        half4 shadowParams = GetAdditionalLightShadowParams(safeLightIndex);
+        // w: the light's first shadow slice, -1 = none (no place in the atlas, nothing in its range casts a shadow).
+        bool hasShadow = urpLightIndex >= 0 && shadowParams.w >= 0;
+        half shadow = 1;
+        UNITY_BRANCH
+        if (hasShadow)
+            shadow = AdditionalLightRealtimeShadow(safeLightIndex, worldPos, lightDirection, shadowParams,
+                GetAdditionalLightShadowSamplingData(safeLightIndex));
+        else if (isOutdoorSurface && color.a > 0.5)
+            shadow = 0;
+
+        diffuse += color.rgb * attenuation * shadow * _PointLightIntensity;
     }
 #endif
     return diffuse;

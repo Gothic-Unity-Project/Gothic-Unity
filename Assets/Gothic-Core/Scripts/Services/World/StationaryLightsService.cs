@@ -69,9 +69,13 @@ namespace Gothic.Core.Services.World
         /// </summary>
         private const float _poolMaxDistance = 80f;
 
-        public bool HasShadowLights => _shadowsDomain.HasShadowLights;
-
         public bool IsShadowLight(Light light) => _shadowsDomain.IsShadowLight(light);
+
+        /// <summary>
+        /// This frame's shadow casting lights, see StationaryLightShadowsDomain.
+        /// </summary>
+        public int FillShadowLights(Light[] lights, Vector4[] positions, Vector4[] colors) =>
+            _shadowsDomain.FillShadowLights(lights, positions, colors);
 
         /// <summary>
         /// Only lights this close (m, minus their range) keep their Unity light enabled - URP takes 256 visible lights,
@@ -112,6 +116,8 @@ namespace Gothic.Core.Services.World
 
         public void LateUpdate()
         {
+            _shadowsDomain.PruneMovingLights();
+
             if (Time.time >= _nextPoolRebalance ||
                 (_isPoolDirty && Time.time >= _lastPoolRebalance + _poolMinRebalanceInterval))
                 RebalancePool();
@@ -839,17 +845,13 @@ namespace Gothic.Core.Services.World
             if (slot == HeroLightIndex && light != _heroLight)
                 return;
 
-            // w = 1/range², negative for a shadow casting light: the shaders light it through URP with its cube shadow
-            // and the pool skips it. URP reaches every object in its range - the pool only the renderers a light
+            // w = 1/range², negative for a shadow casting light: the shaders light everything in its range with its
+            // cube shadow (GothicShadowedLights) and the pool skips it. The pool only reaches the renderers a light
             // gathered, Khorinis' market stayed dark under its lamps.
-            var attenuation = 1f / Mathf.Max(0.01f, lamp.Range * lamp.Range);
+            var attenuation = lamp.OneOverRangeSqr;
             _lightPositionsAndAttenuation[slot] = new Vector4(lamp.Position.x, lamp.Position.y, lamp.Position.z,
                 _shadowsDomain.IsShadowLight(unityLight) ? -attenuation : attenuation);
-
-            // Alpha 1: an indoor light, it doesn't light outdoor surfaces (StationaryLighting.hlsl).
-            var color = lamp.LinearColor;
-            color.a = light.Place == LampPlace.Indoor ? 1f : 0f;
-            _lightColors[slot] = color;
+            _lightColors[slot] = lamp.ShaderColor;
             _isUploadDirty = true;
         }
 

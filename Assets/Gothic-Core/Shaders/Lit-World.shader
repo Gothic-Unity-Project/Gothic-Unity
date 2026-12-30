@@ -166,7 +166,7 @@ Shader "Lit/World"
                 GothicOcclusion occlusion = GothicGetOcclusion(i.vertex);
                 half3 light = baseLight * occlusion.indirect +
                     (StationaryLighting(normal, i.worldPos, i.normal.w > 0.5) +
-                     GothicShadowedLights(i.worldPos, normal, true)) *
+                     GothicShadowedLights(i.worldPos, normal, true, i.normal.w > 0.5)) *
                     occlusion.direct;
                 half3 diffuse = albedo.rgb * GothicClampLight(light) * _FocusBrightness;
 

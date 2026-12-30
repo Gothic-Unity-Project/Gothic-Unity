@@ -45,7 +45,7 @@ half3 GothicAlphaToCoverageLights(half3 normal, float3 worldPos)
     for (uint k = 0; k < min(_StationaryLightCount, MAX_AFFECTING_STATIONARY_LIGHTS); k++)
     {
         uint lightIndex = _StationaryLightIndices[k / 4][k % 4];
-        // Shadow casting lights come per pixel through URP (GothicShadowedLights).
+        // Shadow casting lights come per pixel (GothicShadowedLights).
         if (!IsStationaryLightShadowed(lightIndex))
             diffuse += AdditionalStationaryDiffuse(lightIndex, worldPos, normal);
     }
@@ -96,7 +96,7 @@ half4 GothicAlphaToCoverageShade(GothicAlphaToCoverageVaryings i, float brightne
 
     GothicOcclusion occlusion = GothicGetOcclusion(i.vertex);
     half3 light = GothicSunAndAmbient(i.sunDiffuse, i.worldPos, occlusion) +
-        (i.diffuse + GothicShadowedLights(i.worldPos, half3(0, 1, 0), true)) * occlusion.direct;
+        (i.diffuse + GothicShadowedLights(i.worldPos, half3(0, 1, 0), true, false)) * occlusion.direct;
     half3 diffuse = albedo.rgb * GothicClampLight(light) * brightness;
 
     diffuse = ApplyUnderWaterEffect(diffuse);

@@ -15,9 +15,8 @@ float4 _GlobalStationaryLightPositionsAndAttenuation[MAX_TOTAL_STATIONARY_LIGHTS
 // the former real3.
 real4 _GlobalStationaryLightColors[MAX_TOTAL_STATIONARY_LIGHTS];
 
-// A pooled light with w < 0 casts a shadow (StationaryLightsService): the shaders light it through its URP light with
-// the cube shadow (GothicShadowedLights) and skip it here - URP reaches every object in its range, the pool only the
-// renderers the light gathered.
+// A pooled light with w < 0 casts a shadow (StationaryLightsService): the shaders light everything in its range
+// with its cube shadow (GothicShadowedLights) and skip it here - the pool only reaches the renderers it gathered.
 // A candle in a house doesn't light the house's outside walls (no shadow for it from the walls).
 bool IsStationaryLightIndoor(uint lightIndex)
 {

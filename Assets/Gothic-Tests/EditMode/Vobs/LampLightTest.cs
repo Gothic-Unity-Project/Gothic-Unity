@@ -49,6 +49,24 @@ namespace Gothic.Tests.EditMode.Vobs
             Assert.AreEqual(_color.linear.b * 2.1f, lamp.LinearColor.b, _tolerance);
         }
 
+        [TestCase(LampPlace.Outdoor, 0f)]
+        [TestCase(LampPlace.Indoor, 1f)]
+        [TestCase(LampPlace.Everywhere, 0f)]
+        public void ShaderColor_AlphaMarksIndoorLamps(LampPlace place, float expected)
+        {
+            var lamp = LampLight.Create(Vector3.zero, 5f, _color, 1f, place);
+
+            Assert.AreEqual(expected, lamp.ShaderColor.a, _tolerance);
+            Assert.AreEqual(lamp.LinearColor.r, lamp.ShaderColor.r, _tolerance);
+        }
+
+        [TestCase(5f, 0.04f)]
+        [TestCase(0f, 100f)]
+        public void OneOverRangeSqr_IsLimitedForTinyRanges(float range, float expected)
+        {
+            Assert.AreEqual(expected, LampLight.Create(Vector3.zero, range, _color, 1f).OneOverRangeSqr, _tolerance);
+        }
+
         [Test]
         public void ApplyTo_GivesTheUnityLightTheSameValues()
         {

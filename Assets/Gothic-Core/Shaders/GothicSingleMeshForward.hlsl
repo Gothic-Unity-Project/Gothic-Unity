@@ -45,7 +45,7 @@ half3 GothicSingleMeshLights(half3 normal, float3 worldPos)
     {
         int lightIndex = GetPerObjectLightIndex(j);
         // Shadow casting lights come per pixel (GothicShadowedLights).
-        if (GothicIsShadowedLight(lightIndex))
+        if (GothicIsListedLight(lightIndex))
             continue;
         Light light = CustomGetAdditionalPerObjectLight(lightIndex, worldPos);
         diffuse += AdditionalUnityLightDiffuse(light, normal);
@@ -82,7 +82,7 @@ half4 GothicSingleMeshShade(GothicSingleMeshVaryings i, float brightness, float 
     half4 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
     GothicOcclusion occlusion = GothicGetOcclusion(i.vertex);
     half3 light = GothicSunAndAmbient(i.sunDiffuse, i.worldPos, occlusion) +
-        (i.diffuse + GothicShadowedLights(i.worldPos, normalize(i.normalWS), false)) * occlusion.direct;
+        (i.diffuse + GothicShadowedLights(i.worldPos, normalize(i.normalWS), false, false)) * occlusion.direct;
     half3 diffuse = albedo.rgb * GothicClampLight(light) * brightness;
 
     diffuse = ApplyUnderWaterEffect(diffuse);

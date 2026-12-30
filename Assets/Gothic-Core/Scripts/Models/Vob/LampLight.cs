@@ -23,18 +23,38 @@ namespace Gothic.Core.Models.Vob
         // Gamma space, like Unity's Light.color.
         public readonly Color Color;
         public readonly float Intensity;
+        public readonly LampPlace Place;
 
         /// <summary>
         /// What URP makes of Color and Intensity (GraphicsSettings: lights use linear intensity).
         /// </summary>
         public Color LinearColor => Color.linear * Intensity;
 
-        private LampLight(Vector3 position, float range, Color color, float intensity)
+        /// <summary>
+        /// 1/range², what the shaders' falloff takes.
+        /// </summary>
+        public float OneOverRangeSqr => 1f / Mathf.Max(0.01f, Range * Range);
+
+        /// <summary>
+        /// The color the shaders take: LinearColor, alpha 1 = an indoor light, it doesn't light outdoor surfaces.
+        /// </summary>
+        public Color ShaderColor
+        {
+            get
+            {
+                var color = LinearColor;
+                color.a = Place == LampPlace.Indoor ? 1f : 0f;
+                return color;
+            }
+        }
+
+        private LampLight(Vector3 position, float range, Color color, float intensity, LampPlace place)
         {
             Position = position;
             Range = range;
             Color = color;
             Intensity = intensity;
+            Place = place;
         }
 
         /// <summary>
@@ -46,7 +66,7 @@ namespace Gothic.Core.Models.Vob
             var intensity = strength * _strengthFactor;
             if (place == LampPlace.Outdoor)
                 intensity *= dayFactor;
-            return new LampLight(position, range, color, intensity);
+            return new LampLight(position, range, color, intensity, place);
         }
 
         /// <summary>
