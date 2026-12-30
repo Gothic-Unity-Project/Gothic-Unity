@@ -45,6 +45,15 @@
               "de": "Speicherstände funktionieren zwischen Gothic Classic und Gothic Unity: Fang im originalen Gothic an, spiel in VR weiter und kehr zurück, wann du willst."
             }
           ]
+        },
+        {
+          "category": "improved",
+          "entries": [
+            {
+              "en": "Gothic 2's settings menus are easier to read with clearer names.",
+              "de": "Die Einstellungen von Gothic 2 sind besser lesbar und haben klarere Namen."
+            }
+          ]
         }
       ]
     },
