@@ -577,19 +577,8 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// Based on performance settings, the sun direction is changed more or less frequent.
-        ///
-        /// Unity rotation settings:
-        /// 270° = midnight (no light)
-        /// 90° = noon (full light)
-        ///
-        /// Calculation: 270f is the starting midnight value
-        /// Calculation: One full DateTime == 360°. --> e.g. 15° * 24h + 0min + 0sec == 360°
-        /// </summary>
-        /// <summary>
         /// The sun rises at 6:00, stands highest at 12:00 and sets at 18:00 (one turn per day); at night the moon takes
-        /// the opposite place on the same path. _SunDirection was these angles themselves (not a direction) - the
-        /// shaders' N·L was a switch on the normal's x then.
+        /// the opposite place on the same path. How often this runs depends on DeveloperConfig.SunUpdateInterval.
         /// </summary>
         private void RotateSun(DateTime time)
         {
