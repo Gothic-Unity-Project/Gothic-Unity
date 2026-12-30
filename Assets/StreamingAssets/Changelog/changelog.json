@@ -45,6 +45,15 @@
               "de": "Speicherstände funktionieren zwischen Gothic Classic und Gothic Unity: Fang im originalen Gothic an, spiel in VR weiter und kehr zurück, wann du willst."
             }
           ]
+        },
+        {
+          "category": "faster",
+          "entries": [
+            {
+              "en": "Worlds load faster, most of all the big ones in Gothic 2 down by 5-10 seconds.",
+              "de": "Welten laden schneller, vor allem Gothic 2 und große Mods. Ca. 5-10 Sekunden schneller."
+            }
+          ]
         }
       ]
     },
