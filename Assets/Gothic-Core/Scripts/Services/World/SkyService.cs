@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Gothic.Core.Const;
+using Gothic.Core.Domain.Sky;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Sky;
@@ -31,9 +32,7 @@ namespace Gothic.Core.Services.World
         [Inject] private readonly StationaryLightsService _stationaryLightsService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
 
-        // The light of indoor worlds (no sun, no fog): dark - mines are lit by their lamps (lightmaps), fires and the
-        // hero's torch/Light spell, not by a sky (0.25 lit the Old Mine's rock like a cloudy day).
-        private static readonly Color _indoorLight = new(0.12f, 0.12f, 0.15f);
+        private readonly DayLightDomain _dayLightDomain = new();
 
         // The sun's path is tilted by this much towards the south: at noon it's 60 degrees high, shadows never vanish
         // under the objects. Gothic's own sun stands still - its shadows are baked into the vertex light.
@@ -45,13 +44,7 @@ namespace Gothic.Core.Services.World
         private const float _sunShadowStrength = 0.6f;
         private const float _moonShadowStrength = 0.35f;
 
-        // Darker nights, so lamps and fires stand out (GD3D11-like): the sky's polyColor (Gothic's day light) at night
-        // (brightness ~0.43) lights the world at _nightLightFactor of it; day and dusk (from ~0.85) stay as they are.
-        private const float _nightLightFactor = 0.5f;
-        private const float _nightBrightness = 0.45f;
-        private const float _duskBrightness = 0.85f;
-        // Rain and thunderstorms: the world's light at full rain (clouds), and the sun's shadow weaker under them.
-        private const float _rainLightFactor = 0.7f;
+        // The sun's/moon's shadow is weaker under rain clouds.
         private const float _rainShadowFactor = 0.35f;
 
         // The direction the light travels (from the sun - at night the moon - to the ground): the shaders' _SunDirection
@@ -63,6 +56,8 @@ namespace Gothic.Core.Services.World
         // 0 at the horizon, 1 a few degrees above: the light switches between sun and moon (_sunDirection turns around)
         // unseen - no shadow there, and every side of an object gets the same light (_SunHorizonFade).
         private float _sunHorizonFade;
+        // False: _sunLight is the moon.
+        private bool _isSunUp;
         private bool _isRaining;
         public bool IsRaining => _isRaining;
 
@@ -71,12 +66,12 @@ namespace Gothic.Core.Services.World
 
         private List<SkyState> _stateList = new();
 
-        // Last interpolated sky polyColor, re-applied by SetShaderProperties() so it doesn't reset the night.
-        private Color _polyColor = Color.white;
-        // SetDayLight's result (day/night, rain, indoor): the world's light, and what the sun's color is scaled with.
+        // UpdateDayLight's results, new every tick. The world's light (day/night, rain, indoor) and 0 (dry) to 1 (full
+        // rain): everything that depends on them reads these, never the sky's colors.
         private Color _dayLight = Color.white;
+        private float _rainStrength;
 
-        // World's BSP tree is indoor (dungeons, mines): the time of day doesn't darken it, see SetDayLight().
+        // World's BSP tree is indoor (dungeons, mines): the time of day doesn't darken it, see DayLightDomain.
         private bool _isIndoorWorld;
 
         private static readonly int _sunDirectionShaderId = Shader.PropertyToID("_SunDirection");
@@ -95,7 +90,6 @@ namespace Gothic.Core.Services.World
         private (float Start, float End)? _rainWindow;
         private ParticleSystem _rainParticleSystem;
         private AudioSource _rainParticleSound;
-        private float _rainWeightAndVolume;
 
         private const int _maxParticleCount = 700;
 
@@ -257,11 +251,13 @@ namespace Gothic.Core.Services.World
             var currentState = _stateList[currentIndex];
             _isRaining = _masterTime > _rainState.Time && _masterTime < _rainState.EndTime;
 
+            UpdateDayLight(lastState, currentState);
+            SetShaderProperties();
+            UpdateRain();
             UpdateStateTexAndFog();
 
             if (_isRaining)
             {
-                UpdateRain(_rainState.Time);
                 InterpolateSky(currentState, _rainState, _rainState.Time, _rainState.LerpDuration);
                 return;
             }
@@ -269,12 +265,10 @@ namespace Gothic.Core.Services.World
             if (_masterTime > _rainState.Time &&
                 _masterTime < _rainState.EndTime + _rainState.LerpDuration) // when rain is ending
             {
-                UpdateRain(_rainState.EndTime);
                 InterpolateSky(_rainState, currentState, _rainState.EndTime, _rainState.LerpDuration);
                 return;
             }
 
-            UpdateRain(_rainState.Time);
             InterpolateSky(lastState, currentState, currentState.Time, currentState.LerpDuration);
         }
 
@@ -288,19 +282,13 @@ namespace Gothic.Core.Services.World
                 return; // finished blending
             }
 
-            var oldPolyColor = lastState.PolyColor.ToUnityColor(255) / 255f;
-            var newPolyColor = newState.PolyColor.ToUnityColor(255) / 255f;
-
             var oldDomeColor = lastState.DomeColor0.ToUnityColor(255) / 255f;
             var newDomeColor = newState.DomeColor0.ToUnityColor(255) / 255f;
 
             var oldFogColor = lastState.FogColor.ToUnityColor(255) / 255f;
             var newFogColor = newState.FogColor.ToUnityColor(255) / 255f;
 
-            var polyColor = Color.Lerp(oldPolyColor, newPolyColor, lerpFraction);
-            // Indoor worlds don't follow the sky: hands keep day light, fog stays dark (a bright day fog lit caves up).
-            RenderSettings.ambientLight = _isIndoorWorld ? Color.white : polyColor;
-            SetDayLight(polyColor);
+            // Indoor worlds don't follow the sky: fog stays dark (a bright day fog lit caves up).
             RenderSettings.fogColor = _isIndoorWorld
                 ? Color.black
                 : Color.Lerp(oldFogColor, newFogColor, lerpFraction);
@@ -352,7 +340,6 @@ namespace Gothic.Core.Services.World
             RenderSettings.skybox.SetColor(_domeColor2ShaderId, newDomeColor);
 
             RenderSettings.skybox.SetFloat(_layersBlendShaderId, lerpFraction);
-            SetShaderProperties();
         }
 
         private void InitRainState()
@@ -416,45 +403,46 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// Gothic's sky polyColor (bright by day, dark blue at night) scales the outdoor world's baked light and the
-        /// sun/ambient of VOBs and NPCs. Fires and torches (stationary lights) are added after it and stay bright.
+        /// The one place that decides how bright the world is, once per tick. Gothic's clear sky polyColor (bright by
+        /// day, dark blue at night) scales the outdoor world's baked light and the sun/ambient of VOBs and NPCs. Fires
+        /// and torches (stationary lights) are added after it and stay bright.
         /// </summary>
-        private void SetDayLight(Color polyColor)
+        private void UpdateDayLight(SkyState lastState, SkyState currentState)
         {
-            _polyColor = polyColor;
-            // Indoor worlds (e.g. G1's Old Mine, Orc Temple) have no day/night - like in Gothic.
-            // Indoors no sun - the engine's indoor sky lit the mines like the night.
-            var nightFactor = Mathf.Lerp(_nightLightFactor, 1f,
-                Mathf.InverseLerp(_nightBrightness, _duskBrightness, polyColor.grayscale));
-            var rainFactor = Mathf.Lerp(1f, _rainLightFactor, _rainWeightAndVolume);
-            var dayLight = _isIndoorWorld ? _indoorLight : polyColor * (nightFactor * rainFactor);
-            dayLight.a = 1f;
-            _dayLight = dayLight;
-            // Outdoor lamps and fires dim by day.
-            _stationaryLightsService.SetDaylight(dayLight.grayscale);
+            _rainStrength = _dayLightDomain.GetRainStrength(_masterTime, _rainState.Time, _rainState.EndTime,
+                _rainState.LerpDuration);
+            var clearSkyColor = _dayLightDomain.GetClearSkyColor(lastState, currentState, _masterTime);
+            _dayLight = _dayLightDomain.GetDayLight(clearSkyColor, _rainStrength, _isIndoorWorld);
 
-            Shader.SetGlobalColor(_dayLightColorShaderId, dayLight);
-            Shader.SetGlobalColor(_ambientShaderId, _configService.Dev.AmbientLightColor * dayLight);
-            ApplySunColor();
+            // Outdoor lamps and fires dim by day.
+            _stationaryLightsService.SetDaylight(_dayLight.grayscale);
+            // URP-lit things (hands): indoors they keep day light.
+            RenderSettings.ambientLight = _isIndoorWorld ? Color.white : _dayLight;
         }
 
         /// <summary>
-        /// One color for Gothic's shaders (_SunColor) and URP-lit materials (the "Sun" light): none indoors.
+        /// One color for Gothic's shaders (_SunColor) and URP-lit materials (the "Sun" light): none indoors. The shadow
+        /// is weaker under the moon and in rain, and fades out at the horizon.
         /// </summary>
-        private void ApplySunColor()
+        private void ApplySunLight()
         {
             var sunColor = _isIndoorWorld ? Color.black : _configService.Dev.SunLightColor * _dayLight;
             Shader.SetGlobalColor(_sunColorShaderId, sunColor);
-            if (_sunLight != null)
-                _sunLight.color = sunColor;
+            if (_sunLight == null)
+                return;
+
+            _sunLight.color = sunColor;
+            _sunLight.shadowStrength = (_isSunUp ? _sunShadowStrength : _moonShadowStrength) * _sunHorizonFade *
+                                       Mathf.Lerp(1f, _rainShadowFactor, _rainStrength);
         }
 
         private void SetShaderProperties()
         {
             Shader.SetGlobalVector(_sunDirectionShaderId, _sunDirection);
             Shader.SetGlobalFloat(_sunHorizonFadeShaderId, _sunHorizonFade);
-            // InterpolateSky calls this right after SetDayLight - keep its sky color (white overwrote the night).
-            SetDayLight(_polyColor);
+            Shader.SetGlobalColor(_dayLightColorShaderId, _dayLight);
+            Shader.SetGlobalColor(_ambientShaderId, _configService.Dev.AmbientLightColor * _dayLight);
+            ApplySunLight();
             Shader.SetGlobalFloat(_pointLightIntensityShaderId, _configService.Dev.SunLightIntensity);
 
             // TODO - Could be moved to another Service as Sky handling for dive color is not 100% true ;-)
@@ -504,15 +492,17 @@ namespace Gothic.Core.Services.World
             _rainWindow = (_rainState.Time, _rainState.EndTime);
         }
 
-        private void UpdateRain(float stateTime, float lerpDuration = 0.01f)
+        /// <summary>
+        /// Rain sound and particles follow the rain's strength.
+        /// </summary>
+        private void UpdateRain()
         {
             if (_rainParticleSound == null || _rainParticleSystem == null)
             {
                 return;
             }
 
-            if (_masterTime < _rainState.Time ||
-                _masterTime > _rainState.EndTime + _rainState.LerpDuration) // is not raining nor after rain
+            if (_rainStrength <= 0f)
             {
                 _rainParticleSound.volume = 0;
                 _rainParticleSound.Stop();
@@ -520,23 +510,10 @@ namespace Gothic.Core.Services.World
                 return;
             }
 
-            var lerpFraction = (_masterTime - stateTime) / lerpDuration;
-
-            lerpFraction = Mathf.Clamp01(lerpFraction);
-
-            if (_isRaining)
-            {
-                _rainWeightAndVolume = lerpFraction;
-            }
-            else if (_masterTime > _rainState.Time && _masterTime < _rainState.EndTime + _rainState.LerpDuration)
-            {
-                _rainWeightAndVolume = 1 - lerpFraction;
-            }
-
-            _rainParticleSound.volume = _rainWeightAndVolume;
+            _rainParticleSound.volume = _rainStrength;
 
             var module = _rainParticleSystem.emission;
-            module.rateOverTime = new ParticleSystem.MinMaxCurve(_maxParticleCount * _rainWeightAndVolume);
+            module.rateOverTime = new ParticleSystem.MinMaxCurve(_maxParticleCount * _rainStrength);
 
             if (!_rainParticleSound.isPlaying && _configService.Dev.EnableGameSounds)
             {
@@ -584,13 +561,13 @@ namespace Gothic.Core.Services.World
         {
             var hours = time.Hour + time.Minute / 60f + time.Second / 3600f;
             var sunDirection = GetSunPathDirection(270f + 15f * hours);
-            var isDay = sunDirection.y < 0f;
-            _sunDirection = isDay ? sunDirection : -sunDirection;
+            _isSunUp = sunDirection.y < 0f;
+            _sunDirection = _isSunUp ? sunDirection : -sunDirection;
 
             var elevation = Mathf.Asin(Mathf.Clamp(-_sunDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
             _sunHorizonFade = Mathf.Clamp01(elevation / _sunHorizonFadeDegrees);
 
-            UpdateSunLight(isDay);
+            UpdateSunLight();
         }
 
         private void OnPlayerPrefUpdated(string key, object value)
@@ -634,7 +611,7 @@ namespace Gothic.Core.Services.World
         /// shadows; its strength fades out at the horizon and is weaker under the moon. Indoor worlds have none.
         /// The URP asset decides whether shadows are drawn at all (PC: on, Quest: off).
         /// </summary>
-        private void UpdateSunLight(bool isDay)
+        private void UpdateSunLight()
         {
             if (_sunLight == null)
             {
@@ -653,9 +630,7 @@ namespace Gothic.Core.Services.World
             _sunLight.transform.rotation = Quaternion.LookRotation(_sunDirection);
             Shader.SetGlobalVector(_sunDirectionShaderId, _sunDirection);
             Shader.SetGlobalFloat(_sunHorizonFadeShaderId, _sunHorizonFade);
-            _sunLight.shadowStrength = (isDay ? _sunShadowStrength : _moonShadowStrength) * _sunHorizonFade *
-                                       Mathf.Lerp(1f, _rainShadowFactor, _rainWeightAndVolume);
-            ApplySunColor();
+            ApplySunLight();
         }
     }
 }

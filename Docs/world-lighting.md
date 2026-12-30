@@ -67,7 +67,7 @@ and no SSAO, the shaders compile those parts away there.
 
 | Rule | Lives in |
 |------|----------|
-| The "Sun" directional light is URP's main light (shadow map only, Gothic's shaders take `_SunColor`): rises 6:00, highest 12:00 (60°, path tilted), sets 18:00; at night the moon on the same path with a weaker shadow, faded out at the horizon. Moves every game second | `Services/World/SkyService.cs` (`RotateSun`, `UpdateSunLight`), `DeveloperConfig.SunUpdateInterval` |
+| The "Sun" directional light is URP's main light (shadow map only, Gothic's shaders take `_SunColor`): rises 6:00, highest 12:00 (60°, path tilted), sets 18:00; at night the moon on the same path with a weaker shadow, faded out at the horizon. Moves every game second | `Services/World/SkyService.cs` (`RotateSun`, `UpdateSunLight`, `ApplySunLight`), `DeveloperConfig.SunUpdateInterval` |
 | `_SunDirection` is the light's direction (sun/moon to the ground) - it used to be Euler angles. Below 8° above the horizon the sun's N·L of objects, NPCs and plants evens out to 0.5 on every side (`_SunHorizonFade`), so the switch between sun and moon at 6:00 and 18:00 is unseen | `SkyService`, `Shaders/GothicIncludes.hlsl` |
 | Gothic's lit shaders cast shadows with the main pass' wind, alpha cut (plants) and fatness (NPCs); depth/normals passes feed SSAO | `Shaders/GothicShadowCaster.hlsl`, `Shaders/GothicDepthPasses.hlsl` |
 | Highlighted or faded objects (`-Dynamic` shaders) share the forward lighting of the normal ones, without SSAO (not in the depth prepass) | `Shaders/GothicSingleMeshForward.hlsl`, `Shaders/GothicAlphaToCoverageForward.hlsl` |
@@ -79,9 +79,10 @@ and no SSAO, the shaders compile those parts away there.
 | The VR hero body casts shadows; its head (scaled away for the camera) has a `ShadowsOnly` copy following the head bone | `Gothic-VR/.../VrHeroShadowHead.cs`, `NpcHeadMeshBuilder` (head without NpcContainer) |
 | Their index among URP's additional lights, every frame - URP's 8 per-object lights cut a lamp off at a world chunk's edge | `Adapters/Rendering/GothicShadowLightsFeature.cs` (on `URP-HighFidelity-Renderer`) |
 | Only Unity lights within 40 m stay enabled: URP takes 256 visible lights, the city has ~770 | `StationaryLightsService.UpdateUnityLights` |
-| Renderers list their lights shadow casting first, then closest | `StationaryLightsService.UpdateRenderer` |
+| Renderers list their lights closest first, shadow casting ones last: the pool skips those, first they pushed other lamps out of the 32 (plants 16) places | `StationaryLightsService.UpdateRenderer` |
 | Lamps/fires: falloff 1 - (d/R)², strength 1.4; the light sum stops at 1 like Gothic's 8 bit vertex light | `GothicIncludes.hlsl` (`StationaryLightFalloff`), `GothicShadows.hlsl` (`GothicClampLight`) |
-| Nights: the world gets 50% of the night sky's light; rain 70% and a 35% sun shadow; indoor worlds (mines) 0.12 | `SkyService` (`SetDayLight`) |
+| The world's light is the clear sky's color at this time: nights get 50% of it, full rain 70% of what the time of day gives (a rainy night is darker than a clear one); indoor worlds (mines) a constant 0.12. The rain's strength comes from sky time and rain window only, nothing is remembered | `Domain/Sky/DayLightDomain.cs` |
+| Calculated once per tick; `_DayLightColor`, `_SunColor`, `_AmbientColor`, the sun's color and shadow (35% in full rain), outdoor lamps, URP's ambient light (white indoors), rain sound and particles read the result | `SkyService` (`UpdateDayLight`, `SetShaderProperties`, `ApplySunLight`, `UpdateRain`) |
 | Outdoor lamps/fires (no light mapped ceiling 2-8 m above) dim by day: 100% at night, 20% at noon | `StationaryLightsService.SetDaylight`, `HasLightMappedCeiling`, `VobInitializerDomain.CreateLight` |
 | Option "Shadows" (Immersion, Gothic.ini `shadows`): 0 off, 1 hard, 2 medium, 3 soft (default) - sun and point lights | `Constants.IniNames.Shadows`, `VRContextMenuService.CreateShadowsChoice` |
 | Option "Shadow range" (Immersion, Gothic.ini `shadowRange`, slider 0..1, default 0.75) | `Constants.IniNames.ShadowRange`, `VRContextMenuService.CreateShadowRangeSlider` |
