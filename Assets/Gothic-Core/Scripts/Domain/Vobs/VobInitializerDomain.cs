@@ -11,6 +11,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Models.Caches;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Models.Vob.WayNet;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
@@ -652,13 +653,15 @@ namespace Gothic.Core.Domain.Vobs
                 : UnityEngine.LightType.Spot;
             lightComp.Range = vob.Range * .01f;
             lightComp.SpotAngle = vob.ConeAngle;
-            lightComp.Intensity = 1;
 
             // A static light is in the world's lightmaps (EnableWorldLightmaps) - it lights VOBs and NPCs only.
             lightComp.IsBakedIntoWorld = vob.LightStatic && _stationaryLightsService.HasWorldLightmaps;
+            // Indoor: houses, caves, Khorinis' sewers below the market.
+            lightComp.Place = _stationaryLightsService.HasLightMappedCeiling(worldPosition)
+                ? LampPlace.Indoor
+                : LampPlace.Outdoor;
 
             // All world lights share the shader slots - the ones closest to the camera get them.
-            lightComp.RuntimeLinearColor = lightComp.Color.linear;
             lightComp.Init();
 
             return go;

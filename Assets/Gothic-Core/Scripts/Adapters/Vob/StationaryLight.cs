@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.World;
 using Reflex.Attributes;
 using UnityEngine;
@@ -17,114 +18,39 @@ namespace Gothic.Core.Adapters.Vob
             (_resolvedLightsService ??= ReflexProjectInstaller.DIContainer.Resolve<StationaryLightsService>());
         
         
-        public Color Color
-        {
-            get
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
+        /// <summary>
+        /// The lamp's own values (gamma color, strength 1 = a Gothic lamp). Lamp makes its light out of them.
+        /// </summary>
+        public Color Color { get; set; } = Color.white;
 
-                return _unityLight.color;
-            }
-            set
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
+        public float Strength { get; set; } = 1f;
 
-                _unityLight.color = value;
-            }
-        }
+        public float Range { get; set; }
+
+        public LampPlace Place { get; set; }
+
+        /// <summary>
+        /// The light the lamp gives now. StationaryLightsService.ApplyLamp writes it to shader slot and Unity light.
+        /// </summary>
+        public LampLight Lamp => LampLight.Create(CachedPosition, Range, Color, Strength, Place,
+            LightsService.OutdoorLightFactor);
+
+        /// <summary>
+        /// Lights objects/NPCs and casts the shadow. Cached without Unity's null check: a light being destroyed is
+        /// still the key StationaryLightShadowsDomain knows it by.
+        /// </summary>
+        public Light UnityLight => _unityLight ??= GetComponent<Light>();
 
         public LightType Type
         {
-            get
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                return _unityLight.type;
-            }
-            set
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                _unityLight.type = value;
-            }
-        }
-
-        public float Intensity
-        {
-            get
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                return _unityLight.intensity;
-            }
-            set
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                _unityLight.intensity = value;
-            }
-        }
-
-        public float Range
-        {
-            get
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                return _unityLight.range;
-            }
-            set
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                _unityLight.range = value;
-            }
+            get => UnityLight.type;
+            set => UnityLight.type = value;
         }
 
         public float SpotAngle
         {
-            get
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                return _unityLight.spotAngle;
-            }
-            set
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                _unityLight.spotAngle = value;
-            }
+            get => UnityLight.spotAngle;
+            set => UnityLight.spotAngle = value;
         }
 
         /// <summary>
@@ -141,20 +67,30 @@ namespace Gothic.Core.Adapters.Vob
         /// </summary>
         public bool IsBakedIntoWorld { get; set; }
 
+        /// <summary>
+        /// A spell's light (VisualFxLight): it casts a shadow before the lamps (StationaryLightsService).
+        /// </summary>
+        public bool IsSpellLight { get; set; }
+
         public int AffectedRendererCount => _affectedRenderers.Count;
 
-        /// <summary>
-        /// Color the pool writes into the shader slot it hands out (linear space).
-        /// </summary>
-        public Color RuntimeLinearColor { get; set; }
+        public IReadOnlyList<MeshRenderer> AffectedRenderers => _affectedRenderers;
 
         /// <summary>
-        /// World position and range, set in Init(). The light never moves - the pool reads them on every refresh
-        /// without asking the engine.
+        /// The Unity light (objects/NPCs, shadows) - off for lights far from the camera (StationaryLightsService).
+        /// The pool's slot lights the world either way.
+        /// </summary>
+        public void SetUnityLightEnabled(bool isEnabled)
+        {
+            if (UnityLight.enabled != isEnabled)
+                UnityLight.enabled = isEnabled;
+        }
+
+        /// <summary>
+        /// World position, set in Init(). The light never moves - the pool reads it on every refresh without asking the
+        /// engine.
         /// </summary>
         public Vector3 CachedPosition { get; private set; }
-
-        public float CachedRange { get; private set; }
 
         public static readonly int StationaryLightIndicesShaderId = Shader.PropertyToID("_StationaryLightIndices");
         public static readonly int StationaryLightIndices2ShaderId = Shader.PropertyToID("_StationaryLightIndices2");
@@ -185,7 +121,6 @@ namespace Gothic.Core.Adapters.Vob
         public void Init()
         {
             CachedPosition = transform.position;
-            CachedRange = Range;
             _isFixedSlot = Index >= 0;
             _isInitialized = true;
             GatherRenderers();
@@ -214,12 +149,11 @@ namespace Gothic.Core.Adapters.Vob
         /// </summary>
         public void UpdateRuntime(Color color, float range)
         {
+            var previousRange = Range;
             Color = color;
             Range = range;
-            RuntimeLinearColor = color.linear;
             CachedPosition = transform.position;
-            CachedRange = range;
-            LightsService.UpdatePooledLight(this);
+            LightsService.UpdatePooledLight(this, previousRange);
         }
 
         /// <summary>

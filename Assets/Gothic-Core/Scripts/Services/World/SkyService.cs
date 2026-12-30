@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Const;
+using Gothic.Core.Domain.Sky;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Sky;
@@ -12,6 +14,7 @@ using Gothic.Core.Extensions;
 using Reflex.Attributes;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using Logger = Gothic.Core.Logging.Logger;
 using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
@@ -26,12 +29,35 @@ namespace Gothic.Core.Services.World
         [Inject] private readonly TextureCacheService _textureCacheService;
         [Inject] private readonly TextureService _textureService;
         [Inject] private readonly SaveGameService _saveGameService;
+        [Inject] private readonly StationaryLightsService _stationaryLightsService;
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
 
-        // The light of indoor worlds (no sun, no fog) - like the night.
-        private static readonly Color _indoorLight = new(0.25f, 0.25f, 0.3f);
+        private readonly DayLightDomain _dayLightDomain = new();
 
-        private Vector3 _sunDirection;
+        // The sun's path is tilted by this much towards the south: at noon it's 60 degrees high, shadows never vanish
+        // under the objects. Gothic's own sun stands still - its shadows are baked into the vertex light.
+        private const float _sunPathTilt = 30f;
+        // Degrees above the horizon over which the shadows and the lit side of objects fade in (sunrise/sunset,
+        // moonrise/moonset).
+        private const float _sunHorizonFadeDegrees = 8f;
+        // How dark the sun's/moon's shadow is: GD3D11 leaves 40% of the sun light in the shadow; the moon is weaker.
+        private const float _sunShadowStrength = 0.6f;
+        private const float _moonShadowStrength = 0.35f;
+
+        // The sun's/moon's shadow is weaker under rain clouds.
+        private const float _rainShadowFactor = 0.35f;
+
+        // The direction the light travels (from the sun - at night the moon - to the ground): the shaders' _SunDirection
+        // and the "Sun" light's forward.
+        private Vector3 _sunDirection = Vector3.down;
+        // URP's main light, only for its shadow map (dynamic sun/moon shadows, GothicShadows.hlsl) and URP-lit
+        // materials. Gothic's shaders take the sun's color from _SunColor. Per world (lives in the world scene).
+        private Light _sunLight;
+        // 0 at the horizon, 1 a few degrees above: the light switches between sun and moon (_sunDirection turns around)
+        // unseen - no shadow there, and every side of an object gets the same light (_SunHorizonFade).
+        private float _sunHorizonFade;
+        // False: _sunLight is the moon.
+        private bool _isSunUp;
         private bool _isRaining;
         public bool IsRaining => _isRaining;
 
@@ -40,14 +66,17 @@ namespace Gothic.Core.Services.World
 
         private List<SkyState> _stateList = new();
 
-        // Last interpolated sky polyColor, re-applied by SetShaderProperties() so it doesn't reset the night.
-        private Color _polyColor = Color.white;
+        // UpdateDayLight's results, new every tick. The world's light (day/night, rain, indoor) and 0 (dry) to 1 (full
+        // rain): everything that depends on them reads these, never the sky's colors.
+        private Color _dayLight = Color.white;
+        private float _rainStrength;
 
-        // World's BSP tree is indoor (dungeons, mines): the time of day doesn't darken it, see SetDayLight().
+        // World's BSP tree is indoor (dungeons, mines): the time of day doesn't darken it, see DayLightDomain.
         private bool _isIndoorWorld;
 
         private static readonly int _sunDirectionShaderId = Shader.PropertyToID("_SunDirection");
         private static readonly int _sunColorShaderId = Shader.PropertyToID("_SunColor");
+        private static readonly int _sunHorizonFadeShaderId = Shader.PropertyToID("_SunHorizonFade");
         private static readonly int _ambientShaderId = Shader.PropertyToID("_AmbientColor");
         private static readonly int _pointLightIntensityShaderId = Shader.PropertyToID("_PointLightIntensity");
         private static readonly int _dayLightColorShaderId = Shader.PropertyToID("_DayLightColor");
@@ -61,7 +90,6 @@ namespace Gothic.Core.Services.World
         private (float Start, float End)? _rainWindow;
         private ParticleSystem _rainParticleSystem;
         private AudioSource _rainParticleSound;
-        private float _rainWeightAndVolume;
 
         private const int _maxParticleCount = 700;
 
@@ -100,11 +128,13 @@ namespace Gothic.Core.Services.World
             // Remove old world events if necessary.
             GlobalEventDispatcher.GameTimeSecondChangeCallback.RemoveListener(Interpolate);
             GlobalEventDispatcher.GameTimeHourChangeCallback.RemoveListener(UpdateRainTime);
+            GlobalEventDispatcher.PlayerPrefUpdated.RemoveListener(OnPlayerPrefUpdated);
             GlobalEventDispatcher.StoreWorldStateStart.RemoveListener(StoreSkyController);
 
             // And now re-add the events.
             GlobalEventDispatcher.GameTimeSecondChangeCallback.AddListener(Interpolate);
             GlobalEventDispatcher.GameTimeHourChangeCallback.AddListener(UpdateRainTime);
+            GlobalEventDispatcher.PlayerPrefUpdated.AddListener(OnPlayerPrefUpdated);
             GlobalEventDispatcher.StoreWorldStateStart.AddListener(StoreSkyController);
 
             _isIndoorWorld = _saveGameService.CurrentWorldData?.BspTree?.Type == ZenKit.BspTreeType.Indoor;
@@ -128,6 +158,12 @@ namespace Gothic.Core.Services.World
         private void InitSky()
         {
             RotateSun(_gameTimeService.GetCurrentDateTime());
+            // Once per world: a second world load added a second listener.
+            GlobalEventDispatcher.GameTimeSecondChangeCallback.RemoveListener(RotateSun);
+            GlobalEventDispatcher.GameTimeMinuteChangeCallback.RemoveListener(RotateSun);
+            GlobalEventDispatcher.GameTimeHourChangeCallback.RemoveListener(RotateSun);
+            // Every game second (14 times a second, a 240th of a degree) the sun's shadows move smoothly; once per game
+            // minute they jumped.
             switch (_configService.Dev.SunUpdateInterval)
             {
                 case GameTimeService.GameTimeInterval.EveryGameSecond:
@@ -215,11 +251,13 @@ namespace Gothic.Core.Services.World
             var currentState = _stateList[currentIndex];
             _isRaining = _masterTime > _rainState.Time && _masterTime < _rainState.EndTime;
 
+            UpdateDayLight(lastState, currentState);
+            SetShaderProperties();
+            UpdateRain();
             UpdateStateTexAndFog();
 
             if (_isRaining)
             {
-                UpdateRain(_rainState.Time);
                 InterpolateSky(currentState, _rainState, _rainState.Time, _rainState.LerpDuration);
                 return;
             }
@@ -227,12 +265,10 @@ namespace Gothic.Core.Services.World
             if (_masterTime > _rainState.Time &&
                 _masterTime < _rainState.EndTime + _rainState.LerpDuration) // when rain is ending
             {
-                UpdateRain(_rainState.EndTime);
                 InterpolateSky(_rainState, currentState, _rainState.EndTime, _rainState.LerpDuration);
                 return;
             }
 
-            UpdateRain(_rainState.Time);
             InterpolateSky(lastState, currentState, currentState.Time, currentState.LerpDuration);
         }
 
@@ -246,19 +282,13 @@ namespace Gothic.Core.Services.World
                 return; // finished blending
             }
 
-            var oldPolyColor = lastState.PolyColor.ToUnityColor(255) / 255f;
-            var newPolyColor = newState.PolyColor.ToUnityColor(255) / 255f;
-
             var oldDomeColor = lastState.DomeColor0.ToUnityColor(255) / 255f;
             var newDomeColor = newState.DomeColor0.ToUnityColor(255) / 255f;
 
             var oldFogColor = lastState.FogColor.ToUnityColor(255) / 255f;
             var newFogColor = newState.FogColor.ToUnityColor(255) / 255f;
 
-            var polyColor = Color.Lerp(oldPolyColor, newPolyColor, lerpFraction);
-            // Indoor worlds don't follow the sky: hands keep day light, fog stays dark (a bright day fog lit caves up).
-            RenderSettings.ambientLight = _isIndoorWorld ? Color.white : polyColor;
-            SetDayLight(polyColor);
+            // Indoor worlds don't follow the sky: fog stays dark (a bright day fog lit caves up).
             RenderSettings.fogColor = _isIndoorWorld
                 ? Color.black
                 : Color.Lerp(oldFogColor, newFogColor, lerpFraction);
@@ -310,7 +340,6 @@ namespace Gothic.Core.Services.World
             RenderSettings.skybox.SetColor(_domeColor2ShaderId, newDomeColor);
 
             RenderSettings.skybox.SetFloat(_layersBlendShaderId, lerpFraction);
-            SetShaderProperties();
         }
 
         private void InitRainState()
@@ -374,27 +403,46 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// Gothic's sky polyColor (bright by day, dark blue at night) scales the outdoor world's baked light and the
-        /// sun/ambient of VOBs and NPCs. Fires and torches (stationary lights) are added after it and stay bright.
+        /// The one place that decides how bright the world is, once per tick. Gothic's clear sky polyColor (bright by
+        /// day, dark blue at night) scales the outdoor world's baked light and the sun/ambient of VOBs and NPCs. Fires
+        /// and torches (stationary lights) are added after it and stay bright.
         /// </summary>
-        private void SetDayLight(Color polyColor)
+        private void UpdateDayLight(SkyState lastState, SkyState currentState)
         {
-            _polyColor = polyColor;
-            // Indoor worlds (e.g. G1's Old Mine, Orc Temple) have no day/night - like in Gothic.
-            // Indoors no sun - the engine's indoor sky lit the mines like the night.
-            var dayLight = _isIndoorWorld ? _indoorLight : polyColor;
+            _rainStrength = _dayLightDomain.GetRainStrength(_masterTime, _rainState.Time, _rainState.EndTime,
+                _rainState.LerpDuration);
+            var clearSkyColor = _dayLightDomain.GetClearSkyColor(lastState, currentState, _masterTime);
+            _dayLight = _dayLightDomain.GetDayLight(clearSkyColor, _rainStrength, _isIndoorWorld);
 
-            Shader.SetGlobalColor(_dayLightColorShaderId, dayLight);
-            Shader.SetGlobalColor(_sunColorShaderId,
-                _isIndoorWorld ? Color.black : _configService.Dev.SunLightColor * dayLight);
-            Shader.SetGlobalColor(_ambientShaderId, _configService.Dev.AmbientLightColor * dayLight);
+            // Outdoor lamps and fires dim by day.
+            _stationaryLightsService.SetDaylight(_dayLight.grayscale);
+            // URP-lit things (hands): indoors they keep day light.
+            RenderSettings.ambientLight = _isIndoorWorld ? Color.white : _dayLight;
+        }
+
+        /// <summary>
+        /// One color for Gothic's shaders (_SunColor) and URP-lit materials (the "Sun" light): none indoors. The shadow
+        /// is weaker under the moon and in rain, and fades out at the horizon.
+        /// </summary>
+        private void ApplySunLight()
+        {
+            var sunColor = _isIndoorWorld ? Color.black : _configService.Dev.SunLightColor * _dayLight;
+            Shader.SetGlobalColor(_sunColorShaderId, sunColor);
+            if (_sunLight == null)
+                return;
+
+            _sunLight.color = sunColor;
+            _sunLight.shadowStrength = (_isSunUp ? _sunShadowStrength : _moonShadowStrength) * _sunHorizonFade *
+                                       Mathf.Lerp(1f, _rainShadowFactor, _rainStrength);
         }
 
         private void SetShaderProperties()
         {
             Shader.SetGlobalVector(_sunDirectionShaderId, _sunDirection);
-            // InterpolateSky calls this right after SetDayLight - keep its sky color (white overwrote the night).
-            SetDayLight(_polyColor);
+            Shader.SetGlobalFloat(_sunHorizonFadeShaderId, _sunHorizonFade);
+            Shader.SetGlobalColor(_dayLightColorShaderId, _dayLight);
+            Shader.SetGlobalColor(_ambientShaderId, _configService.Dev.AmbientLightColor * _dayLight);
+            ApplySunLight();
             Shader.SetGlobalFloat(_pointLightIntensityShaderId, _configService.Dev.SunLightIntensity);
 
             // TODO - Could be moved to another Service as Sky handling for dive color is not 100% true ;-)
@@ -444,15 +492,17 @@ namespace Gothic.Core.Services.World
             _rainWindow = (_rainState.Time, _rainState.EndTime);
         }
 
-        private void UpdateRain(float stateTime, float lerpDuration = 0.01f)
+        /// <summary>
+        /// Rain sound and particles follow the rain's strength.
+        /// </summary>
+        private void UpdateRain()
         {
             if (_rainParticleSound == null || _rainParticleSystem == null)
             {
                 return;
             }
 
-            if (_masterTime < _rainState.Time ||
-                _masterTime > _rainState.EndTime + _rainState.LerpDuration) // is not raining nor after rain
+            if (_rainStrength <= 0f)
             {
                 _rainParticleSound.volume = 0;
                 _rainParticleSound.Stop();
@@ -460,23 +510,10 @@ namespace Gothic.Core.Services.World
                 return;
             }
 
-            var lerpFraction = (_masterTime - stateTime) / lerpDuration;
-
-            lerpFraction = Mathf.Clamp01(lerpFraction);
-
-            if (_isRaining)
-            {
-                _rainWeightAndVolume = lerpFraction;
-            }
-            else if (_masterTime > _rainState.Time && _masterTime < _rainState.EndTime + _rainState.LerpDuration)
-            {
-                _rainWeightAndVolume = 1 - lerpFraction;
-            }
-
-            _rainParticleSound.volume = _rainWeightAndVolume;
+            _rainParticleSound.volume = _rainStrength;
 
             var module = _rainParticleSystem.emission;
-            module.rateOverTime = new ParticleSystem.MinMaxCurve(_maxParticleCount * _rainWeightAndVolume);
+            module.rateOverTime = new ParticleSystem.MinMaxCurve(_maxParticleCount * _rainStrength);
 
             if (!_rainParticleSound.isPlaying && _configService.Dev.EnableGameSounds)
             {
@@ -517,19 +554,83 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// Based on performance settings, the sun direction is changed more or less frequent.
-        ///
-        /// Unity rotation settings:
-        /// 270° = midnight (no light)
-        /// 90° = noon (full light)
-        ///
-        /// Calculation: 270f is the starting midnight value
-        /// Calculation: One full DateTime == 360°. --> e.g. 15° * 24h + 0min + 0sec == 360°
+        /// The sun rises at 6:00, stands highest at 12:00 and sets at 18:00 (one turn per day); at night the moon takes
+        /// the opposite place on the same path. How often this runs depends on DeveloperConfig.SunUpdateInterval.
         /// </summary>
         private void RotateSun(DateTime time)
         {
-            var xRotation = 270f + 15f * (time.Hour + time.Minute / 60f + time.Second / 3600f);
-            _sunDirection = new Vector3(xRotation % 360, 0, 0);
+            var hours = time.Hour + time.Minute / 60f + time.Second / 3600f;
+            var sunDirection = GetSunPathDirection(270f + 15f * hours);
+            _isSunUp = sunDirection.y < 0f;
+            _sunDirection = _isSunUp ? sunDirection : -sunDirection;
+
+            var elevation = Mathf.Asin(Mathf.Clamp(-_sunDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
+            _sunHorizonFade = Mathf.Clamp01(elevation / _sunHorizonFadeDegrees);
+
+            UpdateSunLight();
+        }
+
+        private void OnPlayerPrefUpdated(string key, object value)
+        {
+            if (key == Constants.IniNames.Shadows)
+                ApplyShadowOption();
+        }
+
+        /// <summary>
+        /// Option "Shadows": off, hard (cheapest), medium or soft (wider filter, default) - the sun's/moon's shadow.
+        /// </summary>
+        private void ApplyShadowOption()
+        {
+            if (_sunLight == null)
+                return;
+
+            var option = _configService.Gothic.GetInt(Constants.IniNames.Shadows, Constants.IniNames.ShadowsDefaultValue);
+            _sunLight.shadows = option switch
+            {
+                0 => LightShadows.None,
+                1 => LightShadows.Hard,
+                _ => LightShadows.Soft
+            };
+            var lightData = _sunLight.GetUniversalAdditionalLightData();
+            lightData.softShadowQuality = option == 2 ? SoftShadowQuality.Low : SoftShadowQuality.High;
+            Logger.Log($"[Sky] Shadows option {option}: sun {_sunLight.shadows}, soft quality " +
+                       $"{lightData.softShadowQuality}.", LogCat.Loading);
+        }
+
+        /// <summary>
+        /// Light direction for the angle on the sun's path (0 = sunrise, 90 = noon, from above), tilted by _sunPathTilt.
+        /// </summary>
+        private static Vector3 GetSunPathDirection(float pathAngle)
+        {
+            return Quaternion.AngleAxis(_sunPathTilt, Vector3.forward) * Quaternion.Euler(pathAngle, 0f, 0f) *
+                   Vector3.forward;
+        }
+
+        /// <summary>
+        /// The "Sun": a directional light along _sunDirection, URP's main light. Its shadow map gives the dynamic
+        /// shadows; its strength fades out at the horizon and is weaker under the moon. Indoor worlds have none.
+        /// The URP asset decides whether shadows are drawn at all (PC: on, Quest: off).
+        /// </summary>
+        private void UpdateSunLight()
+        {
+            if (_sunLight == null)
+            {
+                var sunGo = new GameObject("Sun");
+                _sunLight = sunGo.AddComponent<Light>();
+                _sunLight.type = LightType.Directional;
+                _sunLight.shadows = LightShadows.Soft;
+                _sunLight.intensity = 1f;
+                RenderSettings.sun = _sunLight;
+                Logger.Log("[Sky] Sun light created - dynamic sun/moon shadows where the quality level has them.",
+                    LogCat.Loading);
+                ApplyShadowOption();
+            }
+
+            _sunLight.enabled = !_isIndoorWorld;
+            _sunLight.transform.rotation = Quaternion.LookRotation(_sunDirection);
+            Shader.SetGlobalVector(_sunDirectionShaderId, _sunDirection);
+            Shader.SetGlobalFloat(_sunHorizonFadeShaderId, _sunHorizonFade);
+            ApplySunLight();
         }
     }
 }

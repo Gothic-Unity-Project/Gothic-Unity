@@ -34,7 +34,8 @@ namespace Gothic.VR.Adapters.Player
     /// dead / asleep body and camera, Accessibility option heroFallMode), VrHeroLocomotion (legs/torso animation, with
     /// VrHeroSwimPose for the water), VrHeroSleeves (rolled-up sleeves, arm meshes), VrHeroBodyMeshCutter (mesh
     /// cuts), VrHeroArmIk (arms), VrHeroKneel (kneeling at a chest), VrHeroCrouchHeight (the crouch button's camera
-    /// height: the eyes of the sneak or kneel pose). VRHeroBody places the body and orchestrates them.
+    /// height: the eyes of the sneak or kneel pose), VrHeroShadowHead (the head's shadow).
+    /// VRHeroBody places the body and orchestrates them.
     /// </summary>
     public class VRHeroBody : MonoBehaviour
     {
@@ -67,6 +68,8 @@ namespace Gothic.VR.Adapters.Player
         // Rest pose: head bone above the lowest foot bone (the root isn't at the feet without an animation system).
         private float _modelHeadHeight = 1.6f;
         private Transform _headBone;
+        // The head's shadow while the head bone is scaled away (VrHeroShadowHead).
+        private readonly VrHeroShadowHead _shadowHead = new();
         // The neck sits this far below the eyes (scaled with the body).
         private const float _neckBelowEyes = 0.12f;
 
@@ -233,6 +236,7 @@ namespace Gothic.VR.Adapters.Player
             var feetY = rig.Root.position.y;
             if (_downPose.UpdateDown(head, feetY, _standingScale, rig))
             {
+                _shadowHead.Update(_headBone);
                 _kneel.Reset();
                 return;
             }
@@ -265,6 +269,7 @@ namespace Gothic.VR.Adapters.Player
             }
 
             SolveArms();
+            _shadowHead.Update(_headBone);
         }
 
         private void SolveArms()
@@ -387,7 +392,8 @@ namespace Gothic.VR.Adapters.Player
             _renderers.AddRange(_body.GetComponentsInChildren<Renderer>(true));
             foreach (var r in _renderers)
             {
-                r.shadowCastingMode = ShadowCastingMode.Off;
+                // The hero's own shadow (sun, lamps, torch) - immersion; the body is lit, its shadow was missing.
+                r.shadowCastingMode = ShadowCastingMode.On;
                 if (_bodyRenderer == null && r is SkinnedMeshRenderer skinnedRenderer)
                     _bodyRenderer = skinnedRenderer;
             }
@@ -417,6 +423,7 @@ namespace Gothic.VR.Adapters.Player
                 foreach (var bone in bones.Values)
                     lowestY = Mathf.Min(lowestY, bone.position.y);
                 _modelHeadHeight = Mathf.Max(0.5f, _headBone.position.y - lowestY + _neckBelowEyes);
+                _shadowHead.Create(_body.transform, _headBone, _renderers);
                 _headBone.localScale = Vector3.one * _hiddenBoneScale;
             }
 

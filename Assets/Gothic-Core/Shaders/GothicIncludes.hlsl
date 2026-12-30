@@ -4,6 +4,8 @@
 #define REFERENCE_TEX_ARRAY_SIZE 256
 
 float3 _SunDirection;
+// 0 with the sun/moon at the horizon, 1 a few degrees above (SkyService).
+float _SunHorizonFade;
 real3 _SunColor;
 real3 _AmbientColor;
 // Time of day (Gothic's sky polyColor, SkyService): scales the outdoor world's baked light. Sun/ambient above already
@@ -27,6 +29,13 @@ float CalcMipLevel(float2 uv)
     float delta_max_sqr = max(dot(dx, dx), dot(dy, dy));
 
     return max(0.0, 0.5 * log2(delta_max_sqr));
+}
+
+// 1 at the light, 0 at its range: 1 - (d/R)² keeps the pool's middle bright (linear 1 - d/R faded at once).
+// The lamps' strength is in their color already (LampLight).
+float StationaryLightFalloff(float distanceSqr, float oneOverRangeSqr)
+{
+    return saturate(1.0 - distanceSqr * oneOverRangeSqr);
 }
 
 float CustomDistanceAttenuation(float distanceSqr, float rcpSqrRange)
@@ -78,10 +87,18 @@ half3 AdditionalUnityLightDiffuse(Light light, real3 normal)
     return light.color * light.distanceAttenuation * diffuseDot * _PointLightIntensity;
 }
 
-half3 SunAndAmbientDiffuse(float3 normal, half3 vertexShadowmap)
+// N·L of the sun (at night the moon). Towards the horizon every side evens out to 0.5: there the light switches from
+// one to the other and _SunDirection turns around - unseen this way.
+half SunNdotL(float3 normal)
 {
-    half diffuseDot = saturate(dot(normal, -_SunDirection));
-    return saturate(diffuseDot * _SunColor * vertexShadowmap + _AmbientColor);
+    return lerp(0.5, saturate(dot(normal, -_SunDirection)), _SunHorizonFade);
+}
+
+// The sun's part of the light - per vertex; the fragment adds the ambient after the sun's shadow
+// (GothicSunAndAmbient in GothicShadows.hlsl).
+half3 SunDiffuse(float3 normal, half3 vertexShadowmap)
+{
+    return SunNdotL(normal) * _SunColor * vertexShadowmap;
 }
 
 // Apply underwater color tinting when flag is enabled

@@ -52,7 +52,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private const float _collideFxSeconds = 3f;
 
         private const float _lightRange = 6f;
-        private const float _lightIntensity = 1.5f;
+        private const float _lightStrength = 1.5f;
         private const float _lightDurationSeconds = 90f;
         private static readonly Color _lightColor = new(1f, 0.85f, 0.6f);
 
@@ -524,10 +524,11 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             stationaryLight.Type = LightType.Point;
             stationaryLight.Color = _lightColor;
             stationaryLight.Range = _lightRange;
-            stationaryLight.Intensity = _lightIntensity;
+            stationaryLight.Strength = _lightStrength;
             stationaryLight.Index = _stationaryLightsService.HeroLightIndex;
-            _stationaryLightsService.ClaimHeroLight(lightGo);
             stationaryLight.Init();
+            // Its Unity light casts the Light spell's shadow (Shadows option).
+            _stationaryLightsService.ClaimHeroLight(lightGo, stationaryLight);
 
             // The light's glow moves with the hero - in the world it trailed behind him.
             _meshService.CreateVobPfx("MFX_LIGHT_INIT", parent: lightGo, isFollowingEmitter: true);
@@ -547,17 +548,13 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         /// </summary>
         private IEnumerator DriveHeroLight(GameObject lightGo, StationaryLight stationaryLight)
         {
-            var linearColor = _lightColor.linear;
-
             while (lightGo != null)
             {
-                if (!_stationaryLightsService.UpdateHeroLight(lightGo, lightGo.transform.position, _lightRange,
-                        linearColor))
+                if (!_stationaryLightsService.UpdateHeroLight(lightGo, _lightColor))
                 {
                     TurnOffLostHeroLight(stationaryLight);
                     yield break;
                 }
-                stationaryLight.Refresh();
                 // Immersion setting "Light refresh" (Low/Medium/High).
                 yield return new WaitForSeconds(_stationaryLightsService.MovingLightRefreshSeconds);
             }
@@ -572,8 +569,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (stationaryLight == null)
                 return;
             stationaryLight.enabled = false;
-            if (stationaryLight.TryGetComponent<Light>(out var unityLight))
-                unityLight.enabled = false;
+            stationaryLight.SetUnityLightEnabled(false);
             Logger.Log("[VRSpellFx] Light spell lost the hero light - its light is off", LogCat.VR);
         }
 
