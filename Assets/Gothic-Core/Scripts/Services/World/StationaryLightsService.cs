@@ -8,7 +8,6 @@ using Gothic.Core.Extensions;
 using JetBrains.Annotations;
 using Reflex.Attributes;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Services.World
@@ -18,6 +17,7 @@ namespace Gothic.Core.Services.World
         [Inject] private readonly ConfigService _configService;
 
         private readonly WorldLightmapDomain _lightmapDomain = new WorldLightmapDomain().Inject();
+        private readonly StationaryLightShadowsDomain _shadowsDomain = new StationaryLightShadowsDomain().Inject();
 
         /// <summary>
         /// Same as MAX_TOTAL_STATIONARY_LIGHTS in StationaryLighting.hlsl (1023 = Unity's cap, mobile 512). The global
@@ -69,61 +69,15 @@ namespace Gothic.Core.Services.World
         private const float _poolMaxDistance = 80f;
 
         /// <summary>
-        /// Dynamic point light shadows (GD3D11-like): the lights closest to the camera (lamps, fires with a runtime slot)
-        /// become shadow casting URP lights; the shaders light them through URP with their cube shadow and the pool skips
-        /// them (w &lt; 0 in the slot). URP reaches every object in their range - the pool only the renderers a light
-        /// gathered, Khorinis' market stayed dark under its lamps. Every one renders its surroundings 6 times, so only
-        /// a few; baked lights (in the lightmaps) never - the walls would get them twice.
+        /// The pooled lights that cast a shadow now (StationaryLightShadowsDomain picks them): the shaders light them
+        /// through URP with their cube shadow and the pool skips them (w &lt; 0 in the slot). URP reaches every object
+        /// in their range - the pool only the renderers a light gathered, Khorinis' market stayed dark under its lamps.
         /// </summary>
-        // Option "Shadow range" (slider): from 4 lights within 20 m to 12 within 50 m. Every one draws its surroundings
-        // 6 times per frame - with 40 the frame rate tanked.
-        private const int _minShadowLights = 4;
-        private const int _maxShadowLights = 12;
-        private const float _minShadowLightDistance = 20f;
-        private const float _maxShadowLightDistance = 50f;
-        private float ShadowRange => Mathf.Clamp01(_configService.GetGothicOption(Constants.IniNames.ShadowRange,
-            Constants.IniNames.ShadowRangeDefaultValue));
-        private int ShadowLightCount => Mathf.RoundToInt(Mathf.Lerp(_minShadowLights, _maxShadowLights, ShadowRange));
-        private float ShadowLightMaxDistance => Mathf.Lerp(_minShadowLightDistance, _maxShadowLightDistance, ShadowRange);
-        // Geometry closer to the light than this casts no shadow: the lamp's cage casts its bars, not the flame's own
-        // mesh around the light.
-        private const float _shadowLightNearPlane = 0.05f;
         private readonly HashSet<StationaryLight> _shadowLights = new();
-        // Their Unity lights - GothicShadowLightsFeature finds them among URP's visible lights every frame.
-        private readonly HashSet<Light> _shadowUnityLights = new();
 
-        public bool HasShadowLights => _shadowUnityLights.Count > 0;
+        public bool HasShadowLights => _shadowsDomain.HasShadowLights;
 
-        private bool _isNoLightShadowsLogged;
-
-        /// <summary>
-        /// Option "Shadows" (0 off, 1 hard, 2 medium, 3 soft) - 0 while the active URP asset renders no point light
-        /// shadows (Quest's Performant, Balanced): the shaders then compile GothicShadowedLights away, a light picked
-        /// for a shadow anyway went dark (the pool skips it, nothing else lit it).
-        /// </summary>
-        private int ShadowOption
-        {
-            get
-            {
-                var pipeline = UniversalRenderPipeline.asset;
-                if (pipeline == null || !pipeline.supportsAdditionalLightShadows)
-                {
-                    if (!_isNoLightShadowsLogged)
-                        Logger.Log($"[StationaryLights] No lamp shadows: '{(pipeline ? pipeline.name : "none")}' " +
-                                   "renders no additional light shadows.", LogCat.Vob);
-                    _isNoLightShadowsLogged = true;
-                    return 0;
-                }
-                _isNoLightShadowsLogged = false;
-                return _configService.Gothic.GetInt(Constants.IniNames.Shadows, Constants.IniNames.ShadowsDefaultValue);
-            }
-        }
-
-        // The ShadowOption the moving shadow lights (torch, spells) were last set up with - a quality level switch
-        // changes it without an option event.
-        private int _appliedDynamicShadowOption = -1;
-
-        public bool IsShadowLight(Light light) => _shadowUnityLights.Contains(light);
+        public bool IsShadowLight(Light light) => _shadowsDomain.IsShadowLight(light);
 
         /// <summary>
         /// Only lights this close (m, minus their range) keep their Unity light enabled - URP takes 256 visible lights,
@@ -132,14 +86,15 @@ namespace Gothic.Core.Services.World
         /// </summary>
         private const float _unityLightMaxDistance = 40f;
         private readonly HashSet<StationaryLight> _wantedShadowLights = new();
-        private readonly List<(float Distance, StationaryLight Light)> _shadowCandidates = new();
+        // Candidate.Id = index in _shadowCandidateLights.
+        private readonly List<StationaryLightShadowsDomain.Candidate> _shadowCandidates = new();
+        private readonly List<StationaryLight> _shadowCandidateLights = new();
+        private readonly List<StationaryLight> _removedShadowLights = new();
 
         private HashSet<long> _lightMappedCells = new();
         private readonly Stack<int> _freeRuntimeSlots = new();
         // Who drives the hero light now - the last ClaimHeroLight wins, only it may update or release the slot.
         private object _heroLightOwner;
-        // The hero light's Unity light (torch, Light spell) - a dynamic shadow light while the option is on.
-        private Light _heroUnityLight;
         private readonly HashSet<StationaryLight> _pooledLights = new();
         // Pooled lights in reach with their reach (distance to the camera minus range), sorted closest first.
         private readonly List<(float Reach, StationaryLight Light)> _pooledSorted = new();
@@ -629,14 +584,7 @@ namespace Gothic.Core.Services.World
                     light.DetachSlot();
             _pooledLights.Clear();
             _shadowLights.Clear();
-            _shadowUnityLights.Clear();
-            // The hero's torch outlives the world - else it kept its shadow and ForcePixel without being in the list.
-            foreach (var light in _dynamicShadowLights)
-                ResetShadow(light);
-            _dynamicShadowLights.Clear();
-            _dynamicShadowNearPlanes.Clear();
-            _isDynamicShadowCapLogged = false;
-            _heroUnityLight = null;
+            _shadowsDomain.Reset();
             _poolPeak = 0;
             _isPoolDirty = true;
 
@@ -652,12 +600,7 @@ namespace Gothic.Core.Services.World
         /// </summary>
         public void ClaimHeroLight(object owner, Light unityLight = null)
         {
-            if (_heroUnityLight != null && _heroUnityLight != unityLight)
-                RemoveDynamicShadowLight(_heroUnityLight);
-            _heroUnityLight = unityLight;
-            // The torch's own stick and the hand would hide the flame - geometry closer than this casts nothing.
-            if (unityLight != null)
-                AddDynamicShadowLight(unityLight, _heroShadowNearPlane);
+            _shadowsDomain.SetHeroLight(unityLight);
             if (_heroLightOwner != null && !ReferenceEquals(_heroLightOwner, owner))
                 Logger.Log($"[StationaryLights] Hero light taken over by {owner} from {_heroLightOwner}", LogCat.Vob);
             _heroLightOwner = owner;
@@ -679,9 +622,9 @@ namespace Gothic.Core.Services.World
 
             // w < 0: a shadow casting light, the shaders light it through URP (GothicShadowedLights).
             var attenuation = 1f / (rangeMeters * rangeMeters);
-            var isShadowed = _heroUnityLight != null && _shadowUnityLights.Contains(_heroUnityLight);
             _lightPositionsAndAttenuation[HeroLightIndex] = new Vector4(
-                worldPosition.x, worldPosition.y, worldPosition.z, isShadowed ? -attenuation : attenuation);
+                worldPosition.x, worldPosition.y, worldPosition.z,
+                _shadowsDomain.IsHeroLightShadowed ? -attenuation : attenuation);
             // Alpha 0: the hero's light reaches indoor and outdoor surfaces.
             linearColor.a = 0f;
             _lightColors[HeroLightIndex] = linearColor;
@@ -698,9 +641,7 @@ namespace Gothic.Core.Services.World
             if (!IsHeroLightOwner(owner))
                 return;
             _heroLightOwner = null;
-            if (_heroUnityLight != null)
-                RemoveDynamicShadowLight(_heroUnityLight);
-            _heroUnityLight = null;
+            _shadowsDomain.SetHeroLight(null);
             if (HeroLightIndex < 0 || _lightPositionsAndAttenuation == null)
                 return;
 
@@ -961,43 +902,41 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// The _maxShadowLights pooled lights closest to the camera cast shadows (option "Shadows" not off), the rest
-        /// not. Runs with the pool's rebalance (camera moved 2 m or every 2 s).
+        /// The pooled lights closest to the camera cast shadows (options "Shadows", "Shadow range"), the rest not.
+        /// Lights baked into the lightmaps never - the walls would get them twice. Runs with the pool's rebalance
+        /// (camera moved 2 m or every 2 s).
         /// </summary>
         private void UpdateShadowLights(Vector3 cameraPosition)
         {
-            _shadowUnityLights.RemoveWhere(light => light == null);
-            PruneDynamicShadowLights();
-            _shadowCandidates.Clear();
             _wantedShadowLights.Clear();
-            var maxDistance = ShadowLightMaxDistance;
-            var maxCount = ShadowLightCount;
-            var option = ShadowOption;
-            if (option != _appliedDynamicShadowOption)
-                RefreshDynamicShadowLights();
-            if (option > 0)
+            if (_shadowsDomain.PrepareSelection())
             {
+                _shadowCandidates.Clear();
+                _shadowCandidateLights.Clear();
                 foreach (var light in _pooledLights)
                 {
                     if (light == null || light.Index <= HeroLightIndex || light.IsBakedIntoWorld ||
                         !light.isActiveAndEnabled)
                         continue;
-                    var distance = Vector3.Distance(light.CachedPosition, cameraPosition);
-                    if (distance - light.CachedRange > maxDistance)
-                        continue;
-                    // Spell effects (summoning, fire rain) before lamps - they're short and right next to the hero.
-                    _shadowCandidates.Add((light.IsSpellLight ? distance - maxDistance : distance, light));
+                    _shadowCandidates.Add(new StationaryLightShadowsDomain.Candidate
+                    {
+                        Id = _shadowCandidateLights.Count,
+                        Position = light.CachedPosition,
+                        Range = light.CachedRange,
+                        IsSpellLight = light.IsSpellLight
+                    });
+                    _shadowCandidateLights.Add(light);
                 }
-                _shadowCandidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-                for (var i = 0; i < _shadowCandidates.Count && i < maxCount; i++)
-                    _wantedShadowLights.Add(_shadowCandidates[i].Light);
+                _shadowsDomain.SelectLamps(_shadowCandidates, cameraPosition);
+                foreach (var candidate in _shadowCandidates)
+                    _wantedShadowLights.Add(_shadowCandidateLights[candidate.Id]);
             }
 
-            _shadowCandidates.Clear();
+            _removedShadowLights.Clear();
             foreach (var light in _shadowLights)
                 if (light == null || !_wantedShadowLights.Contains(light))
-                    _shadowCandidates.Add((0f, light));
-            foreach (var (_, light) in _shadowCandidates)
+                    _removedShadowLights.Add(light);
+            foreach (var light in _removedShadowLights)
             {
                 _shadowLights.Remove(light);
                 if (light != null)
@@ -1014,7 +953,7 @@ namespace Gothic.Core.Services.World
         /// </summary>
         public void RefreshShadowLights()
         {
-            RefreshDynamicShadowLights();
+            _shadowsDomain.RefreshDynamicLights();
             var cam = Camera.main;
             if (cam == null || _lightPositionsAndAttenuation == null)
                 return;
@@ -1025,106 +964,18 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// Moving lights that cast shadows: the hero's torch / Light spell (ClaimHeroLight) and spell projectiles
-        /// (VRSpellThrow). URP renders their cube shadow every frame; the shaders light the world with them through
-        /// URP (GothicShadowLightsFeature) - before, a projectile's light only reached NPCs and objects.
-        /// Up to _maxDynamicShadowLights at once, more stay plain lights.
+        /// A spell projectile's light (VRSpellThrow) casts a shadow while it flies - before, it only reached NPCs and
+        /// objects. The hero's torch / Light spell gets its shadow with ClaimHeroLight.
         /// </summary>
-        private const int _maxDynamicShadowLights = 4;
-        private const float _heroShadowNearPlane = 0.2f;
-        private const float _dynamicShadowNearPlane = 0.15f;
-        private readonly List<Light> _dynamicShadowLights = new();
-        private readonly Dictionary<Light, float> _dynamicShadowNearPlanes = new();
-        private bool _isDynamicShadowCapLogged;
-
-        public void AddDynamicShadowLight(Light light, float nearPlane = _dynamicShadowNearPlane)
+        public void AddDynamicShadowLight(Light light,
+            float nearPlane = StationaryLightShadowsDomain.DynamicLightNearPlane)
         {
-            if (light == null || _dynamicShadowLights.Contains(light))
-                return;
-            PruneDynamicShadowLights();
-            if (_dynamicShadowLights.Count >= _maxDynamicShadowLights)
-            {
-                // The hero's torch / Light spell lights the hero's surroundings the whole time - it takes the place of
-                // the oldest projectile. A 5th projectile stays a plain light.
-                var evicted = light == _heroUnityLight
-                    ? _dynamicShadowLights.Find(other => other != _heroUnityLight)
-                    : null;
-                if (evicted == null)
-                {
-                    if (!_isDynamicShadowCapLogged)
-                        Logger.Log($"[StationaryLights] {_maxDynamicShadowLights} moving shadow lights already - " +
-                                   $"'{light.name}' casts no shadow (logged once per world).", LogCat.Vob);
-                    _isDynamicShadowCapLogged = true;
-                    return;
-                }
-                RemoveDynamicShadowLight(evicted);
-            }
-
-            _dynamicShadowLights.Add(light);
-            _dynamicShadowNearPlanes[light] = nearPlane;
-            ApplyDynamicShadow(light);
+            _shadowsDomain.AddDynamicLight(light, nearPlane);
         }
 
         public void RemoveDynamicShadowLight(Light light)
         {
-            if (light == null || !_dynamicShadowLights.Remove(light))
-                return;
-            _dynamicShadowNearPlanes.Remove(light);
-            _shadowUnityLights.Remove(light);
-            ResetShadow(light);
-        }
-
-        /// <summary>
-        /// Drops destroyed lights (a projectile that hit something) and their near planes.
-        /// </summary>
-        private void PruneDynamicShadowLights()
-        {
-            for (var i = _dynamicShadowLights.Count - 1; i >= 0; i--)
-            {
-                var light = _dynamicShadowLights[i];
-                if (light != null)
-                    continue;
-                // A destroyed light equals null, but it's still a valid dictionary key.
-                _dynamicShadowNearPlanes.Remove(light);
-                _dynamicShadowLights.RemoveAt(i);
-            }
-        }
-
-        private static void ResetShadow(Light light)
-        {
-            if (light == null)
-                return;
-            light.shadows = LightShadows.None;
-            light.renderMode = LightRenderMode.Auto;
-        }
-
-        private void RefreshDynamicShadowLights()
-        {
-            _appliedDynamicShadowOption = ShadowOption;
-            PruneDynamicShadowLights();
-            foreach (var light in _dynamicShadowLights)
-                ApplyDynamicShadow(light);
-        }
-
-        private void ApplyDynamicShadow(Light light)
-        {
-            var option = ShadowOption;
-            var isOn = option > 0;
-            light.shadows = !isOn ? LightShadows.None : option == 1 ? LightShadows.Hard : LightShadows.Soft;
-            light.renderMode = isOn ? LightRenderMode.ForcePixel : LightRenderMode.Auto;
-            light.shadowNearPlane = _dynamicShadowNearPlanes.TryGetValue(light, out var nearPlane)
-                ? nearPlane
-                : _dynamicShadowNearPlane;
-            if (isOn)
-            {
-                light.GetUniversalAdditionalLightData().softShadowQuality =
-                    option == 2 ? SoftShadowQuality.Low : SoftShadowQuality.High;
-                _shadowUnityLights.Add(light);
-            }
-            else
-            {
-                _shadowUnityLights.Remove(light);
-            }
+            _shadowsDomain.RemoveDynamicLight(light);
         }
 
         private void SetLightShadow(StationaryLight light, bool isOn)
@@ -1133,20 +984,7 @@ namespace Gothic.Core.Services.World
             if (unityLight == null)
                 return;
 
-            var option = ShadowOption;
-            unityLight.shadows = !isOn ? LightShadows.None : option == 1 ? LightShadows.Hard : LightShadows.Soft;
-            if (isOn)
-                _shadowUnityLights.Add(unityLight);
-            else
-                _shadowUnityLights.Remove(unityLight);
-            // URP's 8 lights per object: the shadow casting ones first.
-            unityLight.renderMode = isOn ? LightRenderMode.ForcePixel : LightRenderMode.Auto;
-            unityLight.shadowNearPlane = _shadowLightNearPlane;
-            if (isOn)
-            {
-                var lightData = unityLight.GetUniversalAdditionalLightData();
-                lightData.softShadowQuality = option == 2 ? SoftShadowQuality.Low : SoftShadowQuality.High;
-            }
+            _shadowsDomain.SetLampShadow(unityLight, isOn);
 
             if (light.Index > HeroLightIndex && light.Index < _lightPositionsAndAttenuation.Length)
             {
