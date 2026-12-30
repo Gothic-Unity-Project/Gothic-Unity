@@ -86,7 +86,7 @@ namespace Gothic.Core.Domain.SaveGames
             var vob = npc.Vob;
             var equippedNames = _inventoryDomain.ToRuntimeLayout(vob);
 
-            var packed = vob.Packed.ToArray();
+            var inventory = vob.GetAllContentItems();
             var talents = ReadTalentsByType(vob);
             var attributes = vob.Attributes.ToArray();
             var protection = vob.Protection.ToArray();
@@ -99,8 +99,7 @@ namespace Gothic.Core.Domain.SaveGames
             initInstance();
             npc.IsInstanceInitialized = true;
 
-            for (var i = 0; i < packed.Length; i++)
-                vob.SetPacked(i, packed[i]);
+            vob.SetAllContentItems(inventory);
             ReleaseLootedFistModeWeapon(npc);
             vob.SetTalentsByType(talents);
             for (var i = 0; i < attributes.Length; i++)
@@ -273,7 +272,7 @@ namespace Gothic.Core.Domain.SaveGames
 
             var slot = npc.Vob.FindSlot(Constants.SlotRightHand);
             var itemName = slot.Item.Instance;
-            if (npc.Vob.Packed.Any(i => i.UnpackItems().Any(j => j.Name.EqualsIgnoreCase(itemName))))
+            if (npc.Vob.GetAllContentItems().Any(i => i.Any(j => j.Name.EqualsIgnoreCase(itemName))))
                 return;
 
             slot.Release();

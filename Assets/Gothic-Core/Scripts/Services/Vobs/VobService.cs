@@ -554,8 +554,8 @@ namespace Gothic.Core.Services.Vobs
                 return 0;
             }
 
-            return container.VobAs<IContainer>().Contents.UnpackItems()
-                .Where(i => i.Name.EqualsIgnoreCase(itemName))
+            return container.VobAs<IContainer>().PackedItems
+                .Where(i => i.Instance.EqualsIgnoreCase(itemName))
                 .Sum(i => i.Amount);
         }
 

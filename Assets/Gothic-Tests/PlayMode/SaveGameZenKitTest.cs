@@ -6,6 +6,7 @@ using Gothic.Core.Domain.Config;
 using Gothic.Core.Domain.SaveGames;
 using Gothic.Core.Extensions;
 using Gothic.Core.Models.Vm;
+using Gothic.Core.Models.Vob;
 using NUnit.Framework;
 using ZenKit;
 using ZenKit.Vobs;
@@ -44,20 +45,50 @@ namespace Gothic.Tests.PlayMode
         }
 
         [Test]
-        public void ContentItemsPackAndUnpack()
+        public void ConfigItemsAreRead()
         {
             var items = "ITFO_APPLE:5;ITMW_1H_SWORD_01,ITPO_HEALTH_01:2".UnpackItems();
 
             Assert.AreEqual(3, items.Count);
             Assert.AreEqual("ITMW_1H_SWORD_01", items[1].Name);
             Assert.AreEqual(1, items[1].Amount, "An item without amount counts once.");
-            Assert.AreEqual("ITFO_APPLE:5,ITMW_1H_SWORD_01:1,ITPO_HEALTH_01:2", items.PackItems(','));
             Assert.AreEqual(0, ((string)null).UnpackItems().Count);
+        }
 
+        /// <summary>
+        /// Broken entries of Gothic's own chests (G1 WORLD.ZEN, G2 NEWWORLD.ZEN) are dropped like in Gothic.
+        /// </summary>
+        [TestCase("ITMINUGGET:521,,ITFO_POTION_MANA_03", "ITMINUGGET:521")]
+        [TestCase("ItMi_Gold:55;ItFoMutton:5;ItPo_Health_02:3", "ItMi_Gold:55")]
+        [TestCase("ItMw_1H_VLK_Dagger,ItMi_Gold:25;ItFo_Bread:2", "ItMw_1H_VLK_Dagger:1,ItMi_Gold:25")]
+        [TestCase("ITFO_X:abc", "ITFO_X:1")]
+        [TestCase("", "")]
+        public void ChestContentsAreReadLikeGothic(string contents, string expected)
+        {
+            var chest = new Container { Contents = contents };
+            Assert.AreEqual(expected, ToText(chest.GetContentItems()));
+
+            chest.SetContentItems(chest.GetContentItems());
+            Assert.AreEqual(expected, ToText(chest.GetContentItems()), "Writing the items back changes nothing.");
+        }
+
+        [Test]
+        public void InventoryItemsAreWrittenPerCategory()
+        {
+            var npc = new Npc();
             // Gothic ends a category with ',' when an equipped item left it (G1 saves, e.g. SFB_1000_SENYAN).
-            var gothicPacked = "ITMW_1H_NAILMACE_01:1,".UnpackItems();
-            Assert.AreEqual(1, gothicPacked.Count, "A trailing separator isn't an item.");
-            Assert.AreEqual("ITMW_1H_NAILMACE_01:1", gothicPacked.PackItems());
+            npc.SetPacked((int)VmGothicEnums.InvCats.InvWeapon, "ITMW_1H_NAILMACE_01:1,");
+
+            var categories = npc.GetAllContentItems();
+            Assert.AreEqual(Npc.PackedCount, categories.Count);
+            Assert.AreEqual("ITMW_1H_NAILMACE_01:1", ToText(categories[(int)VmGothicEnums.InvCats.InvWeapon]));
+
+            categories[(int)VmGothicEnums.InvCats.InvWeapon].Clear();
+            categories[(int)VmGothicEnums.InvCats.InvFood].Add(new ContentItem("ITFO_APPLE", 5));
+            npc.SetAllContentItems(categories);
+
+            Assert.AreEqual(0, npc.GetPackedItemCount((int)VmGothicEnums.InvCats.InvWeapon));
+            Assert.AreEqual("ITFO_APPLE:5", ToText(npc.GetContentItems((int)VmGothicEnums.InvCats.InvFood)));
         }
 
         /// <summary>
@@ -154,6 +185,11 @@ namespace Gothic.Tests.PlayMode
             Assert.AreEqual(0.3f, skyController.RainStart);
             Assert.AreEqual(0.4f, skyController.RainStop);
             Assert.AreEqual(0f, skyController.RainWeight, "Unset values are 0, like in Gothic's saves.");
+        }
+
+        private static string ToText(IEnumerable<ContentItem> items)
+        {
+            return string.Join(",", items.Select(i => $"{i.Name}:{i.Amount}"));
         }
 
         private World SaveAndLoad(GameVersion version, World world, string worldName)

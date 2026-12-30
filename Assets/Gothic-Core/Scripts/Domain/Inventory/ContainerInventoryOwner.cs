@@ -14,8 +14,8 @@ using Logger = Gothic.Core.Logging.Logger;
 namespace Gothic.Core.Domain.Inventory
 {
     /// <summary>
-    /// The items of an oCMobContainer (its "contents" string), e.g. a mummy you loot without a lid to open.
-    /// Changes go straight into IContainer.Contents, so they are saved with the world (WORLD.SAV).
+    /// The items of an oCMobContainer (its initial contents), e.g. a mummy you loot without a lid to open.
+    /// Changes go straight into IContainer.PackedItems, so they are saved with the world (WORLD.SAV).
     /// </summary>
     internal class ContainerInventoryOwner : IInventoryOwner
     {
@@ -80,9 +80,9 @@ namespace Gothic.Core.Domain.Inventory
 
         public bool CanTake(string itemInstanceName) => _vmCacheService.TryGetItemData(itemInstanceName) != null;
 
-        private List<ContentItem> GetItems() => _container.UnpackContainerContents();
+        private List<ContentItem> GetItems() => _container.GetContentItems();
 
-        private void SetItems(List<ContentItem> items) => _container.PackContainerContents(items);
+        private void SetItems(List<ContentItem> items) => _container.SetContentItems(items);
 
         private VmGothicEnums.InvCats GetCategory(string itemInstanceName)
         {

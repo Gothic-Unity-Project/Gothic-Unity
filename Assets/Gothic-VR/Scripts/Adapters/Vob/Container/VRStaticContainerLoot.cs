@@ -12,7 +12,7 @@ namespace Gothic.VR.Adapters.Vob.Container
     /// <summary>
     /// An oCMobContainer without a lid (no .MDS - e.g. the orc mummies in the Sleeper's temple) is a normal mob
     /// (highlight + click). The click shows a tinted backpack with its items next to it, a second click hides it -
-    /// like looting a corpse. Taken items leave IContainer.Contents, so they're saved with the world.
+    /// like looting a corpse. Taken items leave IContainer.PackedItems, so they're saved with the world.
     /// </summary>
     public class VRStaticContainerLoot : MonoBehaviour
     {

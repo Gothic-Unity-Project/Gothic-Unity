@@ -20,7 +20,7 @@ namespace Gothic.Core.Domain.SaveGames
     ///
     /// Chests: Gothic saves their content as item objects (oCMobContainer item list, amount per object). `contains`
     /// keeps the .zen's initial content, which Gothic ignores when it loads a save. At runtime, the content is the
-    /// `contains` string (ContentItemExtension.UnpackContainerContents) and the item list is empty. We write the item
+    /// `contains` list (IContainer.PackedItems) and the item list is empty. We write the item
     /// objects and an empty `contains`.
     ///
     /// World items: Gothic writes amount 1+ and the item's script flags, a .zen amount 0 and flags 0 - every reader
@@ -63,7 +63,7 @@ namespace Gothic.Core.Domain.SaveGames
         public Action ToGothicLayout(IEnumerable<IVirtualObject> rootVobs)
         {
             var items = new List<(IItem Item, int Amount, int Flags, float FarClipScale)>();
-            var chests = new List<(IContainer Chest, string Contents, int ItemCount)>();
+            var chests = new List<(IContainer Chest, List<PackedItem> Contents, int ItemCount)>();
 
             foreach (var vob in rootVobs)
                 ToGothicLayout(vob, items, chests);
@@ -81,13 +81,13 @@ namespace Gothic.Core.Domain.SaveGames
                 {
                     for (var i = chest.ItemCount - 1; i >= itemCount; i--)
                         chest.RemoveItem(i);
-                    chest.Contents = contents;
+                    chest.PackedItems = contents;
                 }
             };
         }
 
         private void ToGothicLayout(IVirtualObject vob, List<(IItem, int, int, float)> items,
-            List<(IContainer, string, int)> chests)
+            List<(IContainer, List<PackedItem>, int)> chests)
         {
             if (vob == null)
                 return;
@@ -135,14 +135,14 @@ namespace Gothic.Core.Domain.SaveGames
             };
         }
 
-        private void ChestToGothicLayout(IContainer chest, List<(IContainer, string, int)> chests)
+        private void ChestToGothicLayout(IContainer chest, List<(IContainer, List<PackedItem>, int)> chests)
         {
-            var contents = chest.UnpackContainerContents();
-            chests.Add((chest, chest.Contents, chest.ItemCount));
+            var contents = chest.PackedItems;
+            chests.Add((chest, contents, chest.ItemCount));
 
             foreach (var content in contents)
-                chest.AddItem(_itemVobDomain.CreateItemObject(content.Name, content.Amount));
-            chest.Contents = string.Empty;
+                chest.AddItem(_itemVobDomain.CreateItemObject(content.Instance, content.Amount));
+            chest.ClearPackedItems();
         }
 
         private static void CollectChests(IVirtualObject vob, List<IContainer> chests)
@@ -167,7 +167,7 @@ namespace Gothic.Core.Domain.SaveGames
             for (var i = container.ItemCount - 1; i >= 0; i--)
                 container.RemoveItem(i);
 
-            container.PackContainerContents(contents);
+            container.SetContentItems(contents);
         }
 
         private static void AddItem(List<ContentItem> contents, string itemName, int amount)

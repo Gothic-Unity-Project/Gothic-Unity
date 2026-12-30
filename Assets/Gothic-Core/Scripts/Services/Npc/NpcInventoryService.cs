@@ -16,6 +16,7 @@ using Gothic.Core.Services.Context;
 using Gothic.Core.Services.Meshes;
 using Reflex.Attributes;
 using ZenKit.Daedalus;
+using ZenKit.Vobs;
 using static Gothic.Core.Models.Vm.VmGothicEnums;
 using Logger = Gothic.Core.Logging.Logger;
 
@@ -234,25 +235,15 @@ namespace Gothic.Core.Services.Npc
             }
 
             var mainFlag = (VmGothicEnums.ItemFlags)itemData.MainFlag;
-            var inventoryCat = mainFlag.ToInventoryCategory();
-            
-            var items = vob.GetPacked((int)inventoryCat).UnpackItems();
-            var itemFound = false;
-            
-            for (var i = 0; i < items.Count; i++)
-            {
-                if (items[i].Name == itemInstance.Name)
-                {
-                    items[i].Amount += amount;
-                    itemFound = true;
-                    break;
-                }
-            }
+            var category = (int)mainFlag.ToInventoryCategory();
 
-            if (!itemFound)
-                items.Add(new ContentItem(itemInstance.Name, amount));
+            var items = vob.GetPackedItems(category);
+            var index = items.FindIndex(i => i.Instance == itemInstance.Name);
+            if (index < 0)
+                vob.AddPackedItem(category, new PackedItem { Instance = itemInstance.Name, Amount = amount });
+            else
+                SetPackedAmount(vob, category, index, items[index], items[index].Amount + amount);
 
-            vob.SetPacked((int)inventoryCat, items.PackItems());
             RaiseHeroItemsChanged(npc, itemIndex);
         }
 
@@ -276,35 +267,29 @@ namespace Gothic.Core.Services.Npc
             }
 
             var mainFlag = (VmGothicEnums.ItemFlags)itemData.MainFlag;
-            var inventoryCat = mainFlag.ToInventoryCategory();
-            
-            var items = vob.GetPacked((int)inventoryCat).UnpackItems();
-            var itemFound = false;
-            
-            for (var i = 0; i < items.Count; i++)
-            {
-                if (items[i].Name == itemInstance.Name)
-                {
-                    var newAmount = items[i].Amount - amount;
-                    
-                    if (newAmount <= 0)
-                    {
-                        items.RemoveAt(i);
-                        ReleaseFistModeWeapon(npc.GetUserData(), itemInstance.Name);
-                    }
-                    else
-                        items[i].Amount -= amount;
-    
-                    itemFound = true;
-                    break;
-                }
-            }
+            var category = (int)mainFlag.ToInventoryCategory();
 
-            if (!itemFound)
+            var items = vob.GetPackedItems(category);
+            var index = items.FindIndex(i => i.Instance == itemInstance.Name);
+            if (index < 0)
                 return;
 
-            vob.SetPacked((int)inventoryCat, items.PackItems());
+            var newAmount = items[index].Amount - amount;
+            if (newAmount <= 0)
+            {
+                vob.RemovePackedItem(category, index);
+                ReleaseFistModeWeapon(npc.GetUserData(), itemInstance.Name);
+            }
+            else
+                SetPackedAmount(vob, category, index, items[index], newAmount);
+
             RaiseHeroItemsChanged(npc, itemIndex);
+        }
+
+        private static void SetPackedAmount(INpc vob, int category, int index, PackedItem item, int amount)
+        {
+            item.Amount = amount;
+            vob.SetPackedItem(category, index, item);
         }
 
         /// <summary>
@@ -345,7 +330,7 @@ namespace Gothic.Core.Services.Npc
         public List<ContentItem> GetInventoryItems(NpcInstance npc, VmGothicEnums.InvCats category)
         {
             var npcVob = npc.GetUserData()!.Vob;
-            return npcVob.GetPacked((int)category).UnpackItems();
+            return npcVob.GetContentItems((int)category);
         }
 
         /// <summary>

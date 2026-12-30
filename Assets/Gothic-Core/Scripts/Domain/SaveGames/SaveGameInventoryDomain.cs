@@ -23,7 +23,7 @@ namespace Gothic.Core.Domain.SaveGames
     /// <summary>
     /// NPC inventories between Gothic's save layout and our runtime layout.
     ///
-    /// Runtime: every item is inside the packed strings (one per category, VmGothicEnums.InvCats), equipped ones too.
+    /// Runtime: every item is inside the packed lists (one per category, VmGothicEnums.InvCats), equipped ones too.
     /// The equipped items are NpcProperties.EquippedItems, the oCNpc item list is empty. The slots are too, except for
     /// the weapon a goblin or skeleton holds: it's in ZS_RIGHTHAND like in Gothic (Npc_SetToFightMode).
     ///
@@ -67,7 +67,7 @@ namespace Gothic.Core.Domain.SaveGames
         public Action ToGothicLayout(NpcContainer npc)
         {
             var vob = npc.Vob;
-            var packed = vob.Packed.ToArray();
+            var inventory = vob.GetAllContentItems();
             var slots = new NpcSlotsSnapshot(vob);
             var fightMode = vob.FightMode;
 
@@ -81,7 +81,7 @@ namespace Gothic.Core.Domain.SaveGames
 
             vob.ClearItems();
 
-            var categories = packed.Select(i => i.UnpackItems()).ToList();
+            var categories = vob.GetAllContentItems();
             foreach (var itemData in npc.Props.EquippedItems)
             {
                 var itemName = _gameStateService.GothicVm.GetSymbolByIndex(itemData.Index)?.Name;
@@ -112,14 +112,12 @@ namespace Gothic.Core.Domain.SaveGames
 
             TakeAnimationItems(npc, categories);
 
-            for (var i = 0; i < categories.Count; i++)
-                vob.SetPacked(i, categories[i].PackItems());
+            vob.SetAllContentItems(categories);
 
             return () =>
             {
                 vob.ClearItems();
-                for (var i = 0; i < packed.Length; i++)
-                    vob.SetPacked(i, packed[i]);
+                vob.SetAllContentItems(inventory);
                 slots.Restore();
                 vob.FightMode = fightMode;
             };
@@ -229,7 +227,7 @@ namespace Gothic.Core.Domain.SaveGames
             if (itemCount == 0)
                 return equippedNames;
 
-            var categories = vob.Packed.Select(i => i.UnpackItems()).ToList();
+            var categories = vob.GetAllContentItems();
 
             // Backwards: removing an item doesn't shift the ones still to check.
             for (var i = itemCount - 1; i >= 0; i--)
@@ -254,8 +252,7 @@ namespace Gothic.Core.Domain.SaveGames
                     equippedNames.Add(itemName);
             }
 
-            for (var i = 0; i < categories.Count; i++)
-                vob.SetPacked(i, categories[i].PackItems());
+            vob.SetAllContentItems(categories);
 
             return equippedNames;
         }
@@ -272,7 +269,7 @@ namespace Gothic.Core.Domain.SaveGames
         }
 
         /// <summary>
-        /// G2 saves have one packed string (ZenKit joins our categories when writing and loads it into the first one):
+        /// G2 saves have one packed list (ZenKit joins our categories when writing and loads it into the first one):
         /// sort every item of a loaded G2 NPC back into its category.
         /// </summary>
         private void SplitPackedInventoryAfterLoad(INpc vob)
@@ -281,12 +278,12 @@ namespace Gothic.Core.Domain.SaveGames
                 return;
 
             // Our runtime layout never uses category 0 (VmGothicEnums.InvCats starts with 1).
-            var packed = vob.Packed;
-            if (packed.Count == 0 || packed.Skip(1).Any(i => !string.IsNullOrEmpty(i)))
+            var loaded = vob.GetAllContentItems();
+            if (loaded.Skip(1).Any(i => i.Count > 0))
                 return;
 
-            var categories = new Dictionary<int, List<ContentItem>>();
-            foreach (var item in packed[0].UnpackItems())
+            var categories = loaded.Select(_ => new List<ContentItem>()).ToList();
+            foreach (var item in loaded[0])
             {
                 var itemData = _vmCacheService.TryGetItemData(item.Name);
                 if (itemData == null)
@@ -297,13 +294,10 @@ namespace Gothic.Core.Domain.SaveGames
                 }
 
                 var category = (int)((VmGothicEnums.ItemFlags)itemData.MainFlag).ToInventoryCategory();
-                if (!categories.TryGetValue(category, out var items))
-                    categories[category] = items = new List<ContentItem>();
-                items.Add(item);
+                categories[category].Add(item);
             }
 
-            for (var i = 0; i < packed.Count; i++)
-                vob.SetPacked(i, categories.TryGetValue(i, out var items) ? items.PackItems() : string.Empty);
+            vob.SetAllContentItems(categories);
         }
     }
 }
