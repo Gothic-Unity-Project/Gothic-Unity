@@ -3,6 +3,7 @@ using Gothic.Core.Adapters.Vob;
 using Gothic.Core.Const;
 using Gothic.Core.Domain.Meshes;
 using Gothic.Core.Logging;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Config;
 using Gothic.Core.Extensions;
 using JetBrains.Annotations;
@@ -615,7 +616,7 @@ namespace Gothic.Core.Services.World
         /// Call this sparingly (e.g. a few times a second while a torch burns), not every frame -
         /// Shader.SetGlobalVectorArray re-uploads the whole array every time.
         /// </summary>
-        public bool UpdateHeroLight(object owner, Vector3 worldPosition, float rangeMeters, Color linearColor)
+        public bool UpdateHeroLight(object owner, LampLight lamp)
         {
             if (!IsHeroLightOwner(owner))
                 return false;
@@ -623,11 +624,12 @@ namespace Gothic.Core.Services.World
                 return true; // world not loaded yet
 
             // w < 0: a shadow casting light, the shaders light it through URP (GothicShadowedLights).
-            var attenuation = 1f / (rangeMeters * rangeMeters);
+            var attenuation = 1f / (lamp.Range * lamp.Range);
             _lightPositionsAndAttenuation[HeroLightIndex] = new Vector4(
-                worldPosition.x, worldPosition.y, worldPosition.z,
+                lamp.Position.x, lamp.Position.y, lamp.Position.z,
                 _shadowsDomain.IsHeroLightShadowed ? -attenuation : attenuation);
             // Alpha 0: the hero's light reaches indoor and outdoor surfaces.
+            var linearColor = lamp.LinearColor;
             linearColor.a = 0f;
             _lightColors[HeroLightIndex] = linearColor;
             UploadGlobalLightArrays();
@@ -707,8 +709,9 @@ namespace Gothic.Core.Services.World
         /// </summary>
         public void RegisterPooledLight(StationaryLight light)
         {
-            if (light.IsOutdoor)
-                light.Intensity = _outdoorLightFactor;
+            // The day light may have changed while it was unloaded.
+            if (light.Place == LampPlace.Outdoor)
+                light.ApplyToUnityLight();
             if (_pooledLights.Add(light))
                 _isPoolDirty = true;
         }
@@ -778,7 +781,7 @@ namespace Gothic.Core.Services.World
                     capacity++;
                 // Reach is computed once per refresh, not per comparison. It subtracts the range, so plain
                 // distances are needed (squared ones wouldn't sort the same).
-                var reach = Vector3.Distance(light.CachedPosition, camPos) - light.CachedRange;
+                var reach = Vector3.Distance(light.CachedPosition, camPos) - light.Range;
                 if (hasSlot)
                     reach -= _poolHysteresis;
                 if (reach <= _poolMaxDistance)
@@ -840,7 +843,7 @@ namespace Gothic.Core.Services.World
             {
                 if (light == null)
                     continue;
-                var isNear = Vector3.Distance(light.CachedPosition, cameraPosition) - light.CachedRange <=
+                var isNear = Vector3.Distance(light.CachedPosition, cameraPosition) - light.Range <=
                              _unityLightMaxDistance;
                 // A shadow casting light farther away needs its Unity light for the shadow.
                 light.SetUnityLightEnabled(isNear || _shadowLights.Contains(light));
@@ -848,32 +851,28 @@ namespace Gothic.Core.Services.World
         }
 
         /// <summary>
-        /// Outdoor lamps and fires by day: Gothic's lights burn all day, but its bright vertex light hid them. Ours are
-        /// stronger (StationaryLightFalloff) and the sun's shadow leaves 40% - lamps glowed red on shaded walls at noon.
-        /// Night (sky brightness up to _lampFullBrightness) full, noon _lampDayFactor.
+        /// How strong outdoor lamps and fires are at this time of day (LampLight.GetDayFactor).
         /// </summary>
-        private const float _lampDayFactor = 0.2f;
-        private const float _lampFullBrightness = 0.35f;
-        private float _outdoorLightFactor = 1f;
+        public float OutdoorLightFactor { get; private set; } = 1f;
 
         /// <summary>
         /// SkyService: the world's day light changed (its brightness 0..1, indoor worlds dark). Outdoor lights follow.
         /// </summary>
         public void SetDaylight(float brightness)
         {
-            var factor = Mathf.Lerp(1f, _lampDayFactor, Mathf.InverseLerp(_lampFullBrightness, 1f, brightness));
-            if (Mathf.Abs(factor - _outdoorLightFactor) < 0.02f)
+            var factor = LampLight.GetDayFactor(brightness);
+            if (Mathf.Abs(factor - OutdoorLightFactor) < 0.02f)
                 return;
 
-            _outdoorLightFactor = factor;
+            OutdoorLightFactor = factor;
             if (_lightColors == null)
                 return;
             foreach (var light in _pooledLights)
             {
-                if (light == null || !light.IsOutdoor)
+                if (light == null || light.Place != LampPlace.Outdoor)
                     continue;
                 // The Unity light lights objects/NPCs and the shadow casting lamps' pools.
-                light.Intensity = factor;
+                light.ApplyToUnityLight();
                 if (light.Index > HeroLightIndex && light.Index < _lightColors.Length)
                 {
                     _lightColors[light.Index] = GetSlotColor(light);
@@ -887,8 +886,8 @@ namespace Gothic.Core.Services.World
         /// </summary>
         private Color GetSlotColor(StationaryLight light)
         {
-            var color = light.IsOutdoor ? light.RuntimeLinearColor * _outdoorLightFactor : light.RuntimeLinearColor;
-            color.a = light.IsIndoor ? 1f : 0f;
+            var color = light.Lamp.LinearColor;
+            color.a = light.Place == LampPlace.Indoor ? 1f : 0f;
             return color;
         }
 
@@ -898,7 +897,7 @@ namespace Gothic.Core.Services.World
         private Vector4 GetSlotPositionAndAttenuation(StationaryLight light)
         {
             var position = light.CachedPosition;
-            var attenuation = 1f / Mathf.Max(0.01f, light.CachedRange * light.CachedRange);
+            var attenuation = 1f / Mathf.Max(0.01f, light.Range * light.Range);
             return new Vector4(position.x, position.y, position.z,
                 _shadowLights.Contains(light) ? -attenuation : attenuation);
         }
@@ -924,7 +923,7 @@ namespace Gothic.Core.Services.World
                     {
                         Id = _shadowCandidateLights.Count,
                         Position = light.CachedPosition,
-                        Range = light.CachedRange,
+                        Range = light.Range,
                         IsSpellLight = light.IsSpellLight
                     });
                     _shadowCandidateLights.Add(light);

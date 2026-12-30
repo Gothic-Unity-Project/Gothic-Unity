@@ -4,6 +4,7 @@ using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Meshes;
 using Gothic.Core.Services.Npc;
@@ -212,9 +213,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
 
             var light = projectileGo.AddComponent<Light>();
             light.type = LightType.Point;
-            light.range = 3f;
-            light.intensity = 2f;
-            light.color = GetSpellLightColor(mfxName);
+            LampLight.Create(origin, 3f, GetSpellLightColor(mfxName), 2f).ApplyTo(light);
             // A flying fireball lights the walls it passes and throws shadows (Shadows option) - gone with the
             // projectile (the service drops destroyed lights).
             _stationaryLightsService.AddDynamicShadowLight(light);

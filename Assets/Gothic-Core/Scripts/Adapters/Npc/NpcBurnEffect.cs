@@ -3,6 +3,7 @@ using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
 using Gothic.Core.Models.Container;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Meshes;
 using Gothic.Core.Services.Npc;
@@ -165,9 +166,7 @@ namespace Gothic.Core.Adapters.Npc
             lightGo.transform.localPosition = Vector3.up;
             var fireLight = lightGo.AddComponent<Light>();
             fireLight.type = LightType.Point;
-            fireLight.color = _fireLightColor;
-            fireLight.range = 4f;
-            fireLight.intensity = 1.5f;
+            LampLight.Create(lightGo.transform.position, 4f, _fireLightColor, 1.5f).ApplyTo(fireLight);
             _fxGos.Add(lightGo);
 
             var clip = string.IsNullOrEmpty(sfxId) ? null : _audioService.GetRandomSoundClip(sfxId);

@@ -92,7 +92,6 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             _light.Type = LightType.Point;
             _light.Color = visual.LightColor;
             _light.Range = visual.LightRange;
-            _light.Intensity = 1f;
             _light.Index = _stationaryLightsService.HeroLightIndex;
             // Its Unity light casts the torch's shadow (Shadows option).
             _stationaryLightsService.ClaimHeroLight(this, _light.GetComponent<Light>());
@@ -126,17 +125,16 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         {
             while (_light != null)
             {
-                var color = visual.GetLightColor(Time.time);
-                if (!_stationaryLightsService.UpdateHeroLight(this, _light.transform.position, visual.LightRange,
-                        color.linear))
+                _light.Color = visual.GetLightColor(Time.time);
+                _light.Refresh();
+                _light.ApplyToUnityLight();
+                if (!_stationaryLightsService.UpdateHeroLight(this, _light.Lamp))
                 {
                     Logger.Log($"[VRTorch] {name} lost the hero light - its light is off", LogCat.VR);
                     Destroy(_light.gameObject);
                     _light = null;
                     yield break;
                 }
-                _light.Color = color;
-                _light.Refresh();
                 // Immersion setting "Light refresh" (Low/Medium/High).
                 yield return new WaitForSeconds(_stationaryLightsService.MovingLightRefreshSeconds);
             }

@@ -52,7 +52,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         private const float _collideFxSeconds = 3f;
 
         private const float _lightRange = 6f;
-        private const float _lightIntensity = 1.5f;
+        private const float _lightStrength = 1.5f;
         private const float _lightDurationSeconds = 90f;
         private static readonly Color _lightColor = new(1f, 0.85f, 0.6f);
 
@@ -524,7 +524,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             stationaryLight.Type = LightType.Point;
             stationaryLight.Color = _lightColor;
             stationaryLight.Range = _lightRange;
-            stationaryLight.Intensity = _lightIntensity;
+            stationaryLight.Strength = _lightStrength;
             stationaryLight.Index = _stationaryLightsService.HeroLightIndex;
             // Its Unity light casts the Light spell's shadow (Shadows option).
             _stationaryLightsService.ClaimHeroLight(lightGo, stationaryLight.GetComponent<Light>());
@@ -548,17 +548,14 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         /// </summary>
         private IEnumerator DriveHeroLight(GameObject lightGo, StationaryLight stationaryLight)
         {
-            var linearColor = _lightColor.linear;
-
             while (lightGo != null)
             {
-                if (!_stationaryLightsService.UpdateHeroLight(lightGo, lightGo.transform.position, _lightRange,
-                        linearColor))
+                stationaryLight.Refresh();
+                if (!_stationaryLightsService.UpdateHeroLight(lightGo, stationaryLight.Lamp))
                 {
                     TurnOffLostHeroLight(stationaryLight);
                     yield break;
                 }
-                stationaryLight.Refresh();
                 // Immersion setting "Light refresh" (Low/Medium/High).
                 yield return new WaitForSeconds(_stationaryLightsService.MovingLightRefreshSeconds);
             }

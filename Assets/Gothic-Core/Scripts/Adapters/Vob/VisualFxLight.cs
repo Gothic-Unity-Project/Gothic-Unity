@@ -47,10 +47,8 @@ namespace Gothic.Core.Adapters.Vob
 
             _light = GetComponent<StationaryLight>();
             _light.Type = LightType.Point;
-            _light.Intensity = 1f;
             _light.Color = preset.Color;
             _light.Range = Mathf.Max(0.01f, _baseRange);
-            _light.RuntimeLinearColor = preset.Color.linear;
             _light.IsSpellLight = true;
             _light.Init();
             _gatheredAt = transform.position;

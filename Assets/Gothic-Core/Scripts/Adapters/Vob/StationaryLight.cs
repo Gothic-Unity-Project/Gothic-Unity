@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gothic.Core.Models.Vob;
 using Gothic.Core.Services.World;
 using Reflex.Attributes;
 using UnityEngine;
@@ -17,27 +18,22 @@ namespace Gothic.Core.Adapters.Vob
             (_resolvedLightsService ??= ReflexProjectInstaller.DIContainer.Resolve<StationaryLightsService>());
         
         
-        public Color Color
-        {
-            get
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
+        /// <summary>
+        /// The lamp's own values (gamma color, strength 1 = a Gothic lamp). Lamp makes its light out of them.
+        /// </summary>
+        public Color Color { get; set; } = Color.white;
 
-                return _unityLight.color;
-            }
-            set
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
+        public float Strength { get; set; } = 1f;
 
-                _unityLight.color = value;
-            }
-        }
+        public float Range { get; set; }
+
+        public LampPlace Place { get; set; }
+
+        /// <summary>
+        /// The light the lamp gives now, for its shader slot and its Unity light.
+        /// </summary>
+        public LampLight Lamp => LampLight.Create(CachedPosition, Range, Color, Strength, Place,
+            LightsService.OutdoorLightFactor);
 
         public LightType Type
         {
@@ -58,50 +54,6 @@ namespace Gothic.Core.Adapters.Vob
                 }
 
                 _unityLight.type = value;
-            }
-        }
-
-        public float Intensity
-        {
-            get
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                return _unityLight.intensity;
-            }
-            set
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                _unityLight.intensity = value;
-            }
-        }
-
-        public float Range
-        {
-            get
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                return _unityLight.range;
-            }
-            set
-            {
-                if (!_unityLight)
-                {
-                    _unityLight = GetComponent<Light>();
-                }
-
-                _unityLight.range = value;
             }
         }
 
@@ -142,17 +94,6 @@ namespace Gothic.Core.Adapters.Vob
         public bool IsBakedIntoWorld { get; set; }
 
         /// <summary>
-        /// Not in a house or cave (no light mapped polygons around): its light dims by day (StationaryLightsService).
-        /// </summary>
-        public bool IsOutdoor { get; set; }
-
-        /// <summary>
-        /// Under a light mapped ceiling (house, cave, sewer): it doesn't light outdoor surfaces - the candles in a house
-        /// glowed on its outside walls, the walls had no shadow for them.
-        /// </summary>
-        public bool IsIndoor { get; set; }
-
-        /// <summary>
         /// A spell's light (VisualFxLight): it casts a shadow before the lamps (StationaryLightsService).
         /// </summary>
         public bool IsSpellLight { get; set; }
@@ -174,17 +115,10 @@ namespace Gothic.Core.Adapters.Vob
         }
 
         /// <summary>
-        /// Color the pool writes into the shader slot it hands out (linear space).
-        /// </summary>
-        public Color RuntimeLinearColor { get; set; }
-
-        /// <summary>
-        /// World position and range, set in Init(). The light never moves - the pool reads them on every refresh
-        /// without asking the engine.
+        /// World position, set in Init(). The light never moves - the pool reads it on every refresh without asking the
+        /// engine.
         /// </summary>
         public Vector3 CachedPosition { get; private set; }
-
-        public float CachedRange { get; private set; }
 
         public static readonly int StationaryLightIndicesShaderId = Shader.PropertyToID("_StationaryLightIndices");
         public static readonly int StationaryLightIndices2ShaderId = Shader.PropertyToID("_StationaryLightIndices2");
@@ -215,9 +149,9 @@ namespace Gothic.Core.Adapters.Vob
         public void Init()
         {
             CachedPosition = transform.position;
-            CachedRange = Range;
             _isFixedSlot = Index >= 0;
             _isInitialized = true;
+            ApplyToUnityLight();
             GatherRenderers();
 
             // Call Light on Renderer activation again.
@@ -246,10 +180,19 @@ namespace Gothic.Core.Adapters.Vob
         {
             Color = color;
             Range = range;
-            RuntimeLinearColor = color.linear;
             CachedPosition = transform.position;
-            CachedRange = range;
+            ApplyToUnityLight();
             LightsService.UpdatePooledLight(this);
+        }
+
+        /// <summary>
+        /// After a change of the lamp's values or the day light.
+        /// </summary>
+        public void ApplyToUnityLight()
+        {
+            if (!_unityLight)
+                _unityLight = GetComponent<Light>();
+            Lamp.ApplyTo(_unityLight);
         }
 
         /// <summary>
