@@ -2,7 +2,7 @@
   "dependencies": {
     "com.coplaydev.unity-mcp": "https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main",
     "com.domybest.mybox": "https://github.com/Deadcows/MyBox.git",
-    "com.gothic.core.binaries": "https://github.com/Gothic-Unity-Project/binary-dependencies.git?path=/Core",
+    "com.gothic.core.binaries": "file:../../binary-dependencies-packed-items/Core",
     "com.gustavopsantos.reflex": "https://github.com/gustavopsantos/reflex.git?path=/Assets/Reflex/#12.0.1",
     "com.tyroonis.xr.linuxopenxr": "https://github.com/tyroonis/UnityVR-Linux.git#upm/v0.3.3",
     "com.unity.ai.inference": "2.6.0",

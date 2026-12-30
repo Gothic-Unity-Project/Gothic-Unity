@@ -27,11 +27,10 @@
       "hash": "b3cbe94fbc353815106b8286b99fff93043bf78a"
     },
     "com.gothic.core.binaries": {
-      "version": "https://github.com/Gothic-Unity-Project/binary-dependencies.git?path=/Core",
+      "version": "file:../../binary-dependencies-packed-items/Core",
       "depth": 0,
-      "source": "git",
-      "dependencies": {},
-      "hash": "78a7715a0e106d32df45fa674e8fc46342a4e1e9"
+      "source": "local",
+      "dependencies": {}
     },
     "com.gustavopsantos.reflex": {
       "version": "https://github.com/gustavopsantos/reflex.git?path=/Assets/Reflex/#12.0.1",
