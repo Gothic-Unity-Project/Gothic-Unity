@@ -58,7 +58,7 @@ half3 GothicClampLight(half3 light)
     return min(light, 1.0);
 }
 
-// Objects and plants: sun (shadowed) + ambient, both occluded - SunAndAmbientDiffuse per pixel.
+// Objects and plants: sun (shadowed) + ambient, both occluded, per pixel.
 half3 GothicSunAndAmbient(half3 sunDiffuse, float3 worldPos, GothicOcclusion occlusion)
 {
     return saturate(sunDiffuse * GothicSunShadow(worldPos) * occlusion.direct + _AmbientColor * occlusion.indirect);

@@ -97,13 +97,7 @@ half SunNdotL(float3 normal)
     return lerp(0.5, saturate(dot(normal, -_SunDirection)), _SunHorizonFade);
 }
 
-half3 SunAndAmbientDiffuse(float3 normal, half3 vertexShadowmap)
-{
-    half diffuseDot = SunNdotL(normal);
-    return saturate(diffuseDot * _SunColor * vertexShadowmap + _AmbientColor);
-}
-
-// The sun's part of SunAndAmbientDiffuse - per vertex; the fragment adds the ambient after the sun's shadow
+// The sun's part of the light - per vertex; the fragment adds the ambient after the sun's shadow
 // (GothicSunAndAmbient in GothicShadows.hlsl).
 half3 SunDiffuse(float3 normal, half3 vertexShadowmap)
 {
