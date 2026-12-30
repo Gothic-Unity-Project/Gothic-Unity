@@ -185,8 +185,10 @@ namespace Gothic.Core.Services.World
             }
 
             var rendererLights = _lightsPerRenderer[renderer];
-            // The shader takes 32 lights (16 on plants): the shadow casting ones first, then the closest. In slot order
-            // a big world chunk (Khorinis' market) didn't get the lamps right above it.
+            // The shader takes 32 lights (16 on plants): the closest first - in slot order a big world chunk (Khorinis'
+            // market) didn't get the lamps right above it. Shadow casting ones last: the pool skips them (URP lights
+            // them), their entries pushed other lamps out (dark patches). Not dropped: without URP light shadows the
+            // pool does light them.
             if (rendererLights.Count > _maxAffectingLights)
             {
                 var center = renderer.bounds.center;
@@ -194,7 +196,7 @@ namespace Gothic.Core.Services.World
                 {
                     var aShadow = _shadowLights.Contains(a);
                     if (aShadow != _shadowLights.Contains(b))
-                        return aShadow ? -1 : 1;
+                        return aShadow ? 1 : -1;
                     return (a.CachedPosition - center).sqrMagnitude.CompareTo((b.CachedPosition - center).sqrMagnitude);
                 });
             }
@@ -991,7 +993,7 @@ namespace Gothic.Core.Services.World
                 _lightPositionsAndAttenuation[light.Index] = GetSlotPositionAndAttenuation(light);
                 _isUploadDirty = true;
             }
-            // Its renderers re-sort their lights (UpdateRenderer: shadow casting ones first).
+            // Its renderers re-sort their lights (UpdateRenderer: shadow casting ones last).
             foreach (var renderer in light.AffectedRenderers)
                 if (renderer != null)
                     _dirtiedMeshes.Add(renderer);
