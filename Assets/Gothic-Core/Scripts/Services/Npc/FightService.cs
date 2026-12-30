@@ -86,6 +86,7 @@ namespace Gothic.Core.Services.Npc
             // Scripts (B_KillNpc), drowning and damage zones kill with or without the combat system.
             GlobalEventDispatcher.HitPointsDepleted.AddListener(OnHitPointsDepleted);
             GlobalEventDispatcher.LoadGameStart.AddListener(OnLoadGameStart);
+            GlobalEventDispatcher.WorldSceneLoaded.AddListener(OnWorldSceneLoaded);
 
             if (!_configService.Dev.EnableCombatSystem)
                 return;
@@ -132,7 +133,7 @@ namespace Gothic.Core.Services.Npc
             if (npc?.Vob == null || npc.Props.BodyState == VmGothicEnums.BodyState.BsDead || IsHeroInGodMode(npc))
                 return;
 
-            var hitPoints = npc.Vob.GetAttribute((int)NpcAttribute.HitPoints) - damage;
+            var hitPoints = npc.GetAttribute(NpcAttribute.HitPoints) - damage;
             _npcService.SetAttribute(npc, NpcAttribute.HitPoints, hitPoints);
             Logger.Log($"[FightService] {npc.Instance.GetName(NpcNameSlot.Slot0)} fall damage {damage} -> HP {hitPoints}", LogCat.Fight);
 
@@ -556,6 +557,20 @@ namespace Gothic.Core.Services.Npc
             _contextInteractionService.UnlockPlayer(PlayerLocks.Knockout | PlayerLocks.Death);
         }
 
+        private void OnWorldSceneLoaded()
+        {
+            _knockoutDomain.LayLoadedHeroDown(_npcService.GetHeroContainer());
+        }
+
+        /// <summary>
+        /// Called by WorldScene once the world is visible: a hero loaded knocked out lies until his recovery time is
+        /// over.
+        /// </summary>
+        public void OnWorldReady()
+        {
+            _knockoutDomain.StartLoadedHeroKnockout(_npcService.GetHeroContainer());
+        }
+
         private bool IsInCurrentDialog(NpcContainer npc)
         {
             var dialogs = _gameStateService.Dialogs;
@@ -682,7 +697,7 @@ namespace Gothic.Core.Services.Npc
             Logger.Log($"[DropWeapon] removed '{weapon.Name}' from packed inventory", LogCat.Fight);
 
             // Remove weapon mesh from hand slot so NPC doesn't visually hold it after knockout/death
-            var handSlotName = DrawWeapon.GetHandSlotName(fightMode);
+            var handSlotName = fightMode.GetHandSlotName();
             var handGo = npc.Go.FindChildRecursively(handSlotName);
             if (handGo != null && handGo.transform.childCount > 0)
             {

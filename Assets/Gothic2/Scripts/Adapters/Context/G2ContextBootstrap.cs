@@ -18,6 +18,7 @@ namespace Gothic.G2.Adapters.Context
     public class G2ContextBootstrap : AbstractContextBootstrap
     {
         [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly ContextSaveLayoutService _contextSaveLayoutService;
         [Inject] private readonly ContextMeleeDamageRuleService _contextMeleeDamageRuleService;
         [Inject] private readonly ContextRangedCombatService _contextRangedCombatService;
         [Inject] private readonly ContextSoundRangeService _contextSoundRangeService;
@@ -35,6 +36,7 @@ namespace Gothic.G2.Adapters.Context
                 return;
 
             _contextGameVersionService.SetImpl(new G2ContextService().Inject());
+            _contextSaveLayoutService.SetImpl(new G2SaveLayoutService());
             _contextMeleeDamageRuleService.SetImpl(new G2MeleeDamageRule().Inject());
             _contextRangedCombatService.SetImpl(new G2RangedCombatService().Inject());
 

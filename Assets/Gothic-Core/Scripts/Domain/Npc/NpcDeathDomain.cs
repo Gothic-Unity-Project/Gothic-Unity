@@ -61,7 +61,7 @@ namespace Gothic.Core.Domain.Npc
         {
             // Dead is 0 hit points like the engine (OpenGothic Npc::finishingMove / C_Kill: hit points -max) - a
             // finished off NPC kept the knockout's 1 HP.
-            if (dead.Vob.GetAttribute((int)NpcAttribute.HitPoints) > 0)
+            if (dead.GetAttribute(NpcAttribute.HitPoints) > 0)
             {
                 _npcService.SetAttribute(dead, NpcAttribute.HitPoints, 0);
             }
@@ -135,7 +135,7 @@ namespace Gothic.Core.Domain.Npc
                         vm.Call(zsDeadLoopSym.Index);
                 }
 
-                _npcService.SyncHeroInstanceToVob();
+                _npcService.AnnounceHeroAttributes();
                 Logger.Log($"[FightService.OnNpcDied] ZS_Dead complete: {dead.GetName(NpcNameSlot.Slot0)}" +
                            $"{(zsDeadLoopSym != null ? " (+ ZS_Dead_Loop)" : "")}", LogCat.Npc);
             }

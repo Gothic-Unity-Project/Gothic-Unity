@@ -228,7 +228,7 @@ namespace Gothic.Core.Services.Player
             if (HeroContainer?.Vob == null)
                 return;
 
-            var hitPoints = HeroContainer.Vob.GetAttribute((int)NpcAttribute.HitPoints);
+            var hitPoints = HeroContainer.GetAttribute(NpcAttribute.HitPoints);
             if (hitPoints <= 0)
             {
                 // Dead (drowned or killed under water): a hero brought back starts the count over.

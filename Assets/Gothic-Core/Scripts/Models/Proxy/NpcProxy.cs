@@ -50,15 +50,22 @@ namespace Gothic.Core.Models.Proxy
         public NpcProxy(IVirtualObject vob) : base(vob)
         {
             this.Inject();
-                
-            if (vob.Ai == null)
+            EnsureAi();
+        }
+
+        /// <summary>
+        /// Gothic's saves have no AI object for NPCs which were never inserted, and neither have we when we leave a
+        /// world (SaveGameNpcLayoutDomain.ToNeverInsertedLayout). A running NPC needs one. An existing one is kept.
+        /// </summary>
+        public void EnsureAi()
+        {
+            if (Ai != null)
+                return;
+
+            Ai = new AiHuman
             {
-                vob.Ai = new AiHuman
-                {
-                    WalkMode = (int)VmGothicEnums.WalkMode.Walk
-                };
-            }
-            
+                WalkMode = (int)VmGothicEnums.WalkMode.Walk
+            };
         }
 
         private void InitNew(int npcIndex)
@@ -84,13 +91,7 @@ namespace Gothic.Core.Models.Proxy
             AddSlot().Name = Constants.SlotHelmet;
             AddSlot().Name = Constants.SlotTorso;
 
-            for (var i = 0; i < _vmService.TalentsMax; i++)
-            {
-                AddTalent(new Talent
-                {
-                    Type = i
-                });
-            }
+            this.SetTalentsByType(new ITalent[_vmService.TalentsMax]);
         }
 
         /// <summary>
@@ -118,6 +119,8 @@ namespace Gothic.Core.Models.Proxy
             Lp = instance.Lp;
             Guild = instance.Guild;
             FightTactic = instance.FightTactic;
+            // NPC_FLAG_IMMORTAL etc. Scripts change them at runtime (e.g. an NPC becomes mortal after a quest).
+            Flags = instance.Flags;
 
             for (var i = 0; i < Enum.GetNames(typeof(DamageType)).Length; i++)
                 SetProtection(i, instance.GetProtection((DamageType)i));
@@ -128,9 +131,10 @@ namespace Gothic.Core.Models.Proxy
             for (var i = 0; i < Enum.GetNames(typeof(NpcMissionSlot)).Length; i++)
                 SetMission(i, instance.GetMission((NpcMissionSlot)i));
 
-            // Hit chances are only stored in G2 save games.
+            // Hit chances are only stored in G2 save games. They start with 1H there, the scripts' array has the unused
+            // NPC_TALENT_UNKNOWN in front.
             for (var i = 0; i < HitChance.Count; i++)
-                SetHitChance(i, instance.GetHitChance((NpcTalent)i));
+                SetHitChance(i, instance.GetHitChance(NpcTalent.OneHanded + i));
 
             // Monsters have a start AI state instead of a routine. 0 means none.
             StartAiState = instance.StartAiState > 0
@@ -149,6 +153,7 @@ namespace Gothic.Core.Models.Proxy
             instance.Lp = Lp;
             instance.Guild = Guild;
             instance.FightTactic = FightTactic;
+            instance.Flags = Flags;
             if (!string.IsNullOrEmpty(ScriptWaypoint))
                 instance.Wp = ScriptWaypoint;
 
@@ -162,7 +167,7 @@ namespace Gothic.Core.Models.Proxy
                 instance.SetMission((NpcMissionSlot)i, GetMission(i));
 
             for (var i = 0; i < HitChance.Count; i++)
-                instance.SetHitChance((NpcTalent)i, GetHitChance(i));
+                instance.SetHitChance(NpcTalent.OneHanded + i, GetHitChance(i));
 
             var startAiState = _gameStateService.GothicVm.GetSymbolByName(StartAiState);
             if (startAiState != null)

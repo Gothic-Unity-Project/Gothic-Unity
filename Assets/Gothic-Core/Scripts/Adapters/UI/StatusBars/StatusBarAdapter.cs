@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Gothic.Core.Adapters.Npc;
 using Gothic.Core.Const;
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Npc;
@@ -240,13 +241,13 @@ namespace Gothic.Core.Adapters.UI.StatusBars
 
             if (_statusType == StatusType.Health)
             {
-                _numbersValue = owner.Vob.GetAttribute((int)NpcAttribute.HitPoints);
-                _numbersMax = owner.Vob.GetAttribute((int)NpcAttribute.HitPointsMax);
+                _numbersValue = owner.GetAttribute(NpcAttribute.HitPoints);
+                _numbersMax = owner.GetAttribute(NpcAttribute.HitPointsMax);
             }
             else if (_statusType == StatusType.Mana)
             {
-                _numbersValue = owner.Vob.GetAttribute((int)NpcAttribute.Mana);
-                _numbersMax = owner.Vob.GetAttribute((int)NpcAttribute.ManaMax);
+                _numbersValue = owner.GetAttribute(NpcAttribute.Mana);
+                _numbersMax = owner.GetAttribute(NpcAttribute.ManaMax);
             }
             else
             {

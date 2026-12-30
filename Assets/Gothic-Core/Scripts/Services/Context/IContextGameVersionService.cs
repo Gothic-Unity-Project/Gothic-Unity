@@ -18,5 +18,11 @@ namespace Gothic.Core.Services.Context
         /// animations only in the .msb.
         /// </summary>
         bool PrefersCompiledModelScript { get; }
+
+        /// <summary>
+        /// End of the rain until its first random roll (0...1 of the sky's day, which starts at noon). Known from
+        /// original saves: G1 17:30, G2 18:00.
+        /// </summary>
+        float DefaultRainEnd { get; }
     }
 }

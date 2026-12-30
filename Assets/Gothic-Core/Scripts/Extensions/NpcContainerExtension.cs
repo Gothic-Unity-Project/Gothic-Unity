@@ -4,11 +4,23 @@ using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
 using Gothic.Core.Services;
 using UnityEngine;
+using ZenKit.Daedalus;
 
 namespace Gothic.Core.Extensions
 {
     public static class NpcContainerExtension
     {
+        /// <summary>
+        /// Attributes, protections, level, experience and learn points live in the Daedalus instance only: scripts write
+        /// them there without telling us (hero.attribute[ATR_STRENGTH] at teachers). The VOB has the same fields, but it's
+        /// the save game's copy: filled on saving and on leaving a world (SaveGameNpcDomain.FlushInstanceToVob),
+        /// outdated in between - don't read it while playing.
+        /// </summary>
+        public static int GetAttribute(this NpcContainer npc, NpcAttribute attribute)
+        {
+            return npc.Instance.GetAttribute(attribute);
+        }
+
         /// <summary>
         /// Who a hit, knockout or kill counts for: what the hero's summon does counts as the hero's (ZS_Unconscious
         /// checks C_NpcIsHero(other): Buster's admission duel didn't go on after the hero's goblins beat him,
@@ -85,6 +97,16 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// A monster which fights with its fists (fight mode Fist) but holds a weapon: goblins and skeletons after
+        /// Npc_SetToFightMode. The weapon is only for the looks, it's in the inventory but not equipped. Like in Gothic
+        /// it's in the VOB's ZS_RIGHTHAND slot - at runtime we put nothing else in there.
+        /// </summary>
+        public static bool HasFistModeWeapon(this NpcContainer npc)
+        {
+            return npc?.Vob?.FindSlot(Constants.SlotRightHand) is { Used: true };
+        }
+
+        /// <summary>
         /// Asleep in bed (ZS_Sleep, G1's ZS_Babe_Sleep/ZS_Sleeper) or by the sleep spell (ZS_MagicSleep).
         /// </summary>
         public static bool IsAsleep(this NpcContainer npc)
@@ -117,7 +139,7 @@ namespace Gothic.Core.Extensions
                 if ((damageTypeMask & (1 << i)) == 0)
                     continue;
 
-                var protection = target.Vob.GetProtection(i);
+                var protection = target.Instance.GetProtection((DamageType)i);
                 if (protection < 0)
                     continue;
 

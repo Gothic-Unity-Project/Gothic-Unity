@@ -82,6 +82,16 @@ namespace Gothic.Core.Extensions
             return Path.GetFileNameWithoutExtension(worldFileName.Replace('\\', '/')).ToUpperInvariant();
         }
 
+        /// <summary>
+        /// Gothic's path of a world below _work/data/worlds, as in SAVEHDR.SAV: upper case, backslash, .ZEN
+        /// (NewWorld/NewWorld.zen -> NEWWORLD\NEWWORLD.ZEN, World.zen -> WORLD.ZEN).
+        /// </summary>
+        public static string ToGothicWorldPath(this string relativeWorldPath)
+        {
+            var path = relativeWorldPath.Replace('/', '\\').Trim('\\').ToUpperInvariant();
+            return path.EndsWith(".ZEN", StringComparison.Ordinal) ? path : path + ".ZEN";
+        }
+
         public static bool EqualsIgnoreCase(this string self, string other)
         {
             if (self == null)

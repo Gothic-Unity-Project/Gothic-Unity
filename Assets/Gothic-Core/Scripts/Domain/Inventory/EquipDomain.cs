@@ -47,8 +47,7 @@ namespace Gothic.Core.Domain.Inventory
         /// TRUE for equips coming from Daedalus externals (EquipItem, Mdl_SetVisualBody). They run *inside* an instance
         /// initialization - calling on_equip there nests a VM call into the running constructor (e.g. with GlobalHero
         /// not set yet). A failing nested call aborted the whole constructor: PC_Rockefeller lost all talents and
-        /// items. The functions run next frame instead. Save/load: that's before saved attributes are restored, which
-        /// overwrite them.
+        /// items. The functions run next frame instead. An NPC from a save skips them, see RunItemFunction().
         /// </param>
         public void EquipItemWithEffects(NpcInstance npc, ItemInstance item, bool deferItemFunctions = false)
         {
@@ -158,30 +157,27 @@ namespace Gothic.Core.Domain.Inventory
             _armorMeshBuilder.DestroyWeaponMesh(npc, equipped);
         }
 
-        /// <summary>
-        /// Dual write (vob + instance) like ExtNpcChangeAttribute, otherwise CopyFromInstanceData would restore old
-        /// values.
-        /// </summary>
         private static void ApplyItemProtection(NpcInstance npc, ItemInstance item, int sign)
         {
-            // The Vob can be missing while the NPC's instance is still being initialized. The instance is the source
-            // then (NpcProxy.CopyFromInstanceData copies it over afterward).
-            var vob = npc.GetUserData()?.Vob;
             for (var i = 0; i < Enum.GetNames(typeof(DamageType)).Length; i++)
             {
                 var delta = item.GetProtection((DamageType)i);
                 if (delta == 0)
                     continue;
 
-                var newValue = npc.GetProtection((DamageType)i) + sign * delta;
-                npc.SetProtection((DamageType)i, newValue);
-                vob?.SetProtection(i, newValue);
+                npc.SetProtection((DamageType)i, npc.GetProtection((DamageType)i) + sign * delta);
             }
         }
 
         private void RunItemFunction(NpcInstance npc, ItemInstance item, int function, bool defer)
         {
             if (function <= 0)
+                return;
+
+            // The constructor of an NPC from a save is running: the saved values hold the item's effect already (Jora's
+            // sword gave +10 1H with every load).
+            var container = npc.GetUserData();
+            if (container is { IsInstanceInitialized: false, Vob: { IsRestored: true } })
                 return;
 
             if (!defer)
