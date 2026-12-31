@@ -52,6 +52,10 @@ namespace Gothic.Core.Services.Npc
         private const float _ladderLinkWidth = 0.6f;
         private const float _ladderMatchDistance = 1.5f;
 
+        // The default (0) lets a rebuild take every worker thread. The main thread then waits for its own jobs, which
+        // stuttered every 30 m the hero walked. With one worker the NavMesh is ready a bit later instead.
+        private const uint _maxBuildWorkers = 1;
+
         private NavMeshBuildSettings _settings;
         private bool _hasSettings;
         private NavMeshData _data;
@@ -402,6 +406,7 @@ namespace Gothic.Core.Services.Npc
             _settings.agentHeight = _agentHeight;
             _settings.agentClimb = stepHeight > 0f ? stepHeight : _defaultStepHeight;
             _settings.agentSlope = slideAngle > 0f ? Mathf.Min(slideAngle, 60f) : _defaultSlideAngle;
+            _settings.maxJobWorkers = _maxBuildWorkers;
             _hasSettings = true;
 
             Logger.Log($"[NpcNavMesh] Agent: climb={_settings.agentClimb:F2} m, slope={_settings.agentSlope:F0} deg " +
