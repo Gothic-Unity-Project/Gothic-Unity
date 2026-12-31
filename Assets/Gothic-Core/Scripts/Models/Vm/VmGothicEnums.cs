@@ -230,6 +230,7 @@ namespace Gothic.Core.Models.Vm
             ItemBurn = 1 << 10, // can be burnt (i.e. torch)
             ItemMission = 1 << 12, // mission item
             ItemMulti = 1 << 21, // is multi
+            ItemNFocus = 1 << 23, // can't be focused (engine flag, set on equipped items of an NPC in a save game)
             ItemTorch = 1 << 28, // use like a torch
             ItemThrow = 1 << 29, // item can be thrown
             ItemActive = 1 << 30, // equipped (engine flag, set on oCNpc inventory items of a save game)
@@ -285,17 +286,19 @@ namespace Gothic.Core.Models.Vm
         }
 
         /// <summary>
-        /// Used for INpc.FightMode
+        /// Used for INpc.FightMode. Gothic's own numbers, as in its saves (fightMode). Dagger is unused: no G1/G2 item
+        /// has ITEM_DAG, daggers are one-handed swords.
         /// </summary>
         public enum WeaponState
         {
-            NoWeapon,
-            Fist,
-            W1H,
-            W2H,
-            Bow,
-            CBow,
-            Mage
+            NoWeapon = 0,
+            Fist = 1,
+            Dagger = 2,
+            W1H = 3,
+            W2H = 4,
+            Bow = 5,
+            CBow = 6,
+            Mage = 7
         }
 
         /// <summary>

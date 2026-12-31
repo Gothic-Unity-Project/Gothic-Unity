@@ -47,8 +47,8 @@ namespace Gothic.Core.Models.Container
 
         /// <summary>
         /// Current state of a mob (Gothic's oCMobInter state), e.g. a wheel is turned, a door is open. Starts with 0,
-        /// -1 while an NPC leaves it. Gothic's save format has no field for it (the VOB's State is stateNum, the number
-        /// of states): MobStatesSaveSection saves it.
+        /// -1 while an NPC leaves it. Not saved, like in Gothic: a loaded game starts with 0 again (the VOB's State
+        /// is stateNum, the number of states).
         /// </summary>
         public int MobState;
 

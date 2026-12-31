@@ -190,6 +190,21 @@ namespace Gothic.Core.Extensions
         }
 
         /// <summary>
+        /// Gothic's zCVob.nextOnTimer value for "no timer pending" (FLT_MAX). Original saves write it on every VOB.
+        /// </summary>
+        public const float NoTimer = float.MaxValue;
+
+        /// <summary>
+        /// A VOB's timer (e.g. a zCTriggerList's next target) is pending: 0 &lt; NextOnTimer &lt; NoTimer.
+        /// NoTimer is Gothic's value and ZenKit's default. 0 means "none" too, Gothic never writes it.
+        /// </summary>
+        public static bool IsTimerPending(this IVirtualObject vob)
+        {
+            var timer = vob.NextOnTimer;
+            return timer > 0f && timer < NoTimer;
+        }
+
+        /// <summary>
         /// A visual name is either extracted from Visual.Name or Name of VOB itself.
         /// </summary>
         public static string GetVisualName([CanBeNull] this IVirtualObject vob)

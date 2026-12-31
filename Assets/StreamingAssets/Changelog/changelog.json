@@ -34,6 +34,30 @@
   ],
   "releases": [
     {
+      "id": "1.0.0",
+      "title": { "en": "The Barrier Falls", "de": "Die Barriere fällt" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Savegames work between Gothic classic games and Gothic Unity: Start in the original Gothic, play on in VR, and go back whenever you like.",
+              "de": "Speicherstände funktionieren zwischen Gothic Classic und Gothic Unity: Fang im originalen Gothic an, spiel in VR weiter und kehr zurück, wann du willst."
+            }
+          ]
+        },
+        {
+          "category": "faster",
+          "entries": [
+            {
+              "en": "Worlds load faster, most of all the big ones in Gothic 2 down by 5-10 seconds.",
+              "de": "Welten laden schneller, vor allem Gothic 2 und große Mods. Ca. 5-10 Sekunden schneller."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "0.4.0",
       "date": "2026-12",
       "title": { "en": "From the Colony to Irdorath", "de": "Von der Kolonie bis nach Irdorath" },

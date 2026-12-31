@@ -66,7 +66,7 @@ namespace Gothic.Core.Adapters.Npc
 
             // Killed by startup scripts before its mesh was created (e.g. Nek in G1), or died before a save game was
             // written (or before we left the world): it lies dead from the start.
-            var spawnHp = Vob.GetAttribute((int)NpcAttribute.HitPoints);
+            var spawnHp = NpcData.GetAttribute(NpcAttribute.HitPoints);
             if (spawnHp <= 0 || Properties.IsDead)
             {
                 Properties.BodyState = VmGothicEnums.BodyState.BsDead;
@@ -856,7 +856,9 @@ namespace Gothic.Core.Adapters.Npc
 
             // CurrentItem handling
             _npcService.RemoveUsedItemFromHand(NpcData);
-            if (Properties.CurrentItem != -1)
+            // A goblin's or skeleton's weapon isn't put away, it's part of its looks.
+            var hasFistModeWeapon = NpcData.HasFistModeWeapon();
+            if (Properties.CurrentItem != -1 && !hasFistModeWeapon)
             {
                 // If NPC had an item in its hands, we need to remove the mesh.
                 var leftHand = gameObject.FindChildRecursively("ZS_LEFTHAND");
@@ -878,7 +880,8 @@ namespace Gothic.Core.Adapters.Npc
                     }
                 }
             }
-            Properties.CurrentItem = -1;
+            if (!hasFistModeWeapon)
+                Properties.CurrentItem = -1;
 
             // Reset "currently" used item
 

@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gothic.Core.Const;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Models.Vm;
-using Gothic.Core.Models.Vob;
 using Gothic.Core.Services;
 using Gothic.Core.Services.Caches;
 using Gothic.Core.Services.Context;
+using Gothic.Core.Services.Vm;
+using JetBrains.Annotations;
 using Reflex.Attributes;
 using ZenKit.Daedalus;
 using ZenKit.Vobs;
@@ -22,77 +24,160 @@ namespace Gothic.Core.Domain.SaveGames
     /// </summary>
     public class SaveGameNpcDomain
     {
-        // Original Gothic stores a fixed amount of AiVars: G1=50, G2=100.
-        private const int _aiVarCountG1 = 50;
-        private const int _aiVarCountG2 = 100;
-
         // States which don't continue after loading (upper case).
         private static readonly HashSet<string> _notContinuedStates = new() { "ZS_TALK" };
 
         [Inject] private readonly GameStateService _gameStateService;
-        [Inject] private readonly ContextGameVersionService _contextGameVersionService;
+        [Inject] private readonly ContextSaveLayoutService _saveLayoutService;
         [Inject] private readonly VmCacheService _vmCacheService;
+        [Inject] private readonly VmService _vmService;
 
-        private int AiVarCount => _contextGameVersionService.IsGothic1() ? _aiVarCountG1 : _aiVarCountG2;
+        private readonly SaveGameInventoryDomain _inventoryDomain = new SaveGameInventoryDomain().Inject();
+        private readonly SaveGameOverlayDomain _overlayDomain = new SaveGameOverlayDomain().Inject();
 
 
         /// <summary>
-        /// Copy everything Daedalus changes at runtime into the VOB, which is written into the save game.
+        /// Copy everything Daedalus changes at runtime into the VOB, which is written into the save game. The
+        /// inventory follows in Gothic's layout (equipped items as item objects): saveScope undoes it after saving,
+        /// without one (we leave the world) it stays until the next visit.
         /// </summary>
-        public void FlushInstanceToVob(NpcContainer npc)
+        public void FlushInstanceToVob(NpcContainer npc, [CanBeNull] GothicSaveLayoutScope saveScope)
         {
             if (npc.Instance == null || npc.Vob == null)
                 return;
 
             npc.Vob.CopyStatsFromInstance(npc.Instance);
             FlushAiVars(npc);
-            FlushEquipment(npc);
+            FlushScriptWaypoint(npc);
+
+            var undoInventory = _inventoryDomain.ToGothicLayout(npc);
+            saveScope?.AddUndoStep(undoInventory);
+            var undoOverlays = _overlayDomain.AddTalentOverlays(npc);
+            saveScope?.AddUndoStep(undoOverlays);
+        }
+
+        /// <summary>
+        /// Gothic keeps the waypoint of the routine in every NPC (far ones too, they're placed there when loading).
+        /// AiHandler sets it when a routine starts: NPCs which never ran their AI get the current routine's one.
+        /// A monster without routine keeps its spot from Wld_InsertNpc, like in Gothic's saves (SPAWN_MOLERAT02_SPAWN01).
+        /// </summary>
+        private static void FlushScriptWaypoint(NpcContainer npc)
+        {
+            if (npc.Vob.Player || !string.IsNullOrEmpty(npc.Vob.ScriptWaypoint))
+                return;
+
+            var waypoint = npc.Props?.RoutineCurrent?.Waypoint;
+            if (string.IsNullOrEmpty(waypoint))
+                waypoint = npc.Instance.Wp;
+            if (string.IsNullOrEmpty(waypoint))
+                waypoint = npc.Props?.CurrentWayPoint?.Name ?? npc.Props?.CurrentFreePoint?.Name;
+            if (!string.IsNullOrEmpty(waypoint))
+                npc.Vob.ScriptWaypoint = waypoint;
         }
 
         /// <summary>
         /// NPCs from a save game still need their instance constructor (name, voice, visuals, damage aren't saved).
-        /// The constructor also writes into the VOB (CreateInvItems, Npc_SetTalent*, attributes), which would double
-        /// inventories and reset progress. We keep the saved VOB values and copy them into the instance afterward.
+        /// The constructor also writes into the VOB (CreateInvItems, Npc_SetTalent*, attributes, the armor's
+        /// protection), which would double inventories and reset progress. We keep the saved VOB values and copy them
+        /// into the instance afterward.
         /// </summary>
         public void InitInstanceFromSave(NpcContainer npc, Action initInstance)
         {
             var vob = npc.Vob;
-            SplitPackedInventoryAfterLoad(vob);
+            var equippedNames = _inventoryDomain.ToRuntimeLayout(vob);
 
             var packed = vob.Packed.ToArray();
-            var talents = vob.Talents
-                .Select(i => new Talent { Type = i.Type, Value = i.Value, Skill = i.Skill })
-                .ToList();
+            var talents = ReadTalentsByType(vob);
             var attributes = vob.Attributes.ToArray();
+            var protection = vob.Protection.ToArray();
             var level = vob.Level;
             var xp = vob.Xp;
             var xpNextLevel = vob.XpNextLevel;
             var lp = vob.Lp;
+            var overlays = _overlayDomain.GetOverlaysToRestore(vob);
 
             initInstance();
+            npc.IsInstanceInitialized = true;
 
             for (var i = 0; i < packed.Length; i++)
                 vob.SetPacked(i, packed[i]);
-            vob.ClearTalents();
-            talents.ForEach(i => vob.AddTalent(i));
+            ReleaseLootedFistModeWeapon(npc);
+            vob.SetTalentsByType(talents);
             for (var i = 0; i < attributes.Length; i++)
                 vob.SetAttribute(i, attributes[i]);
+            for (var i = 0; i < protection.Length; i++)
+                vob.SetProtection(i, protection[i]);
             vob.Level = level;
             vob.Xp = xp;
             vob.XpNextLevel = xpNextLevel;
             vob.Lp = lp;
+            SaveGameOverlayDomain.RestoreOverlays(npc, overlays);
 
             vob.CopyStatsToInstance(npc.Instance);
             RestoreAiVars(npc);
 
             // The constructor equipped its default items (EquipItem).
-            RestoreEquipment(npc);
+            RestoreEquipment(npc, equippedNames);
+
+            if (vob.Player)
+                SheatheHeroWeapon(npc);
 
             // Npc_IsDead() checks the body state, which isn't part of a save game.
             if (npc.Instance.GetAttribute(NpcAttribute.HitPoints) <= 0)
                 npc.Props.BodyState = VmGothicEnums.BodyState.BsDead;
             else
                 ContinueSavedState(npc);
+        }
+
+        /// <summary>
+        /// The hero's hands are empty after loading: he isn't armed anymore, whatever he had drawn (weapon, fists,
+        /// magic). NPCs would react to a weapon nobody sees.
+        /// </summary>
+        private void SheatheHeroWeapon(NpcContainer hero)
+        {
+            var weapon = SaveGameInventoryDomain.GetDrawnWeapon(hero);
+            hero.Vob.FightMode = (int)VmGothicEnums.WeaponState.NoWeapon;
+            if (weapon == null)
+                return;
+
+            var weaponName = _gameStateService.GothicVm.GetSymbolByIndex(weapon.Index)?.Name;
+            if (weaponName != null)
+                GlobalEventDispatcher.HeroLoadedWithDrawnWeapon.Invoke(weaponName);
+        }
+
+        /// <summary>
+        /// Original saves store unset talents as empty objects which keep their positions. Depending on the ZenKit
+        /// version, they are skipped (the list shrinks) or come back as Type 0. We put every talent at index == type,
+        /// like a new NPC has them (NpcProxy). Gaps are null.
+        /// </summary>
+        private ITalent[] ReadTalentsByType(INpc vob)
+        {
+            var saved = new List<ITalent>();
+            for (var i = 0; i < vob.TalentCount; i++)
+            {
+                // Null for an empty talent with newer ZenKit versions (not annotated as nullable in all of them).
+                var talent = vob.GetTalent(i);
+                if (talent != null && talent.Type > 0)
+                    saved.Add(new Talent { Type = talent.Type, Value = talent.Value, Skill = talent.Skill });
+            }
+
+            var count = Math.Max(_vmService.TalentsMax, vob.TalentCount);
+            if (saved.Count > 0)
+                count = Math.Max(count, saved.Max(i => i.Type) + 1);
+
+            var talents = new ITalent[count];
+            var hasDuplicate = false;
+            foreach (var talent in saved)
+            {
+                hasDuplicate |= talents[talent.Type] != null;
+                talents[talent.Type] = talent;
+            }
+
+            if (hasDuplicate)
+                Logger.LogWarning($"[SaveGame] {vob.Name} has a talent type more than once. Keeping the last one.",
+                    LogCat.Loading);
+
+            return talents;
         }
 
         /// <summary>
@@ -140,17 +225,19 @@ namespace Gothic.Core.Domain.SaveGames
         /// </summary>
         public void RestoreTargets(IReadOnlyCollection<NpcContainer> npcs)
         {
+            // Never inserted NPCs (far, position 0) aren't in any fight and would share their key.
             var npcByVob = new Dictionary<(string, System.Numerics.Vector3), NpcContainer>();
             foreach (var npc in npcs)
             {
-                if (npc.Vob != null)
+                if (npc.Vob != null && npc.Vob.Position != System.Numerics.Vector3.Zero)
                     npcByVob[(npc.Vob.Name, npc.Vob.Position)] = npc;
             }
 
             foreach (var npc in npcs)
             {
                 var enemy = npc.Vob is { IsRestored: true } ? npc.Vob.Enemy : null;
-                if (enemy == null || !npcByVob.TryGetValue((enemy.Name, enemy.Position), out var target))
+                if (enemy == null || enemy.Position == System.Numerics.Vector3.Zero ||
+                    !npcByVob.TryGetValue((enemy.Name, enemy.Position), out var target))
                     continue;
 
                 npc.Props.TargetNpc = target.Instance;
@@ -161,61 +248,55 @@ namespace Gothic.Core.Domain.SaveGames
 
         private void FlushAiVars(NpcContainer npc)
         {
-            var aiVars = new int[AiVarCount];
+            var aiVars = new int[_saveLayoutService.AiVarCount];
             for (var i = 0; i < aiVars.Length; i++)
                 aiVars[i] = npc.Instance.GetAiVar(i);
 
-            if (!npc.Vob.TrySetAiVars(aiVars))
-                Logger.LogWarning($"[SaveGame] AiVars of {npc.Vob.Name} couldn't be written.", LogCat.Loading);
+            npc.Vob.AiVars = aiVars;
         }
 
         private void RestoreAiVars(NpcContainer npc)
         {
             var aiVars = npc.Vob.AiVars;
-            var count = Math.Min(aiVars.Length, AiVarCount);
+            var count = Math.Min(aiVars.Length, _saveLayoutService.AiVarCount);
             for (var i = 0; i < count; i++)
                 npc.Instance.SetAiVar(i, aiVars[i]);
         }
 
         /// <summary>
-        /// Our inventory lives inside the packed strings. The oCNpc item list isn't used otherwise. Like original
-        /// Gothic, it contains the equipped items with flag ITEM_ACTIVE.
+        /// The constructor put a goblin's weapon into its hand again, but the saved inventory doesn't have it anymore.
         /// </summary>
-        private void FlushEquipment(NpcContainer npc)
+        private void ReleaseLootedFistModeWeapon(NpcContainer npc)
         {
-            npc.Vob.ClearItems();
-            foreach (var equippedItem in npc.Props.EquippedItems)
-            {
-                var itemName = _gameStateService.GothicVm.GetSymbolByIndex(equippedItem.Index)?.Name;
-                if (itemName == null)
-                    continue;
+            if (!npc.HasFistModeWeapon())
+                return;
 
-                npc.Vob.AddItem(new Item
-                {
-                    Name = itemName,
-                    Instance = itemName,
-                    Amount = 1,
-                    Flags = (int)VmGothicEnums.ItemFlags.ItemActive,
-                    PhysicsEnabled = false
-                });
-            }
+            var slot = npc.Vob.FindSlot(Constants.SlotRightHand);
+            var itemName = slot.Item.Instance;
+            if (npc.Vob.Packed.Any(i => i.UnpackItems().Any(j => j.Name.EqualsIgnoreCase(itemName))))
+                return;
+
+            slot.Release();
+            npc.Props.CurrentItem = -1;
         }
 
-        private void RestoreEquipment(NpcContainer npc)
+        private void RestoreEquipment(NpcContainer npc, List<string> equippedNames)
         {
             npc.Props.EquippedItems.Clear();
-            foreach (var item in npc.Vob.Items)
+            foreach (var itemName in equippedNames)
             {
-                if ((item.Flags & (int)VmGothicEnums.ItemFlags.ItemActive) == 0)
-                    continue;
-
-                var itemData = _vmCacheService.TryGetItemData(item.Instance);
+                var itemData = _vmCacheService.TryGetItemData(itemName);
                 if (itemData == null)
                 {
-                    Logger.LogWarning($"[SaveGame] Equipped item {item.Instance} of {npc.Vob.Name} doesn't exist in " +
+                    Logger.LogWarning($"[SaveGame] Equipped item {itemName} of {npc.Vob.Name} doesn't exist in " +
                                       "scripts. Skipping.", LogCat.Loading);
                     continue;
                 }
+
+                // A goblin only holds its weapon (Npc_SetToFightMode ran in the constructor). Gothic 1 marks it as
+                // active too, our older saves had it equipped.
+                if (npc.HasFistModeWeapon() && npc.Props.CurrentItem == itemData.Index)
+                    continue;
 
                 npc.Props.EquippedItems.Add(itemData);
             }
@@ -237,67 +318,6 @@ namespace Gothic.Core.Domain.SaveGames
                 vob.PhysicsEnabled = false;
                 ClearPhysicsFlag(vob.Children);
             }
-        }
-
-        /// <summary>
-        /// G2's packed inventory reader only keeps the first item of the first category (it doesn't skip the ';'
-        /// between categories). Comma separated items in category 0 survive. Returns the original values to restore
-        /// the runtime layout after saving.
-        /// </summary>
-        public string[] FlattenPackedInventoryForSave(INpc vob)
-        {
-            if (!_contextGameVersionService.IsGothic2())
-                return null;
-
-            var original = vob.Packed.ToArray();
-            vob.SetPacked(0, original.SelectMany(i => i.UnpackItems()).PackItems(','));
-            for (var i = 1; i < original.Length; i++)
-                vob.SetPacked(i, string.Empty);
-
-            return original;
-        }
-
-        public void RestorePackedInventory(INpc vob, string[] original)
-        {
-            if (original == null)
-                return;
-
-            for (var i = 0; i < original.Length; i++)
-                vob.SetPacked(i, original[i]);
-        }
-
-        /// <summary>
-        /// Counterpart of FlattenPackedInventoryForSave(): Sort every item of a loaded G2 NPC back into its category.
-        /// </summary>
-        private void SplitPackedInventoryAfterLoad(INpc vob)
-        {
-            if (!_contextGameVersionService.IsGothic2())
-                return;
-
-            // Our runtime layout never uses category 0 (VmGothicEnums.InvCats starts with 1).
-            var packed = vob.Packed;
-            if (packed.Count == 0 || packed.Skip(1).Any(i => !string.IsNullOrEmpty(i)))
-                return;
-
-            var categories = new Dictionary<int, List<ContentItem>>();
-            foreach (var item in packed[0].UnpackItems())
-            {
-                var itemData = _vmCacheService.TryGetItemData(item.Name);
-                if (itemData == null)
-                {
-                    Logger.LogWarning($"[SaveGame] Item {item.Name} of {vob.Name} doesn't exist in scripts. Skipping.",
-                        LogCat.Loading);
-                    continue;
-                }
-
-                var category = (int)((VmGothicEnums.ItemFlags)itemData.MainFlag).ToInventoryCategory();
-                if (!categories.TryGetValue(category, out var items))
-                    categories[category] = items = new List<ContentItem>();
-                items.Add(item);
-            }
-
-            for (var i = 0; i < packed.Count; i++)
-                vob.SetPacked(i, categories.TryGetValue(i, out var items) ? items.PackItems() : string.Empty);
         }
     }
 }

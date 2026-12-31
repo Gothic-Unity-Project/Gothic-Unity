@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Gothic.Core.Adapters.Npc;
+using Gothic.Core.Const;
 using Gothic.Core.Creator;
 using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
@@ -34,6 +35,11 @@ namespace Gothic.Core.Domain.Culling
         // so a set of indices is the single source of truth (no parallel index->loader map to keep in sync).
         private readonly HashSet<int> _visibleNpcs = new();
 
+        // The VR rig applies the spawn teleport a frame after the world loaded, so the camera is at the loading screen
+        // in PostWorldCreate(). Until ApplyStatesAround() ran with the spawn point, no NPC moves to its routine
+        // waypoint: every NPC around the hero looked culled and jumped away before it was ever built.
+        private bool _isReferenceAtSpawn;
+
 
         public override void PreWorldCreate()
         {
@@ -45,6 +51,7 @@ namespace Gothic.Core.Domain.Culling
             _count = 0;
             _indexByInstance.Clear();
             _visibleNpcs.Clear();
+            _isReferenceAtSpawn = false;
         }
 
         public void AddCullingEntry(GameObject go)
@@ -76,7 +83,7 @@ namespace Gothic.Core.Domain.Culling
             if (CurrentState == State.WorldLoaded)
             {
                 CullingGroup.SetBoundingSphereCount(_count);
-                ApplyStateByDistance(index);
+                ApplyStateByDistance(index, ReferencePoint.position, _isReferenceAtSpawn);
             }
         }
 
@@ -133,10 +140,33 @@ namespace Gothic.Core.Domain.Culling
 
             // Apply the initial state for all NPCs ourselves, as CullingGroup events aren't reliable for
             // spheres which start inside the first distance band. Also handles disabled NPC culling (all visible).
+            // The camera may still be at the loading screen: nobody moves yet (ApplyStatesAround() follows).
             for (var i = 0; i < _count; i++)
             {
-                ApplyStateByDistance(i);
+                ApplyStateByDistance(i, ReferencePoint.position, false);
             }
+        }
+
+        /// <summary>
+        /// The hero arrived at the spawn point (SurroundingsBuildService): every NPC's state from there. Like
+        /// Gothic's spawn manager, unbuilt NPCs outside its range wait at their routine's waypoint, the ones inside
+        /// keep the place they were loaded at (save game) or inserted at. Once per world load.
+        /// </summary>
+        public void ApplyStatesAround(Vector3 heroPosition)
+        {
+            _isReferenceAtSpawn = true;
+            var movedCount = 0;
+            for (var i = 0; i < _count; i++)
+            {
+                ApplyStateByDistance(i, heroPosition, true);
+                var isCulled = _states[i] == ObjectState.Disabled;
+                if (isCulled && MoveToRoutineWayPoint(i, _loaders[i].Container, heroPosition))
+                    movedCount++;
+            }
+
+            Logger.Log($"[NpcCulling] States applied around the spawn point: {_visibleNpcs.Count} of {_count} NPCs " +
+                       $"awake, {movedCount} outside Gothic's spawn range placed at their routine waypoint.",
+                LogCat.Npc);
         }
 
         /// <summary>
@@ -147,24 +177,26 @@ namespace Gothic.Core.Domain.Culling
         protected override void VisibilityChanged(CullingGroupEvent evt)
         {
             if (evt.currentDistance == 0)
-                SetNpcState(evt.index, true);
+                SetNpcState(evt.index, true, ReferencePoint.position, _isReferenceAtSpawn);
             else if (evt.currentDistance >= 2)
-                SetNpcState(evt.index, false);
+                SetNpcState(evt.index, false, ReferencePoint.position, _isReferenceAtSpawn);
         }
 
-        private void ApplyStateByDistance(int index)
+        private void ApplyStateByDistance(int index, Vector3 heroPosition, bool isMoveAllowed)
         {
             if (!ConfigService.Dev.EnableNpcMeshCulling)
             {
-                SetNpcState(index, true);
+                SetNpcState(index, true, heroPosition, isMoveAllowed);
                 return;
             }
 
-            var distance = Vector3.Distance(ReferencePoint.position, _spheres[index].position) - _spheres[index].radius;
-            SetNpcState(index, distance < ConfigService.Dev.NpcCullingDistance);
+            var distance = Vector3.Distance(heroPosition, _spheres[index].position) - _spheres[index].radius;
+            SetNpcState(index, distance < ConfigService.Dev.NpcCullingDistance, heroPosition, isMoveAllowed);
         }
 
-        private void SetNpcState(int index, bool isInVisibleRange)
+        /// <param name="heroPosition">Where the hero is: NPCs culled within Gothic's spawn range stay in place.</param>
+        /// <param name="isMoveAllowed">False while the camera may not be at the hero yet.</param>
+        private void SetNpcState(int index, bool isInVisibleRange, Vector3 heroPosition, bool isMoveAllowed)
         {
             var desiredState = isInVisibleRange ? ObjectState.Enabled : ObjectState.Disabled;
             if (_states[index] == desiredState)
@@ -193,25 +225,26 @@ namespace Gothic.Core.Domain.Culling
             else
             {
                 npcData.PrefabProps?.AiHandler?.DisableNpc();
-                MoveToRoutineWayPoint(index, npcData);
+                if (isMoveAllowed)
+                    MoveToRoutineWayPoint(index, npcData, heroPosition);
                 _visibleNpcs.Remove(index);
             }
         }
 
         /// <summary>
-        /// Called when the time-based routine of an NPC changed. Culled NPCs move their culling sphere
-        /// (and lazy-loading GO) to the new scheduled waypoint, so that the world progresses while not looking.
-        /// Visible NPCs walk to their new routine spot on their own.
+        /// Called when the time-based routine of an NPC changed. Culled NPCs outside Gothic's spawn range move their
+        /// culling sphere (and lazy-loading GO) to the new scheduled waypoint, so that the world progresses while not
+        /// looking. Visible NPCs, and culled ones inside the range, walk to their new routine spot once awake.
         /// </summary>
         public void OnNpcRoutineChanged(NpcContainer npcData)
         {
-            if (!_indexByInstance.TryGetValue(npcData.Instance, out var index))
+            if (!_isReferenceAtSpawn || !_indexByInstance.TryGetValue(npcData.Instance, out var index))
                 return;
 
             if (_states[index] == ObjectState.Enabled)
                 return;
 
-            MoveToRoutineWayPoint(index, npcData);
+            MoveToRoutineWayPoint(index, npcData, ReferencePoint.position);
         }
 
         /// <summary>
@@ -225,22 +258,26 @@ namespace Gothic.Core.Domain.Culling
 
         /// <summary>
         /// While culled, the next visibility check needs to happen at the position where the routine schedule
-        /// expects the NPC - not where it was culled out.
+        /// expects the NPC - not where it was culled out. Like Gothic's spawn manager, only for NPCs outside its
+        /// range (ZenGineConst.SpawnRemoveRange): one nearer keeps its place. Returns whether the NPC moved.
         /// </summary>
-        private void MoveToRoutineWayPoint(int index, NpcContainer npcData)
+        private bool MoveToRoutineWayPoint(int index, NpcContainer npcData, Vector3 heroPosition)
         {
             var props = npcData.Props;
 
             // Corpses stay where they are.
             if (props == null || props.IsDead)
-                return;
+                return false;
 
             if (props.RoutineCurrent == null)
-                return;
+                return false;
+
+            if (Vector3.Distance(heroPosition, _spheres[index].position) < ZenGineConst.SpawnRemoveRange)
+                return false;
 
             var wayNetPoint = _wayNetService.GetWayNetPoint(props.RoutineCurrent.Waypoint);
             if (wayNetPoint == null)
-                return;
+                return false;
 
             _spheres[index].position = wayNetPoint.Position;
 
@@ -249,6 +286,7 @@ namespace Gothic.Core.Domain.Culling
             // mesh to the routine waypoint mid-walk. Loaded NPCs are repositioned on re-enable via ReEnableNpc().
             if (!_loaders[index].IsLoaded)
                 _loaders[index].transform.position = wayNetPoint.Position;
+            return true;
         }
 
         /// <summary>

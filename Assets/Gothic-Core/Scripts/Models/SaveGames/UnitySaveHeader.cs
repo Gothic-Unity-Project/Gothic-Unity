@@ -2,7 +2,7 @@ namespace Gothic.Core.Models.SaveGames
 {
     public class UnitySaveHeader
     {
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
 
         public int SchemaVersion = CurrentSchemaVersion;
         public string GothicUnityVersion;
@@ -19,5 +19,11 @@ namespace Gothic.Core.Models.SaveGames
         public string ScriptSignature;
 
         public string SavedAtUtc;
+
+        /// <summary>
+        /// The Gothic save files this data belongs to (SaveSlotFingerprint). Gothic.exe copies our file into the saves
+        /// it writes itself: there, the fingerprint doesn't match anymore.
+        /// </summary>
+        public string Fingerprint;
     }
 }

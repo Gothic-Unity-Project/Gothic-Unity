@@ -117,7 +117,7 @@ namespace Gothic.Core
         public static readonly UnityEvent<NpcContainer, NpcContainer> SetHeroAsTarget = new();
 
         /// <summary>
-        /// An attribute was written via NpcService.SetAttribute or synced from the instance (SyncHeroInstanceToVob).
+        /// An attribute was written via NpcService.SetAttribute or by a script (NpcService.AnnounceHeroAttributes).
         /// </summary>
         public static readonly UnityEvent<NpcContainer, NpcAttribute> NpcAttributeChanged = new();
 
@@ -382,6 +382,12 @@ namespace Gothic.Core
         public static readonly UnityEvent<string, SaveTopicStatus> LogTopicStatusChanged = new();
 
         /// <summary>
+        /// The hero of a save had a weapon drawn (SaveGameNpcDomain). His hands are empty after loading: the platform
+        /// decides where the weapon goes, it's part of his inventory. string = item instance name.
+        /// </summary>
+        public static readonly UnityEvent<string> HeroLoadedWithDrawnWeapon = new();
+
+        /// <summary>
         /// Npc_SetTrueGuild on the hero (NpcAiService.ExtSetTrueGuild, also Marvin's guild cheat): the guild.
         /// </summary>
         public static readonly UnityEvent<int> HeroTrueGuildChanged = new();
@@ -421,8 +427,9 @@ namespace Gothic.Core
 
         /// <summary>
         /// An item function (on_state[0], on_equip, on_unequip) returned (ItemUseService.CallItemFunction).
+        /// NpcInstance - the NPC it ran for.
         /// </summary>
-        public static readonly UnityEvent<ItemInstance> ItemFunctionFinished = new();
+        public static readonly UnityEvent<NpcInstance, ItemInstance> ItemFunctionFinished = new();
 
         /// <summary>
         /// A mob's "[onStateFunc]_S1" returned (MobInteractionService, VR dig spots). string = function name.
