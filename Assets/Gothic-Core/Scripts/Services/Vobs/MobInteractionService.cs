@@ -122,7 +122,7 @@ namespace Gothic.Core.Services.Vobs
             // Movers react per their behavior (MoverAdapter.OnTrigger/OnUntrigger), other targets (CodeMaster,
             // TriggerList, TriggerScript, ...) run their chain. The mob's VOB name is the sender, so a CodeMaster
             // can match it against its Slaves list.
-            // The current state is runtime state (saved by MobStatesSaveSection). The VOB's State is Gothic's
+            // The current state is runtime state (never saved, like in Gothic). The VOB's State is Gothic's
             // stateNum (the number of its states), which a save game must keep.
             var container = loader.Container;
             var senderName = container.Vob.Name;

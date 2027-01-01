@@ -34,6 +34,21 @@
   ],
   "releases": [
     {
+      "id": "1.0.0",
+      "title": { "en": "The Barrier Falls", "de": "Die Barriere fällt" },
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Savegames work between Gothic classic games and Gothic Unity: Start in the original Gothic, play on in VR, and go back whenever you like.",
+              "de": "Speicherstände funktionieren zwischen Gothic Classic und Gothic Unity: Fang im originalen Gothic an, spiel in VR weiter und kehr zurück, wann du willst."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "0.4.0",
       "date": "2026-12",
       "title": { "en": "From the Colony to Irdorath", "de": "Von der Kolonie bis nach Irdorath" },

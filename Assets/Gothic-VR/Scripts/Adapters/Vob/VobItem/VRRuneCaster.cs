@@ -513,7 +513,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 Logger.LogWarning("[VRRuneCaster] No hero while casting - spell stopped", LogCat.VR);
                 return false;
             }
-            var currentMana = hero.Vob.GetAttribute((int)NpcAttribute.Mana);
+            var currentMana = hero.GetAttribute(NpcAttribute.Mana);
             if (currentMana <= 0)
                 return false;
 
@@ -521,8 +521,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             // taking it here too left too little for Spell_Logic's check (SPL_SENDSTOP, nothing fired, mana gone).
             if (!IsScriptPaidSpell())
             {
-                // Vob and instance both (NpcService.SetAttribute) - a vob-only write was reverted by the next
-                // SyncHeroInstanceToVob() (the "mana snaps back" bug). No "-1 MANA" per tick.
+                // Charging: no "-1 MANA" per tick.
                 _npcService.SetAttribute(hero, NpcAttribute.Mana, currentMana - 1, cause: AttributeChangeCause.Charging);
             }
 
@@ -535,7 +534,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                     ? DaedalusConst.SplSendStop
                     : vm.Call<int, int>("Spell_ProcessMana", _manaInvested);
             }
-            SyncManaFromInstance(hero);
+            AnnounceMana(hero);
             return true;
         }
 
@@ -546,15 +545,12 @@ namespace Gothic.VR.Adapters.Vob.VobItem
         }
 
         /// <summary>
-        /// The scripts take mana on the instance (G2 Spell_Logic_Trf*, ChargeFireball per level, Spell_Cast_*): the VOB
-        /// (mana bar, the next tick's check) follows. Before, the next tick wrote VOB - 1 and undid the script's cost.
+        /// The scripts take mana themselves (G2 Spell_Logic_Trf*, ChargeFireball per level, Spell_Cast_*) - the mana bar
+        /// follows.
         /// </summary>
-        private void SyncManaFromInstance(NpcContainer hero)
+        private static void AnnounceMana(NpcContainer hero)
         {
-            var mana = hero.Instance.GetAttribute(NpcAttribute.Mana);
-            if (hero.Vob.GetAttribute((int)NpcAttribute.Mana) == mana)
-                return;
-            _npcService.SetAttribute(hero, NpcAttribute.Mana, mana, cause: AttributeChangeCause.Charging);
+            GlobalEventDispatcher.NpcAttributeChanged.Invoke(hero, NpcAttribute.Mana);
         }
 
         /// <summary>
@@ -565,8 +561,8 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (IsScriptPaidSpell() || _manaInvested <= 0)
                 return;
             var hero = _npcService.GetHeroContainer();
-            var maxMana = hero.Vob.GetAttribute((int)NpcAttribute.ManaMax);
-            var mana = Mathf.Min(maxMana, hero.Vob.GetAttribute((int)NpcAttribute.Mana) + _manaInvested);
+            var maxMana = hero.GetAttribute(NpcAttribute.ManaMax);
+            var mana = Mathf.Min(maxMana, hero.GetAttribute(NpcAttribute.Mana) + _manaInvested);
             _npcService.SetAttribute(hero, NpcAttribute.Mana, mana, cause: AttributeChangeCause.Charging);
             Logger.Log($"[VRRuneCaster] Spell refused - {_manaInvested} mana back", LogCat.VR);
             _manaInvested = 0;
@@ -594,7 +590,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
             if (castSymbol == null)
             {
                 if (hero != null)
-                    SyncManaFromInstance(hero);
+                    AnnounceMana(hero);
                 return;
             }
 
@@ -613,8 +609,7 @@ namespace Gothic.VR.Adapters.Vob.VobItem
                 }
             }
 
-            // The script changed the instance's mana - the vob (mana bar, saves) follows.
-            SyncManaFromInstance(hero);
+            AnnounceMana(hero);
         }
 
         /// <summary>

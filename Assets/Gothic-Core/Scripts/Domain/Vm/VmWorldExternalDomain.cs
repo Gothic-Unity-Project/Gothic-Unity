@@ -278,35 +278,25 @@ namespace Gothic.Core.Domain.Vm
             if (humanGguildAttitudes == null)
                 return;
 
-            
-            // The guild attitudes are in a matrix. Where a row is the first guild and columns are the second one to
-            // check against.
-            // The first part of this matrix is human guilds. e.g. 16x16 based on the full matrix e.g., 42x42
-            // We therefore need to loop through the humanGuilds but fill the values inside allGuilds matrix first area
-            // top-left.
+            // The scripts' matrix holds the human guilds only (e.g. 16x16 of all 42x42). A row is the guild itself, a
+            // column the other guild.
             var humanGuildCount = _gameStateService.GuildHumanCount;
-            var allGuildCount = _gameStateService.GuildCount;
             for (var row = 0; row < humanGuildCount; ++row)
             {
                 for (var column = 0; column < humanGuildCount; ++column)
                 {
                     var humanAttitudeIndex = row * humanGuildCount + column;
-                    var allGuildAttitudeIndex = row * allGuildCount + column;
-                    _gameStateService.GuildAttitudes[allGuildAttitudeIndex] =
-                        humanGguildAttitudes.GetInt((ushort)humanAttitudeIndex);
+                    _gameStateService.SetGuildAttitude(row, column,
+                        humanGguildAttitudes.GetInt((ushort)humanAttitudeIndex));
                 }
             }
+
+            _npcHelperService.RefreshAttitudes($"guild table {name}");
         }
 
         public void Wld_SetGuildAttitude(int guild1, int attitude, int guild2)
         {
-            if (guild1 < 0 ||
-                guild2 < 0 ||
-                guild1 >= _gameStateService.GuildCount ||
-                guild2 >= _gameStateService.GuildCount)
-                return;
-
-            _gameStateService.GuildAttitudes[guild1 * _gameStateService.GuildCount + guild2] = attitude;
+            _gameStateService.SetGuildAttitude(guild1, guild2, attitude);
         }
 
         public void Wld_SetObjectRoutine(int hour, int minute, string name, int status)
@@ -328,13 +318,7 @@ namespace Gothic.Core.Domain.Vm
 
         public int Wld_GetGuildAttitude(int guild1, int guild2)
         {
-            if (guild1 < 0 ||
-                guild2 < 0 ||
-                guild1 >= _gameStateService.GuildCount ||
-                guild2 >= _gameStateService.GuildCount)
-                return _support.LogInstantExternal(nameof(Wld_GetGuildAttitude), 0, guild1, guild2);
-
-            var ret = _gameStateService.GuildAttitudes[guild1 * _gameStateService.GuildCount + guild2];
+            var ret = _gameStateService.GetGuildAttitude(guild1, guild2);
             return _support.LogInstantExternal(nameof(Wld_GetGuildAttitude), ret, guild1, guild2);
         }
 

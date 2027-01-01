@@ -195,6 +195,22 @@ namespace Gothic.Core.Creator
             return freePoint;
         }
 
+        /// <summary>
+        /// Where an NPC without position is placed: at its current routine's point, without routine at fallbackPoint
+        /// (Wld_InsertNpc). null if there is none. Saves ask too: only an NPC with one may lose its position.
+        /// </summary>
+        [CanBeNull]
+        public WayNetPoint GetSpawnPoint(NpcContainer npc, string fallbackPoint)
+        {
+            var routine = npc.Props.RoutineCurrent;
+            if (routine == null)
+                return GetWayNetPoint(fallbackPoint);
+
+            // Some routines have a misspelled point (e.g. Graham at 8am [..]OUSIDE[...] - >T< missing): the previous
+            // routine's one then.
+            return GetWayNetPoint(routine.Waypoint) ?? GetWayNetPoint(npc.Props.RoutinePrevious?.Waypoint);
+        }
+
         public List<FreePoint> FindFreePointsWithName(Vector3 lookupPosition, string namePart, float maxDistance)
         {
             var matchingFreePoints = _gameStateService.FreePoints

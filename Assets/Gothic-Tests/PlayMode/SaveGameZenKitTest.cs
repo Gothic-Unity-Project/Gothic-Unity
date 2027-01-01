@@ -53,22 +53,22 @@ namespace Gothic.Tests.PlayMode
             Assert.AreEqual(1, items[1].Amount, "An item without amount counts once.");
             Assert.AreEqual("ITFO_APPLE:5,ITMW_1H_SWORD_01:1,ITPO_HEALTH_01:2", items.PackItems(','));
             Assert.AreEqual(0, ((string)null).UnpackItems().Count);
+
+            // Gothic ends a category with ',' when an equipped item left it (G1 saves, e.g. SFB_1000_SENYAN).
+            var gothicPacked = "ITMW_1H_NAILMACE_01:1,".UnpackItems();
+            Assert.AreEqual(1, gothicPacked.Count, "A trailing separator isn't an item.");
+            Assert.AreEqual("ITMW_1H_NAILMACE_01:1", gothicPacked.PackItems());
         }
 
         /// <summary>
-        /// ZenKitCAPI's AiVars setter copies bytes instead of ints. If this test fails for the setter part, ZenKit is
-        /// fixed and ZenKitNpcExtension.TrySetAiVars() can be removed.
+        /// ZenKitCAPI's AiVars setter copied bytes instead of ints (fixed in binaries 1.8.2).
         /// </summary>
         [Test]
         public void AiVarsAreWrittenCompletely()
         {
             var values = Enumerable.Range(1, 50).ToArray();
 
-            var setterNpc = new Npc { AiVars = values };
-            Assert.AreNotEqual(50, setterNpc.AiVars[49], "ZenKit's AiVars setter works now. Remove the workaround.");
-
-            var npc = new Npc();
-            Assert.IsTrue(npc.TrySetAiVars(values));
+            var npc = new Npc { AiVars = values };
             CollectionAssert.AreEqual(values, npc.AiVars.Take(50));
         }
 
@@ -93,7 +93,7 @@ namespace Gothic.Tests.PlayMode
                 Flags = (int)VmGothicEnums.ItemFlags.ItemActive,
                 PhysicsEnabled = false
             });
-            Assert.IsTrue(npc.TrySetAiVars(Enumerable.Range(1, 50).ToArray()));
+            npc.AiVars = Enumerable.Range(1, 50).ToArray();
 
             world.RootObjects = new List<IVirtualObject> { npc, item };
             world.Npcs = new List<Npc>();
@@ -116,22 +116,44 @@ namespace Gothic.Tests.PlayMode
         }
 
         /// <summary>
-        /// G2's packed inventory reader only keeps the first item of the first category. Everything comma separated
-        /// inside category 0 survives (SaveGameNpcDomain.FlattenPackedInventoryForSave()).
+        /// G2 has one packed string: ZenKit joins our categories with ',' like Gothic and loads them into category 0.
         /// </summary>
         [Test]
         public void G2PackedInventoryRoundTrip()
         {
             var world = LoadWorld(GameVersion.Gothic2, "NEWWORLD.ZEN");
             var npc = new Npc { Name = "PC_HERO", NpcInstance = "PC_HERO", PhysicsEnabled = false };
-            npc.SetPacked(0, "ITMW_1H_BAU_MACE:1,ITFO_APPLE:3,ITPO_HEALTH_01:2");
+            npc.SetPacked(1, "ITMW_1H_BAU_MACE:1");
+            npc.SetPacked(5, "ITFO_APPLE:3,ITPO_HEALTH_01:2");
             world.RootObjects = new List<IVirtualObject> { npc };
             world.Npcs = new List<Npc>();
 
             var loadedWorld = SaveAndLoad(GameVersion.Gothic2, world, "NEWWORLD");
 
             var loadedNpc = loadedWorld.RootObjects.OfType<INpc>().Single();
-            Assert.AreEqual(3, loadedNpc.GetPacked(0).UnpackItems().Count);
+            Assert.AreEqual("ITMW_1H_BAU_MACE:1,ITFO_APPLE:3,ITPO_HEALTH_01:2", loadedNpc.GetPacked(0));
+            Assert.AreEqual(ZenKitExtension.NoTimer, loadedNpc.NextOnTimer, "Gothic's value for no timer.");
+        }
+
+        /// <summary>
+        /// Rain is saved in the sky controller, which worlds from a .zen don't have (needs binaries 1.8.5).
+        /// </summary>
+        [TestCase(GameVersion.Gothic1, "WORLD")]
+        [TestCase(GameVersion.Gothic2, "NEWWORLD")]
+        public void SkyControllerRoundTrip(GameVersion version, string worldName)
+        {
+            var world = LoadWorld(version, $"{worldName}.ZEN");
+            Assert.IsNull(world.SkyController, "A .zen has no sky controller.");
+            world.RootObjects = new List<IVirtualObject>();
+            world.Npcs = new List<Npc>();
+            world.SkyController = new SkyController { MasterTime = 0.5f, RainStart = 0.3f, RainStop = 0.4f };
+
+            var skyController = SaveAndLoad(version, world, worldName).SkyController;
+
+            Assert.AreEqual(0.5f, skyController.MasterTime);
+            Assert.AreEqual(0.3f, skyController.RainStart);
+            Assert.AreEqual(0.4f, skyController.RainStop);
+            Assert.AreEqual(0f, skyController.RainWeight, "Unset values are 0, like in Gothic's saves.");
         }
 
         private World SaveAndLoad(GameVersion version, World world, string worldName)

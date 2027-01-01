@@ -1,7 +1,5 @@
 using System.Collections;
 using Gothic.Core.Const;
-using Gothic.Core.Domain.Npc.Actions;
-using Gothic.Core.Domain.Npc.Actions.AnimationActions;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Manager;
@@ -18,6 +16,7 @@ using Gothic.Core.Services.World;
 using Reflex.Attributes;
 using UnityEngine;
 using ZenKit.Daedalus;
+using ZenKit.Vobs;
 using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.Core.Domain.Npc
@@ -42,6 +41,12 @@ namespace Gothic.Core.Domain.Npc
         // Bumped by every knockout and every load - a recovery of an older one doesn't stand the hero up.
         private int _heroKnockoutId;
 
+        // Gothic's own number of the state (NPC_AISTATE_UNCONSCIOUS), not a script symbol: G1 and G2 save the hero so.
+        private const int _heroUnconsciousStateIndex = -4;
+        private const int _noStateIndex = -1;
+
+        // The hero was loaded knocked out and lies already, his recovery starts once the world is visible.
+        private bool _isLoadedKnockoutPending;
 
         /// <summary>
         /// The target's hit points are gone: true if he is knocked out, false if he dies. Only true humans go down
@@ -121,13 +126,18 @@ namespace Gothic.Core.Domain.Npc
                     if (bUnconciousXp != null)
                     {
                         vm.Call(bUnconciousXp.Index);
-                        _npcService.SyncHeroInstanceToVob();
+                        _npcService.AnnounceHeroAttributes();
                         Logger.Log($"[FightService] Unconscious XP for {npc.Instance.GetName(NpcNameSlot.Slot0)}",
                             LogCat.Npc);
                     }
                     npc.Instance.SetAiVar(aivWasDefeated, 1);
                 }
 
+                // Like the engine (onNoHealth) he forgets what he was about to do and senses nothing more: a queued
+                // sheathing held the state back, and a reaction to this very hit could stop the fall. ExtAiStartState
+                // clears the rest, ZS_Unconscious enables its own perceptions.
+                npc.Props.AnimationQueue.Clear();
+                npc.Props.Perceptions.Clear();
                 // ClearState(false) inside ExtAiStartState resets BodyState=BsStand — set BsUnconscious after.
                 // Not a script call: the old state's _End (e.g. ZS_ProclaimAndPunish_End) ran on the downed NPC and
                 // queued weapon draws and new states - ZS_Unconscious never started and he reacted to everything.
@@ -150,10 +160,11 @@ namespace Gothic.Core.Domain.Npc
             if (npc.PrefabProps != null)
             {
                 _physicsService.DisablePhysicsForNpc(npc.PrefabProps);
-                npc.Props.AnimationQueue.Enqueue(
-                    new PlayAni(new AnimationAction(string0: DaedalusConst.AniStandToWounded), npc));
-                npc.Props.AnimationQueue.Enqueue(
-                    new PlayAni(new AnimationAction(string0: DaedalusConst.AniWounded), npc));
+                // Played beside the AI queue like the engine (setAnim), it goes on into S_WOUNDED by itself. In the queue
+                // ZS_Unconscious waited until he lay on the ground - G2 pays the victory's experience there, five
+                // seconds late.
+                if (!npc.PrefabProps.AnimationSystem.PlayAnimation(DaedalusConst.AniStandToWounded))
+                    npc.PrefabProps.AnimationSystem.PlayAnimation(DaedalusConst.AniWounded);
             }
 
             // Summons fighting the NPC stop like the scripts (ZS_MM_Attack_Loop ends on C_NpcIsDown) - their queued
@@ -181,10 +192,9 @@ namespace Gothic.Core.Domain.Npc
 
         public void KnockOutHero(NpcContainer hero, NpcContainer attacker)
         {
-            hero.Props.BodyState = VmGothicEnums.BodyState.BsUnconscious;
+            LayHeroDown(hero);
             SetHasDefeatedHero(attacker);
             _npcService.SetAttribute(hero, NpcAttribute.HitPoints, 1, cause: AttributeChangeCause.Knockout);
-            _contextInteractionService.LockPlayer(PlayerLocks.Knockout, GetDownLockedControls());
 
             // Anyone still actively confronting the hero (e.g. mid ZS_ProclaimAndPunish, cut short by
             // this very knockout before its SVM warning/ZS_Attack ever ran) gets its tempAttitude reset
@@ -222,9 +232,87 @@ namespace Gothic.Core.Domain.Npc
             }
 
             _npcAiService.BroadcastDownPerception(hero, attacker, VmGothicEnums.PerceptionType.AssessDefeat);
-            GlobalEventDispatcher.HeroKnockedOut.Invoke(hero);
+            StartHeroKnockout(hero);
+        }
 
+        /// <summary>
+        /// The hero was saved while knocked out: he lies before the NPCs act, otherwise his attacker (who continues
+        /// ZS_Attack) hits him again. Nobody knocks him out here - no attacker, no perceptions, no hit points.
+        /// </summary>
+        public void LayLoadedHeroDown(NpcContainer hero)
+        {
+            if (hero?.Props == null || !IsUnconsciousState(hero.Vob) ||
+                hero.Props.BodyState is VmGothicEnums.BodyState.BsUnconscious or VmGothicEnums.BodyState.BsDead)
+                return;
+
+            LayHeroDown(hero);
+            _isLoadedKnockoutPending = true;
+            Logger.Log("[FightService] Hero loaded knocked out - he stays down", LogCat.Fight);
+        }
+
+        /// <summary>
+        /// The loaded world is visible: now the view goes down and the time until he gets up runs. Earlier, the view's
+        /// fade would show the world while it's still loading.
+        /// </summary>
+        public void StartLoadedHeroKnockout(NpcContainer hero)
+        {
+            if (!_isLoadedKnockoutPending)
+                return;
+
+            _isLoadedKnockoutPending = false;
+            StartHeroKnockout(hero);
+        }
+
+        private void LayHeroDown(NpcContainer hero)
+        {
+            hero.Props.BodyState = VmGothicEnums.BodyState.BsUnconscious;
+            SetUnconsciousState(hero.Vob);
+            _contextInteractionService.LockPlayer(PlayerLocks.Knockout, GetDownLockedControls());
+        }
+
+        private void StartHeroKnockout(NpcContainer hero)
+        {
+            GlobalEventDispatcher.HeroKnockedOut.Invoke(hero);
             _unityMonoService.StartCoroutine(KnockoutRecovery(hero, ++_heroKnockoutId));
+        }
+
+        /// <summary>
+        /// Gothic keeps the state's name after the hero got up (G2), only a valid one counts.
+        /// </summary>
+        public static bool IsUnconsciousState(INpc hero)
+        {
+            return hero.CurrentStateValid && hero.CurrentStateName.EqualsIgnoreCase(DaedalusConst.ZsUnconscious);
+        }
+
+        /// <summary>
+        /// The hero runs no AI states, but saves tell from this one that he's down (Gothic.exe, too).
+        /// </summary>
+        public static void SetUnconsciousState(INpc hero)
+        {
+            SetState(hero, _heroUnconsciousStateIndex, DaedalusConst.ZsUnconscious, true);
+        }
+
+        /// <summary>
+        /// Up again: no state, like in Gothic's saves.
+        /// </summary>
+        public static void ClearUnconsciousState(INpc hero)
+        {
+            // Another state (a sleep spell, his death) replaced it meanwhile.
+            if (hero.CurrentStateName.EqualsIgnoreCase(DaedalusConst.ZsUnconscious))
+                SetState(hero, _noStateIndex, string.Empty, false);
+        }
+
+        private static void SetState(INpc hero, int index, string name, bool isValid)
+        {
+            hero.CurrentStateIndex = index;
+            hero.CurrentStateName = name;
+            hero.CurrentStateValid = isValid;
+            hero.CurrentStateIsRoutine = false;
+            // Gothic writes the same state as the next one, never valid.
+            hero.NextStateIndex = index;
+            hero.NextStateName = name;
+            hero.NextStateValid = false;
+            hero.NextStateIsRoutine = false;
         }
 
         /// <summary>
@@ -233,6 +321,7 @@ namespace Gothic.Core.Domain.Npc
         public void CancelHeroRecovery()
         {
             _heroKnockoutId++;
+            _isLoadedKnockoutPending = false;
         }
 
         private bool IsPartyMember(NpcContainer npc)
@@ -272,6 +361,7 @@ namespace Gothic.Core.Domain.Npc
             if (hero.Props.BodyState == VmGothicEnums.BodyState.BsDead)
                 yield break;
             hero.Props.BodyState = VmGothicEnums.BodyState.BsStand;
+            ClearUnconsciousState(hero.Vob);
             _contextInteractionService.UnlockPlayer(PlayerLocks.Knockout);
             Logger.Log("[FightService] Hero recovered from knockout", LogCat.Fight);
             GlobalEventDispatcher.HeroRecovered.Invoke();

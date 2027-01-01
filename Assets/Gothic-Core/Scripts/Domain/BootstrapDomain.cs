@@ -251,18 +251,16 @@ namespace Gothic.Core.Domain
             var firstOrcGuild = _gameStateService.GuildSeparatorOrc + 1;
 
             for (var guild = humanSeparator + 1; guild < count; guild++)
-                _gameStateService.GuildAttitudes[guild * count + guild] = friendly;
+                _gameStateService.SetGuildAttitude(guild, guild, friendly);
 
             for (var guild1 = firstOrcGuild; guild1 < count; guild1++)
                 for (var guild2 = firstOrcGuild; guild2 < count; guild2++)
-                    _gameStateService.GuildAttitudes[guild1 * count + guild2] = friendly;
+                    _gameStateService.SetGuildAttitude(guild1, guild2, friendly);
         }
 
         private void LoadGuildData()
         {
             var guildMax = _gameStateService.GothicVm.GetSymbolByName(DaedalusConst.GuildMaxValue);
-
-            _gameStateService.GuildCount = guildMax?.GetInt(0) ?? 0;
 
             var tablesize = _gameStateService.GothicVm.GetSymbolByName(DaedalusConst.GuildHumanAttitudesSize);
             _gameStateService.GuildHumanCount = (int)(tablesize != null ? Math.Sqrt(tablesize.GetInt(0)) : 0);
@@ -278,7 +276,7 @@ namespace Gothic.Core.Domain
             else
                 Logger.LogWarning("GIL_SEPERATOR_HUM/ORC not found - using G1's guild separators.", LogCat.Npc);
 
-            _gameStateService.GuildAttitudes = new int[_gameStateService.GuildCount * _gameStateService.GuildCount];
+            _gameStateService.InitGuildAttitudes(guildMax?.GetInt(0) ?? 0);
             InitMonsterGuildAttitudes();
 
             var id = _gameStateService.GothicVm.GetSymbolByName(DaedalusConst.GuildValuesInstance);

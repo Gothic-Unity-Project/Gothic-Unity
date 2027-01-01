@@ -1,5 +1,5 @@
 using System;
-using System.IO;
+using System.Collections.Generic;
 using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using Gothic.Core.Model.UI.Menu;
@@ -26,7 +26,8 @@ namespace Gothic.Core.Adapters.UI.Menus
         private const int _titleMaxLength = 30;
 
         private bool _isInitialized;
-        private GameObject[] SaveSlots = new GameObject[16];
+        // Slot number -> menu item. The scripts' menu decides how many there are (G1 15, G2 20).
+        private readonly Dictionary<int, GameObject> _saveSlots = new();
 
         private GameObject Thumbnail;
         private TMP_Text World;
@@ -35,9 +36,9 @@ namespace Gothic.Core.Adapters.UI.Menus
         private TMP_Text PlayTime;
         private TMP_Text Version;
 
-        private readonly SaveGame[] _saves = new SaveGame[16];
+        private readonly Dictionary<int, SaveGame> _saves = new();
         // One thumbnail per slot, rebuilt whenever the slots are read again (after every save).
-        private readonly Texture2D[] _thumbnails = new Texture2D[16];
+        private readonly Dictionary<int, Texture2D> _thumbnails = new();
 
         [SerializeField] private bool _isSaving;
         private bool _isLoading => !_isSaving;
@@ -97,16 +98,26 @@ namespace Gothic.Core.Adapters.UI.Menus
             PlayTime = MenuItemCache["MENUITEM_LOADSAVE_PLAYTIME_VALUE"].go.GetComponent<TMP_Text>();
             // Version = this.transform.FindChildRecursively("MENUITEM_LOADSAVE_LEVELNAME_VALUE")?.GetComponent<TMP_Text>();
 
-            for (int i = 1; i <= 15; i++)
+            foreach (var (itemName, (_, saveSlot)) in MenuItemCache)
             {
-                var saveSlot = MenuItemCache[$"MENUITEM_{_saveLoadStatus}_SLOT{i}"].go;
+                // G2's slot 0 is its quicksave, which we don't have.
+                if (!TryGetSlot(itemName, out var slot) || slot <= 0)
+                    continue;
 
                 var text = saveSlot.GetComponentInChildren<TMP_Text>();
                 text.text = EmptySlotText; // daedalus menu item has text "unknown", but in game it shows as ---
-                SaveSlots[i] = saveSlot;
+                _saveSlots[slot] = saveSlot;
             }
 
             FillSaveGameEntries();
+        }
+
+        private bool TryGetSlot(string itemName, out int slot)
+        {
+            slot = 0;
+            var prefix = $"MENUITEM_{_saveLoadStatus}_SLOT";
+            return itemName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                   int.TryParse(itemName[prefix.Length..], out slot);
         }
 
         protected override void Undefined(string itemName, string commandName)
@@ -163,32 +174,16 @@ namespace Gothic.Core.Adapters.UI.Menus
         {
             ReleaseThumbnails();
 
-            var saveGameListPath = _saveGameService.SavesFolderPath;
-            if (!Directory.Exists(saveGameListPath))
-                return;
-
             _saveGameService.RecoverInterruptedSaves();
 
-            foreach (var fullPath in Directory.EnumerateDirectories(saveGameListPath))
+            foreach (var folderSaveId in _saveGameService.GetExistingSlots())
             {
-                var saveGameFolderName = Path.GetFullPath(fullPath).Remove(0, saveGameListPath.Length + 1);
+                var saveGameFolderName = $"savegame{folderSaveId}";
 
-                if (!saveGameFolderName.StartsWith("savegame"))
+                if (!_saveSlots.TryGetValue(folderSaveId, out var saveSlotGo))
                 {
-                    continue;
-                }
-
-                // G1 save games start with ID 1
-                if (!int.TryParse(saveGameFolderName.Remove(0, "savegame".Length), out var folderSaveId))
-                    continue;
-
-                // Our menu prefab shows 15 slots (G1 layout); G2 installations can hold savegame16-20.
-                // Skip out-of-range folders instead of crashing the whole menu init on the array access.
-                // FIXME - Add proper 20 slots for G2 in GameObjects. (Why are they 16 for G1? Maybe 15 with missing 0 index?)
-                if (folderSaveId < 1 || folderSaveId >= SaveSlots.Length || SaveSlots[folderSaveId] == null)
-                {
-                    Logger.LogWarning($"[SaveMenu] Save folder '{saveGameFolderName}' has no UI slot for G2. Skipping for now.",
-                        LogCat.Ui);
+                    Logger.LogWarning($"[SaveMenu] Save folder '{saveGameFolderName}' has no slot in this game's " +
+                                      "menu. Skipping.", LogCat.Ui);
                     continue;
                 }
 
@@ -211,8 +206,6 @@ namespace Gothic.Core.Adapters.UI.Menus
                 _saves[folderSaveId] = save;
 
                 // Set metadata to slot
-                var saveSlotGo = SaveSlots[folderSaveId];
-
                 var eventTrigger = saveSlotGo.GetComponent<EventTrigger>();
 
                 var pointerEnterEntry = eventTrigger.triggers.Find(x => x.eventID == EventTriggerType.PointerEnter);
@@ -228,12 +221,8 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         public void OnLoadGameSlotPointerEnter(int id)
         {
-            var save = _saves[id];
-
-            if (save == null)
-            {
+            if (!_saves.TryGetValue(id, out var save))
                 return;
-            }
 
             Thumbnail.GetComponent<MeshRenderer>().material.mainTexture = GetThumbnail(id, save);
             Thumbnail.SetActive(true);
@@ -252,15 +241,16 @@ namespace Gothic.Core.Adapters.UI.Menus
         /// </summary>
         private Texture2D GetThumbnail(int id, SaveGame save)
         {
-            if (_thumbnails[id] != null)
-                return _thumbnails[id];
+            if (_thumbnails.TryGetValue(id, out var thumbnail) && thumbnail != null)
+                return thumbnail;
 
-            _thumbnails[id] = _textureCacheService.TryGetTexture(save.Thumbnail, $"savegame{id}_thumbnail",
+            thumbnail = _textureCacheService.TryGetTexture(save.Thumbnail, $"savegame{id}_thumbnail",
                 useCache: false);
-            if (_thumbnails[id] == null)
+            if (thumbnail == null)
                 Logger.LogWarning($"[SaveMenu] Save slot {id} has no thumbnail.", LogCat.Ui);
 
-            return _thumbnails[id];
+            _thumbnails[id] = thumbnail;
+            return thumbnail;
         }
 
         private void ReleaseThumbnails()
@@ -269,14 +259,13 @@ namespace Gothic.Core.Adapters.UI.Menus
             if (Thumbnail != null)
                 Thumbnail.SetActive(false);
 
-            for (var i = 0; i < _thumbnails.Length; i++)
+            foreach (var thumbnail in _thumbnails.Values)
             {
-                if (_thumbnails[i] == null)
-                    continue;
-
-                Destroy(_thumbnails[i]);
-                _thumbnails[i] = null;
+                if (thumbnail != null)
+                    Destroy(thumbnail);
             }
+
+            _thumbnails.Clear();
         }
 
         public void OnLoadGameSlotPointerExit()
@@ -291,21 +280,16 @@ namespace Gothic.Core.Adapters.UI.Menus
 
         public void SaveLoadGame(string inputName)
         {
-            string numberPart = inputName.Substring($"MENUITEM_{_saveLoadStatus}_SLOT".Length);
-
-            if (!int.TryParse(numberPart, out int id))
+            if (!TryGetSlot(inputName, out var id) || !_saveSlots.TryGetValue(id, out var saveSlotGo))
             {
-                Logger.LogError($"Save Game Not Found for {inputName}. Using New game instead.", LogCat.Loading);
-                id = (int)SaveGameService.SlotId.NewGame;
+                Logger.LogWarning($"[SaveMenu] {inputName} is no save slot.", LogCat.Ui);
+                return;
             }
+
             if (_isLoading)
             {
-                var save = _saves[id];
-
-                if (save == null)
-                {
+                if (!_saves.TryGetValue(id, out var save))
                     return;
-                }
 
                 // Can be triggered from Scene:mainMenu or Scene:AnyWorld, therefore removing active scene.
                 if (!_bootstrapService.LoadWorld(save.Metadata.World, (SaveGameService.SlotId)id,
@@ -323,9 +307,10 @@ namespace Gothic.Core.Adapters.UI.Menus
 
                 // Name the save (Gothic asks too). Empty names save too, as in the original.
                 // The slot shows the typed name, like the original's inline edit.
-                var slotText = SaveSlots[id].GetComponentInChildren<TMP_Text>();
+                var slotText = saveSlotGo.GetComponentInChildren<TMP_Text>();
                 var slotTextBefore = slotText.text;
-                var currentTitle = _saves[id]?.Metadata?.Title ?? string.Empty;
+                _saves.TryGetValue(id, out var oldSave);
+                var currentTitle = oldSave?.Metadata?.Title ?? string.Empty;
                 ShowTypedTitle(slotText, currentTitle);
                 _contextTextInputService.RequestText(currentTitle, _titleMaxLength,
                     title => SaveToSlot(id, title),

@@ -293,6 +293,9 @@ namespace Gothic.Core.Domain.Culling
             if (go == null || !ConfigService.Dev.EnableVOBMeshCulling)
                 return;
 
+            // Drop any pending physics tracking for the removed VOB.
+            CancelStopTrackVobPositionUpdates(go);
+
             if (!_vobIndices.Remove(go, out var entry))
                 return;
 
@@ -314,9 +317,6 @@ namespace Gothic.Core.Domain.Culling
 
             if (CurrentState == State.WorldLoaded)
                 bucket.Group.SetBoundingSphereCount(bucket.Count);
-
-            // Drop any pending physics tracking for the removed VOB.
-            CancelStopTrackVobPositionUpdates(go);
         }
 
         // FIXME - Particles (like leaves in the forest) will be handled like big vobs, but could potentially
@@ -485,13 +485,10 @@ namespace Gothic.Core.Domain.Culling
 
             CancelStopTrackVobPositionUpdates(rootGo);
 
-            // An item created outside the world list (chest/loot/trade slots, holsters) leaves its owner by hand: from
-            // now on it's culled like any world item.
+            // An item in a slot (chest, holster, loot, trade) has no entry. A hand took it out: from now on it's culled
+            // like any world item.
             if (!_vobIndices.ContainsKey(rootGo) && loader.Container != null)
-            {
-                Logger.Log($"[Culling] {rootGo.name} grabbed without a culling entry - added.", LogCat.Vob);
                 AddCullingEntry(loader.Container);
-            }
 
             // No entry: no mesh bounds to cull by (e.g. ITMICELLO).
             if (!_vobIndices.TryGetValue(rootGo, out var entry))

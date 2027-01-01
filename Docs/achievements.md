@@ -283,9 +283,8 @@ loaded at runtime.
 - **Loading is not playing.** Restoring a save or entering a world runs scripts that set log topics, variables and
   items. Facts are ignored from `LoadGameStart` / `LoadingSceneLoaded` until the world is ready: `WorldScene` calls
   `AchievementService.OnWorldReady()` after the loading screen is hidden. That is after all
-  `WorldSceneLoaded` listeners (e.g. `ScriptVarsSaveSection`, `MobStatesSaveSection` restore state there, in
-  registration order), the `STARTUP_*` / `INIT_*` scripts and the surroundings build. The gate never opens inside
-  `WorldSceneLoaded`. NPCs built lazily afterwards run their instance scripts on themselves; the hero-only item
+  `WorldSceneLoaded` listeners (e.g. `VRCarriedItemsSaveService` restores the holsters there), the `STARTUP_*` /
+  `INIT_*` scripts and the surroundings build. The gate never opens inside `WorldSceneLoaded`. NPCs built lazily afterwards run their instance scripts on themselves; the hero-only item
   fact ignores them.
 - **Loading a save vs. entering a world.** A new game or a loaded save (`LoadGameStart`, a fresh VM) takes the
   variable snapshot when its world is ready, so loading unlocks nothing by itself - no retroactive unlocks (ADR,
