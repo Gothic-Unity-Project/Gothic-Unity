@@ -94,6 +94,7 @@ namespace Gothic.Core.Domain.Meshes.Builder
 
                 var meshFilter = subMeshObj.AddComponent<MeshFilter>();
                 var meshRenderer = subMeshObj.AddComponent<MeshRenderer>();
+                meshRenderer.ExcludeFromBakedOcclusion();
 
                 PrepareBarrierMeshRenderer(meshRenderer, subMesh);
                 PrepareBarrierMeshFilter(meshFilter, subMesh, meshColors.ToArray());

@@ -10,6 +10,18 @@ namespace Gothic.Core.Extensions
         private static readonly Rect _uprightUv = new(0f, 0f, 1f, 1f);
 
         /// <summary>
+        /// Only the world mesh is culled by the baked occlusion data. Everything else is created at runtime, after the
+        /// bake: Unity tests it as a dynamic object against the baked cells, and at some places (a Khorinis alley) they
+        /// put the camera inside a wall - VOBs, NPCs, the hands and menus vanished, flickering with each degree the head
+        /// turned. Those are culled by the frustum and our distance culling only
+        /// (Docs/adr/2026-12-24-occlusion-world-mesh-only.md).
+        /// </summary>
+        public static void ExcludeFromBakedOcclusion(this Renderer renderer)
+        {
+            renderer.allowOcclusionWhenDynamic = false;
+        }
+
+        /// <summary>
         /// Gothic textures are uploaded top row first - a RawImage shows them upside down unless flipped. Textures
         /// Unity rendered itself (e.g. ItemIconService) are already upright.
         /// </summary>

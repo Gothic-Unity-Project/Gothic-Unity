@@ -1,3 +1,4 @@
+using Gothic.Core.Extensions;
 using Gothic.Core.Logging;
 using UnityEngine;
 using Logger = Gothic.Core.Logging.Logger;
@@ -141,7 +142,7 @@ namespace Gothic.VR.Adapters.Player
             _renderer.receiveShadows = false;
             _renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
             _renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-            _renderer.allowOcclusionWhenDynamic = false;
+            _renderer.ExcludeFromBakedOcclusion();
             _renderer.enabled = false;
         }
     }

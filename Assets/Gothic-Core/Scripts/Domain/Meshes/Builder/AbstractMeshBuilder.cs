@@ -342,6 +342,8 @@ namespace Gothic.Core.Domain.Meshes.Builder
 
         protected void PrepareMeshRenderer(Renderer rend, IMultiResolutionMesh mrmData)
         {
+            rend.ExcludeFromBakedOcclusion();
+
             if (null == mrmData)
             {
                 Logger.LogError($"No mesh data could be added to renderer: {rend.transform.parent.name}", LogCat.Mesh);
