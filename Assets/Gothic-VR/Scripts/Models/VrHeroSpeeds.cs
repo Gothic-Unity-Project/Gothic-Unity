@@ -1,8 +1,8 @@
 namespace Gothic.VR.Models
 {
     /// <summary>
-    /// The VR hero's speeds on land in m/s: Gothic's walk, run and sneak loops (S_WALKL, S_RUNL, S_SNEAKL) at the VR
-    /// hero body's scale, so the body's feet match the ground - or the rig's own speeds without an animated body.
+    /// The VR hero's speeds on land in m/s: Gothic's walk, run and sneak loops (S_WALKL, S_RUNL, S_SNEAKL), the
+    /// same for every player height - or the rig's own speeds without an animated body.
     /// All 0 (default) before the VR rig exists.
     /// </summary>
     public readonly struct VrHeroSpeeds

@@ -26,8 +26,8 @@ namespace Gothic.VR.Services
         private readonly VrHeroSpeedOverride?[] _overrides = new VrHeroSpeedOverride?[_overridePriority.Length];
 
         /// <summary>
-        /// The VR hero body's walk, run and sneak speeds from its animations at its scale (VrHeroLocomotion), null
-        /// without an animated body.
+        /// The VR hero body's walk, run and sneak speeds from its animations (VrHeroLocomotion), null without an
+        /// animated body.
         /// </summary>
         public VrHeroSpeeds? HeroBodySpeeds { get; set; }
 

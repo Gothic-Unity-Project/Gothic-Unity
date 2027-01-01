@@ -17,8 +17,8 @@ namespace Gothic.VR.Adapters.Player
 {
     /// <summary>
     /// What the engine derives from the hero's movement, for any VR backend (IVrRig): BS_WALK/BS_RUN/BS_SNEAK, the
-    /// hero's own footsteps and the rig's speeds - their only writer: on land Gothic's walk/run/sneak loops at the VR
-    /// hero body's scale with the speed potion (VRHeroSpeedService.HeroSpeeds), in water or transformed what those
+    /// hero's own footsteps and the rig's speeds - their only writer: on land Gothic's walk/run/sneak loops of the
+    /// VR hero body with the speed potion (VRHeroSpeedService.HeroSpeeds), in water or transformed what those
     /// hand over (VRHeroSpeedService.HeroSpeedOverride). Sits next to VRPlayer (added by VRContextInteractionService).
     /// </summary>
     public class VRHeroMovement : MonoBehaviour
@@ -104,7 +104,7 @@ namespace Gothic.VR.Adapters.Player
 
         /// <summary>
         /// The rig's speeds - VRHeroMovement is their only writer. On land the stick walks and sprint runs at the VR
-        /// hero body's walk/run loops (its feet match the ground), the rig's own speeds without an animated body, the
+        /// hero body's walk/run loops (as fast as Gothic's hero), the rig's own speeds without an animated body, the
         /// speed potion included (VRHeroSpeedService.HeroSpeeds). Crouched is sneaking speed for both, like vanilla
         /// Gothic's "no sprint while sneaking" - also without the sneak talent: the body sneaks then, only the scripts
         /// hear a walk. Water (VRSwimDive) and a transformation (VRSpellTransformPuppet) hand over their own speeds

@@ -412,10 +412,10 @@ namespace Gothic.VR
         /// </summary>
         public static class Movement
         {
-            // Walk and run go this much faster than Gothic's own loops (author's choice after a playtest: at 1x the
-            // hero felt slow in VR). The loops play faster by as much, so the feet still match the ground. Sneaking
-            // stays.
-            public const float WalkRunFactor = 1.4f;
+            // Walk and run times Gothic's own loops. 1 = as fast as Gothic: NPCs and monsters move at their loops' own
+            // speed, a faster hero outruns what catches him in Gothic. The speed potion's run loop is included,
+            // sneaking isn't.
+            public const float WalkRunFactor = 1f;
 
             // Gothic's speed potion (HUMANS_SPRINT.MDS) without a run loop of its own: half again as fast.
             public const float SpeedPotionFactor = 1.5f;
