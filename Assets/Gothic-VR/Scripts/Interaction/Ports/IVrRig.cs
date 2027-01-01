@@ -59,8 +59,19 @@ namespace Gothic.VR.Interaction.Ports
         bool CanSprint { get; set; }
         float Gravity { get; set; }
         float MaxFallSpeed { get; set; }
+        /// <summary>
+        /// Walking and sprinting speed (m/s) right now. VRHeroMovement is the only writer.
+        /// </summary>
         float MoveSpeed { get; set; }
         float RunSpeed { get; set; }
+
+        /// <summary>
+        /// The backend's own walking and sprinting speed (m/s) as configured - setting MoveSpeed/RunSpeed never changes
+        /// them. The hero moves at them without an animated VR hero body.
+        /// </summary>
+        float DefaultMoveSpeed { get; }
+        float DefaultRunSpeed { get; }
+
         float StepOffset { get; set; }
 
         /// <summary>

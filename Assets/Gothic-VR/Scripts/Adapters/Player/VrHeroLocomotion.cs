@@ -1,10 +1,14 @@
 using System.Collections.Generic;
 using Gothic.Core.Const;
+using Gothic.Core.Logging;
 using Gothic.Core.Models.Container;
 using Gothic.Core.Services.Npc;
 using Gothic.VR.Interaction.Ports;
+using Gothic.VR.Models;
+using Gothic.VR.Services;
 using Reflex.Attributes;
 using UnityEngine;
+using Logger = Gothic.Core.Logging.Logger;
 
 namespace Gothic.VR.Adapters.Player
 {
@@ -13,18 +17,21 @@ namespace Gothic.VR.Adapters.Player
     /// player's velocity, the body state, the body's turn speed, crouching and swimming (VrHeroSwimPose) - idle,
     /// walk/run (played at the real speed - no sliding feet), walking backwards, strafing, turning on the spot,
     /// falling, sneaking, swimming and diving. Worker of VRHeroBody (new().Inject(), Bind per built body).
+    /// Publishes the body's walk/run/sneak speeds (its animations' own, VRHeroSpeedService.HeroBodySpeeds) -
+    /// the rig moves at them (VRHeroMovement).
     /// </summary>
     public class VrHeroLocomotion
     {
         [Inject] private readonly AnimationService _animationService;
+        [Inject] private readonly VRHeroSpeedService _heroSpeedService;
 
         private const float _idleSpeed = 0.15f;
-        private const float _runSpeed = 1.6f;
         private const float _turnAnimationSpeed = 60f; // degrees per second
         private const float _backwardsShare = 0.5f;
         private const string _idleAnimation = "S_RUN";
         private const string _walkAnimation = "S_WALKL";
         private const string _runAnimation = "S_RUNL";
+        private const string _sneakAnimation = "S_SNEAKL";
         private const string _walkBackAnimation = "S_WALKBL";
         private const string _fallAnimation = "S_FALLDN";
 
@@ -39,6 +46,11 @@ namespace Gothic.VR.Adapters.Player
         // every frame while it's missing (e.g. no S_SNEAKBL). Per built body (Bind).
         private readonly Dictionary<(string, string), string> _missingAnimationFallbacks = new();
 
+        // The speeds were last read for this overlay (_hasReadSpeeds false: read again).
+        private string _speedsOverlay;
+        private bool _hasReadSpeeds;
+        private bool _isMissingSpeedLogged;
+
         /// <summary>
         /// The player moved (walk/run/sneak loop, not idle) in the last Update.
         /// </summary>
@@ -51,6 +63,17 @@ namespace Gothic.VR.Adapters.Player
         {
             _animator = animator;
             _missingAnimationFallbacks.Clear();
+            _isMissingSpeedLogged = false;
+            ForgetSpeeds();
+        }
+
+        /// <summary>
+        /// No (animated) body anymore: the rig moves at its own speeds until the next Update reads them again.
+        /// </summary>
+        public void ForgetSpeeds()
+        {
+            _hasReadSpeeds = false;
+            _heroSpeedService.HeroBodySpeeds = null;
         }
 
         /// <summary>
@@ -68,6 +91,7 @@ namespace Gothic.VR.Adapters.Player
             }
             // The speed potion's overlay (VRHeroMovement): the body runs faster too.
             _animator.OverlayOverride = VRHeroMovement.SpeedOverlay;
+            UpdateSpeeds();
 
             var yaw = body.eulerAngles.y;
             if (Time.deltaTime > 0f)
@@ -88,7 +112,7 @@ namespace Gothic.VR.Adapters.Player
             var animation = _swimPose.GetAnimation(_animator, bodyState, speed, isMoving, isBackwards, isTurning,
                     _bodyYawSpeed < 0f)
                 ?? GetWalkAnimation(rig, velocity, speed, local, isMoving, isBackwards, isTurning, isCrouching,
-                    kneelPose);
+                    kneelPose, _heroSpeedService.HeroSpeeds.RunThreshold);
 
             if (!_animator.HasAnimation(animation))
             {
@@ -96,7 +120,9 @@ namespace Gothic.VR.Adapters.Player
                 animation ??= speed < _idleSpeed ? _idleAnimation : _walkAnimation;
             }
 
-            // Walk/run loops at the real speed, so the feet don't slide.
+            // Walk/run loops at the real speed, so the feet don't slide. The rig's speed doesn't depend on the body's
+            // scale (UpdateSpeeds), its steps do: a tall body's loops play slower, a short one's faster. Slower also
+            // for a half pushed stick and while speeding up.
             var animationSpeed = _animator.GetMovementSpeed(animation) * scale;
             var playbackSpeed = animationSpeed > 0.1f && speed >= _idleSpeed
                 ? Mathf.Clamp(speed / animationSpeed, 0.5f, 2f)
@@ -105,6 +131,46 @@ namespace Gothic.VR.Adapters.Player
             var isStep = animation.StartsWith("T_", System.StringComparison.OrdinalIgnoreCase);
             _animator.Play(animation, playbackSpeed, isStep);
             _animator.Update(Time.deltaTime);
+        }
+
+        /// <summary>
+        /// The walk, run and sneak loops' own speeds (root motion, the speed potion's overlay first) - read again
+        /// when the overlay changes. Not times the body's scale: a tall player would outrun NPCs and monsters, a short
+        /// one couldn't flee. Without a walk or run loop (a mod's MDS) the rig
+        /// keeps its own speeds; without a sneak loop the body walks crouched, at walking speed.
+        /// </summary>
+        private void UpdateSpeeds()
+        {
+            var overlay = _animator.MdsOverlay;
+            if (_hasReadSpeeds && string.Equals(overlay, _speedsOverlay))
+                return;
+            _speedsOverlay = overlay;
+            _hasReadSpeeds = true;
+
+            var walk = _animator.GetMovementSpeed(_walkAnimation);
+            var run = _animator.GetMovementSpeed(_runAnimation);
+            if (walk <= 0f || run <= 0f)
+            {
+                _heroSpeedService.HeroBodySpeeds = null;
+                if (!_isMissingSpeedLogged)
+                {
+                    _isMissingSpeedLogged = true;
+                    Logger.LogWarning($"[VRHeroBody] No moving {_walkAnimation} ({walk:F2} m/s) or {_runAnimation} " +
+                                      $"({run:F2} m/s) in {_animator.MdsBase}/{overlay} - the rig keeps its own " +
+                                      "speeds.", LogCat.VR);
+                }
+                return;
+            }
+            var sneak = _animator.GetMovementSpeed(_sneakAnimation);
+            if (sneak <= 0f)
+                sneak = walk;
+
+            var factor = VRConstants.Movement.WalkRunFactor;
+            var speeds = new VrHeroSpeeds(walk * factor, run * factor, sneak,
+                _animator.IsFromOverlayOverride(_runAnimation));
+            _heroSpeedService.HeroBodySpeeds = speeds;
+            Logger.Log($"[VRHeroBody] Speeds of {_animator.MdsBase}/{overlay}: {speeds}" +
+                       (speeds.IsSpeedOverlayRun ? " (the overlay's own run)" : ""), LogCat.VR);
         }
 
         /// <summary>
@@ -131,10 +197,11 @@ namespace Gothic.VR.Adapters.Player
         }
 
         /// <summary>
-        /// On land: falling, sneaking, idle/turning on the spot, walking backwards, strafing, walking/running.
+        /// On land: falling, sneaking, idle/turning on the spot, walking backwards, strafing, walking/running (from the
+        /// same speed on as BS_RUN, VrHeroSpeeds.RunThreshold).
         /// </summary>
         private string GetWalkAnimation(IVrRig rig, Vector3 velocity, float speed, Vector3 local, bool isMoving,
-            bool isBackwards, bool isTurning, bool isCrouching, string kneelPose)
+            bool isBackwards, bool isTurning, bool isCrouching, string kneelPose, float runThreshold)
         {
             if (rig != null && !rig.IsGrounded && velocity.y < -1f && !_swimPose.IsInWater &&
                 _animator.HasAnimation(_fallAnimation))
@@ -151,10 +218,10 @@ namespace Gothic.VR.Adapters.Player
                     ? _walkBackAnimation
                     : GetReversedAnimationName(_walkAnimation);
             if (Mathf.Abs(local.x) > Mathf.Abs(local.z))
-                return speed >= _runSpeed
+                return speed >= runThreshold
                     ? (local.x < 0f ? "T_RUNSTRAFEL" : "T_RUNSTRAFER")
                     : (local.x < 0f ? "T_WALKSTRAFEL" : "T_WALKSTRAFER");
-            return speed >= _runSpeed ? _runAnimation : _walkAnimation;
+            return speed >= runThreshold ? _runAnimation : _walkAnimation;
         }
 
         /// <summary>

@@ -26,6 +26,7 @@ namespace Gothic.VR
             containerBuilder.AddSingleton(typeof(XriSfxPlayer), typeof(IVrSfxPlayer));
 
             containerBuilder.AddSingleton(typeof(VRPlayerService));
+            containerBuilder.AddSingleton(typeof(VRHeroSpeedService));
             containerBuilder.AddSingleton(typeof(VRMobUseService));
             containerBuilder.AddSingleton(typeof(VRWeaponService));
             containerBuilder.AddSingleton(typeof(VRHeldItemSyncService));
