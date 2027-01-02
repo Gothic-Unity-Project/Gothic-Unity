@@ -59,6 +59,13 @@ namespace Gothic.Core.Adapters.UI.Menus
         protected float PixelRatioX;
         protected float PixelRatioY;
 
+        // The board behind every menu is this large in canvas units, whatever its picture's resolution: mods bring
+        // larger ones (The Chronicles Of Myrtana: 1024 instead of 512), the texts ended up next to the board.
+        private const float _canvasSize = 512f;
+        private const float _smallFontSize = 16f;
+        private const float _bigFontSize = 36f;
+        private float _bigMenuFontSize;
+
         public virtual void InitializeMenu(AbstractMenuInstance menuInstance)
         {
             MenuHandler = transform.parent.GetComponent<MenuHandler>();
@@ -131,14 +138,13 @@ namespace Gothic.Core.Adapters.UI.Menus
             if (backPic.mainTexture == null)
             {
                 // Some mod menus (e.g. New Balance's MENU_MAIN under Union) define no backPic.
-                // The fallback's pixel size also drives the pixel-ratio math below, i.e. item spacing.
-                // The 1024x1024 SaveLoad material packs items ~2x tighter than the 2048x2048 main background.
                 backPic = TextureService.MainMenuSaveLoadBackgroundMaterial;
             }
 
             SetupBackground(backPic);
-            SetupCanvasSize(backPic);
-            ComputePixelRatios(backPic);
+            SetupCanvasSize();
+            ComputePixelRatios();
+            _bigMenuFontSize = GetBigFontSize();
             BuildAllMenuItems();
             SetupPaging();
         }
@@ -248,22 +254,32 @@ namespace Gothic.Core.Adapters.UI.Menus
             Background.GetComponentInChildren<MeshRenderer>().sharedMaterial = backPic;
         }
 
-        private void SetupCanvasSize(Material backPic)
+        private void SetupCanvasSize()
         {
             var canvasRect = Canvas.GetComponent<RectTransform>();
-            canvasRect.SetWidth(backPic.mainTexture.width);
-            canvasRect.SetHeight(backPic.mainTexture.height);
+            canvasRect.SetWidth(_canvasSize);
+            canvasRect.SetHeight(_canvasSize);
         }
 
-        private void ComputePixelRatios(Material backPic)
+        private void ComputePixelRatios()
         {
-            var virtualPixelX = MenuInstance.DimX + 1;
-            var virtualPixelY = MenuInstance.DimY + 1;
-            var realPixelX = backPic.mainTexture.width;
-            var realPixelY = backPic.mainTexture.height;
+            PixelRatioX = (float)(MenuInstance.DimX + 1) / _canvasSize;
+            PixelRatioY = (float)(MenuInstance.DimY + 1) / _canvasSize;
+        }
 
-            PixelRatioX = (float)virtualPixelX / realPixelX;
-            PixelRatioY = (float)virtualPixelY / realPixelY;
+        /// <summary>
+        /// The size of big texts: as large as fits between two rows. The Chronicles Of Myrtana's main menu has its
+        /// entries closer together than the original games.
+        /// </summary>
+        private float GetBigFontSize()
+        {
+            var rows = MenuInstance.Items
+                .Where(item => item.Flags.HasFlag(MenuItemFlag.Selectable) && item.DimY > 0)
+                .Select(item => item.PosY).Distinct().OrderBy(y => y).ToList();
+            var size = _bigFontSize;
+            for (var i = 1; i < rows.Count; i++)
+                size = Mathf.Min(size, (rows[i] - rows[i - 1]) / PixelRatioY);
+            return Mathf.Max(size, _smallFontSize);
         }
 
         private GameObject InstantiateItemGameObject(AbstractMenuItemInstance item)
@@ -446,7 +462,9 @@ namespace Gothic.Core.Adapters.UI.Menus
             textComp.verticalAlignment = VerticalAlignmentOptions.Top;
 
             textComp.spriteAsset = FontService.TryGetFont(item.FontName);
-            textComp.fontSize = item.FontName.ToLowerInvariant().Contains("font_old_10_white") ? 16 : 36;
+            textComp.fontSize = item.FontName.ToLowerInvariant().Contains("font_old_10_white")
+                ? _smallFontSize
+                : _bigMenuFontSize;
 
             // Text component needs to align in dimensions with parent rect.
             var textRect = textComp.GetComponent<RectTransform>();
