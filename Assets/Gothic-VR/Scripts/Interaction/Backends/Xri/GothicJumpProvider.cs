@@ -6,8 +6,9 @@ namespace Gothic.VR.Interaction.Backends.Xri
 {
     /// <summary>
     /// JumpProvider whose height Gothic decides per jump (IVrLedgeHandler, ledge climbing). Adds what XRI lacks:
-    /// - The handler is asked once per press, before XRI jumps. It may take the press for something else (a comfort
-    ///   climb): XRI doesn't see the press until the button is released.
+    /// - The handlers are asked once per press, before XRI jumps: the jump back (IVrJumpBackHandler) first, then the
+    ///   ledge handler. They may take the press for something else (a jump back in a fight, a comfort climb): XRI
+    ///   doesn't see the press until the button is released.
     /// - jumpHeight is set once at take-off: XRI reads it on every frame of the jump.
     /// - jumpHeight isn't metres (force approximation with gravity on): GetJumpHeightForRise() inverts XRI's force
     ///   curve for a wanted rise.
@@ -24,6 +25,7 @@ namespace Gothic.VR.Interaction.Backends.Xri
         private const float _maxJumpHeight = 8f;
 
         private IVrLedgeHandler _handler;
+        private IVrJumpBackHandler _jumpBackHandler;
         private float _gravity = 9.81f;
         private float _normalJumpHeight;
         private bool _isPressHandled;
@@ -32,6 +34,11 @@ namespace Gothic.VR.Interaction.Backends.Xri
         public void SetHandler(IVrLedgeHandler handler)
         {
             _handler = handler;
+        }
+
+        public void SetJumpBackHandler(IVrJumpBackHandler handler)
+        {
+            _jumpBackHandler = handler;
         }
 
         /// <summary>
@@ -60,7 +67,8 @@ namespace Gothic.VR.Interaction.Backends.Xri
             else if (!_isPressHandled && !isJumping && CanJump())
             {
                 _isPressHandled = true;
-                _isPressConsumed = _handler != null && _handler.TryHandleJump();
+                _isPressConsumed = (_jumpBackHandler != null && _jumpBackHandler.TryJumpBack()) ||
+                                   (_handler != null && _handler.TryHandleJump());
                 if (!_isPressConsumed)
                     jumpHeight = GetTakeOffJumpHeight();
             }
